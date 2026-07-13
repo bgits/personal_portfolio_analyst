@@ -14,3 +14,5 @@ owns the decision you need.
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/joint-wros-methodology.md`: provenance of the initial research
+- `references/fidelity-daily-return-etl.md`: feasibility evidence and proposed ETL for
+  reconstructed daily Fidelity returns
