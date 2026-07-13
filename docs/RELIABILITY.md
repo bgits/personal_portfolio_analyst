@@ -1,0 +1,32 @@
+# Reliability and analytical guardrails
+
+## Data gates
+
+- Snapshot metrics require a positive, reconciled portfolio value.
+- Duplicate symbols are explicitly aggregated and reported.
+- Missing cost basis is unknown, never zero.
+- Unsupported holdings remain visible and are excluded with a reason.
+- Performance estimates require contiguous period inputs and positive denominators.
+- Verified TWR is reserved for provider-calculated returns or valuations around
+  external cash flows.
+
+## Model labels
+
+- The current covariance model is `proxy_covariance_v1`.
+- Risk contribution and optimization results are modeled, not historical.
+- The monthly history engine reports `Modified Dietz estimate`, never TWR.
+- Maximum-Sharpe and expected-return optimization are outside V1.
+
+## Solver behavior
+
+- Results include solver success and the assumptions used.
+- Targets must be long-only, sum to one, and respect destination caps.
+- Transition portfolios report one-way turnover.
+- Failed solvers do not silently fall back to plausible-looking weights.
+
+## Operational behavior
+
+- SQLite writes are short and centralized in the API process.
+- Health checks do not mutate state.
+- The illustrative demo is idempotently seeded only when the database is empty.
+- Every imported portfolio receives a stable identifier and source label.

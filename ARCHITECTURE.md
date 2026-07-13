@@ -1,0 +1,64 @@
+# Architecture
+
+## System shape
+
+Portfolio Analyst is a local-first, upload-driven web application. The browser
+talks to a FastAPI service. The service parses Fidelity exports at a typed
+boundary, stores normalized records in SQLite, calls a deterministic analytics
+package, and returns a dashboard projection.
+
+```mermaid
+flowchart LR
+    CSV["Fidelity positions CSV"] --> INGEST["Typed ingestion boundary"]
+    HISTORY["Optional monthly history CSV"] --> INGEST
+    INGEST --> QUALITY["Validation and capability gates"]
+    QUALITY --> SQLITE["SQLite normalized state"]
+    SQLITE --> ANALYTICS["Deterministic analytics"]
+    ANALYTICS --> API["FastAPI dashboard projection"]
+    API --> UI["React working surface"]
+    QUALITY --> UI
+```
+
+## Dependency rules
+
+The enforced dependency direction is:
+
+1. `types`: stable domain shapes and enums
+2. `ingest`: untrusted file parsing and normalization
+3. `analysis`: pure calculations over validated types
+4. `service`: persistence, HTTP, and application orchestration
+5. `UI`: rendering and user interaction
+
+`packages/analytics` cannot import service or UI modules. Cross-cutting concerns
+such as market data will enter analysis through explicit provider interfaces.
+The structural rule is checked by `scripts/check_architecture.py`.
+
+## Storage
+
+- SQLite is the V1 system of record for normalized portfolios and analysis inputs.
+- Raw uploads are parsed in memory and discarded.
+- Large future market histories belong in partitioned Parquet files, queried by
+  the analytics layer through a provider adapter.
+- Database access is centralized in the API process and uses short transactions.
+- The schema stays portable so a later PostgreSQL migration does not reshape the
+  domain model.
+
+## Analytical trust boundary
+
+Every dashboard metric belongs to a capability tier:
+
+- Snapshot: allocation, valuation, and concentration
+- Proxy risk: modeled covariance, risk contribution, and risk-first transitions
+- Performance estimate: Modified Dietz results from statement-period inputs
+- Verified performance: reserved for provider-calculated returns or sufficient
+  valuation and external-flow evidence
+
+The UI renders unavailable capabilities as unavailable. It does not manufacture
+fallback numbers.
+
+## Runtime
+
+- Development: Vite on port 5173 proxies API requests to FastAPI on port 8000.
+- Production: the built web bundle can be served by FastAPI from `apps/web/dist`.
+- Health: `GET /api/health`
+- API contract: FastAPI OpenAPI document at `/docs` in development.
