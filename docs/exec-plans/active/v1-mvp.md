@@ -91,8 +91,9 @@ working surface.
   ledger, valuation, return, and reconciliation ETL. The two files alone are
   insufficient for a daily return series.
 - 2026-07-13: Implemented a strict daily NAV and reviewed-flow ETL under the separate
-  `daily-return-etl.md` plan. The private validation run remains correctly blocked until
-  all ambiguous flow candidates are resolved.
+  `daily-return-etl.md` plan. The private validation series was generated after the user
+  resolved all ambiguous boundary movements; it remains a date-level Modified Dietz
+  estimate pending provider reconciliation.
 
 ## Validation commands
 
@@ -108,5 +109,5 @@ make dev
 - One or more anonymized Fidelity monthly statement PDFs
 - The five referenced Joint WROS Excel workbooks and validation-report image
 - A licensed market-data provider decision for empirical total-return histories
-- Resolution of every ambiguous external-flow candidate before customer daily returns
-  or derived metrics are emitted
+- Reconciliation of reconstructed daily returns against provider-displayed performance
+  before any provider-verified label is used

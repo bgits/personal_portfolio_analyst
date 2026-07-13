@@ -136,9 +136,11 @@ account labels, identifiers, or file paths.
 The dependency direction remains `types -> ingest -> analysis -> service -> UI`.
 Analytics does not import CSV, browser, service, storage, or Fidelity session code.
 
-## Current gate
+## Current validation state
 
-The implementation is complete, but a customer series remains unavailable until every
-ambiguous flow candidate is resolved and full-period activity review is explicitly
-confirmed. That blocked result is expected evidence that the ETL is enforcing the
-repository's analytical guardrails.
+The implementation first demonstrated that unresolved activity blocks output. After the
+user reviewed the account boundary and resolved the ambiguous movements, the same ETL
+generated a private daily series using the documented date-level Modified Dietz
+treatment. No customer values are stored in the repository. The series remains an
+estimate until its cumulative result is reconciled with provider-displayed performance;
+it must not be labeled provider-verified TWR before that check passes.

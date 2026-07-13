@@ -1,6 +1,6 @@
 # Daily account-return ETL
 
-Status: Implemented; customer output blocked pending flow review
+Status: Implemented; private validation series generated, reconciliation pending
 Started: 2026-07-13
 
 ## Outcome
@@ -96,6 +96,9 @@ customer output with owner-only permissions.
 - 2026-07-13: Ran the CLI against the private validation inputs. It recognized the full
   value history, reported all unresolved candidates plus the missing review attestation,
   exited blocked, and wrote no customer return file.
+- 2026-07-13: The user resolved the remaining boundary movements, including in-kind
+  security donations. A private daily return series was generated with the documented
+  date-level Modified Dietz treatment; no private values were written to the repository.
 
 ## Validation commands
 
@@ -108,8 +111,8 @@ make check
 
 ## Remaining external inputs
 
-- Human resolution of every ambiguous cash-flow candidate for the selected account
-  boundary
 - An aligned daily risk-free return series before Sharpe ratio is implemented
 - Provider-calculated return evidence or valuations around intraday flows before any
   affected date is labeled exact TWR
+- Reconciliation between the constructed cumulative series and Fidelity's displayed
+  performance before the result is labeled provider-verified
