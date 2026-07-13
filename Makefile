@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web test lint check build clean
+.PHONY: setup dev api web daily-returns test lint check build clean
 
 setup:
 	uv sync --extra dev
@@ -14,6 +14,19 @@ api:
 
 web:
 	pnpm --dir apps/web dev
+
+daily-returns:
+	@test -n "$(BALANCE_CSV)" || (echo "BALANCE_CSV is required" && exit 2)
+	@test -n "$(CASH_FLOW_CSV)" || (echo "CASH_FLOW_CSV is required" && exit 2)
+	@test -n "$(OUTPUT)" || (echo "OUTPUT is required" && exit 2)
+	@test "$(FLOW_REVIEW_COMPLETE)" = "1" || \
+		(echo "Set FLOW_REVIEW_COMPLETE=1 only after resolving every candidate" && exit 2)
+	@uv run python scripts/build_daily_return_history.py \
+		"$(BALANCE_CSV)" "$(CASH_FLOW_CSV)" --output "$(OUTPUT)" \
+		--confirm-flow-review-complete \
+		--default-flow-weight "$(or $(FLOW_WEIGHT),0.5)" \
+		--max-calendar-gap-days "$(or $(MAX_CALENDAR_GAP_DAYS),4)" \
+		$(if $(filter 1,$(OVERWRITE)),--overwrite,)
 
 test:
 	uv run pytest

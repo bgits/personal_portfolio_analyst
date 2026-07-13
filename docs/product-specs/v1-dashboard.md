@@ -36,6 +36,25 @@ Optional columns:
 
 History produces Modified Dietz estimates. It does not claim exact TWR.
 
+### Optional local daily-return ETL
+
+The operator CLI accepts a validated daily account-value CSV with:
+
+`date, account_value`
+
+It also accepts the privacy-minimized Fidelity cash-flow candidate CSV with:
+
+`date, flow_amount, direction, status`
+
+Optional `timing_weight` values must be between zero and one. Every
+`needs_review` candidate blocks output, and the caller must explicitly confirm that
+the complete activity period has been reviewed. No-flow dates use daily valuation
+returns. Dated external flows use a daily Modified Dietz estimate unless valuations
+immediately around the flow are available.
+
+This operator ETL writes private local CSV output; it is not yet exposed through the
+dashboard upload flow.
+
 ## Capability gates
 
 | Capability | Required evidence |
@@ -43,6 +62,7 @@ History produces Modified Dietz estimates. It does not claim exact TWR.
 | Allocation and concentration | Valid positions and positive total value |
 | Proxy risk and transitions | Supported positive-value holdings |
 | Performance estimate | Valid contiguous monthly history |
+| Daily return history | Valid daily values, completed flow review, and no blocking issues |
 | Verified performance | Not implemented; requires provider return or exact valuation evidence |
 | Tax-aware transition | Not implemented; requires lot-level cost basis |
 

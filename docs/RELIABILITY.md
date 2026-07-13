@@ -7,6 +7,9 @@
 - Missing cost basis is unknown, never zero.
 - Unsupported holdings remain visible and are excluded with a reason.
 - Performance estimates require contiguous period inputs and positive denominators.
+- Daily return histories require unique positive daily values, explicit completion of
+  external-flow review, date-aligned flows, and positive flow-adjusted denominators.
+- `needs_review` activity blocks the complete daily series and all derived metrics.
 - Verified TWR is reserved for provider-calculated returns or valuations around
   external cash flows.
 
@@ -15,6 +18,10 @@
 - The current covariance model is `proxy_covariance_v1`.
 - Risk contribution and optimization results are modeled, not historical.
 - The monthly history engine reports `Modified Dietz estimate`, never TWR.
+- Daily no-flow intervals report `daily valuation`; date-only external-flow intervals
+  report `modified_dietz_estimate`, never exact TWR.
+- Annualized volatility and maximum drawdown are emitted only for an available complete
+  daily series. Sharpe remains unavailable without aligned daily risk-free returns.
 - Maximum-Sharpe and expected-return optimization are outside V1.
 
 ## Solver behavior

@@ -1,9 +1,19 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 Severity = Literal["critical", "high", "medium", "low"]
+CashFlowDirection = Literal["deposit", "withdrawal", "unknown"]
+CashFlowStatus = Literal[
+    "explicit_external_flow",
+    "resolved_external_flow",
+    "resolved_non_external",
+    "needs_review",
+]
+DailyPointEvidence = Literal["initial_value", "daily_valuation", "modified_dietz_estimate"]
+DailySeriesEvidence = Literal["unavailable", "cash_flow_reviewed", "modified_dietz_estimate"]
 
 
 class Holding(BaseModel):
@@ -27,6 +37,21 @@ class HistoryPeriod(BaseModel):
     withdrawals: float = 0.0
     fees: float = 0.0
     benchmark_return: float | None = None
+
+
+class DailyAccountValue(BaseModel):
+    valuation_date: date
+    account_value: Decimal
+
+
+class CashFlowCandidate(BaseModel):
+    flow_date: date
+    flow_amount: Decimal | None
+    direction: CashFlowDirection
+    status: CashFlowStatus
+    timing_weight: Decimal | None = None
+    rule: str | None = None
+    source_row: int | None = None
 
 
 class ValidationIssue(BaseModel):
@@ -120,6 +145,31 @@ class PerformanceSummary(BaseModel):
     max_drawdown: float | None = None
     benchmark_return: float | None = None
     points: list[PerformancePoint] = Field(default_factory=list)
+
+
+class DailyReturnPoint(BaseModel):
+    valuation_date: date
+    account_value: Decimal
+    external_flow: Decimal
+    daily_return: float | None = None
+    cumulative_return: float
+    evidence_status: DailyPointEvidence
+
+
+class DailyReturnSeries(BaseModel):
+    available: bool
+    evidence_status: DailySeriesEvidence
+    methodology: str
+    detail: str
+    observations: int = 0
+    return_observations: int = 0
+    external_flow_dates: int = 0
+    start_date: date | None = None
+    end_date: date | None = None
+    annualized_volatility: float | None = None
+    max_drawdown: float | None = None
+    points: list[DailyReturnPoint] = Field(default_factory=list)
+    issues: list[ValidationIssue] = Field(default_factory=list)
 
 
 class DashboardData(BaseModel):
