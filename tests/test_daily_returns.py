@@ -1,0 +1,162 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from portfolio_analyst.analysis.daily_returns import calculate_daily_return_series
+from portfolio_analyst.ingest.daily_history import (
+    parse_cash_flow_candidates,
+    parse_daily_account_values,
+)
+from portfolio_analyst.types import CashFlowCandidate, DailyAccountValue
+
+
+def account_values(*values: str) -> list[DailyAccountValue]:
+    return [
+        DailyAccountValue(valuation_date=date(2026, 1, index + 2), account_value=Decimal(value))
+        for index, value in enumerate(values)
+    ]
+
+
+def test_daily_value_parser_sorts_and_validates_values() -> None:
+    content = """date,account_value
+2026-01-03,$110.00
+2026-01-02,$100.00
+"""
+
+    values, issues = parse_daily_account_values(content)
+
+    assert [item.valuation_date.isoformat() for item in values] == [
+        "2026-01-02",
+        "2026-01-03",
+    ]
+    assert values[0].account_value == Decimal("100.00")
+    assert issues == []
+
+
+def test_daily_value_parser_flags_duplicates_and_long_gaps() -> None:
+    content = """date,account_value
+2026-01-02,100
+2026-01-02,101
+2026-01-10,102
+"""
+
+    _, issues = parse_daily_account_values(content)
+
+    assert {issue.code for issue in issues} == {
+        "duplicate_daily_value_date",
+        "daily_value_gap",
+    }
+
+
+def test_cash_flow_parser_blocks_review_and_sign_mismatches() -> None:
+    content = """date,flow_amount,direction,status,rule
+2026-01-03,20,unknown,needs_review,transfer_requires_boundary_review
+2026-01-04,-10,deposit,resolved_external_flow,reviewed_deposit
+"""
+
+    candidates, issues = parse_cash_flow_candidates(content)
+
+    assert len(candidates) == 2
+    assert {issue.code for issue in issues} == {
+        "unresolved_cash_flow",
+        "external_flow_sign_mismatch",
+    }
+
+
+def test_no_flow_daily_returns_are_cash_flow_reviewed() -> None:
+    result = calculate_daily_return_series(
+        account_values("100", "110", "99"), [], flow_review_complete=True
+    )
+
+    assert result.available is True
+    assert result.evidence_status == "cash_flow_reviewed"
+    assert result.return_observations == 2
+    assert result.points[1].daily_return == pytest.approx(0.1)
+    assert result.points[2].daily_return == pytest.approx(-0.1)
+    assert result.points[2].cumulative_return == pytest.approx(-0.01)
+    assert result.max_drawdown == pytest.approx(-0.1)
+    assert result.annualized_volatility is not None
+
+
+def test_external_flow_uses_daily_modified_dietz() -> None:
+    candidate = CashFlowCandidate(
+        flow_date=date(2026, 1, 3),
+        flow_amount=Decimal("20"),
+        direction="deposit",
+        status="resolved_external_flow",
+    )
+
+    result = calculate_daily_return_series(
+        account_values("100", "132"), [candidate], flow_review_complete=True
+    )
+
+    assert result.available is True
+    assert result.evidence_status == "modified_dietz_estimate"
+    assert result.methodology == "Daily Modified Dietz estimate"
+    assert result.points[1].daily_return == pytest.approx(12 / 110)
+
+
+def test_zero_timing_weight_is_not_replaced_by_default() -> None:
+    candidate = CashFlowCandidate(
+        flow_date=date(2026, 1, 3),
+        flow_amount=Decimal("20"),
+        direction="deposit",
+        status="resolved_external_flow",
+        timing_weight=Decimal("0"),
+    )
+
+    result = calculate_daily_return_series(
+        account_values("100", "132"), [candidate], flow_review_complete=True
+    )
+
+    assert result.points[1].daily_return == pytest.approx(0.12)
+
+
+def test_unresolved_flow_or_missing_attestation_blocks_series() -> None:
+    unresolved = CashFlowCandidate(
+        flow_date=date(2026, 1, 3),
+        flow_amount=Decimal("20"),
+        direction="unknown",
+        status="needs_review",
+    )
+
+    unresolved_result = calculate_daily_return_series(
+        account_values("100", "120"), [unresolved], flow_review_complete=True
+    )
+    unconfirmed_result = calculate_daily_return_series(
+        account_values("100", "120"), [], flow_review_complete=False
+    )
+
+    assert unresolved_result.available is False
+    assert {issue.code for issue in unresolved_result.issues} == {"unresolved_cash_flow"}
+    assert unconfirmed_result.available is False
+    assert {issue.code for issue in unconfirmed_result.issues} == {"flow_review_not_confirmed"}
+
+
+def test_unmapped_flow_and_nonpositive_denominator_block_series() -> None:
+    unmapped = CashFlowCandidate(
+        flow_date=date(2026, 1, 10),
+        flow_amount=Decimal("10"),
+        direction="deposit",
+        status="resolved_external_flow",
+    )
+    oversized_withdrawal = CashFlowCandidate(
+        flow_date=date(2026, 1, 3),
+        flow_amount=Decimal("-250"),
+        direction="withdrawal",
+        status="resolved_external_flow",
+    )
+
+    unmapped_result = calculate_daily_return_series(
+        account_values("100", "110"), [unmapped], flow_review_complete=True
+    )
+    denominator_result = calculate_daily_return_series(
+        account_values("100", "1"), [oversized_withdrawal], flow_review_complete=True
+    )
+
+    assert unmapped_result.available is False
+    assert "unmapped_external_flow_date" in {issue.code for issue in unmapped_result.issues}
+    assert denominator_result.available is False
+    assert "nonpositive_daily_return_denominator" in {
+        issue.code for issue in denominator_result.issues
+    }

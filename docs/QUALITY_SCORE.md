@@ -8,7 +8,7 @@ Updated: 2026-07-13
 | Ingestion | B | Flexible Fidelity CSV parser, limits, and tested synthetic fixtures | Validate against real exports |
 | Data quality | B | Typed issues, duplicate and continuity checks, capability gates | Add statement PDF fixtures |
 | Analytics | B | Tested deterministic proxy risk and three risk-first comparisons | Add licensed market-history adapter |
-| Performance | C | Modified Dietz history template | Add provider-return import and exact TWR path |
+| Performance | C | Monthly estimates plus a gated daily NAV/flow ETL | Resolve real flow candidates, add risk-free input, and add a provider-return path |
 | Dashboard | B | Browser-validated five-view responsive surface and print mode | Cross-browser and accessibility audit |
 | Security | C | Local-first, raw uploads discarded | Required auth and tenant controls before hosting |
 | Reports | C | Print-ready dashboard | Server-side PDF artifact generation |

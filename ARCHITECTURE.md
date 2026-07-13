@@ -11,6 +11,8 @@ package, and returns a dashboard projection.
 flowchart LR
     CSV["Fidelity positions CSV"] --> INGEST["Typed ingestion boundary"]
     HISTORY["Optional monthly history CSV"] --> INGEST
+    DAILY["Optional daily account values"] --> INGEST
+    FLOWS["Reviewed external-flow candidates"] --> INGEST
     INGEST --> QUALITY["Validation and capability gates"]
     QUALITY --> SQLITE["SQLite normalized state"]
     SQLITE --> ANALYTICS["Deterministic analytics"]
@@ -50,6 +52,8 @@ Every dashboard metric belongs to a capability tier:
 - Snapshot: allocation, valuation, and concentration
 - Proxy risk: modeled covariance, risk contribution, and risk-first transitions
 - Performance estimate: Modified Dietz results from statement-period inputs
+- Daily return history: cash-flow-reviewed daily valuation returns, with daily
+  Modified Dietz estimates on date-only external-flow intervals
 - Verified performance: reserved for provider-calculated returns or sufficient
   valuation and external-flow evidence
 

@@ -62,10 +62,11 @@ working surface.
 - 2026-07-13: Use proxy covariance until a licensed market-data adapter is selected.
 - 2026-07-13: Support a normalized monthly-history CSV before attempting variable
   Fidelity statement PDF parsing without representative fixtures.
-- 2026-07-13: Treat supplied Fidelity activity and balances exports as ledger and
-  reconciliation inputs, not as a daily-return series. A future daily ETL requires a
-  dated positions anchor, daily market prices, action/corporate-action normalization,
-  explicit external-flow classification, and statement reconciliation.
+- 2026-07-13: Treat the originally supplied Fidelity activity and balances CSVs as ledger
+  and snapshot evidence, not as a daily-return series. A later authenticated
+  BalanceHistory capture supplied the missing daily NAV leg, so account-level daily
+  returns now require reviewed external flows rather than a holdings-and-price
+  reconstruction.
 - 2026-07-13: Reserve the label `reconstructed daily return estimate` for series that
   pass complete pricing, position, cash-flow, and reconciliation gates. Monthly
   statements remain reconciliation evidence rather than manufactured daily data.
@@ -89,6 +90,9 @@ working surface.
   executed a privacy-bounded feasibility notebook, and documented the proposed daily
   ledger, valuation, return, and reconciliation ETL. The two files alone are
   insufficient for a daily return series.
+- 2026-07-13: Implemented a strict daily NAV and reviewed-flow ETL under the separate
+  `daily-return-etl.md` plan. The private validation run remains correctly blocked until
+  all ambiguous flow candidates are resolved.
 
 ## Validation commands
 
@@ -101,9 +105,8 @@ make dev
 ## Remaining external inputs
 
 - A real or anonymized current Fidelity positions CSV for parser validation
-- A positions CSV matching the assessed activity/balance account and anchor date
-- A maximum-range Fidelity activity export if the daily reconstruction should exceed
-  the supplied one-year window
 - One or more anonymized Fidelity monthly statement PDFs
 - The five referenced Joint WROS Excel workbooks and validation-report image
 - A licensed market-data provider decision for empirical total-return histories
+- Resolution of every ambiguous external-flow candidate before customer daily returns
+  or derived metrics are emitted
