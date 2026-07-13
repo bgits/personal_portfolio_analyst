@@ -141,6 +141,8 @@ Analytics does not import CSV, browser, service, storage, or Fidelity session co
 The implementation first demonstrated that unresolved activity blocks output. After the
 user reviewed the account boundary and resolved the ambiguous movements, the same ETL
 generated a private daily series using the documented date-level Modified Dietz
-treatment. No customer values are stored in the repository. The series remains an
-estimate until its cumulative result is reconciled with provider-displayed performance;
-it must not be labeled provider-verified TWR before that check passes.
+treatment. No customer values are stored in the repository. The percentage shown with
+Fidelity's Balance chart describes balance growth and is not a valid return
+reconciliation target. The series remains an estimate because flow timing is available
+only by date. A provider-verified label would require a provider-calculated return for
+the identical account and period, not agreement with the Balance chart.

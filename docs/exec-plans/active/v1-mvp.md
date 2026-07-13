@@ -109,5 +109,5 @@ make dev
 - One or more anonymized Fidelity monthly statement PDFs
 - The five referenced Joint WROS Excel workbooks and validation-report image
 - A licensed market-data provider decision for empirical total-return histories
-- Reconciliation of reconstructed daily returns against provider-displayed performance
-  before any provider-verified label is used
+- A provider-calculated return for the identical account and period before any
+  provider-verified label is used; Balance-chart growth is not a return comparator
