@@ -1,0 +1,16 @@
+# Documentation index
+
+The repository is the source of truth. Start with the narrowest document that
+owns the decision you need.
+
+- `../ARCHITECTURE.md`: system boundaries and dependency direction
+- `product-specs/v1-dashboard.md`: supported users, inputs, outputs, and gates
+- `DESIGN.md`: visual thesis, content plan, and interaction thesis
+- `SECURITY.md`: private financial-data rules
+- `RELIABILITY.md`: analytical and runtime guardrails
+- `QUALITY_SCORE.md`: current quality grade and gaps
+- `PLANS.md`: how execution plans are written and maintained
+- `exec-plans/active/v1-mvp.md`: current implementation plan
+- `design-docs/core-beliefs.md`: stable engineering principles
+- `references/harness-engineering.md`: how the repository applies the source article
+- `references/joint-wros-methodology.md`: provenance of the initial research

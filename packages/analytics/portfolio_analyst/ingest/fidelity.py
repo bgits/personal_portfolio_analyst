@@ -1,0 +1,202 @@
+import csv
+import io
+import re
+from collections import defaultdict
+from datetime import date, datetime
+
+from portfolio_analyst.types import Holding, ValidationIssue
+
+ALIASES = {
+    "symbol": {"symbol", "ticker"},
+    "name": {"description", "security description", "name"},
+    "quantity": {"quantity", "shares", "qty"},
+    "price": {"last price", "price", "most recent price"},
+    "market_value": {"current value", "market value", "most recent value", "value"},
+    "cost_basis": {"cost basis total", "cost basis", "cost", "total cost basis"},
+    "security_type": {"security type", "type", "asset type"},
+    "price_as_of": {"price as of", "as of date", "price date"},
+}
+
+CASH_SYMBOLS = {"CASH", "FCASH", "SPAXX", "FDRXX", "FDLXX", "SPRXX"}
+ETF_SYMBOLS = {"VTI", "VXUS", "ITOT", "IXUS", "SPY", "QQQ", "ACWI", "BND", "AGG"}
+UNSUPPORTED_TYPES = {"option", "annuity", "private", "short", "certificate of deposit"}
+
+
+def _key(value: str) -> str:
+    return re.sub(r"\s+", " ", value.strip().lower().replace("\ufeff", ""))
+
+
+def _parse_number(value: str | None) -> float | None:
+    if value is None:
+        return None
+    cleaned = value.strip().replace("$", "").replace(",", "").replace("%", "")
+    cleaned = cleaned.replace("(", "-").replace(")", "")
+    if cleaned.lower() in {"", "--", "n/a", "na", "unknown"}:
+        return None
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
+def _parse_date(value: str | None) -> date | None:
+    if not value:
+        return None
+    value = value.strip()
+    for pattern in ("%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y"):
+        try:
+            return datetime.strptime(value, pattern).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _header_index(lines: list[str]) -> int:
+    best_index = 0
+    best_score = -1
+    recognized = set().union(*ALIASES.values())
+    for index, line in enumerate(lines[:30]):
+        columns = {_key(cell) for cell in next(csv.reader([line]))}
+        score = len(columns & recognized)
+        if score > best_score:
+            best_index = index
+            best_score = score
+    if best_score < 2:
+        raise ValueError("Could not identify a Fidelity positions header row")
+    return best_index
+
+
+def _column_map(fieldnames: list[str]) -> dict[str, str]:
+    normalized = {_key(field): field for field in fieldnames}
+    result: dict[str, str] = {}
+    for canonical, aliases in ALIASES.items():
+        for alias in aliases:
+            if alias in normalized:
+                result[canonical] = normalized[alias]
+                break
+    required = {"symbol", "market_value"}
+    if missing := required - result.keys():
+        raise ValueError(f"Missing required positions columns: {', '.join(sorted(missing))}")
+    return result
+
+
+def _symbol(value: str) -> str:
+    candidate = value.strip().upper().replace("**", "")
+    match = re.search(r"[A-Z0-9][A-Z0-9.\-/]{0,19}", candidate)
+    return match.group(0) if match else candidate
+
+
+def _security_type(symbol: str, raw_type: str, name: str) -> str:
+    combined = f"{raw_type} {name}".lower()
+    if symbol in CASH_SYMBOLS or "money market" in combined or "cash" in combined:
+        return "Cash"
+    if "exchange traded" in combined or " etf" in f" {combined}" or symbol in ETF_SYMBOLS:
+        return "ETF"
+    if "mutual" in combined or (len(symbol) == 5 and symbol.endswith("X")):
+        return "Mutual Fund"
+    if "bond" in combined or "fixed income" in combined:
+        return "Bond"
+    if "option" in combined:
+        return "Option"
+    return raw_type.strip().title() if raw_type.strip() else "Stock"
+
+
+def parse_fidelity_positions(content: str) -> tuple[list[Holding], list[ValidationIssue]]:
+    lines = content.replace("\r\n", "\n").splitlines()
+    reader = csv.DictReader(io.StringIO("\n".join(lines[_header_index(lines) :])))
+    if reader.fieldnames is None:
+        raise ValueError("Positions file has no header")
+    columns = _column_map(reader.fieldnames)
+    issues: list[ValidationIssue] = []
+    grouped: dict[str, list[Holding]] = defaultdict(list)
+
+    for row_number, row in enumerate(reader, start=2):
+        raw_symbol = row.get(columns["symbol"], "")
+        symbol = _symbol(raw_symbol)
+        if not symbol or symbol in {"TOTAL", "ACCOUNT", "PENDING"}:
+            continue
+        market_value = _parse_number(row.get(columns["market_value"]))
+        if market_value is None:
+            issues.append(
+                ValidationIssue(
+                    code="missing_market_value",
+                    severity="high",
+                    message=f"{symbol} has no parseable market value and was skipped.",
+                    field="market_value",
+                    row=row_number,
+                )
+            )
+            continue
+        name = row.get(columns.get("name", ""), "").strip() or symbol
+        raw_type = row.get(columns.get("security_type", ""), "")
+        security_type = _security_type(symbol, raw_type, name)
+        supported = security_type.lower() not in UNSUPPORTED_TYPES and market_value >= 0
+        grouped[symbol].append(
+            Holding(
+                symbol=symbol,
+                name=name,
+                quantity=_parse_number(row.get(columns.get("quantity", ""))) or 0.0,
+                price=_parse_number(row.get(columns.get("price", ""))),
+                market_value=market_value,
+                cost_basis=_parse_number(row.get(columns.get("cost_basis", ""))),
+                security_type=security_type,
+                price_as_of=_parse_date(row.get(columns.get("price_as_of", ""))),
+                supported=supported,
+                exclusion_reason=None
+                if supported
+                else f"{security_type} is outside V1 model coverage",
+            )
+        )
+
+    holdings: list[Holding] = []
+    for symbol, rows in grouped.items():
+        if len(rows) > 1:
+            issues.append(
+                ValidationIssue(
+                    code="duplicate_symbol_aggregated",
+                    severity="medium",
+                    message=f"{symbol} appeared {len(rows)} times and was aggregated.",
+                    field="symbol",
+                )
+            )
+        cost_values = [item.cost_basis for item in rows]
+        holdings.append(
+            Holding(
+                symbol=symbol,
+                name=rows[0].name,
+                quantity=sum(item.quantity for item in rows),
+                price=rows[0].price,
+                market_value=sum(item.market_value for item in rows),
+                cost_basis=None
+                if any(value is None for value in cost_values)
+                else sum(cost_values),
+                security_type=rows[0].security_type,
+                price_as_of=max(
+                    (item.price_as_of for item in rows if item.price_as_of), default=None
+                ),
+                supported=all(item.supported for item in rows),
+                exclusion_reason=next(
+                    (item.exclusion_reason for item in rows if item.exclusion_reason), None
+                ),
+            )
+        )
+
+    if not holdings:
+        raise ValueError("Positions file did not contain any usable holdings")
+    if len(holdings) > 250:
+        raise ValueError("Positions file exceeds the V1 limit of 250 normalized holdings")
+    if sum(max(item.market_value, 0.0) for item in holdings) <= 0:
+        raise ValueError("Positions file does not contain a positive portfolio value")
+    if any(item.cost_basis is None for item in holdings):
+        issues.append(
+            ValidationIssue(
+                code="partial_cost_basis",
+                severity="medium",
+                message=(
+                    "One or more holdings have unknown cost basis; tax estimates remain "
+                    "unavailable."
+                ),
+                field="cost_basis",
+            )
+        )
+    return sorted(holdings, key=lambda item: item.market_value, reverse=True), issues

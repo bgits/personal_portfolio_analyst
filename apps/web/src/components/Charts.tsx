@@ -1,0 +1,127 @@
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { currency, percent } from "../lib/format";
+import type { DashboardData, OptimizationResult } from "../types";
+
+const COLORS = ["#0d766e", "#5d8f88", "#9ab4ad", "#c5c2a8", "#d3a36e", "#8a8277"];
+
+export function AllocationChart({ data }: { data: DashboardData }) {
+  return (
+    <div className="chart-frame chart-frame--allocation" aria-label="Allocation by security type">
+      <ResponsiveContainer width="100%" height={280}>
+        <PieChart>
+          <Pie data={data.allocation} dataKey="value" nameKey="label" innerRadius={72} outerRadius={108} paddingAngle={2}>
+            {data.allocation.map((slice, index) => (
+              <Cell key={slice.label} fill={COLORS[index % COLORS.length]} />
+            ))}
+          </Pie>
+          <Tooltip formatter={(value) => currency.format(Number(value))} />
+          <Legend iconType="circle" formatter={(value) => <span className="legend-label">{value}</span>} />
+        </PieChart>
+      </ResponsiveContainer>
+      <div className="donut-center">
+        <strong>{data.allocation.length}</strong>
+        <span>asset groups</span>
+      </div>
+    </div>
+  );
+}
+
+export function ConcentrationChart({ data }: { data: DashboardData }) {
+  const rows = data.holdings.slice(0, 8).map((holding) => ({
+    symbol: holding.symbol,
+    capital: holding.weight,
+  }));
+  return (
+    <div className="chart-frame" aria-label="Largest position weights">
+      <ResponsiveContainer width="100%" height={290}>
+        <BarChart data={rows} layout="vertical" margin={{ left: 0, right: 24 }}>
+          <CartesianGrid horizontal={false} stroke="#e2ded3" />
+          <XAxis type="number" tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
+          <YAxis dataKey="symbol" type="category" width={58} axisLine={false} tickLine={false} />
+          <Tooltip formatter={(value) => percent.format(Number(value))} cursor={{ fill: "#f0ede4" }} />
+          <Bar dataKey="capital" fill="#0d766e" radius={[0, 5, 5, 0]} barSize={18} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+export function RiskContributionChart({ data }: { data: DashboardData }) {
+  const rows = data.holdings
+    .filter((holding) => holding.risk_contribution != null)
+    .sort((a, b) => (b.risk_contribution ?? 0) - (a.risk_contribution ?? 0))
+    .slice(0, 10)
+    .map((holding) => ({ symbol: holding.symbol, risk: holding.risk_contribution }));
+  return (
+    <div className="chart-frame" aria-label="Modeled portfolio risk contribution">
+      <ResponsiveContainer width="100%" height={340}>
+        <BarChart data={rows} margin={{ left: 0, right: 12 }}>
+          <CartesianGrid vertical={false} stroke="#e2ded3" />
+          <XAxis dataKey="symbol" axisLine={false} tickLine={false} />
+          <YAxis tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
+          <Tooltip formatter={(value) => percent.format(Number(value))} cursor={{ fill: "#f0ede4" }} />
+          <Bar dataKey="risk" fill="#0d766e" radius={[5, 5, 0, 0]} maxBarSize={42} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+export function OptimizationChart({ optimization }: { optimization: OptimizationResult }) {
+  const rows = optimization.target_weights
+    .slice()
+    .sort((a, b) => b.current_weight - a.current_weight)
+    .slice(0, 10);
+  return (
+    <div className="chart-frame" aria-label={`${optimization.label} comparison`}>
+      <ResponsiveContainer width="100%" height={340}>
+        <BarChart data={rows} margin={{ left: 0, right: 12 }}>
+          <CartesianGrid vertical={false} stroke="#e2ded3" />
+          <XAxis dataKey="symbol" axisLine={false} tickLine={false} />
+          <YAxis tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
+          <Tooltip formatter={(value) => percent.format(Number(value))} cursor={{ fill: "#f0ede4" }} />
+          <Legend iconType="circle" />
+          <Bar name="Current" dataKey="current_weight" fill="#b8b3a8" radius={[4, 4, 0, 0]} />
+          <Bar name="Transition" dataKey="target_weight" fill="#0d766e" radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+export function PerformanceChart({ data }: { data: DashboardData }) {
+  const rows = data.performance.points.map((point) => ({
+    date: new Date(`${point.period_end}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+    portfolio: point.cumulative_return,
+    benchmark: point.benchmark_cumulative_return,
+  }));
+  return (
+    <div className="chart-frame" aria-label="Estimated cumulative performance">
+      <ResponsiveContainer width="100%" height={360}>
+        <LineChart data={rows} margin={{ left: 0, right: 24 }}>
+          <CartesianGrid vertical={false} stroke="#e2ded3" />
+          <XAxis dataKey="date" axisLine={false} tickLine={false} />
+          <YAxis tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
+          <Tooltip formatter={(value) => percent.format(Number(value))} />
+          <Legend iconType="circle" />
+          <Line name="Portfolio estimate" type="monotone" dataKey="portfolio" stroke="#0d766e" strokeWidth={3} dot={false} />
+          <Line name="Benchmark" type="monotone" dataKey="benchmark" stroke="#a29b8d" strokeWidth={2} strokeDasharray="5 5" dot={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

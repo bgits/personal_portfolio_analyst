@@ -1,0 +1,68 @@
+from datetime import date
+
+from portfolio_analyst.types import HistoryPeriod, Holding, ValidationIssue
+
+
+def demo_holdings() -> list[Holding]:
+    rows = [
+        ("SEZL", "Sezzle Inc", 350.0, 293.14, 102_600.0, 45_000.0, "Stock"),
+        ("CLS", "Celestica Inc", 280.0, 135.71, 38_000.0, 19_000.0, "Stock"),
+        ("VTI", "Vanguard Total Stock Market ETF", 180.0, 316.67, 57_000.0, 44_000.0, "ETF"),
+        ("VXUS", "Vanguard Total International Stock ETF", 540.0, 70.37, 38_000.0, 34_000.0, "ETF"),
+        ("MSFT", "Microsoft Corp", 61.0, 498.36, 30_400.0, 18_000.0, "Stock"),
+        ("BRK.B", "Berkshire Hathaway Class B", 54.0, 492.59, 26_600.0, 20_000.0, "Stock"),
+        ("AVGO", "Broadcom Inc", 81.0, 281.48, 22_800.0, 13_000.0, "Stock"),
+        ("SPAXX", "Fidelity Government Money Market", 19_000.0, 1.0, 19_000.0, 19_000.0, "Cash"),
+        ("QQQ", "Invesco QQQ Trust", 80.0, 570.0, 45_600.0, 31_000.0, "ETF"),
+    ]
+    return [
+        Holding(
+            symbol=symbol,
+            name=name,
+            quantity=quantity,
+            price=price,
+            market_value=value,
+            cost_basis=cost,
+            security_type=security_type,
+            price_as_of=date(2026, 7, 10),
+        )
+        for symbol, name, quantity, price, value, cost, security_type in rows
+    ]
+
+
+def demo_history() -> list[HistoryPeriod]:
+    data = [
+        ("2025-07-31", 307_500, 315_900, 2_000, 0, 0.021),
+        ("2025-08-31", 315_900, 319_400, 0, 1_000, 0.014),
+        ("2025-09-30", 319_400, 326_800, 2_500, 0, 0.017),
+        ("2025-10-31", 326_800, 333_100, 0, 0, 0.018),
+        ("2025-11-30", 333_100, 329_000, 0, 0, -0.009),
+        ("2025-12-31", 329_000, 341_500, 3_000, 0, 0.025),
+        ("2026-01-31", 341_500, 347_700, 0, 0, 0.016),
+        ("2026-02-28", 347_700, 342_600, 0, 0, -0.012),
+        ("2026-03-31", 342_600, 354_300, 2_000, 0, 0.022),
+        ("2026-04-30", 354_300, 361_900, 0, 0, 0.019),
+        ("2026-05-31", 361_900, 372_400, 2_500, 0, 0.021),
+        ("2026-06-30", 372_400, 380_000, 0, 0, 0.018),
+    ]
+    return [
+        HistoryPeriod(
+            period_end=date.fromisoformat(period_end),
+            beginning_value=beginning,
+            ending_value=ending,
+            contributions=contribution,
+            withdrawals=withdrawal,
+            benchmark_return=benchmark,
+        )
+        for period_end, beginning, ending, contribution, withdrawal, benchmark in data
+    ]
+
+
+def demo_issues() -> list[ValidationIssue]:
+    return [
+        ValidationIssue(
+            code="illustrative_data",
+            severity="low",
+            message="This portfolio is synthetic and exists only to demonstrate the interface.",
+        )
+    ]

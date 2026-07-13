@@ -1,0 +1,25 @@
+# Security and privacy
+
+V1 is local-first and intended for private beta use.
+
+## Data handling
+
+- Brokerage credentials and MFA codes are never collected.
+- Uploads are parsed in memory and are not persisted as raw files.
+- Only normalized portfolio records are stored in SQLite.
+- Full account numbers are neither required nor stored.
+- Logs must not include uploaded rows or statement contents.
+- Synthetic fixtures are the only financial files committed to Git.
+
+## Deployment boundary
+
+The local V1 has no user-authentication or tenant-isolation claim. Before any
+public multi-user deployment, add authenticated identities, per-tenant access
+checks, encrypted managed storage, retention controls, audit logs, rate limits,
+backup restoration tests, privacy terms, and an external security review.
+
+## Product boundary
+
+The application is analytical decision support. It does not execute trades and
+does not claim personalized investment advice. Public launch requires legal and
+market-data licensing review.

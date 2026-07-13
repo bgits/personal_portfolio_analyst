@@ -1,0 +1,38 @@
+# Product design
+
+## Visual thesis
+
+A quiet private-wealth workstation: warm paper surfaces, ink-dark typography,
+one deep-teal action color, precise dividers, and charts that carry the visual
+weight without decorative dashboard chrome.
+
+## Content plan
+
+The application opens on the working surface rather than a marketing hero:
+
+1. Portfolio identity, snapshot date, and capability status
+2. Decision-relevant metrics and concentration
+3. Allocation and risk drivers
+4. Holdings detail and position inspector
+5. Dedicated risk, rebalance, performance, and data views
+
+Each view has one job. Explanatory copy is limited to scope, freshness,
+methodology, or action.
+
+## Interaction thesis
+
+- Page changes use a short fade-and-rise sequence to preserve orientation.
+- Holdings and chart marks share hover and selection emphasis.
+- Position detail enters as a right-side inspector so context is not lost.
+- Upload and capability changes are confirmed with visible, persistent status.
+
+Motion is removed when the user requests reduced motion.
+
+## Interface invariants
+
+- No generic card mosaic; plain sections and dividers are the default.
+- A metric receives a card only when the metric itself is the interaction.
+- Color is never the only carrier of gain/loss or severity.
+- Proxy and unavailable states are visible adjacent to the affected metric.
+- Tables remain the drill-down layer beneath chart-led summaries.
+- Print output preserves hierarchy and includes methodology limitations.

@@ -1,0 +1,49 @@
+import { CheckCircle2, CircleAlert, Download, ShieldCheck } from "lucide-react";
+import { holdingsExportUrl } from "../api";
+import { shortDate } from "../lib/format";
+import type { DashboardData } from "../types";
+
+export function DataPage({ data }: { data: DashboardData }) {
+  return (
+    <div className="page-enter">
+      <section className="page-heading">
+        <div><span>Data & Methodology</span><h1>What this analysis can support</h1><p>Source coverage, validation findings, model versions, and explicit limitations.</p></div>
+        <a className="secondary-button" href={holdingsExportUrl(data.portfolio.id)}><Download size={17} />Export normalized holdings</a>
+      </section>
+      <section className="capability-detail-list">
+        {data.capabilities.map((capability) => (
+          <article key={capability.key}>
+            {capability.available ? <CheckCircle2 size={20} /> : <CircleAlert size={20} />}
+            <div><span>{capability.label}</span><h2>{capability.status}</h2><p>{capability.detail}</p></div>
+          </article>
+        ))}
+      </section>
+      <section className="two-column-section data-grid">
+        <article className="section-block">
+          <div className="section-heading"><div><span>Source manifest</span><h2>Current snapshot</h2></div></div>
+          <dl className="detail-list detail-list--page">
+            <div><dt>Source</dt><dd>{data.portfolio.source_label}</dd></div>
+            <div><dt>Snapshot</dt><dd>{shortDate(data.portfolio.snapshot_date)}</dd></div>
+            <div><dt>Generated</dt><dd>{new Date(data.generated_at).toLocaleString()}</dd></div>
+            <div><dt>Risk model</dt><dd>{data.risk.model}</dd></div>
+            <div><dt>Storage</dt><dd>SQLite · normalized records</dd></div>
+          </dl>
+        </article>
+        <article className="section-block">
+          <div className="section-heading"><div><span>Validation</span><h2>{data.validation_issues.length} findings</h2></div></div>
+          <div className="issue-list">
+            {data.validation_issues.length ? data.validation_issues.map((issue) => (
+              <div className={`issue issue--${issue.severity}`} key={`${issue.code}-${issue.row ?? 0}`}>
+                <span>{issue.severity}</span><p>{issue.message}</p>
+              </div>
+            )) : <div className="clean-state"><ShieldCheck size={22} /><p>No validation issues were recorded.</p></div>}
+          </div>
+        </article>
+      </section>
+      <section className="methodology-footer">
+        <strong>Methodology boundary</strong>
+        <p>Risk is modeled from type-level volatility priors and regularized correlations. Performance is a Modified Dietz estimate when supplied. Maximum-Sharpe, verified TWR, tax-lot optimization, and trade execution are outside V1.</p>
+      </section>
+    </div>
+  );
+}

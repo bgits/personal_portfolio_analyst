@@ -1,0 +1,196 @@
+from datetime import UTC, datetime
+
+import numpy as np
+
+from portfolio_analyst.analysis.optimization import (
+    equal_risk_contribution,
+    hierarchical_risk_parity,
+    minimum_variance,
+    portfolio_volatility,
+    transition_path,
+)
+from portfolio_analyst.analysis.performance import calculate_performance
+from portfolio_analyst.analysis.risk import build_proxy_risk_model
+from portfolio_analyst.types import (
+    AllocationSlice,
+    Capability,
+    ConcentrationSummary,
+    DashboardData,
+    HistoryPeriod,
+    Holding,
+    HoldingMetric,
+    OptimizationResult,
+    PortfolioRecord,
+    RiskSummary,
+    ValidationIssue,
+    WeightTarget,
+)
+
+
+def _optimization_result(
+    method: str,
+    label: str,
+    current: np.ndarray,
+    destination: np.ndarray,
+    covariance: np.ndarray,
+    symbols: list[str],
+    total_value: float,
+    success: bool,
+    message: str,
+) -> OptimizationResult:
+    target = transition_path(current, destination)
+    turnover = 0.5 * float(np.abs(target - current).sum())
+    changes = [
+        WeightTarget(
+            symbol=symbol,
+            current_weight=float(current[index]),
+            target_weight=float(target[index]),
+            change_weight=float(target[index] - current[index]),
+            change_value=float((target[index] - current[index]) * total_value),
+        )
+        for index, symbol in enumerate(symbols)
+    ]
+    return OptimizationResult(
+        method=method,
+        label=label,
+        modeled_volatility=portfolio_volatility(target, covariance),
+        turnover=turnover,
+        solver_success=success,
+        solver_message=message,
+        target_weights=sorted(changes, key=lambda item: abs(item.change_weight), reverse=True),
+    )
+
+
+def build_dashboard(
+    portfolio: PortfolioRecord,
+    holdings: list[Holding],
+    history: list[HistoryPeriod],
+    issues: list[ValidationIssue],
+) -> DashboardData:
+    positive = [item for item in holdings if item.market_value > 0]
+    total_value = sum(item.market_value for item in positive)
+    weights = {item.symbol: item.market_value / total_value for item in positive}
+    sorted_weights = sorted(weights.values(), reverse=True)
+    effective_holdings = 1.0 / sum(value**2 for value in weights.values())
+    largest = max(positive, key=lambda item: item.market_value)
+
+    model = None
+    risk_summary: RiskSummary
+    optimization_results: list[OptimizationResult] = []
+    risk_by_symbol: dict[str, float] = {}
+    volatility_by_symbol: dict[str, float] = {}
+    modeled_value = sum(item.market_value for item in positive if item.supported)
+    coverage = modeled_value / total_value
+    try:
+        model = build_proxy_risk_model(holdings)
+        risk_by_symbol = dict(zip(model.symbols, model.risk_contribution, strict=True))
+        volatility_by_symbol = dict(zip(model.symbols, model.volatility, strict=True))
+        effective_risk = 1.0 / float(np.square(model.risk_contribution).sum())
+        risk_summary = RiskSummary(
+            available=True,
+            model="proxy_covariance_v1",
+            modeled_volatility=model.portfolio_volatility,
+            effective_risk_contributors=effective_risk,
+            coverage=coverage,
+            detail=(
+                "Regularized proxy using type-based volatility priors and constant correlations."
+            ),
+        )
+        optimizers = [
+            ("gmv", "Minimum variance · 27% path", minimum_variance),
+            ("erc", "Equal risk contribution · 27% path", equal_risk_contribution),
+            ("hrp", "Hierarchical risk parity · 27% path", hierarchical_risk_parity),
+        ]
+        for key, label, optimizer in optimizers:
+            destination, success, message = optimizer(model.covariance)
+            optimization_results.append(
+                _optimization_result(
+                    key,
+                    label,
+                    model.weights,
+                    destination,
+                    model.covariance,
+                    model.symbols,
+                    modeled_value,
+                    success,
+                    message,
+                )
+            )
+    except ValueError as exc:
+        risk_summary = RiskSummary(
+            available=False,
+            model="Unavailable",
+            coverage=coverage,
+            detail=str(exc),
+        )
+
+    holding_metrics = [
+        HoldingMetric(
+            **item.model_dump(),
+            weight=weights.get(item.symbol, 0.0),
+            volatility=volatility_by_symbol.get(item.symbol),
+            risk_contribution=risk_by_symbol.get(item.symbol),
+        )
+        for item in holdings
+    ]
+    grouped: dict[str, float] = {}
+    for item in positive:
+        grouped[item.security_type] = grouped.get(item.security_type, 0.0) + item.market_value
+    allocation = [
+        AllocationSlice(label=label, value=value, weight=value / total_value)
+        for label, value in sorted(grouped.items(), key=lambda pair: pair[1], reverse=True)
+    ]
+
+    blocking_history = any(
+        issue.severity in {"critical", "high"} for issue in issues if "history" in issue.code
+    )
+    performance = calculate_performance(history, blocking_history)
+    capabilities = [
+        Capability(
+            key="snapshot",
+            label="Snapshot analysis",
+            available=True,
+            status="Ready",
+            detail="Allocation and concentration use the normalized positions snapshot.",
+        ),
+        Capability(
+            key="risk",
+            label="Proxy risk",
+            available=risk_summary.available,
+            status="Modeled" if risk_summary.available else "Unavailable",
+            detail=risk_summary.detail,
+        ),
+        Capability(
+            key="performance",
+            label="Performance estimate",
+            available=performance.available,
+            status=performance.methodology,
+            detail=performance.detail,
+        ),
+        Capability(
+            key="tax",
+            label="Tax-aware transition",
+            available=False,
+            status="Needs tax lots",
+            detail="Aggregate cost basis is insufficient for lot-aware trade analysis.",
+        ),
+    ]
+    return DashboardData(
+        portfolio=portfolio,
+        concentration=ConcentrationSummary(
+            total_value=total_value,
+            holding_count=len(holdings),
+            largest_symbol=largest.symbol,
+            largest_weight=weights[largest.symbol],
+            top_five_weight=sum(sorted_weights[:5]),
+            effective_holdings=effective_holdings,
+        ),
+        risk=risk_summary,
+        holdings=sorted(holding_metrics, key=lambda item: item.market_value, reverse=True),
+        allocation=allocation,
+        optimizations=optimization_results,
+        performance=performance,
+        capabilities=capabilities,
+        validation_issues=issues,
+        generated_at=datetime.now(UTC),
+    )

@@ -1,0 +1,61 @@
+# Repository map
+
+This repository is optimized for agent legibility. Start here, then open only the
+source-of-truth document needed for the task.
+
+## Read first
+
+- Product scope and data gates: `docs/product-specs/v1-dashboard.md`
+- Architecture and dependency rules: `ARCHITECTURE.md`
+- Visual and interaction direction: `docs/DESIGN.md`
+- Security and financial-data rules: `docs/SECURITY.md`
+- Reliability and analytical guardrails: `docs/RELIABILITY.md`
+- Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
+- Current quality assessment: `docs/QUALITY_SCORE.md`
+- Harness-engineering mapping: `docs/references/harness-engineering.md`
+
+## Code map
+
+- `packages/analytics/portfolio_analyst/`: deterministic ingestion and analysis
+- `services/api/app/`: SQLite repository and HTTP boundary
+- `apps/web/`: React dashboard
+- `fixtures/`: synthetic, non-customer input files
+- `scripts/`: repository and architecture checks
+- `tests/`: analytics and boundary tests
+
+Dependency direction is:
+
+`types -> ingest -> analysis -> service -> UI`
+
+Analytics code must not import FastAPI, SQLite, React, or service modules. Parse
+untrusted file shapes at the ingestion boundary before analysis.
+
+## Commands
+
+- `make setup`: install Python and web dependencies
+- `make dev`: start API and web development servers
+- `make test`: run Python and web tests
+- `make lint`: run Ruff, TypeScript, ESLint, and repository checks
+- `make check`: run the complete local validation harness
+- `make build`: build the production web application
+
+Use the bundled project tools through these commands instead of inventing one-off
+commands. If a command is missing, add it to the harness.
+
+## Non-negotiable product rules
+
+- Never infer account performance from current holdings or cost basis.
+- Never label Modified Dietz estimates as time-weighted returns.
+- Never call proxy risk or factor outputs historical, licensed, or Barra data.
+- Never hide missing data, unsupported holdings, solver failures, or exclusions.
+- Never collect brokerage passwords, MFA codes, or execute trades.
+- Raw uploads are parsed in memory and are not persisted by default.
+- Sample data must be synthetic and visibly labeled as illustrative.
+
+## Change discipline
+
+- Update the active execution plan when implementation decisions or scope change.
+- Add tests with behavior changes and boundary parsers.
+- Prefer small typed modules and explicit adapters over implicit global behavior.
+- Run `make check` before handing work back.
+- If documentation and code disagree, fix both in the same change.

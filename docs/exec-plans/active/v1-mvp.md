@@ -1,0 +1,95 @@
+# V1 upload-first portfolio dashboard
+
+Status: Implemented; awaiting real-export validation
+Started: 2026-07-13
+
+## Outcome
+
+Build a local-first, SQLite-backed dashboard that imports Fidelity-style
+positions, validates the evidence, computes deterministic concentration and
+proxy-risk analytics, compares risk-first transition portfolios, optionally
+calculates Modified Dietz history estimates, and produces a polished print-ready
+working surface.
+
+## Non-goals
+
+- Fidelity credential collection or screen scraping
+- Public multi-user deployment
+- Trade execution
+- Exact TWR without sufficient evidence
+- Expected-return or maximum-Sharpe optimization
+
+## Evidence and constraints
+
+- The repository began empty except for Git metadata.
+- The supplied implementation guide documents the research but not runnable code.
+- The validation ZIP contains research outputs, not the full portfolio pipeline.
+- Original Fidelity exports, five workbooks, and the report PNG are unavailable.
+- V1 therefore uses synthetic fixtures and records parity as an external-input gap.
+
+## Milestones
+
+- [x] Establish repository map, architecture, product, design, security, reliability,
+  quality, and plan documents.
+- [x] Implement typed Fidelity and monthly-history ingestion.
+- [x] Implement SQLite repository and illustrative seed data.
+- [x] Implement concentration, proxy covariance, risk contribution, GMV, ERC, HRP,
+  turnover-path, and performance-estimate engines.
+- [x] Implement upload-first API and capability projection.
+- [x] Implement responsive summary-to-detail dashboard and print mode.
+- [x] Add unit, integration, frontend, documentation, and architecture checks.
+- [x] Run the complete local harness and browser-validate the critical journey.
+
+## Acceptance criteria
+
+- `make check` passes from a clean dependency install.
+- The app boots with one command and displays a clearly labeled illustrative demo.
+- Uploading the synthetic positions fixture creates a new portfolio.
+- Uploading valid monthly history enables performance estimates.
+- Invalid or absent history keeps performance unavailable.
+- All risk targets are long-only, normalized, and include solver status.
+- The interface is usable at desktop and mobile widths and prints cleanly.
+- At least one current anonymized Fidelity positions export passes validation and
+  any format differences are captured in fixtures and parser tests.
+
+## Decision log
+
+- 2026-07-13: Use SQLite for normalized V1 state; reserve Parquet/DuckDB for future
+  market histories and PostgreSQL for concurrent hosted deployment.
+- 2026-07-13: Use a React/Vite frontend and FastAPI service to keep UI and numerical
+  code independently inspectable.
+- 2026-07-13: Parse uploads in memory and persist only normalized data.
+- 2026-07-13: Use proxy covariance until a licensed market-data adapter is selected.
+- 2026-07-13: Support a normalized monthly-history CSV before attempting variable
+  Fidelity statement PDF parsing without representative fixtures.
+
+## Progress log
+
+- 2026-07-13: Reviewed the Joint WROS guide, validation bundle, shared discussion,
+  Fidelity data routes, and OpenAI harness-engineering article.
+- 2026-07-13: Established the repository knowledge hierarchy and mechanical harness
+  structure.
+- 2026-07-13: Implemented the V1 application, synthetic fixtures, deterministic
+  analytics, SQLite repository, responsive UI, and local CI workflow.
+- 2026-07-13: `make check` passed with 17 Python and two frontend tests, lint,
+  type, documentation, architecture, and production-build checks.
+- 2026-07-13: `make dev` booted both services; the API health endpoint and Vite
+  application returned successful responses.
+- 2026-07-13: Browser-validated all five views, holding detail, optimizer switching,
+  import guidance, mobile navigation, zero mobile document overflow at 390 px, and
+  a clean browser console.
+
+## Validation commands
+
+```bash
+make setup
+make check
+make dev
+```
+
+## Remaining external inputs
+
+- A real or anonymized current Fidelity positions CSV for parser validation
+- One or more anonymized Fidelity monthly statement PDFs
+- The five referenced Joint WROS Excel workbooks and validation-report image
+- A licensed market-data provider decision for empirical total-return histories

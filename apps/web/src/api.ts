@@ -1,0 +1,42 @@
+import type { DashboardData, PortfolioRecord } from "./types";
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
+
+async function json<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => ({ detail: "Request failed" }))) as {
+      detail?: string;
+    };
+    throw new Error(payload.detail ?? `Request failed with ${response.status}`);
+  }
+  return response.json() as Promise<T>;
+}
+
+export async function fetchPortfolios(): Promise<PortfolioRecord[]> {
+  return json(await fetch(`${API_BASE}/api/portfolios`));
+}
+
+export async function fetchDashboard(portfolioId: string): Promise<DashboardData> {
+  return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/dashboard`));
+}
+
+export async function importPortfolio(
+  name: string,
+  positions: File,
+  history?: File,
+): Promise<DashboardData> {
+  const body = new FormData();
+  body.append("name", name);
+  body.append("positions_file", positions);
+  if (history) body.append("history_file", history);
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/import`, {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
+export function holdingsExportUrl(portfolioId: string): string {
+  return `${API_BASE}/api/portfolios/${portfolioId}/holdings.csv`;
+}
