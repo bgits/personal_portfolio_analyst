@@ -11,6 +11,7 @@ from portfolio_analyst.analysis.optimization import (
 )
 from portfolio_analyst.analysis.performance import calculate_performance
 from portfolio_analyst.analysis.risk import build_proxy_risk_model
+from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
 from portfolio_analyst.types import (
     AllocationSlice,
     Capability,
@@ -153,6 +154,7 @@ def build_dashboard(
         methodology="Unavailable",
         detail="No validated daily return history is attached to this account.",
     )
+    tear_sheet = calculate_strategy_tear_sheet(daily_returns)
     capabilities = [
         Capability(
             key="snapshot",
@@ -189,6 +191,13 @@ def build_dashboard(
             detail=daily_returns.detail,
         ),
         Capability(
+            key="tear_sheet",
+            label="Strategy tear sheet",
+            available=tear_sheet.available,
+            status=tear_sheet.methodology if tear_sheet.available else "Needs daily returns",
+            detail=tear_sheet.detail,
+        ),
+        Capability(
             key="tax",
             label="Tax-aware transition",
             available=False,
@@ -212,6 +221,7 @@ def build_dashboard(
         optimizations=optimization_results,
         performance=performance,
         daily_returns=daily_returns,
+        tear_sheet=tear_sheet,
         capabilities=capabilities,
         validation_issues=issues,
         generated_at=datetime.now(UTC),

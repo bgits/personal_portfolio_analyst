@@ -115,6 +115,121 @@ export interface DailyReturnSeries {
   issues: ValidationIssue[];
 }
 
+export type TearSheetMetricFormat = "percent" | "ratio" | "count" | "days";
+
+export type TearSheetAvailabilityStatus =
+  | "available"
+  | "insufficient_history"
+  | "missing_benchmark"
+  | "missing_risk_free"
+  | "missing_target"
+  | "not_derivable";
+
+export interface TearSheetMetric {
+  key: string;
+  label: string;
+  group: string;
+  value: number | null;
+  format: TearSheetMetricFormat;
+  status: TearSheetAvailabilityStatus;
+  detail: string;
+}
+
+export interface TearSheetTrailingReturn {
+  key: string;
+  label: string;
+  start_date: string | null;
+  end_date: string | null;
+  return_value: number | null;
+  observations: number;
+  annualized: boolean;
+  status: TearSheetAvailabilityStatus;
+  detail: string;
+}
+
+export interface TearSheetDailyPoint {
+  valuation_date: string;
+  cumulative_return: number;
+  drawdown: number;
+  rolling_return_252: number | null;
+  rolling_volatility_63: number | null;
+}
+
+export interface TearSheetCalendarReturn {
+  period_end: string;
+  year: number;
+  month: number | null;
+  return_value: number;
+  observations: number;
+  is_partial: boolean;
+}
+
+export interface TearSheetDrawdown {
+  started: string;
+  trough: string;
+  recovered: string | null;
+  depth: number;
+  days_to_trough: number;
+  recovery_days: number | null;
+  total_days: number;
+  ongoing: boolean;
+}
+
+export interface TearSheetDistribution {
+  horizon: string;
+  label: string;
+  observations: number;
+  status: "available" | "insufficient_history";
+  detail: string;
+  minimum: number | null;
+  q1: number | null;
+  median: number | null;
+  q3: number | null;
+  maximum: number | null;
+}
+
+export interface TearSheetHistogramBin {
+  lower_bound: number;
+  upper_bound: number;
+  count: number;
+}
+
+export interface TearSheetExtreme {
+  horizon: string;
+  direction: "best" | "worst";
+  period_end: string;
+  return_value: number;
+  is_partial: boolean;
+}
+
+export interface TearSheetGate {
+  key: string;
+  label: string;
+  available: boolean;
+  detail: string;
+  affected_metrics: string[];
+}
+
+export interface TearSheet {
+  available: boolean;
+  evidence_status: "unavailable" | "cash_flow_reviewed" | "modified_dietz_estimate";
+  methodology: string;
+  detail: string;
+  start_date: string | null;
+  end_date: string | null;
+  observations: number;
+  metrics: TearSheetMetric[];
+  trailing_returns: TearSheetTrailingReturn[];
+  daily_points: TearSheetDailyPoint[];
+  monthly_returns: TearSheetCalendarReturn[];
+  annual_returns: TearSheetCalendarReturn[];
+  worst_drawdowns: TearSheetDrawdown[];
+  distributions: TearSheetDistribution[];
+  monthly_histogram: TearSheetHistogramBin[];
+  extremes: TearSheetExtreme[];
+  gates: TearSheetGate[];
+}
+
 export interface DashboardData {
   portfolio: PortfolioRecord;
   concentration: {
@@ -149,6 +264,7 @@ export interface DashboardData {
     points: PerformancePoint[];
   };
   daily_returns: DailyReturnSeries;
+  tear_sheet: TearSheet;
   capabilities: Capability[];
   validation_issues: ValidationIssue[];
   generated_at: string;

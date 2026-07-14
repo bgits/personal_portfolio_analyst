@@ -1,38 +1,34 @@
 import { LockKeyhole } from "lucide-react";
-import { DailyPerformanceChart, PerformanceChart } from "../components/Charts";
+import { PerformanceChart } from "../components/Charts";
+import { StrategyTearSheet } from "../components/performance/StrategyTearSheet";
 import { percent } from "../lib/format";
 import type { DashboardData } from "../types";
 
 export function PerformancePage({ data, onUpload }: { data: DashboardData; onUpload: () => void }) {
   const daily = data.daily_returns;
   const monthly = data.performance;
-  const latestDailyPoint = daily.points.at(-1);
+  const fullTearSheet = daily.available && data.tear_sheet.available;
 
   return (
     <div className="page-enter">
       <section className="page-heading">
         <div>
           <span>Performance</span>
-          <h1>Return evidence, clearly labeled</h1>
-          <p>Daily performance appears only after account values and complete cash-flow review pass validation.</p>
+          <h1>{fullTearSheet ? "Strategy tear sheet" : "Return evidence, clearly labeled"}</h1>
+          <p>{fullTearSheet ? "Growth, drawdowns, period behavior, and analytical limits from the complete reviewed daily series." : "Daily performance appears only after account values and complete cash-flow review pass validation."}</p>
         </div>
+        {data.portfolio.is_demo && <div className="demo-badge">Illustrative data</div>}
       </section>
-      {daily.available ? (
-        <>
-          <div className="model-callout model-callout--performance">
-            <div><strong>{daily.methodology}</strong><p>{daily.detail}</p></div>
-          </div>
-          <section className="metric-strip metric-strip--compact">
-            <div className="metric"><span>Cumulative return</span><strong>{percent.format(latestDailyPoint?.cumulative_return ?? 0)}</strong><small>{daily.return_observations} daily returns</small></div>
-            <div className="metric"><span>Annualized volatility</span><strong>{daily.annualized_volatility == null ? "—" : percent.format(daily.annualized_volatility)}</strong><small>Validated daily series</small></div>
-            <div className="metric"><span>Maximum drawdown</span><strong>{daily.max_drawdown == null ? "—" : percent.format(daily.max_drawdown)}</strong><small>From the derived wealth index</small></div>
-            <div className="metric"><span>Flow-adjusted dates</span><strong>{daily.external_flow_dates}</strong><small>{daily.evidence_status === "modified_dietz_estimate" ? "Date-level estimates" : "No affected intervals"}</small></div>
-          </section>
-          <section className="section-block">
-            <div className="section-heading"><div><span>Daily history</span><h2>Cash-flow-adjusted portfolio growth</h2><p>{daily.start_date} through {daily.end_date}</p></div></div>
-            <DailyPerformanceChart data={data} />
-          </section>
-        </>
+      {daily.available && !data.tear_sheet.available ? (
+        <section className="locked-surface">
+          <LockKeyhole size={34} strokeWidth={1.5} />
+          <span>Strategy tear sheet unavailable</span>
+          <h2>The attached daily series did not pass tear-sheet validation.</h2>
+          <p>{data.tear_sheet.detail} Re-import reviewed evidence before relying on performance statistics.</p>
+          <button className="primary-button" onClick={onUpload}>Re-import reviewed evidence</button>
+        </section>
+      ) : daily.available ? (
+        <StrategyTearSheet data={data} />
       ) : monthly.available ? (
         <>
           <div className="model-callout model-callout--performance">

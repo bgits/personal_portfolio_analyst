@@ -93,6 +93,7 @@ requires the same explicit complete-flow-review attestation as the Codex harness
 | Proxy risk and transitions | Supported positive-value holdings |
 | Performance estimate | Valid contiguous monthly history |
 | Daily return history | Valid daily values, completed flow review, and no blocking issues |
+| Strategy tear sheet | Complete reviewed daily return history |
 | Verified performance | Not implemented; requires provider return or exact valuation evidence |
 | Tax-aware transition | Not implemented; requires lot-level cost basis |
 
@@ -118,6 +119,8 @@ requires the same explicit complete-flow-review attestation as the Codex harness
 - Standard synthetic Fidelity exports import without manual mapping.
 - Displayed market values reconcile to the normalized holdings sum.
 - Data and model limitations are adjacent to affected results.
+- The full strategy tear sheet appears only for complete reviewed daily returns and keeps
+  benchmark-, risk-free-, trade-, and exposure-dependent outputs visibly unavailable.
 - Risk targets are long-only and sum to one within numerical tolerance.
 - Performance never appears when history validation fails.
 - The complete repository passes `make check`.

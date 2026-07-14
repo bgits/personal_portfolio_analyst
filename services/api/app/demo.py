@@ -1,6 +1,15 @@
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
+from math import cos, sin
 
-from portfolio_analyst.types import HistoryPeriod, Holding, ValidationIssue
+from portfolio_analyst.analysis.daily_returns import calculate_daily_return_series
+from portfolio_analyst.types import (
+    DailyAccountValue,
+    DailyReturnSeries,
+    HistoryPeriod,
+    Holding,
+    ValidationIssue,
+)
 
 
 def demo_holdings() -> list[Holding]:
@@ -56,6 +65,47 @@ def demo_history() -> list[HistoryPeriod]:
         )
         for period_end, beginning, ending, contribution, withdrawal, benchmark in data
     ]
+
+
+def demo_daily_returns() -> DailyReturnSeries:
+    current_date = date(2023, 7, 3)
+    end_date = date(2026, 7, 10)
+    dates: list[date] = []
+    while current_date <= end_date:
+        if current_date.weekday() < 5:
+            dates.append(current_date)
+        current_date += timedelta(days=1)
+
+    wealth_path = [1.0]
+    for index in range(1, len(dates)):
+        return_value = 0.00042 + 0.0038 * sin(index * 0.19) + 0.0024 * cos(index * 0.047)
+        if 180 <= index < 198:
+            return_value -= 0.0065
+        if 430 <= index < 452:
+            return_value -= 0.008
+        if 650 <= index < 660:
+            return_value -= 0.005
+        wealth_path.append(wealth_path[-1] * (1.0 + return_value))
+
+    scale = 380_000 / wealth_path[-1]
+    values = [
+        DailyAccountValue(
+            valuation_date=valuation_date,
+            account_value=Decimal(f"{wealth * scale:.2f}"),
+        )
+        for valuation_date, wealth in zip(dates, wealth_path, strict=True)
+    ]
+    result = calculate_daily_return_series(values, [], flow_review_complete=True)
+    if not result.available:
+        raise RuntimeError("Synthetic daily return history failed deterministic validation")
+    return result.model_copy(
+        update={
+            "detail": (
+                "Synthetic illustrative history; no customer values or returns are used. "
+                + result.detail
+            )
+        }
+    )
 
 
 def demo_issues() -> list[ValidationIssue]:

@@ -14,6 +14,15 @@ CashFlowStatus = Literal[
 ]
 DailyPointEvidence = Literal["initial_value", "daily_valuation", "modified_dietz_estimate"]
 DailySeriesEvidence = Literal["unavailable", "cash_flow_reviewed", "modified_dietz_estimate"]
+TearSheetMetricFormat = Literal["percent", "ratio", "count", "days"]
+TearSheetMetricStatus = Literal[
+    "available",
+    "insufficient_history",
+    "missing_benchmark",
+    "missing_risk_free",
+    "missing_target",
+    "not_derivable",
+]
 
 
 class Holding(BaseModel):
@@ -172,6 +181,111 @@ class DailyReturnSeries(BaseModel):
     issues: list[ValidationIssue] = Field(default_factory=list)
 
 
+class TearSheetMetric(BaseModel):
+    key: str
+    label: str
+    group: str
+    value: float | None = None
+    format: TearSheetMetricFormat
+    status: TearSheetMetricStatus
+    detail: str
+
+
+class TearSheetTrailingReturn(BaseModel):
+    key: str
+    label: str
+    start_date: date | None = None
+    end_date: date | None = None
+    return_value: float | None = None
+    observations: int = 0
+    annualized: bool = False
+    status: TearSheetMetricStatus
+    detail: str
+
+
+class TearSheetDailyPoint(BaseModel):
+    valuation_date: date
+    cumulative_return: float
+    drawdown: float
+    rolling_return_252: float | None = None
+    rolling_volatility_63: float | None = None
+
+
+class TearSheetCalendarReturn(BaseModel):
+    period_end: date
+    year: int
+    month: int | None = None
+    return_value: float
+    observations: int
+    is_partial: bool
+
+
+class TearSheetDrawdownPeriod(BaseModel):
+    started: date
+    trough: date
+    recovered: date | None = None
+    depth: float
+    days_to_trough: int
+    recovery_days: int | None = None
+    total_days: int
+    ongoing: bool
+
+
+class TearSheetDistribution(BaseModel):
+    horizon: str
+    label: str
+    observations: int
+    status: Literal["available", "insufficient_history"]
+    detail: str
+    minimum: float | None = None
+    q1: float | None = None
+    median: float | None = None
+    q3: float | None = None
+    maximum: float | None = None
+
+
+class TearSheetHistogramBin(BaseModel):
+    lower_bound: float
+    upper_bound: float
+    count: int
+
+
+class TearSheetExtreme(BaseModel):
+    horizon: str
+    direction: Literal["best", "worst"]
+    period_end: date
+    return_value: float
+    is_partial: bool
+
+
+class TearSheetGate(BaseModel):
+    key: str
+    label: str
+    available: bool
+    detail: str
+    affected_metrics: list[str] = Field(default_factory=list)
+
+
+class StrategyTearSheet(BaseModel):
+    available: bool
+    evidence_status: DailySeriesEvidence
+    methodology: str
+    detail: str
+    start_date: date | None = None
+    end_date: date | None = None
+    observations: int = 0
+    metrics: list[TearSheetMetric] = Field(default_factory=list)
+    trailing_returns: list[TearSheetTrailingReturn] = Field(default_factory=list)
+    daily_points: list[TearSheetDailyPoint] = Field(default_factory=list)
+    monthly_returns: list[TearSheetCalendarReturn] = Field(default_factory=list)
+    annual_returns: list[TearSheetCalendarReturn] = Field(default_factory=list)
+    worst_drawdowns: list[TearSheetDrawdownPeriod] = Field(default_factory=list)
+    distributions: list[TearSheetDistribution] = Field(default_factory=list)
+    monthly_histogram: list[TearSheetHistogramBin] = Field(default_factory=list)
+    extremes: list[TearSheetExtreme] = Field(default_factory=list)
+    gates: list[TearSheetGate] = Field(default_factory=list)
+
+
 class DashboardData(BaseModel):
     portfolio: PortfolioRecord
     concentration: ConcentrationSummary
@@ -181,6 +295,7 @@ class DashboardData(BaseModel):
     optimizations: list[OptimizationResult]
     performance: PerformanceSummary
     daily_returns: DailyReturnSeries
+    tear_sheet: StrategyTearSheet
     capabilities: list[Capability]
     validation_issues: list[ValidationIssue]
     generated_at: datetime
