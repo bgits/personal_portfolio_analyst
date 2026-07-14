@@ -1142,7 +1142,7 @@ td span {
   display: grid;
   justify-items: center;
   margin: 12px 0;
-  padding: 24px;
+  padding: 18px 24px;
   border: 1px dashed #a7aaa4;
   border-radius: 10px;
   color: var(--muted);
@@ -1178,9 +1178,23 @@ td span {
   opacity: 0;
 }
 
-.file-drop--optional {
-  padding: 18px;
-  border-style: solid;
+.review-attestation {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  align-items: start;
+  gap: 10px;
+  margin: 16px 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.review-attestation input {
+  width: 14px;
+  height: 14px;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
 }
 
 .privacy-note {

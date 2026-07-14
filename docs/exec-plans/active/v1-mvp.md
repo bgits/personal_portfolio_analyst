@@ -96,7 +96,10 @@ working surface.
   estimate pending provider reconciliation.
 - 2026-07-13: Added a Codex-first Fidelity setup path: a private positions-export skill,
   guarded localhost import, normalized daily-series persistence, and dashboard rendering.
-  Manual positions/monthly-history upload remains a separately labeled fallback.
+  Manual upload initially remained a separately labeled positions/monthly-history fallback.
+- 2026-07-14: Aligned manual setup with the Codex contract: the dashboard now requires
+  positions, daily account values, reviewed cash flows, and explicit review confirmation,
+  then stores normalized holdings and the derived daily series through the local API.
 
 ## Validation commands
 

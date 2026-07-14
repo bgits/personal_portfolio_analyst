@@ -6,7 +6,12 @@ interface UploadDialogProps {
   busy: boolean;
   error: string | null;
   onClose: () => void;
-  onImport: (name: string, positions: File, history?: File) => Promise<void>;
+  onImport: (
+    name: string,
+    positions: File,
+    accountValues: File,
+    cashFlows: File,
+  ) => Promise<void>;
 }
 
 function codexSetupPrompt(name: string): string {
@@ -16,14 +21,20 @@ function codexSetupPrompt(name: string): string {
 export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDialogProps) {
   const [name, setName] = useState("");
   const [positions, setPositions] = useState<File>();
-  const [history, setHistory] = useState<File>();
-  const [mode, setMode] = useState<"codex" | "manual">("codex");
+  const [accountValues, setAccountValues] = useState<File>();
+  const [cashFlows, setCashFlows] = useState<File>();
+  const [flowReviewComplete, setFlowReviewComplete] = useState(false);
+  const [mode, setMode] = useState<"codex" | "manual">("manual");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
 
   useEffect(() => {
     if (open) {
-      setMode("codex");
+      setMode("manual");
       setCopyStatus("idle");
+      setPositions(undefined);
+      setAccountValues(undefined);
+      setCashFlows(undefined);
+      setFlowReviewComplete(false);
     }
   }, [open]);
 
@@ -54,15 +65,15 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
           <input value={name} onChange={(event) => { setName(event.target.value); setCopyStatus("idle"); }} placeholder="e.g. Joint brokerage" />
         </label>
         <div className="setup-mode" role="tablist" aria-label="Account setup method">
-          <button role="tab" aria-selected={mode === "codex"} className={mode === "codex" ? "active" : ""} onClick={() => setMode("codex")}>Use Codex</button>
           <button role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "active" : ""} onClick={() => setMode("manual")}>Import files manually</button>
+          <button role="tab" aria-selected={mode === "codex"} className={mode === "codex" ? "active" : ""} onClick={() => setMode("codex")}>Use Codex</button>
         </div>
 
         {mode === "codex" ? (
           <div className="codex-setup-path">
             <div className="codex-setup-heading">
               <Bot size={24} />
-              <div><strong>Codex workflow</strong><span>Recommended for daily returns</span></div>
+              <div><strong>Codex workflow</strong><span>Guided Fidelity collection</span></div>
             </div>
             <p>Codex works from your signed-in Fidelity tab and attaches the result only after every evidence gate passes.</p>
             <ol className="setup-steps">
@@ -83,24 +94,38 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
           </div>
         ) : (
           <div className="manual-setup-path">
-            <p className="manual-boundary"><strong>Snapshot and monthly estimate only.</strong> Manual files do not create the reviewed daily return series.</p>
+            <p className="manual-boundary"><strong>Recommended setup: upload the three-part evidence bundle.</strong> The API validates it atomically and stores normalized holdings plus the derived daily series.</p>
             <label className="file-drop">
               <FileSpreadsheet size={24} />
               <strong>{positions?.name ?? "Positions CSV"}</strong>
-              <span>Required · Fidelity Portfolio Positions download</span>
+              <span>1 of 3 · Fidelity Portfolio Positions download</span>
               <input type="file" accept=".csv,text/csv" onChange={(event) => setPositions(event.target.files?.[0])} />
             </label>
-            <label className="file-drop file-drop--optional">
+            <label className="file-drop">
               <FileSpreadsheet size={22} />
-              <strong>{history?.name ?? "Monthly history CSV"}</strong>
-              <span>Optional · unlocks a Modified Dietz estimate</span>
-              <input type="file" accept=".csv,text/csv" onChange={(event) => setHistory(event.target.files?.[0])} />
+              <strong>{accountValues?.name ?? "Daily account values CSV"}</strong>
+              <span>2 of 3 · date, account_value from BalanceHistory</span>
+              <input type="file" accept=".csv,text/csv" onChange={(event) => setAccountValues(event.target.files?.[0])} />
+            </label>
+            <label className="file-drop">
+              <FileSpreadsheet size={22} />
+              <strong>{cashFlows?.name ?? "Reviewed cash flows CSV"}</strong>
+              <span>3 of 3 · normalized Activity &amp; Orders candidates</span>
+              <input type="file" accept=".csv,text/csv" onChange={(event) => setCashFlows(event.target.files?.[0])} />
+            </label>
+            <label className="review-attestation">
+              <input
+                type="checkbox"
+                checked={flowReviewComplete}
+                onChange={(event) => setFlowReviewComplete(event.target.checked)}
+              />
+              <span>I reviewed every cash-flow candidate and confirmed complete activity coverage for this account and date range.</span>
             </label>
             {error && <p className="dialog-error">{error}</p>}
             <button
               className="primary-button primary-button--wide"
-              disabled={busy || !positions || !name.trim()}
-              onClick={() => positions && onImport(name.trim(), positions, history)}
+              disabled={busy || !positions || !accountValues || !cashFlows || !flowReviewComplete || !name.trim()}
+              onClick={() => positions && accountValues && cashFlows && onImport(name.trim(), positions, accountValues, cashFlows)}
             >
               <Upload size={17} />
               {busy ? "Validating files…" : "Import files"}
@@ -109,7 +134,7 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
         )}
         <div className="privacy-note setup-privacy-note">
           <LockKeyhole size={17} />
-          <span>Raw uploads are parsed in memory and not saved. Normalized analysis stays in this local workspace.</span>
+          <span>Raw uploads are parsed in memory and discarded. Normalized holdings and derived analysis stay in local SQLite.</span>
         </div>
       </section>
     </div>

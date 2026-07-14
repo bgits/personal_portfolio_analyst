@@ -13,6 +13,7 @@ flowchart LR
     CODEX --> CSV["Private positions CSV"]
     CODEX --> DAILY["Private daily account values"]
     CODEX --> FLOWS["Reviewed external-flow candidates"]
+    MANUAL["Manual three-file upload"] --> INGEST
     CSV --> INGEST["Typed ingestion boundary"]
     HISTORY["Optional monthly history CSV"] --> INGEST
     DAILY --> INGEST

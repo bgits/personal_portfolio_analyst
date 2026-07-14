@@ -56,8 +56,8 @@ Authenticated Fidelity tab
 - [x] Add a guarded `make codex-import` entrypoint and a local API endpoint accepting the
   three validated CSV legs plus an explicit flow-review attestation.
 - [x] Persist the validated daily return series and project it through the dashboard API.
-- [x] Make the Codex workflow the recommended account-setup path while retaining manual
-  positions/monthly-history import as a fallback.
+- [x] Make manual three-file upload the recommended default setup path while retaining the
+  Codex workflow as the guided evidence-collection option.
 - [x] Render daily return evidence, methodology, coverage, volatility, and drawdown in the
   Performance and Data & Methodology views.
 - [x] Add synthetic skill, API, repository, analytics, and frontend coverage.
@@ -73,9 +73,9 @@ Authenticated Fidelity tab
   but no raw upload, source transaction description, or account identifier.
 - The dashboard distinguishes cash-flow-reviewed daily valuation returns from daily
   Modified Dietz estimates and never labels either as verified TWR.
-- The account setup dialog defaults to Codex, explains the evidence steps, and provides a
-  copyable deterministic prompt. Manual import remains available without being presented
-  as equivalent to the daily-return workflow.
+- The account setup dialog defaults to the recommended manual import path for positions,
+  daily account values, and reviewed cash flows. The Codex tab remains available with its
+  evidence steps and copyable deterministic prompt.
 - All committed financial data is synthetic and `make check` passes.
 
 ## Decision log
@@ -89,6 +89,10 @@ Authenticated Fidelity tab
   only privacy-minimized counts, date ranges, issue codes, and readiness status.
 - 2026-07-13: Persist normalized daily return points because they are required to render
   the local dashboard; never persist raw Fidelity uploads.
+- 2026-07-14: Give the manual setup tab the same three-file evidence contract as the Codex
+  prompt. Keep separate API provenance labels while sharing validation and SQLite storage.
+- 2026-07-14: Make manual three-file upload the recommended and default setup tab; retain
+  Codex as the guided collection alternative.
 - 2026-07-13: Temporarily exclude an unvalued nine-character CUSIP-like position with a
   disclosed warning. Never infer its value or treat it as zero; other unvalued symbol-like
   rows remain blocking.
@@ -120,6 +124,10 @@ Authenticated Fidelity tab
   with no declared gaps or overlaps. Normalized 2,060 unique activity records. Exact
   zero-amount administrative entries are now omitted; four non-zero candidates remain for
   account-boundary review.
+- 2026-07-14: Replaced the stale positions/monthly-history manual form with required
+  positions, daily account values, and reviewed cash-flow uploads. Added a required review
+  attestation, a dedicated manual-evidence API route, manual provenance, and persistence
+  coverage while continuing to discard raw files.
 
 ## Validation commands
 

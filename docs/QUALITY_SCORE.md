@@ -9,7 +9,7 @@ Updated: 2026-07-13
 | Data quality | B | Typed issues, duplicate and continuity checks, capability gates | Add statement PDF fixtures |
 | Analytics | B | Tested deterministic proxy risk and three risk-first comparisons | Add licensed market-history adapter |
 | Performance | B | Monthly estimates plus an API-gated, persisted daily NAV/flow series | Add risk-free input and a provider-return path |
-| Dashboard | B | Five-view responsive surface, Codex-first setup, daily performance, and print mode | Cross-browser and accessibility audit |
+| Dashboard | B | Five-view responsive surface, manual-first setup, daily performance, and print mode | Cross-browser and accessibility audit |
 | Security | C | Local-first, raw uploads discarded | Required auth and tenant controls before hosting |
 | Reports | C | Print-ready dashboard | Server-side PDF artifact generation |
 
