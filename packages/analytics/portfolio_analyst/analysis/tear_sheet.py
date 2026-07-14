@@ -3,10 +3,14 @@ from statistics import fmean, stdev
 
 import numpy as np
 
-from portfolio_analyst.analysis.return_conventions import MINIMUM_VOLATILITY_OBSERVATIONS
+from portfolio_analyst.analysis.return_conventions import (
+    ASSUMED_ANNUAL_RISK_FREE_RATE,
+    MINIMUM_VOLATILITY_OBSERVATIONS,
+)
 from portfolio_analyst.analysis.tear_sheet_metrics import (
     MINIMUM_TAIL_OBSERVATIONS,
     available_or_insufficient,
+    build_assumed_risk_free_metrics,
     build_period_metrics,
     metric,
     sample_excess_kurtosis,
@@ -49,9 +53,13 @@ def _gates(daily_available: bool) -> list[TearSheetGate]:
         ),
         TearSheetGate(
             key="risk_free",
-            label="Aligned daily risk-free returns",
-            available=False,
-            detail="No aligned daily risk-free series is attached; a zero rate is not assumed.",
+            label="Fixed 4% annual risk-free assumption",
+            available=True,
+            detail=(
+                f"Uses {ASSUMED_ANNUAL_RISK_FREE_RATE:.2%} annual effective, converted "
+                "geometrically to 252 daily return periods. This is an assumption, not "
+                "sourced market data."
+            ),
             affected_metrics=[
                 "sharpe",
                 "probabilistic_sharpe",
@@ -407,6 +415,7 @@ def calculate_strategy_tear_sheet(series: DailyReturnSeries) -> StrategyTearShee
             complete_yearly,
         )
     )
+    metrics.extend(build_assumed_risk_free_metrics(daily_values))
     metrics.extend(unavailable_input_metrics())
 
     distributions = [

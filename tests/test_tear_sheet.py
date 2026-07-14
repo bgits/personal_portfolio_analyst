@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 from math import prod, sqrt
-from statistics import stdev
+from statistics import fmean, stdev
 
 import pytest
 from app.demo import demo_daily_returns
@@ -49,6 +49,13 @@ def test_strategy_tear_sheet_builds_consistent_full_projection() -> None:
     elapsed_days = (series.end_date - series.start_date).days  # type: ignore[operator]
     expected_total = prod(1 + value for value in daily_values) - 1
     expected_cagr = (1 + expected_total) ** (365.2425 / elapsed_days) - 1
+    daily_risk_free = (1.04 ** (1 / 252)) - 1
+    excess_returns = [value - daily_risk_free for value in daily_values]
+    expected_sharpe = fmean(excess_returns) / stdev(excess_returns) * sqrt(252)
+    rolling_excess_returns = [value - daily_risk_free for value in daily_values[-252:]]
+    expected_rolling_sharpe = (
+        fmean(rolling_excess_returns) / stdev(rolling_excess_returns) * sqrt(252)
+    )
 
     assert result.available is True
     assert result.evidence_status == series.evidence_status
@@ -56,6 +63,14 @@ def test_strategy_tear_sheet_builds_consistent_full_projection() -> None:
     assert metrics["cumulative_return"].value == pytest.approx(expected_total)
     assert metrics["cagr"].value == pytest.approx(expected_cagr)
     assert metrics["annualized_volatility"].value == pytest.approx(stdev(daily_values) * sqrt(252))
+    assert metrics["risk_free_rate_assumption"].value == pytest.approx(0.04)
+    assert metrics["sharpe"].status == "available"
+    assert metrics["sharpe"].value == pytest.approx(expected_sharpe)
+    assert metrics["probabilistic_sharpe"].status == "available"
+    assert metrics["probabilistic_sharpe"].value is not None
+    assert 0 <= metrics["probabilistic_sharpe"].value <= 1
+    assert metrics["rolling_sharpe"].status == "available"
+    assert metrics["rolling_sharpe"].value == pytest.approx(expected_rolling_sharpe)
     assert len(result.daily_points) == series.observations
     assert result.daily_points[-1].rolling_return_252 == pytest.approx(
         prod(1 + value for value in daily_values[-252:]) - 1
@@ -145,23 +160,27 @@ def test_period_statistics_exclude_zero_returns_and_never_claim_trades() -> None
     assert positive_metrics["profit_factor"].status == "not_derivable"
 
 
-def test_missing_input_metrics_and_gates_remain_explicit() -> None:
+def test_assumed_risk_free_and_missing_input_gates_remain_explicit() -> None:
     series = _series_from_returns(date(2026, 1, 1), ["0.01", "-0.005", "0.002"])
 
     result = calculate_strategy_tear_sheet(series)
     metrics = _metrics(result)
     gates = {gate.key: gate for gate in result.gates}
 
-    assert metrics["sharpe"].status == "missing_risk_free"
-    assert metrics["rolling_sharpe"].status == "missing_risk_free"
+    assert metrics["risk_free_rate_assumption"].value == pytest.approx(0.04)
+    assert metrics["sharpe"].status == "insufficient_history"
+    assert metrics["probabilistic_sharpe"].status == "insufficient_history"
+    assert metrics["rolling_sharpe"].status == "insufficient_history"
     assert metrics["sortino"].status == "missing_target"
     assert metrics["rolling_sortino"].status == "missing_target"
     assert metrics["beta"].status == "missing_benchmark"
     assert metrics["rolling_beta"].status == "missing_benchmark"
-    assert "risk-free" in metrics["treynor_ratio"].detail
+    assert "fixed 4.00%" in metrics["treynor_ratio"].detail
     assert metrics["time_in_market"].status == "not_derivable"
     assert gates["daily_series"].available is True
-    assert gates["risk_free"].available is False
+    assert gates["risk_free"].available is True
+    assert "4.00%" in gates["risk_free"].detail
+    assert "assumption" in gates["risk_free"].detail
     assert "treynor_ratio" in gates["risk_free"].affected_metrics
     assert gates["target_return"].available is False
     assert gates["benchmark"].available is False

@@ -44,7 +44,7 @@ export function DataPage({ data }: { data: DashboardData }) {
       </section>
       <section className="methodology-footer">
         <strong>Methodology boundary</strong>
-        <p>Risk is modeled from type-level volatility priors and regularized correlations. Performance is a Modified Dietz estimate when supplied. Maximum-Sharpe, verified TWR, tax-lot optimization, and trade execution are outside V1.</p>
+        <p>Risk is modeled from type-level volatility priors and regularized correlations. Performance is a Modified Dietz estimate when supplied. Sharpe-family metrics use a fixed 4% annual effective risk-free assumption, not sourced market data. Maximum-Sharpe optimization, verified TWR, tax-lot optimization, and trade execution are outside V1.</p>
       </section>
     </div>
   );

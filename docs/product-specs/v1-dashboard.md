@@ -119,8 +119,9 @@ requires the same explicit complete-flow-review attestation as the Codex harness
 - Standard synthetic Fidelity exports import without manual mapping.
 - Displayed market values reconcile to the normalized holdings sum.
 - Data and model limitations are adjacent to affected results.
-- The full strategy tear sheet appears only for complete reviewed daily returns and keeps
-  benchmark-, risk-free-, trade-, and exposure-dependent outputs visibly unavailable.
+- The full strategy tear sheet appears only for complete reviewed daily returns. Sharpe-
+  family metrics visibly disclose the fixed 4.00% annual effective risk-free assumption;
+  benchmark-, target-return-, trade-, and exposure-dependent outputs remain unavailable.
 - Risk targets are long-only and sum to one within numerical tolerance.
 - Performance never appears when history validation fails.
 - The complete repository passes `make check`.

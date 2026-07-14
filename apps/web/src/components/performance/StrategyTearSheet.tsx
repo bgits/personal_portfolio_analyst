@@ -225,7 +225,7 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
         </section>
         <footer className="methodology-footer tear-sheet-footer">
           <strong>Methodology boundary</strong>
-          <p><b>{report.methodology}.</b> {report.detail} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Benchmark-, risk-free-, target-return-, trade-, and exposure-dependent results remain unavailable until their typed evidence is attached.</p>
+          <p><b>{report.methodology}.</b> {report.detail} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Sharpe-family metrics use the disclosed fixed 4% annual effective risk-free assumption. Benchmark-, target-return-, trade-, and exposure-dependent results remain unavailable until their typed evidence is attached.</p>
         </footer>
       </section>
     </div>
