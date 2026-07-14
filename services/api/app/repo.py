@@ -4,7 +4,14 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from portfolio_analyst.types import HistoryPeriod, Holding, PortfolioRecord, ValidationIssue
+from portfolio_analyst.types import (
+    DailyReturnPoint,
+    DailyReturnSeries,
+    HistoryPeriod,
+    Holding,
+    PortfolioRecord,
+    ValidationIssue,
+)
 
 
 class PortfolioRepository:
@@ -67,8 +74,34 @@ class PortfolioRepository:
                     field TEXT,
                     row_number INTEGER
                 );
+                CREATE TABLE IF NOT EXISTS daily_return_series (
+                    portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
+                    evidence_status TEXT NOT NULL,
+                    methodology TEXT NOT NULL,
+                    detail TEXT NOT NULL,
+                    observations INTEGER NOT NULL,
+                    return_observations INTEGER NOT NULL,
+                    external_flow_dates INTEGER NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    annualized_volatility REAL,
+                    max_drawdown REAL
+                );
+                CREATE TABLE IF NOT EXISTS daily_return_points (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                    valuation_date TEXT NOT NULL,
+                    account_value TEXT NOT NULL,
+                    external_flow TEXT NOT NULL,
+                    daily_return REAL,
+                    cumulative_return REAL NOT NULL,
+                    evidence_status TEXT NOT NULL,
+                    UNIQUE(portfolio_id, valuation_date)
+                );
                 CREATE INDEX IF NOT EXISTS holdings_portfolio_idx ON holdings(portfolio_id);
                 CREATE INDEX IF NOT EXISTS history_portfolio_idx ON history_periods(portfolio_id);
+                CREATE INDEX IF NOT EXISTS daily_return_points_portfolio_idx
+                    ON daily_return_points(portfolio_id, valuation_date);
                 """
             )
 
@@ -81,6 +114,7 @@ class PortfolioRepository:
         history: list[HistoryPeriod],
         issues: list[ValidationIssue],
         *,
+        daily_returns: DailyReturnSeries | None = None,
         is_demo: bool = False,
     ) -> PortfolioRecord:
         record = PortfolioRecord(
@@ -159,6 +193,51 @@ class PortfolioRepository:
                     for item in issues
                 ],
             )
+            if daily_returns and daily_returns.available:
+                if not daily_returns.start_date or not daily_returns.end_date:
+                    raise ValueError("Available daily returns require a date range")
+                connection.execute(
+                    """
+                    INSERT INTO daily_return_series (
+                        portfolio_id, evidence_status, methodology, detail, observations,
+                        return_observations, external_flow_dates, start_date, end_date,
+                        annualized_volatility, max_drawdown
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        record.id,
+                        daily_returns.evidence_status,
+                        daily_returns.methodology,
+                        daily_returns.detail,
+                        daily_returns.observations,
+                        daily_returns.return_observations,
+                        daily_returns.external_flow_dates,
+                        daily_returns.start_date.isoformat(),
+                        daily_returns.end_date.isoformat(),
+                        daily_returns.annualized_volatility,
+                        daily_returns.max_drawdown,
+                    ),
+                )
+                connection.executemany(
+                    """
+                    INSERT INTO daily_return_points (
+                        portfolio_id, valuation_date, account_value, external_flow,
+                        daily_return, cumulative_return, evidence_status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    [
+                        (
+                            record.id,
+                            point.valuation_date.isoformat(),
+                            format(point.account_value, "f"),
+                            format(point.external_flow, "f"),
+                            point.daily_return,
+                            point.cumulative_return,
+                            point.evidence_status,
+                        )
+                        for point in daily_returns.points
+                    ],
+                )
         return record
 
     def list_portfolios(self) -> list[PortfolioRecord]:
@@ -232,6 +311,45 @@ class PortfolioRepository:
             )
             for row in rows
         ]
+
+    def get_daily_returns(self, portfolio_id: str) -> DailyReturnSeries | None:
+        with self._connect() as connection:
+            summary = connection.execute(
+                "SELECT * FROM daily_return_series WHERE portfolio_id = ?", (portfolio_id,)
+            ).fetchone()
+            if summary is None:
+                return None
+            rows = connection.execute(
+                """
+                SELECT * FROM daily_return_points
+                WHERE portfolio_id = ? ORDER BY valuation_date
+                """,
+                (portfolio_id,),
+            ).fetchall()
+        return DailyReturnSeries(
+            available=True,
+            evidence_status=summary["evidence_status"],
+            methodology=summary["methodology"],
+            detail=summary["detail"],
+            observations=summary["observations"],
+            return_observations=summary["return_observations"],
+            external_flow_dates=summary["external_flow_dates"],
+            start_date=date.fromisoformat(summary["start_date"]),
+            end_date=date.fromisoformat(summary["end_date"]),
+            annualized_volatility=summary["annualized_volatility"],
+            max_drawdown=summary["max_drawdown"],
+            points=[
+                DailyReturnPoint(
+                    valuation_date=date.fromisoformat(row["valuation_date"]),
+                    account_value=row["account_value"],
+                    external_flow=row["external_flow"],
+                    daily_return=row["daily_return"],
+                    cumulative_return=row["cumulative_return"],
+                    evidence_status=row["evidence_status"],
+                )
+                for row in rows
+            ],
+        )
 
     @staticmethod
     def _portfolio(row: sqlite3.Row) -> PortfolioRecord:

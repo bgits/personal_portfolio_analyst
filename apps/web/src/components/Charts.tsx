@@ -125,3 +125,37 @@ export function PerformanceChart({ data }: { data: DashboardData }) {
     </div>
   );
 }
+
+export function DailyPerformanceChart({ data }: { data: DashboardData }) {
+  const start = data.daily_returns.start_date ? new Date(`${data.daily_returns.start_date}T12:00:00`) : null;
+  const end = data.daily_returns.end_date ? new Date(`${data.daily_returns.end_date}T12:00:00`) : null;
+  const shortRange = Boolean(start && end && end.getTime() - start.getTime() <= 120 * 86_400_000);
+  const rows = data.daily_returns.points.map((point) => ({
+    date: new Date(`${point.valuation_date}T12:00:00`).toLocaleDateString("en-US", {
+      month: "short",
+      ...(shortRange ? { day: "numeric" } : { year: "2-digit" }),
+    }),
+    portfolio: point.cumulative_return,
+    evidence: point.evidence_status,
+  }));
+  return (
+    <div className="chart-frame" aria-label="Cash-flow-adjusted cumulative daily performance">
+      <ResponsiveContainer width="100%" height={360}>
+        <LineChart data={rows} margin={{ left: 0, right: 24 }}>
+          <CartesianGrid vertical={false} stroke="#e2ded3" />
+          <XAxis dataKey="date" axisLine={false} tickLine={false} minTickGap={36} />
+          <YAxis tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
+          <Tooltip formatter={(value) => percent.format(Number(value))} />
+          <Line
+            name="Portfolio"
+            type="monotone"
+            dataKey="portfolio"
+            stroke="#0d766e"
+            strokeWidth={3}
+            dot={false}
+          />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

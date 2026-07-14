@@ -11,6 +11,7 @@ source-of-truth document needed for the task.
 - Security and financial-data rules: `docs/SECURITY.md`
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
+- Codex-led Fidelity import plan: `docs/exec-plans/active/codex-fidelity-import.md`
 - Current quality assessment: `docs/QUALITY_SCORE.md`
 - Harness-engineering mapping: `docs/references/harness-engineering.md`
 
@@ -34,6 +35,7 @@ untrusted file shapes at the ingestion boundary before analysis.
 
 - `make setup`: install Python and web dependencies
 - `make dev`: start API and web development servers
+- `make codex-import`: attach Codex-prepared Fidelity evidence to the local dashboard
 - `make test`: run Python and web tests
 - `make lint`: run Ruff, TypeScript, ESLint, and repository checks
 - `make check`: run the complete local validation harness

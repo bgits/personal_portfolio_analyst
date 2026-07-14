@@ -12,6 +12,8 @@ owns the decision you need.
 - `PLANS.md`: how execution plans are written and maintained
 - `exec-plans/active/v1-mvp.md`: current implementation plan
 - `exec-plans/active/daily-return-etl.md`: daily account-return ETL implementation plan
+- `exec-plans/active/codex-fidelity-import.md`: Codex-led Fidelity collection and local
+  dashboard handoff plan
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/joint-wros-methodology.md`: provenance of the initial research

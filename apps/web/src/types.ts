@@ -72,6 +72,31 @@ export interface PerformancePoint {
   benchmark_cumulative_return: number | null;
 }
 
+export interface DailyReturnPoint {
+  valuation_date: string;
+  account_value: string | number;
+  external_flow: string | number;
+  daily_return: number | null;
+  cumulative_return: number;
+  evidence_status: "initial_value" | "daily_valuation" | "modified_dietz_estimate";
+}
+
+export interface DailyReturnSeries {
+  available: boolean;
+  evidence_status: "unavailable" | "cash_flow_reviewed" | "modified_dietz_estimate";
+  methodology: string;
+  detail: string;
+  observations: number;
+  return_observations: number;
+  external_flow_dates: number;
+  start_date: string | null;
+  end_date: string | null;
+  annualized_volatility: number | null;
+  max_drawdown: number | null;
+  points: DailyReturnPoint[];
+  issues: ValidationIssue[];
+}
+
 export interface DashboardData {
   portfolio: PortfolioRecord;
   concentration: {
@@ -105,6 +130,7 @@ export interface DashboardData {
     benchmark_return: number | null;
     points: PerformancePoint[];
   };
+  daily_returns: DailyReturnSeries;
   capabilities: Capability[];
   validation_issues: ValidationIssue[];
   generated_at: string;

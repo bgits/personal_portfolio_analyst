@@ -15,6 +15,7 @@ from portfolio_analyst.types import (
     AllocationSlice,
     Capability,
     ConcentrationSummary,
+    DailyReturnSeries,
     DashboardData,
     HistoryPeriod,
     Holding,
@@ -66,6 +67,7 @@ def build_dashboard(
     holdings: list[Holding],
     history: list[HistoryPeriod],
     issues: list[ValidationIssue],
+    daily_returns: DailyReturnSeries | None = None,
 ) -> DashboardData:
     positive = [item for item in holdings if item.market_value > 0]
     total_value = sum(item.market_value for item in positive)
@@ -145,6 +147,12 @@ def build_dashboard(
         issue.severity in {"critical", "high"} for issue in issues if "history" in issue.code
     )
     performance = calculate_performance(history, blocking_history)
+    daily_returns = daily_returns or DailyReturnSeries(
+        available=False,
+        evidence_status="unavailable",
+        methodology="Unavailable",
+        detail="No validated daily return history is attached to this account.",
+    )
     capabilities = [
         Capability(
             key="snapshot",
@@ -166,6 +174,19 @@ def build_dashboard(
             available=performance.available,
             status=performance.methodology,
             detail=performance.detail,
+        ),
+        Capability(
+            key="daily_returns",
+            label="Daily returns",
+            available=daily_returns.available,
+            status=(
+                "Modified Dietz estimate"
+                if daily_returns.evidence_status == "modified_dietz_estimate"
+                else "Cash-flow reviewed"
+                if daily_returns.available
+                else "Needs Codex ETL"
+            ),
+            detail=daily_returns.detail,
         ),
         Capability(
             key="tax",
@@ -190,6 +211,7 @@ def build_dashboard(
         allocation=allocation,
         optimizations=optimization_results,
         performance=performance,
+        daily_returns=daily_returns,
         capabilities=capabilities,
         validation_issues=issues,
         generated_at=datetime.now(UTC),

@@ -9,10 +9,14 @@ package, and returns a dashboard projection.
 
 ```mermaid
 flowchart LR
-    CSV["Fidelity positions CSV"] --> INGEST["Typed ingestion boundary"]
+    CHROME["Signed-in Fidelity tab"] --> CODEX["Codex Fidelity skills"]
+    CODEX --> CSV["Private positions CSV"]
+    CODEX --> DAILY["Private daily account values"]
+    CODEX --> FLOWS["Reviewed external-flow candidates"]
+    CSV --> INGEST["Typed ingestion boundary"]
     HISTORY["Optional monthly history CSV"] --> INGEST
-    DAILY["Optional daily account values"] --> INGEST
-    FLOWS["Reviewed external-flow candidates"] --> INGEST
+    DAILY --> INGEST
+    FLOWS --> INGEST
     INGEST --> QUALITY["Validation and capability gates"]
     QUALITY --> SQLITE["SQLite normalized state"]
     SQLITE --> ANALYTICS["Deterministic analytics"]
@@ -39,6 +43,8 @@ The structural rule is checked by `scripts/check_architecture.py`.
 
 - SQLite is the V1 system of record for normalized portfolios and analysis inputs.
 - Raw uploads are parsed in memory and discarded.
+- Validated daily return summaries and points may be stored after the complete Codex import
+  passes; raw positions, BalanceHistory responses, and activity exports are not stored.
 - Large future market histories belong in partitioned Parquet files, queried by
   the analytics layer through a provider adapter.
 - Database access is centralized in the API process and uses short transactions.

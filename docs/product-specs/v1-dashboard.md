@@ -2,9 +2,10 @@
 
 ## Outcome
 
-A user can upload a supported Fidelity positions export and reach a trustworthy,
-visually clear portfolio overview in under five minutes. Optional monthly history
-unlocks explicitly labeled performance estimates.
+A user can either ask Codex to collect and validate Fidelity evidence or manually upload
+a supported positions export, then reach a trustworthy, visually clear portfolio overview.
+The Codex-led path can attach cash-flow-reviewed daily returns; optional manual monthly
+history unlocks a separately labeled performance estimate.
 
 ## Supported V1 accounts and holdings
 
@@ -36,9 +37,11 @@ Optional columns:
 
 History produces Modified Dietz estimates. It does not claim exact TWR.
 
-### Optional local daily-return ETL
+### Codex-led daily-return setup
 
-The operator CLI accepts a validated daily account-value CSV with:
+Codex uses the repo-scoped Fidelity positions, BalanceHistory, and activity skills to
+produce three private inputs. The local import harness accepts a current positions CSV and
+a validated daily account-value CSV with:
 
 `date, account_value`
 
@@ -52,8 +55,11 @@ the complete activity period has been reviewed. No-flow dates use daily valuatio
 returns. Dated external flows use a daily Modified Dietz estimate unless valuations
 immediately around the flow are available.
 
-This operator ETL writes private local CSV output; it is not yet exposed through the
-dashboard upload flow.
+The guarded `make codex-import` target sends the three files to the localhost API. The API
+parses them in memory, recalculates the series, rejects any blocking issue atomically, and
+persists normalized holdings plus the validated derived daily series. The dashboard setup
+dialog provides a deterministic Codex prompt; manual upload remains a snapshot/monthly-
+estimate fallback.
 
 ## Capability gates
 

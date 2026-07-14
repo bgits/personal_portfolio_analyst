@@ -7,7 +7,7 @@ import {
   Printer,
   RefreshCcw,
   Scale,
-  Upload,
+  Plus,
   X,
 } from "lucide-react";
 import type { PropsWithChildren } from "react";
@@ -115,8 +115,8 @@ export function Shell({
               Print report
             </button>
             <button className="primary-button" onClick={onUpload}>
-              <Upload size={17} />
-              Import account
+              <Plus size={17} />
+              Set up account
             </button>
           </div>
         </header>
