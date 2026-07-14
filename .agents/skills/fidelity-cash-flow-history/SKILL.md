@@ -36,7 +36,9 @@ next_end   = min(next_start + 364 calendar days, target_end)
 For each window:
 
 1. Open the time filter and select **Custom**.
-2. Fill the date inputs `#input-from-date` and `#input-to-date` with ISO dates.
+2. Fill the ISO dates using the `From date*` and `To date*` labels. The current UI may
+   expose `#input-from-date` and `#input-to-date`, but label-based targeting is more stable
+   after reopening the filter.
 3. Apply the range and verify both the displayed filter and loaded record count.
 4. Leave all activity categories enabled; classification happens after export.
 5. Select **Download** and then **Download as CSV**.
@@ -49,7 +51,7 @@ Downloading a CSV is read-only account access. Never open transfer or trade acti
 Run:
 
 ```bash
-python scripts/normalize_activity_cash_flows.py \
+python .agents/skills/fidelity-cash-flow-history/scripts/normalize_activity_cash_flows.py \
   Fidelity_Activity_2024-01-01_to_2024-12-30.csv \
   Fidelity_Activity_2024-12-31_to_2025-12-30.csv \
   --expected-start 2024-01-01 \
@@ -69,6 +71,7 @@ The parser:
 - redacts account-like tokens from the action text;
 - writes only candidate rows with owner-only permissions;
 - emits diagnostics without paths, account metadata, descriptions, or dollar amounts.
+- omits exact zero-amount administrative activity because it cannot affect a return.
 
 Read [references/fidelity-activity-export.md](references/fidelity-activity-export.md) when changing the UI steps, schema, or classification rules.
 
@@ -88,7 +91,7 @@ Do not infer a zero-flow period merely because the explicit-flow output is empty
 After changes, run:
 
 ```bash
-python scripts/test_normalize_activity_cash_flows.py
+python .agents/skills/fidelity-cash-flow-history/scripts/test_normalize_activity_cash_flows.py
 ```
 
 Keep every committed test synthetic and free of account identifiers.

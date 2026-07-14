@@ -166,6 +166,9 @@ def matches_any(action: str, patterns: Iterable[re.Pattern[str]]) -> bool:
 
 
 def classify(record: ActivityRecord) -> Candidate | None:
+    if record.amount == Decimal(0):
+        return None
+
     incoming = matches_any(record.action, INCOMING_PATTERNS)
     outgoing = matches_any(record.action, OUTGOING_PATTERNS)
 

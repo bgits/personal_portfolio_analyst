@@ -1,6 +1,6 @@
 # Codex-led Fidelity account setup
 
-Status: Implemented; awaiting live Fidelity UI validation
+Status: Implemented; live Fidelity evidence captured, cash-flow review pending
 Started: 2026-07-13
 
 ## Outcome
@@ -89,6 +89,9 @@ Authenticated Fidelity tab
   only privacy-minimized counts, date ranges, issue codes, and readiness status.
 - 2026-07-13: Persist normalized daily return points because they are required to render
   the local dashboard; never persist raw Fidelity uploads.
+- 2026-07-13: Temporarily exclude an unvalued nine-character CUSIP-like position with a
+  disclosed warning. Never infer its value or treat it as zero; other unvalued symbol-like
+  rows remain blocking.
 
 ## Progress log
 
@@ -104,6 +107,19 @@ Authenticated Fidelity tab
 - 2026-07-13: Browser-validated the Codex prompt handoff, manual fallback, daily Modified
   Dietz evidence view, short-range chart labels, responsive 390 px layout, zero horizontal
   document overflow, and a clean console using a temporary synthetic database.
+- 2026-07-13: Forward-validated the authenticated Fidelity Positions UI. The populated grid
+  exposes `Download` in its actions/overflow menu, and the resulting private CSV reached the
+  validator. Fixed a null-symbol crash caused by a short trailing summary row and added a
+  synthetic regression test. The live export normalized 77 holdings but correctly remained
+  blocked because one symbol-like row had a placeholder current value.
+- 2026-07-13: Applied the temporary CUSIP-like exclusion policy; the same private positions
+  export now validates as ready with one disclosed exclusion and no inferred value.
+- 2026-07-13: Captured and validated the three-year Fidelity BalanceHistory response with
+  750 observations from 2023-07-12 through 2026-07-10 and no calendar gaps over four days.
+- 2026-07-13: Exported three contiguous Activity & Orders windows covering the same dates
+  with no declared gaps or overlaps. Normalized 2,060 unique activity records. Exact
+  zero-amount administrative entries are now omitted; four non-zero candidates remain for
+  account-boundary review.
 
 ## Validation commands
 
@@ -115,7 +131,6 @@ make check
 
 ## Remaining external inputs
 
-- A current authenticated Fidelity session for forward validation of the observed
-  positions-download UI
-- A real or anonymized current Fidelity positions export for parser drift validation
+- Resolution of the remaining four non-zero cash-flow candidates and explicit completion of
+  the activity review before the guarded daily-return import
 - Provider-calculated return evidence before any provider-verified performance label

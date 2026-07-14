@@ -48,13 +48,15 @@ Restore or leave DevTools according to the user's existing UI state. Finalize th
 For an automated DevTools capture, run:
 
 ```bash
-python scripts/parse_balance_history.py --clipboard --output /private/path/fidelity_account_values.csv
+python .agents/skills/fidelity-balance-history/scripts/parse_balance_history.py \
+  --clipboard --output /private/path/fidelity_account_values.csv
 ```
 
 For a response-only file, run:
 
 ```bash
-python scripts/parse_balance_history.py INPUT.json --output /private/path/fidelity_account_values.csv
+python .agents/skills/fidelity-balance-history/scripts/parse_balance_history.py \
+  INPUT.json --output /private/path/fidelity_account_values.csv
 ```
 
 The parser also accepts a sanitized `.har` file and chooses the parseable `BalanceHistory` response with the most observations. Add `--overwrite` only when the user has approved replacing the destination.
@@ -79,7 +81,7 @@ Do not compute Sharpe ratio or return volatility from account-value changes unti
 After changing the parser, run:
 
 ```bash
-python scripts/test_parse_balance_history.py
+python .agents/skills/fidelity-balance-history/scripts/test_parse_balance_history.py
 ```
 
 Keep all test data synthetic and free of account identifiers.

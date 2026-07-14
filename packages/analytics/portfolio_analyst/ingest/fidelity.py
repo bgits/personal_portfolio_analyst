@@ -80,10 +80,18 @@ def _column_map(fieldnames: list[str]) -> dict[str, str]:
     return result
 
 
-def _symbol(value: str) -> str:
-    candidate = value.strip().upper().replace("**", "")
+def _text(value: str | None) -> str:
+    return value.strip() if value is not None else ""
+
+
+def _symbol(value: str | None) -> str:
+    candidate = _text(value).upper().replace("**", "")
     match = re.search(r"[A-Z0-9][A-Z0-9.\-/]{0,19}", candidate)
     return match.group(0) if match else candidate
+
+
+def _is_cusip_like(value: str | None) -> bool:
+    return re.fullmatch(r"[A-Z0-9]{9}", _text(value).upper().replace("**", "")) is not None
 
 
 def _security_type(symbol: str, raw_type: str, name: str) -> str:
@@ -117,6 +125,20 @@ def parse_fidelity_positions(content: str) -> tuple[list[Holding], list[Validati
             continue
         market_value = _parse_number(row.get(columns["market_value"]))
         if market_value is None:
+            if _is_cusip_like(raw_symbol):
+                issues.append(
+                    ValidationIssue(
+                        code="unvalued_cusip_like_position_excluded",
+                        severity="medium",
+                        message=(
+                            "An unvalued CUSIP-like position was excluded from holdings-based "
+                            "analytics; its value was not inferred or treated as zero."
+                        ),
+                        field="market_value",
+                        row=row_number,
+                    )
+                )
+                continue
             issues.append(
                 ValidationIssue(
                     code="missing_market_value",
@@ -127,8 +149,8 @@ def parse_fidelity_positions(content: str) -> tuple[list[Holding], list[Validati
                 )
             )
             continue
-        name = row.get(columns.get("name", ""), "").strip() or symbol
-        raw_type = row.get(columns.get("security_type", ""), "")
+        name = _text(row.get(columns.get("name", ""), "")) or symbol
+        raw_type = _text(row.get(columns.get("security_type", ""), ""))
         security_type = _security_type(symbol, raw_type, name)
         supported = security_type.lower() not in UNSUPPORTED_TYPES and market_value >= 0
         grouped[symbol].append(
