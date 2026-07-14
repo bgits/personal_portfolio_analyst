@@ -14,6 +14,7 @@ from portfolio_analyst.analysis.risk import build_proxy_risk_model
 from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
 from portfolio_analyst.types import (
     AllocationSlice,
+    BenchmarkSeries,
     Capability,
     ConcentrationSummary,
     DailyReturnSeries,
@@ -69,6 +70,7 @@ def build_dashboard(
     history: list[HistoryPeriod],
     issues: list[ValidationIssue],
     daily_returns: DailyReturnSeries | None = None,
+    benchmark: BenchmarkSeries | None = None,
 ) -> DashboardData:
     positive = [item for item in holdings if item.market_value > 0]
     total_value = sum(item.market_value for item in positive)
@@ -154,7 +156,15 @@ def build_dashboard(
         methodology="Unavailable",
         detail="No validated daily return history is attached to this account.",
     )
-    tear_sheet = calculate_strategy_tear_sheet(daily_returns)
+    benchmark = benchmark or BenchmarkSeries(
+        available=False,
+        symbol="",
+        name="Configured benchmark",
+        provider="tiingo",
+        methodology="Unavailable",
+        detail="No aligned daily total-return benchmark is attached.",
+    )
+    tear_sheet = calculate_strategy_tear_sheet(daily_returns, benchmark)
     capabilities = [
         Capability(
             key="snapshot",
@@ -198,6 +208,17 @@ def build_dashboard(
             detail=tear_sheet.detail,
         ),
         Capability(
+            key="benchmark",
+            label="Daily benchmark",
+            available=benchmark.available,
+            status=(
+                f"{benchmark.symbol} · {benchmark.provider}"
+                if benchmark.available
+                else "Unavailable"
+            ),
+            detail=benchmark.detail,
+        ),
+        Capability(
             key="tax",
             label="Tax-aware transition",
             available=False,
@@ -221,6 +242,7 @@ def build_dashboard(
         optimizations=optimization_results,
         performance=performance,
         daily_returns=daily_returns,
+        benchmark=benchmark,
         tear_sheet=tear_sheet,
         capabilities=capabilities,
         validation_issues=issues,

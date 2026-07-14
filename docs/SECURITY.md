@@ -20,6 +20,11 @@ V1 is local-first and intended for private beta use.
   issue codes; they do not include holdings, balances, returns, cash-flow amounts,
   transaction descriptions, filenames, or private paths.
 - Synthetic fixtures are the only financial files committed to Git.
+- `TIINGO_API_KEY` is a backend-only secret in the ignored repository-root `.env` file,
+  which must remain mode `0600`. It is sent in an authorization header and must never use a
+  `VITE_` prefix, enter browser code, appear in URLs, or be logged or returned.
+- Raw Tiingo responses are discarded after validation. SQLite may store normalized public
+  benchmark dates and adjusted closes, but never the API key or upstream response bodies.
 
 ## Deployment boundary
 

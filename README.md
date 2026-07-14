@@ -19,6 +19,18 @@ make dev
 Open `http://127.0.0.1:5173`. The app creates an illustrative portfolio on first
 run so the complete interface can be inspected before importing private data.
 
+For the configured daily benchmark, copy `.env.example` to the ignored root `.env`, set
+`TIINGO_API_KEY`, and keep the file mode `0600`. `make dev` loads the key only into backend
+processes. The default benchmark is the `SPY` ETF proxy; change
+`PORTFOLIO_BENCHMARK_SYMBOL` and `PORTFOLIO_BENCHMARK_NAME` to use another reviewed Tiingo
+symbol.
+
+Refresh the normalized benchmark cache without restarting the app with:
+
+```bash
+make benchmark-sync
+```
+
 ## Validation
 
 ```bash

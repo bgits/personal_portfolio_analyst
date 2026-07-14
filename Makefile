@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns codex-import test lint check build clean
+.PHONY: setup dev api web daily-returns codex-import benchmark-sync test lint check build clean
 
 setup:
 	uv sync --extra dev
@@ -10,7 +10,8 @@ dev:
 	./scripts/dev.sh
 
 api:
-	uv run uvicorn app.main:app --app-dir services/api --reload --host 127.0.0.1 --port 8000
+	@set -a; test ! -f .env || . ./.env; set +a; \
+		uv run uvicorn app.main:app --app-dir services/api --reload --host 127.0.0.1 --port 8000
 
 web:
 	pnpm --dir apps/web dev
@@ -42,6 +43,10 @@ codex-import:
 		--confirm-flow-review-complete \
 		--default-flow-weight "$(or $(FLOW_WEIGHT),0.5)" \
 		--max-calendar-gap-days "$(or $(MAX_CALENDAR_GAP_DAYS),4)"
+
+benchmark-sync:
+	@set -a; test ! -f .env || . ./.env; set +a; \
+		uv run python scripts/sync_benchmark.py
 
 test:
 	uv run pytest

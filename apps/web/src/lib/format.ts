@@ -66,8 +66,10 @@ export function formatTearSheetValue(
   format: "percent" | "ratio" | "count" | "days",
 ): string {
   if (value == null || !Number.isFinite(value)) return "Not available";
-  if (format === "percent") return percent.format(value);
-  if (format === "ratio") return ratio.format(value);
-  if (format === "days") return formatDays(value);
-  return wholeNumber.format(value);
+  const zeroThreshold = format === "percent" ? 0.0005 : format === "ratio" ? 0.005 : 0.5;
+  const displayValue = Math.abs(value) < zeroThreshold ? 0 : value;
+  if (format === "percent") return percent.format(displayValue);
+  if (format === "ratio") return ratio.format(displayValue);
+  if (format === "days") return formatDays(displayValue);
+  return wholeNumber.format(displayValue);
 }

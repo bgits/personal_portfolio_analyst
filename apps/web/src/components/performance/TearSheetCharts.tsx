@@ -80,11 +80,20 @@ function EmptyChart({ message }: { message: string }) {
   return <div className="chart-empty">{message}</div>;
 }
 
-export function CumulativeReturnChart({ points, methodology }: { points: TearSheetDailyPoint[]; methodology: string }) {
+export function CumulativeReturnChart({
+  points,
+  methodology,
+  benchmarkLabel,
+}: {
+  points: TearSheetDailyPoint[];
+  methodology: string;
+  benchmarkLabel?: string;
+}) {
   if (!points.length) return <EmptyChart message="Cumulative return history is unavailable." />;
   const rows = points.map((point) => ({
     date: dateValue(point.valuation_date),
     value: point.cumulative_return,
+    benchmark: point.benchmark_cumulative_return,
   }));
   const start = rows[0].date;
   const end = rows.at(-1)?.date ?? start;
@@ -109,10 +118,21 @@ export function CumulativeReturnChart({ points, methodology }: { points: TearShe
           <YAxis tickFormatter={(value) => percent.format(Number(value))} axisLine={false} tickLine={false} width={54} />
           <Tooltip
             labelFormatter={(value) => exactChartDate(Number(value))}
-            formatter={(value) => [percent.format(Number(value)), "Cumulative return"]}
+            formatter={(value, name) => [percent.format(Number(value)), String(name)]}
           />
           <ReferenceLine y={0} stroke={ZERO} strokeDasharray="4 4" />
           <Line type="linear" dataKey="value" name="Cumulative return" stroke={TEAL} strokeWidth={2.6} dot={false} />
+          {benchmarkLabel && (
+            <Line
+              type="linear"
+              dataKey="benchmark"
+              name={benchmarkLabel}
+              stroke={ZERO}
+              strokeWidth={2}
+              strokeDasharray="6 5"
+              dot={false}
+            />
+          )}
         </LineChart>
       </ResponsiveContainer>
     </ChartFigure>

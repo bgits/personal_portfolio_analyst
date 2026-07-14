@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import io
 import json
@@ -24,10 +25,22 @@ from portfolio_analyst import (
     parse_monthly_history,
 )
 from portfolio_analyst.ingest.fidelity_activity import CashFlowResolution
-from portfolio_analyst.types import DailyReturnSeries, DashboardData, PortfolioRecord
+from portfolio_analyst.types import (
+    BenchmarkSeries,
+    DailyReturnSeries,
+    DashboardData,
+    PortfolioRecord,
+)
 from pydantic import BaseModel
 
 from app.demo import demo_daily_returns, demo_history, demo_holdings, demo_issues
+from app.market_data.benchmarks import (
+    BenchmarkConfig,
+    BenchmarkSyncResult,
+    load_cached_benchmark,
+    sync_benchmark_cache,
+)
+from app.market_data.tiingo import BenchmarkPriceProvider
 from app.repo import PortfolioRepository
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -36,6 +49,7 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_EVIDENCE_FILES = 20
 MAX_EVIDENCE_TOTAL_BYTES = 50 * 1024 * 1024
 repository = PortfolioRepository()
+benchmark_provider: BenchmarkPriceProvider | None = None
 
 
 class CashFlowReviewCandidate(BaseModel):
@@ -68,6 +82,7 @@ async def lifespan(_: FastAPI):
             daily_returns=demo_daily_returns(),
             is_demo=True,
         )
+    await asyncio.to_thread(_sync_benchmark, False)
     yield
 
 
@@ -96,22 +111,64 @@ def list_portfolios() -> list[PortfolioRecord]:
     return repository.list_portfolios()
 
 
+def _sync_benchmark(force: bool) -> BenchmarkSyncResult:
+    try:
+        config = BenchmarkConfig.from_env()
+    except ValueError as exc:
+        return BenchmarkSyncResult(
+            status="failed",
+            symbol="",
+            provider="tiingo",
+            detail=str(exc),
+            issue_code="benchmark_config_invalid",
+        )
+    return sync_benchmark_cache(
+        repository,
+        config,
+        provider=benchmark_provider,
+        force=force,
+    )
+
+
+def _load_benchmark(daily_returns: DailyReturnSeries) -> BenchmarkSeries:
+    try:
+        config = BenchmarkConfig.from_env()
+    except ValueError as exc:
+        return BenchmarkSeries(
+            available=False,
+            symbol="",
+            name="Configured benchmark",
+            provider="tiingo",
+            methodology="Unavailable",
+            detail=str(exc),
+        )
+    return load_cached_benchmark(repository, config, daily_returns)
+
+
 def _dashboard(portfolio_id: str) -> DashboardData:
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
+    daily_returns = repository.get_daily_returns(portfolio_id)
+    benchmark = _load_benchmark(daily_returns) if daily_returns else None
     return build_dashboard(
         portfolio,
         repository.get_holdings(portfolio_id),
         repository.get_history(portfolio_id),
         repository.get_issues(portfolio_id),
-        repository.get_daily_returns(portfolio_id),
+        daily_returns,
+        benchmark,
     )
 
 
 @app.get("/api/portfolios/{portfolio_id}/dashboard", response_model=DashboardData)
 def dashboard(portfolio_id: str) -> DashboardData:
     return _dashboard(portfolio_id)
+
+
+@app.post("/api/benchmarks/refresh", response_model=BenchmarkSyncResult)
+async def refresh_benchmark() -> BenchmarkSyncResult:
+    return await asyncio.to_thread(_sync_benchmark, True)
 
 
 @app.post("/api/portfolios/import", response_model=DashboardData)
@@ -350,6 +407,7 @@ async def _import_reviewed_fidelity_evidence(
         issues=[*positions_issues, *daily_returns.issues],
         daily_returns=daily_returns,
     )
+    await asyncio.to_thread(_sync_benchmark, False)
     return _dashboard(record.id)
 
 
@@ -435,6 +493,10 @@ def methodology() -> dict[str, object]:
         "daily_performance": (
             "Cash-flow-reviewed daily valuation returns with date-level Modified Dietz "
             "estimates on external-flow intervals."
+        ),
+        "benchmark": (
+            "Configured Tiingo adjusted-close ETF proxy, aligned backward to reviewed "
+            "portfolio valuation dates from a normalized local cache."
         ),
         "excluded": ["maximum Sharpe", "trade execution", "tax-lot optimization", "verified TWR"],
     }

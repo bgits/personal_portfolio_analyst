@@ -1,5 +1,6 @@
 """Deterministic portfolio ingestion and analytics."""
 
+from portfolio_analyst.analysis.benchmark import align_benchmark_prices
 from portfolio_analyst.analysis.daily_returns import calculate_daily_return_series
 from portfolio_analyst.analysis.engine import build_dashboard
 from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
@@ -22,6 +23,7 @@ from portfolio_analyst.ingest.history import parse_monthly_history
 
 __all__ = [
     "build_dashboard",
+    "align_benchmark_prices",
     "calculate_daily_return_series",
     "calculate_strategy_tear_sheet",
     "apply_cash_flow_resolutions",

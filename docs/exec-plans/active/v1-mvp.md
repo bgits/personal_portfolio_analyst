@@ -39,6 +39,8 @@ working surface.
 - [x] Implement responsive summary-to-detail dashboard and print mode.
 - [x] Add unit, integration, frontend, documentation, and architecture checks.
 - [x] Run the complete local harness and browser-validate the critical journey.
+- [x] Attach a configured Tiingo adjusted-close benchmark to reviewed daily returns and
+  enable correctly gated benchmark-relative tear-sheet analytics.
 
 ## Acceptance criteria
 
@@ -70,6 +72,10 @@ working surface.
 - 2026-07-13: Reserve the label `reconstructed daily return estimate` for series that
   pass complete pricing, position, cash-flow, and reconciliation gates. Monthly
   statements remain reconciliation evidence rather than manufactured daily data.
+- 2026-07-14: Select Tiingo as the V1 provider for one configured primary benchmark,
+  defaulting to the `SPY` ETF proxy. Cache normalized adjusted closes locally, refresh
+  outside dashboard reads, preserve provider and proxy lineage, and keep factors plus the
+  sourced risk-free series as separate future contracts.
 
 ## Progress log
 
@@ -108,11 +114,21 @@ working surface.
   final atomic return calculation; raw activity and review state remain ephemeral.
 - 2026-07-14: Implemented the daily strategy tear sheet in Performance. It derives only
   from the complete reviewed daily series, preserves monthly and unavailable fallbacks,
-  and keeps benchmark-, target-, trade-, and exposure-dependent analytics
-  visibly unavailable.
+  and initially kept benchmark-, target-, trade-, and exposure-dependent analytics
+  visibly unavailable pending typed evidence.
 - 2026-07-14: Enabled Sharpe-family metrics with a prominently disclosed fixed 4.00%
   annual effective risk-free assumption, converted geometrically to daily periods. The
-  separate target-return and benchmark gates remain unavailable.
+  separate target-return and benchmark gates were initially unavailable.
+- 2026-07-14: Started the `tiingo-benchmarks.md` execution plan after the user supplied a
+  local Tiingo key. Tightened the ignored `.env` file to owner-only permissions before
+  implementation.
+- 2026-07-14: Completed the Tiingo benchmark plan. The app now caches a configured `SPY`
+  adjusted-close proxy, aligns it without look-ahead to the reviewed daily series, and
+  exposes benchmark return, active return, alpha, beta, correlation, R-squared, information
+  ratio, rolling beta, and Treynor with explicit evidence and minimum-history gates.
+- 2026-07-14: Live-validated 764 cached Tiingo observations and full alignment across the
+  790-observation synthetic demo; browser validation had zero console errors and the full
+  harness passed with 61 Python and 15 frontend tests.
 
 ## Validation commands
 
@@ -127,6 +143,7 @@ make dev
 - A real or anonymized current Fidelity positions CSV for parser validation
 - One or more anonymized Fidelity monthly statement PDFs
 - The five referenced Joint WROS Excel workbooks and validation-report image
-- A licensed market-data provider decision for empirical total-return histories
+- A sourced risk-free series and separately governed factor-return source
+- Market-data licensing review before any public hosting or redistribution
 - A provider-calculated return for the identical account and period before any
   provider-verified label is used; Balance-chart growth is not a return comparator

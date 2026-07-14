@@ -2,9 +2,11 @@ import os
 import sqlite3
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import TypedDict
 from uuid import uuid4
 
 from portfolio_analyst.types import (
+    BenchmarkPricePoint,
     DailyReturnPoint,
     DailyReturnSeries,
     HistoryPeriod,
@@ -12,6 +14,13 @@ from portfolio_analyst.types import (
     PortfolioRecord,
     ValidationIssue,
 )
+
+
+class BenchmarkCacheMetadata(TypedDict):
+    observations: int
+    start_date: date
+    end_date: date
+    fetched_at: datetime
 
 
 class PortfolioRepository:
@@ -102,6 +111,16 @@ class PortfolioRepository:
                 CREATE INDEX IF NOT EXISTS history_portfolio_idx ON history_periods(portfolio_id);
                 CREATE INDEX IF NOT EXISTS daily_return_points_portfolio_idx
                     ON daily_return_points(portfolio_id, valuation_date);
+                CREATE TABLE IF NOT EXISTS benchmark_prices (
+                    symbol TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    price_date TEXT NOT NULL,
+                    adjusted_close REAL NOT NULL CHECK(adjusted_close > 0),
+                    fetched_at TEXT NOT NULL,
+                    PRIMARY KEY(symbol, provider, price_date)
+                );
+                CREATE INDEX IF NOT EXISTS benchmark_prices_range_idx
+                    ON benchmark_prices(symbol, provider, price_date);
                 """
             )
 
@@ -349,6 +368,92 @@ class PortfolioRepository:
                 )
                 for row in rows
             ],
+        )
+
+    def get_daily_return_date_range(self) -> tuple[date, date] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT MIN(start_date) AS start_date, MAX(end_date) AS end_date "
+                "FROM daily_return_series"
+            ).fetchone()
+        if not row or not row["start_date"] or not row["end_date"]:
+            return None
+        return date.fromisoformat(row["start_date"]), date.fromisoformat(row["end_date"])
+
+    def upsert_benchmark_prices(
+        self,
+        symbol: str,
+        provider: str,
+        points: list[BenchmarkPricePoint],
+    ) -> None:
+        fetched_at = datetime.now(UTC).isoformat()
+        with self._connect() as connection:
+            connection.executemany(
+                """
+                INSERT INTO benchmark_prices (
+                    symbol, provider, price_date, adjusted_close, fetched_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, provider, price_date) DO UPDATE SET
+                    adjusted_close = excluded.adjusted_close,
+                    fetched_at = excluded.fetched_at
+                """,
+                [
+                    (
+                        symbol,
+                        provider,
+                        point.price_date.isoformat(),
+                        point.adjusted_close,
+                        fetched_at,
+                    )
+                    for point in points
+                ],
+            )
+
+    def get_benchmark_prices(
+        self,
+        symbol: str,
+        provider: str,
+        start_date: date,
+        end_date: date,
+    ) -> list[BenchmarkPricePoint]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT price_date, adjusted_close FROM benchmark_prices
+                WHERE symbol = ? AND provider = ? AND price_date BETWEEN ? AND ?
+                ORDER BY price_date
+                """,
+                (symbol, provider, start_date.isoformat(), end_date.isoformat()),
+            ).fetchall()
+        return [
+            BenchmarkPricePoint(
+                price_date=date.fromisoformat(row["price_date"]),
+                adjusted_close=row["adjusted_close"],
+            )
+            for row in rows
+        ]
+
+    def get_benchmark_cache_metadata(
+        self,
+        symbol: str,
+        provider: str,
+    ) -> BenchmarkCacheMetadata | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT COUNT(*) AS observations, MIN(price_date) AS start_date,
+                    MAX(price_date) AS end_date, MAX(fetched_at) AS fetched_at
+                FROM benchmark_prices WHERE symbol = ? AND provider = ?
+                """,
+                (symbol, provider),
+            ).fetchone()
+        if not row or not row["observations"]:
+            return None
+        return BenchmarkCacheMetadata(
+            observations=row["observations"],
+            start_date=date.fromisoformat(row["start_date"]),
+            end_date=date.fromisoformat(row["end_date"]),
+            fetched_at=datetime.fromisoformat(row["fetched_at"]),
         )
 
     @staticmethod

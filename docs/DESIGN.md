@@ -57,5 +57,5 @@ Motion is removed when the user requests reduced motion.
 - Proxy and unavailable states are visible adjacent to the affected metric.
 - Tables remain the drill-down layer beneath chart-led summaries.
 - Print output preserves hierarchy and includes methodology limitations.
-- Partial calendar periods, ongoing drawdowns, unavailable benchmark metrics, and the fixed
-  4.00% annual risk-free assumption remain visible in screen and print output.
+- Partial calendar periods, ongoing drawdowns, benchmark proxy lineage or unavailability,
+  and the fixed 4.00% annual risk-free assumption remain visible in screen and print output.

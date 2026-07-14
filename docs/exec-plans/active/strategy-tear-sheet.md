@@ -30,10 +30,10 @@ gates.
 - Daily points already contain cash-flow-adjusted returns, cumulative returns, account
   values, and per-date evidence labels. The tear sheet is a deterministic projection of
   those points and requires no database schema change.
-- The application does not yet have aligned daily benchmark or risk-free return series.
-  Benchmark-relative metrics remain visibly unavailable. Sharpe-family metrics use a
-  prominently disclosed fixed 4.00% annual effective risk-free assumption until a sourced
-  series replaces it.
+- This plan initially shipped without aligned daily benchmark or risk-free return series.
+  The later `tiingo-benchmarks.md` plan supplies a configured benchmark proxy. Sharpe-family,
+  alpha, and Treynor metrics continue to use a prominently disclosed fixed 4.00% annual
+  effective risk-free assumption until a sourced series replaces it.
 - The optional monthly-history benchmark belongs only to the legacy monthly estimate and
   cannot be mixed into the reviewed daily series.
 - Only deterministic synthetic return history may be committed for the illustrative demo.
@@ -153,7 +153,8 @@ of a dense poster or card mosaic.
   for trailing periods, independent non-overlapping observations for return quantiles, and
   calendar-day durations for drawdown episodes.
 - 2026-07-14: Keep threshold-, benchmark-, trade-, and exposure-dependent outputs
-  unavailable until their typed evidence contracts exist.
+  unavailable until their typed evidence contracts exist. The later Tiingo plan adds the
+  benchmark contract without changing the other gates.
 - 2026-07-14: Treat excess-return inputs and minimum-acceptable-return inputs as distinct
   future contracts. An aligned risk-free series would replace the temporary Sharpe-family
   assumption; Sortino- and Omega-family calculations additionally require an explicit
@@ -181,6 +182,9 @@ of a dense poster or card mosaic.
 - 2026-07-14: Replaced the Sharpe-family missing-input state with a visible fixed 4.00%
   annual effective risk-free assumption; added conventional, probabilistic, and latest
   252-observation Sharpe calculations while retaining the separate target-return gate.
+- 2026-07-14: The follow-up `tiingo-benchmarks.md` plan added a configured adjusted-close
+  proxy, aligned relative metrics, and benchmark lineage while preserving this plan's
+  portfolio-evidence and fixed-risk-free boundaries.
 
 ## Validation commands
 
@@ -196,7 +200,5 @@ make dev
 - An aligned daily risk-free return series to replace the fixed 4.00% annual assumption
 - A typed minimum-acceptable-return or threshold contract, including units and conversion
   policy, before Sortino- and Omega-family metrics can be enabled
-- An aligned daily total-return benchmark before relative performance, alpha, beta,
-  correlation, information ratio, or rolling beta can be enabled
 - Provider-calculated returns or sufficient intraday valuation evidence before any
   Modified Dietz interval can be upgraded to verified TWR
