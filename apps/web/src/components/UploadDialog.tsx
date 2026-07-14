@@ -1,5 +1,5 @@
-import { Bot, Check, ClipboardPaste, FileSpreadsheet, LockKeyhole, Upload, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Bot, Check, CircleHelp, ClipboardPaste, FileSpreadsheet, LockKeyhole, Upload, X } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 
 interface UploadDialogProps {
   open: boolean;
@@ -16,6 +16,27 @@ interface UploadDialogProps {
 
 function codexSetupPrompt(name: string): string {
   return `Use $fidelity-positions-export, $fidelity-balance-history, and $fidelity-cash-flow-history to set up my Fidelity account in the local Portfolio Analyst web app as "${name}". Keep every raw or normalized customer file in a user-selected private directory outside the repository with owner-only permissions. Use the same account boundary for positions, BalanceHistory, and Activity & Orders. Resolve every needs_review cash-flow candidate with me, explicitly confirm complete activity coverage, and only then use the repository's guarded make codex-import harness to attach the account. Do not expose credentials, account identifiers, holdings, balances, transaction descriptions, flow amounts, raw rows, filenames, or private paths in chat or diagnostics. Never call balance growth a return or label a date-level Modified Dietz estimate as time-weighted return.`;
+}
+
+interface EvidenceHelpProps {
+  label: string;
+  placement?: "top" | "bottom";
+  text: string;
+}
+
+function EvidenceHelp({ label, placement = "bottom", text }: EvidenceHelpProps) {
+  const tooltipId = useId();
+
+  return (
+    <span className="evidence-help">
+      <button type="button" className="evidence-help__trigger" aria-label={label} aria-describedby={tooltipId}>
+        <CircleHelp size={16} aria-hidden="true" />
+      </button>
+      <span id={tooltipId} className={`evidence-help__tooltip evidence-help__tooltip--${placement}`} role="tooltip">
+        {text}
+      </span>
+    </span>
+  );
 }
 
 export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDialogProps) {
@@ -97,34 +118,53 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
         ) : (
           <div className="manual-setup-path">
             <p className="manual-boundary"><strong>Recommended setup: provide the three-part evidence bundle.</strong> The API validates it atomically and stores normalized account values, holdings, and the derived daily series.</p>
-            <label className="balance-paste">
-              <span className="balance-paste__heading">
-                <ClipboardPaste size={22} />
-                <span><strong>Paste BalanceHistory response</strong><small>1 of 3 · DevTools Response JSON, not request headers</small></span>
-              </span>
-              <textarea
-                aria-label="Fidelity BalanceHistory response JSON"
-                value={balanceHistoryPayload}
-                onChange={(event) => setBalanceHistoryPayload(event.target.value)}
-                placeholder={'{"balHistoryDetail":{"balances":[{"date":"MM/DD/YYYY","value":0}]}}'}
-                spellCheck={false}
+            <div className="evidence-control">
+              <label className="balance-paste">
+                <span className="balance-paste__heading">
+                  <ClipboardPaste size={22} />
+                  <span><strong>Paste BalanceHistory response</strong><small>1 of 3 · DevTools Response JSON, not request headers</small></span>
+                </span>
+                <textarea
+                  aria-label="Fidelity BalanceHistory response JSON"
+                  value={balanceHistoryPayload}
+                  onChange={(event) => setBalanceHistoryPayload(event.target.value)}
+                  placeholder={'{"balHistoryDetail":{"balances":[{"date":"MM/DD/YYYY","value":0}]}}'}
+                  spellCheck={false}
+                />
+                <span className="balance-paste__status">
+                  {balanceHistoryPayload.trim() ? "Response ready to validate" : "Click here and paste the copied response object"}
+                </span>
+              </label>
+              <EvidenceHelp
+                label="Where to get the BalanceHistory response"
+                text="In Fidelity, open Portfolio Summary and find the Balance card. Open DevTools (Command-Option-I), choose Network → Fetch/XHR, filter for BalanceHistory, and switch the chart to its longest range. Select the successful request, open Response, and copy only the response JSON—never headers, cookies, request variables, or cURL."
               />
-              <span className="balance-paste__status">
-                {balanceHistoryPayload.trim() ? "Response ready to validate" : "Click here and paste the copied response object"}
-              </span>
-            </label>
-            <label className="file-drop">
-              <FileSpreadsheet size={24} />
-              <strong>{positions?.name ?? "Positions CSV"}</strong>
-              <span>2 of 3 · Fidelity Portfolio Positions download</span>
-              <input type="file" accept=".csv,text/csv" onChange={(event) => setPositions(event.target.files?.[0])} />
-            </label>
-            <label className="file-drop">
-              <FileSpreadsheet size={22} />
-              <strong>{cashFlows?.name ?? "Reviewed cash flows CSV"}</strong>
-              <span>3 of 3 · normalized Activity &amp; Orders candidates</span>
-              <input type="file" accept=".csv,text/csv" onChange={(event) => setCashFlows(event.target.files?.[0])} />
-            </label>
+            </div>
+            <div className="evidence-control">
+              <label className="file-drop">
+                <FileSpreadsheet size={24} />
+                <strong>{positions?.name ?? "Positions CSV"}</strong>
+                <span>2 of 3 · Fidelity Portfolio Positions download</span>
+                <input type="file" accept=".csv,text/csv" onChange={(event) => setPositions(event.target.files?.[0])} />
+              </label>
+              <EvidenceHelp
+                label="Where to get the Positions CSV"
+                text="In Fidelity, open Portfolio → Positions and confirm the intended account or account group has a populated holdings table. In the Positions grid's actions or overflow menu, choose Download. Upload that CSV here; do not substitute a balances, activity, orders, tax-lot, or statement export."
+              />
+            </div>
+            <div className="evidence-control">
+              <label className="file-drop">
+                <FileSpreadsheet size={22} />
+                <strong>{cashFlows?.name ?? "Reviewed cash flows CSV"}</strong>
+                <span>3 of 3 · normalized Activity &amp; Orders candidates</span>
+                <input type="file" accept=".csv,text/csv" onChange={(event) => setCashFlows(event.target.files?.[0])} />
+              </label>
+              <EvidenceHelp
+                label="Where to get the reviewed cash flows CSV"
+                placement="top"
+                text="In Fidelity, open Activity & Orders for the same account and dates as BalanceHistory. Choose a Custom range, leave every activity category enabled, then select Download → Download as CSV. Fidelity allows up to 365 days per export, so longer periods need contiguous files. Normalize them and resolve every review candidate before uploading the reviewed CSV."
+              />
+            </div>
             <label className="review-attestation">
               <input
                 type="checkbox"

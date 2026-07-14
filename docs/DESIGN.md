@@ -28,6 +28,8 @@ methodology, or action.
 - Fidelity account setup defaults to the recommended manual workflow: paste the response-only
   BalanceHistory JSON first, then upload positions and reviewed cash-flow CSVs. The Codex-led
   evidence workflow remains available as a guided collection option.
+- Each manual evidence input includes a compact question-mark control. Hover and keyboard
+  focus reveal Fidelity-specific acquisition guidance without interrupting the import flow.
 
 Motion is removed when the user requests reduced motion.
 

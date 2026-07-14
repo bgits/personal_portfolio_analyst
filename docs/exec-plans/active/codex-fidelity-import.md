@@ -58,6 +58,7 @@ Authenticated Fidelity tab
 - [x] Persist the validated daily return series and project it through the dashboard API.
 - [x] Make manual BalanceHistory paste plus two-file upload the recommended default setup
   path while retaining the Codex workflow as the guided evidence-collection option.
+- [x] Add accessible, skill-aligned acquisition help for all three manual evidence inputs.
 - [x] Render daily return evidence, methodology, coverage, volatility, and drawdown in the
   Performance and Data & Methodology views.
 - [x] Add synthetic skill, API, repository, analytics, and frontend coverage.
@@ -76,8 +77,9 @@ Authenticated Fidelity tab
   Modified Dietz estimates and never labels either as verified TWR.
 - The account setup dialog defaults to the recommended manual path, with pasted
   BalanceHistory response JSON as step one, followed by positions and reviewed cash-flow
-  CSVs. The Codex tab remains available with its evidence steps and copyable deterministic
-  prompt.
+  CSVs. Each input exposes hover and keyboard-focus guidance for obtaining the matching
+  evidence from Fidelity. The Codex tab remains available with its evidence steps and
+  copyable deterministic prompt.
 - All committed financial data is synthetic and `make check` passes.
 
 ## Decision log
@@ -135,6 +137,8 @@ Authenticated Fidelity tab
   manual form. The typed ingestion boundary accepts the observed top-level and nested
   response shapes, persists normalized values through the existing daily-point storage,
   and discards the pasted source after import.
+- 2026-07-14: Added question-mark tooltips to all three manual evidence inputs. Their copy is
+  grounded in the repository Fidelity skills and exposes the same guidance on keyboard focus.
 
 ## Validation commands
 

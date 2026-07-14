@@ -83,3 +83,19 @@ test("manual setup starts with a pasted BalanceHistory response", () => {
     cashFlows,
   );
 });
+
+test("each manual evidence item explains where to obtain its Fidelity data", () => {
+  renderDialog();
+
+  const balanceHelp = screen.getByRole("button", { name: "Where to get the BalanceHistory response" });
+  const positionsHelp = screen.getByRole("button", { name: "Where to get the Positions CSV" });
+  const cashFlowHelp = screen.getByRole("button", { name: "Where to get the reviewed cash flows CSV" });
+
+  expect(balanceHelp).toHaveAccessibleDescription(/Portfolio Summary.*DevTools.*Network.*Response/i);
+  expect(positionsHelp).toHaveAccessibleDescription(/Portfolio.*Positions.*overflow menu.*Download/i);
+  expect(cashFlowHelp).toHaveAccessibleDescription(/Activity & Orders.*Custom range.*365 days.*review candidate/i);
+  expect(screen.getAllByRole("tooltip")).toHaveLength(3);
+
+  balanceHelp.focus();
+  expect(balanceHelp).toHaveFocus();
+});
