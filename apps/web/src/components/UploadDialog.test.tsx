@@ -96,6 +96,42 @@ test("each manual evidence item explains where to obtain its Fidelity data", () 
   expect(cashFlowHelp).toHaveAccessibleDescription(/Activity & Orders.*Custom range.*365 days.*review candidate/i);
   expect(screen.getAllByRole("tooltip")).toHaveLength(3);
 
-  balanceHelp.focus();
-  expect(balanceHelp).toHaveFocus();
+  const balanceTooltip = document.getElementById(balanceHelp.getAttribute("aria-describedby")!);
+  fireEvent.focus(balanceHelp);
+  expect(balanceTooltip).toHaveClass("is-visible", "evidence-help__tooltip--right");
+  fireEvent.blur(balanceHelp);
+  expect(balanceTooltip).not.toHaveClass("is-visible");
+});
+
+test("positions and cash-flow CSVs support desktop drag and drop", () => {
+  renderDialog();
+
+  const positionsDrop = screen.getByLabelText("Choose Positions CSV").closest("label")!;
+  const cashFlowsDrop = screen.getByLabelText("Choose reviewed cash flows CSV").closest("label")!;
+  const invalidFile = new File(["not csv"], "positions.txt", { type: "text/plain" });
+  const positionsFile = new File(["positions"], "desktop-positions.csv", { type: "text/csv" });
+  const cashFlowsFile = new File(["flows"], "desktop-cash-flows.csv", { type: "text/csv" });
+
+  fireEvent.dragEnter(positionsDrop, {
+    dataTransfer: { dropEffect: "none", files: [positionsFile], types: ["Files"] },
+  });
+  expect(positionsDrop).toHaveClass("is-dragging");
+  expect(screen.getByText("Drop CSV to select it")).toBeInTheDocument();
+
+  fireEvent.drop(positionsDrop, {
+    dataTransfer: { dropEffect: "copy", files: [invalidFile], types: ["Files"] },
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent("Choose a CSV file for Positions");
+  expect(positionsDrop).not.toHaveClass("is-dragging");
+
+  fireEvent.drop(positionsDrop, {
+    dataTransfer: { dropEffect: "copy", files: [positionsFile], types: ["Files"] },
+  });
+  fireEvent.drop(cashFlowsDrop, {
+    dataTransfer: { dropEffect: "copy", files: [cashFlowsFile], types: ["Files"] },
+  });
+
+  expect(screen.getByText("desktop-positions.csv")).toBeInTheDocument();
+  expect(screen.getByText("desktop-cash-flows.csv")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
