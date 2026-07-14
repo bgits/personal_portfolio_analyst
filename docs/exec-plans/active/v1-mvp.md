@@ -100,6 +100,9 @@ working surface.
 - 2026-07-14: Aligned manual setup with the Codex contract: the dashboard now requires
   positions, daily account values, reviewed cash flows, and explicit review confirmation,
   then stores normalized holdings and the derived daily series through the local API.
+- 2026-07-14: Replaced the manual daily-values CSV picker with a step-one DevTools response
+  paste. The API validates Fidelity BalanceHistory JSON, discards the raw response, and
+  persists its normalized account values with the derived daily series in SQLite.
 
 ## Validation commands
 

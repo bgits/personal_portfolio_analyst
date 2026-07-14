@@ -15,6 +15,7 @@ from portfolio_analyst import (
     calculate_daily_return_series,
     parse_cash_flow_candidates,
     parse_daily_account_values,
+    parse_fidelity_balance_history,
     parse_fidelity_positions,
     parse_monthly_history,
 )
@@ -170,21 +171,33 @@ async def _import_reviewed_fidelity_evidence(
     *,
     name: str,
     positions_file: UploadFile,
-    account_values_file: UploadFile,
     cash_flows_file: UploadFile,
+    account_values_file: UploadFile | None = None,
+    balance_history_payload: str | None = None,
     flow_review_complete: bool,
     default_flow_weight: str,
     max_calendar_gap_days: int,
     source_label: str,
 ) -> DashboardData:
     positions_content = await _read_csv(positions_file, "Positions")
-    account_values_content = await _read_csv(account_values_file, "Account values")
     cash_flows_content = await _read_csv(cash_flows_file, "Cash flows")
     try:
         holdings, positions_issues = parse_fidelity_positions(positions_content)
-        values, value_issues = parse_daily_account_values(
-            account_values_content, max_calendar_gap_days=max_calendar_gap_days
-        )
+        if balance_history_payload is not None:
+            if len(balance_history_payload.encode("utf-8")) > MAX_UPLOAD_BYTES:
+                raise HTTPException(
+                    status_code=413, detail="BalanceHistory response exceeds the 10 MB limit"
+                )
+            values, value_issues = parse_fidelity_balance_history(
+                balance_history_payload, max_calendar_gap_days=max_calendar_gap_days
+            )
+        elif account_values_file is not None:
+            account_values_content = await _read_csv(account_values_file, "Account values")
+            values, value_issues = parse_daily_account_values(
+                account_values_content, max_calendar_gap_days=max_calendar_gap_days
+            )
+        else:
+            raise HTTPException(status_code=400, detail="Daily account values are required")
         candidates, flow_issues = parse_cash_flow_candidates(cash_flows_content)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -238,8 +251,8 @@ async def import_portfolio_from_codex(
 async def import_portfolio_from_manual_evidence(
     name: Annotated[str, Form(min_length=1, max_length=100)],
     positions_file: Annotated[UploadFile, File()],
-    account_values_file: Annotated[UploadFile, File()],
     cash_flows_file: Annotated[UploadFile, File()],
+    balance_history_payload: Annotated[str, Form(min_length=2)],
     flow_review_complete: Annotated[bool, Form()] = False,
     default_flow_weight: Annotated[str, Form()] = "0.5",
     max_calendar_gap_days: Annotated[int, Form(ge=1, le=31)] = 4,
@@ -247,12 +260,12 @@ async def import_portfolio_from_manual_evidence(
     return await _import_reviewed_fidelity_evidence(
         name=name,
         positions_file=positions_file,
-        account_values_file=account_values_file,
         cash_flows_file=cash_flows_file,
+        balance_history_payload=balance_history_payload,
         flow_review_complete=flow_review_complete,
         default_flow_weight=default_flow_weight,
         max_calendar_gap_days=max_calendar_gap_days,
-        source_label="Fidelity manual upload · reviewed daily evidence",
+        source_label="Fidelity manual paste · reviewed daily evidence",
     )
 
 

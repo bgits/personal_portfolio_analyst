@@ -25,8 +25,9 @@ methodology, or action.
 - Holdings and chart marks share hover and selection emphasis.
 - Position detail enters as a right-side inspector so context is not lost.
 - Upload and capability changes are confirmed with visible, persistent status.
-- Fidelity account setup defaults to a Codex-led evidence workflow. Manual file import is a
-  clearly bounded fallback for snapshots and monthly estimates.
+- Fidelity account setup defaults to the recommended manual workflow: paste the response-only
+  BalanceHistory JSON first, then upload positions and reviewed cash-flow CSVs. The Codex-led
+  evidence workflow remains available as a guided collection option.
 
 Motion is removed when the user requests reduced motion.
 

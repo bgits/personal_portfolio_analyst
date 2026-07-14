@@ -1,4 +1,4 @@
-import { Bot, Check, FileSpreadsheet, LockKeyhole, Upload, X } from "lucide-react";
+import { Bot, Check, ClipboardPaste, FileSpreadsheet, LockKeyhole, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 interface UploadDialogProps {
@@ -9,7 +9,7 @@ interface UploadDialogProps {
   onImport: (
     name: string,
     positions: File,
-    accountValues: File,
+    balanceHistoryPayload: string,
     cashFlows: File,
   ) => Promise<void>;
 }
@@ -21,7 +21,7 @@ function codexSetupPrompt(name: string): string {
 export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDialogProps) {
   const [name, setName] = useState("");
   const [positions, setPositions] = useState<File>();
-  const [accountValues, setAccountValues] = useState<File>();
+  const [balanceHistoryPayload, setBalanceHistoryPayload] = useState("");
   const [cashFlows, setCashFlows] = useState<File>();
   const [flowReviewComplete, setFlowReviewComplete] = useState(false);
   const [mode, setMode] = useState<"codex" | "manual">("manual");
@@ -32,9 +32,11 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
       setMode("manual");
       setCopyStatus("idle");
       setPositions(undefined);
-      setAccountValues(undefined);
+      setBalanceHistoryPayload("");
       setCashFlows(undefined);
       setFlowReviewComplete(false);
+    } else {
+      setBalanceHistoryPayload("");
     }
   }, [open]);
 
@@ -94,18 +96,28 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
           </div>
         ) : (
           <div className="manual-setup-path">
-            <p className="manual-boundary"><strong>Recommended setup: upload the three-part evidence bundle.</strong> The API validates it atomically and stores normalized holdings plus the derived daily series.</p>
+            <p className="manual-boundary"><strong>Recommended setup: provide the three-part evidence bundle.</strong> The API validates it atomically and stores normalized account values, holdings, and the derived daily series.</p>
+            <label className="balance-paste">
+              <span className="balance-paste__heading">
+                <ClipboardPaste size={22} />
+                <span><strong>Paste BalanceHistory response</strong><small>1 of 3 · DevTools Response JSON, not request headers</small></span>
+              </span>
+              <textarea
+                aria-label="Fidelity BalanceHistory response JSON"
+                value={balanceHistoryPayload}
+                onChange={(event) => setBalanceHistoryPayload(event.target.value)}
+                placeholder={'{"balHistoryDetail":{"balances":[{"date":"MM/DD/YYYY","value":0}]}}'}
+                spellCheck={false}
+              />
+              <span className="balance-paste__status">
+                {balanceHistoryPayload.trim() ? "Response ready to validate" : "Click here and paste the copied response object"}
+              </span>
+            </label>
             <label className="file-drop">
               <FileSpreadsheet size={24} />
               <strong>{positions?.name ?? "Positions CSV"}</strong>
-              <span>1 of 3 · Fidelity Portfolio Positions download</span>
+              <span>2 of 3 · Fidelity Portfolio Positions download</span>
               <input type="file" accept=".csv,text/csv" onChange={(event) => setPositions(event.target.files?.[0])} />
-            </label>
-            <label className="file-drop">
-              <FileSpreadsheet size={22} />
-              <strong>{accountValues?.name ?? "Daily account values CSV"}</strong>
-              <span>2 of 3 · date, account_value from BalanceHistory</span>
-              <input type="file" accept=".csv,text/csv" onChange={(event) => setAccountValues(event.target.files?.[0])} />
             </label>
             <label className="file-drop">
               <FileSpreadsheet size={22} />
@@ -124,17 +136,17 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
             {error && <p className="dialog-error">{error}</p>}
             <button
               className="primary-button primary-button--wide"
-              disabled={busy || !positions || !accountValues || !cashFlows || !flowReviewComplete || !name.trim()}
-              onClick={() => positions && accountValues && cashFlows && onImport(name.trim(), positions, accountValues, cashFlows)}
+              disabled={busy || !positions || !balanceHistoryPayload.trim() || !cashFlows || !flowReviewComplete || !name.trim()}
+              onClick={() => positions && cashFlows && onImport(name.trim(), positions, balanceHistoryPayload.trim(), cashFlows)}
             >
               <Upload size={17} />
-              {busy ? "Validating files…" : "Import files"}
+              {busy ? "Validating data…" : "Import data"}
             </button>
           </div>
         )}
         <div className="privacy-note setup-privacy-note">
           <LockKeyhole size={17} />
-          <span>Raw uploads are parsed in memory and discarded. Normalized holdings and derived analysis stay in local SQLite.</span>
+          <span>The pasted response and raw uploads are parsed in memory and discarded. Normalized account values, holdings, and derived analysis stay in local SQLite.</span>
         </div>
       </section>
     </div>

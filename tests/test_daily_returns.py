@@ -6,6 +6,7 @@ from portfolio_analyst.analysis.daily_returns import calculate_daily_return_seri
 from portfolio_analyst.ingest.daily_history import (
     parse_cash_flow_candidates,
     parse_daily_account_values,
+    parse_fidelity_balance_history,
 )
 from portfolio_analyst.types import CashFlowCandidate, DailyAccountValue
 
@@ -46,6 +47,53 @@ def test_daily_value_parser_flags_duplicates_and_long_gaps() -> None:
         "duplicate_daily_value_date",
         "daily_value_gap",
     }
+
+
+def test_balance_history_parser_accepts_devtools_response_json() -> None:
+    content = """{
+      "sysMsg": null,
+      "balHistoryDetail": {
+        "requestedDateRangeGainLoss": 1,
+        "balances": [
+          {"date": "07/10/2026", "value": 101.25},
+          {"date": "07/09/2026", "value": 100}
+        ]
+      }
+    }"""
+
+    values, issues = parse_fidelity_balance_history(content)
+
+    assert [item.valuation_date.isoformat() for item in values] == [
+        "2026-07-09",
+        "2026-07-10",
+    ]
+    assert values[1].account_value == Decimal("101.25")
+    assert issues == []
+
+
+def test_balance_history_parser_rejects_non_json_paste() -> None:
+    with pytest.raises(ValueError, match="must be valid JSON"):
+        parse_fidelity_balance_history("{balHistoryDetail: nope}")
+
+
+def test_balance_history_parser_accepts_nested_graphql_response() -> None:
+    content = """{
+      "data": {
+        "balanceHistory": {
+          "balHistoryDetail": {
+            "balances": [
+              {"date": "2026-07-09", "value": 100},
+              {"date": "2026-07-10", "value": 101}
+            ]
+          }
+        }
+      }
+    }"""
+
+    values, issues = parse_fidelity_balance_history(content)
+
+    assert len(values) == 2
+    assert issues == []
 
 
 def test_cash_flow_parser_blocks_review_and_sign_mismatches() -> None:

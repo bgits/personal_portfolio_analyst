@@ -56,8 +56,8 @@ Authenticated Fidelity tab
 - [x] Add a guarded `make codex-import` entrypoint and a local API endpoint accepting the
   three validated CSV legs plus an explicit flow-review attestation.
 - [x] Persist the validated daily return series and project it through the dashboard API.
-- [x] Make manual three-file upload the recommended default setup path while retaining the
-  Codex workflow as the guided evidence-collection option.
+- [x] Make manual BalanceHistory paste plus two-file upload the recommended default setup
+  path while retaining the Codex workflow as the guided evidence-collection option.
 - [x] Render daily return evidence, methodology, coverage, volatility, and drawdown in the
   Performance and Data & Methodology views.
 - [x] Add synthetic skill, API, repository, analytics, and frontend coverage.
@@ -67,15 +67,17 @@ Authenticated Fidelity tab
 
 - The positions skill never requests or records credentials, account identifiers, or
   portfolio values in diagnostics.
-- The Codex import rejects non-CSV inputs, missing review confirmation, unresolved flows,
-  invalid values, gaps, and unmapped flows without creating a portfolio.
+- The Codex import rejects non-CSV inputs. The manual import rejects malformed or
+  unrecognized BalanceHistory JSON. Both reject missing review confirmation, unresolved
+  flows, invalid values, gaps, and unmapped flows without creating a portfolio.
 - A successful Codex import stores normalized holdings and a complete daily return series,
   but no raw upload, source transaction description, or account identifier.
 - The dashboard distinguishes cash-flow-reviewed daily valuation returns from daily
   Modified Dietz estimates and never labels either as verified TWR.
-- The account setup dialog defaults to the recommended manual import path for positions,
-  daily account values, and reviewed cash flows. The Codex tab remains available with its
-  evidence steps and copyable deterministic prompt.
+- The account setup dialog defaults to the recommended manual path, with pasted
+  BalanceHistory response JSON as step one, followed by positions and reviewed cash-flow
+  CSVs. The Codex tab remains available with its evidence steps and copyable deterministic
+  prompt.
 - All committed financial data is synthetic and `make check` passes.
 
 ## Decision log
@@ -89,10 +91,11 @@ Authenticated Fidelity tab
   only privacy-minimized counts, date ranges, issue codes, and readiness status.
 - 2026-07-13: Persist normalized daily return points because they are required to render
   the local dashboard; never persist raw Fidelity uploads.
-- 2026-07-14: Give the manual setup tab the same three-file evidence contract as the Codex
-  prompt. Keep separate API provenance labels while sharing validation and SQLite storage.
-- 2026-07-14: Make manual three-file upload the recommended and default setup tab; retain
-  Codex as the guided collection alternative.
+- 2026-07-14: Give the manual setup tab the same three-part evidence contract as the Codex
+  prompt. Keep separate transport shapes and provenance labels while sharing validation and
+  SQLite storage.
+- 2026-07-14: Make manual BalanceHistory paste plus two-file upload the recommended and
+  default setup tab; retain Codex as the guided collection alternative.
 - 2026-07-13: Temporarily exclude an unvalued nine-character CUSIP-like position with a
   disclosed warning. Never infer its value or treat it as zero; other unvalued symbol-like
   rows remain blocking.
@@ -128,6 +131,10 @@ Authenticated Fidelity tab
   positions, daily account values, and reviewed cash-flow uploads. Added a required review
   attestation, a dedicated manual-evidence API route, manual provenance, and persistence
   coverage while continuing to discard raw files.
+- 2026-07-14: Made the response-only Fidelity BalanceHistory JSON paste step one in the
+  manual form. The typed ingestion boundary accepts the observed top-level and nested
+  response shapes, persists normalized values through the existing daily-point storage,
+  and discards the pasted source after import.
 
 ## Validation commands
 

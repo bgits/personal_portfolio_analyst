@@ -48,13 +48,18 @@ export default function App() {
   async function handleImport(
     name: string,
     positions: File,
-    accountValues: File,
+    balanceHistoryPayload: string,
     cashFlows: File,
   ) {
     setUploadBusy(true);
     setUploadError(null);
     try {
-      const imported = await importFidelityEvidence(name, positions, accountValues, cashFlows);
+      const imported = await importFidelityEvidence(
+        name,
+        positions,
+        balanceHistoryPayload,
+        cashFlows,
+      );
       const items = await fetchPortfolios();
       setPortfolios(items);
       setSelectedId(imported.portfolio.id);
