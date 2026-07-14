@@ -150,6 +150,8 @@ Authenticated Fidelity tab
 - 2026-07-14: Extended both cards and the manual API boundary to accept multiple CSVs.
   Selected files render as individually removable rows; every file is parsed in memory and
   the normalized results are merged only after all inputs pass validation.
+- 2026-07-14: Moved the selected-file rows inside each dashed upload boundary so filenames
+  and removal actions remain visibly grouped with their evidence collection.
 
 ## Validation commands
 

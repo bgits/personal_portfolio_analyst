@@ -106,8 +106,8 @@ test("each manual evidence item explains where to obtain its Fidelity data", () 
 test("positions and cash-flow CSV collections support adding and removing files", () => {
   renderDialog();
 
-  const positionsDrop = screen.getByLabelText("Choose Positions CSV").closest("label")!;
-  const cashFlowsDrop = screen.getByLabelText("Choose reviewed cash flows CSV").closest("label")!;
+  const positionsDrop = screen.getByLabelText("Choose Positions CSV").closest(".file-drop")!;
+  const cashFlowsDrop = screen.getByLabelText("Choose reviewed cash flows CSV").closest(".file-drop")!;
   const invalidFile = new File(["not csv"], "positions.txt", { type: "text/plain" });
   const positionsFile = new File(["positions"], "desktop-positions.csv", { type: "text/csv" });
   const positionsFileTwo = new File(["positions two"], "desktop-positions-2.csv", { type: "text/csv" });
@@ -139,6 +139,9 @@ test("positions and cash-flow CSV collections support adding and removing files"
   expect(screen.getByText("desktop-cash-flows-2.csv")).toBeInTheDocument();
   expect(screen.getAllByText(/2 files selected/)).toHaveLength(2);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "Selected Positions CSVs" })).toHaveClass("file-selection-list");
+  expect(positionsDrop).toContainElement(screen.getByRole("list", { name: "Selected Positions CSVs" }));
+  expect(cashFlowsDrop).toContainElement(screen.getByRole("list", { name: "Selected reviewed cash flow CSVs" }));
 
   fireEvent.click(screen.getByRole("button", { name: "Remove desktop-positions.csv from Positions CSVs" }));
   fireEvent.click(screen.getByRole("button", { name: "Remove desktop-cash-flows-2.csv from reviewed cash flow CSVs" }));

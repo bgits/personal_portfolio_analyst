@@ -177,19 +177,19 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
     setFileDropError((current) => current?.target === target ? null : current);
   }
 
-  function handleDragOver(event: DragEvent<HTMLLabelElement>, target: CsvTarget) {
+  function handleDragOver(event: DragEvent<HTMLDivElement>, target: CsvTarget) {
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
     setDragTarget(target);
   }
 
-  function handleDragLeave(event: DragEvent<HTMLLabelElement>, target: CsvTarget) {
+  function handleDragLeave(event: DragEvent<HTMLDivElement>, target: CsvTarget) {
     const nextTarget = event.relatedTarget;
     if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
     setDragTarget((current) => current === target ? null : current);
   }
 
-  function handleDrop(event: DragEvent<HTMLLabelElement>, target: CsvTarget) {
+  function handleDrop(event: DragEvent<HTMLDivElement>, target: CsvTarget) {
     event.preventDefault();
     setDragTarget(null);
     const files = Array.from(event.dataTransfer.files);
@@ -267,88 +267,92 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
               />
             </div>
             <div className="evidence-control">
-              <label
+              <div
                 className={`file-drop${dragTarget === "positions" ? " is-dragging" : ""}`}
                 onDragEnter={(event) => handleDragOver(event, "positions")}
                 onDragOver={(event) => handleDragOver(event, "positions")}
                 onDragLeave={(event) => handleDragLeave(event, "positions")}
                 onDrop={(event) => handleDrop(event, "positions")}
               >
-                <FileSpreadsheet size={24} />
-                <strong>Positions CSVs</strong>
-                <span>
-                  2 of 3 · {positions.length ? `${positions.length} ${positions.length === 1 ? "file" : "files"} selected` : "Fidelity Portfolio Positions downloads"}
-                </span>
-                <small>{dragTarget === "positions" ? "Drop CSVs to add them" : positions.length ? "Drop or browse to add more CSVs" : "Drag and drop here, or click to browse"}</small>
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  multiple
-                  aria-label="Choose Positions CSV"
-                  onChange={(event) => {
-                    addCsvs("positions", Array.from(event.target.files ?? []));
-                    event.target.value = "";
-                  }}
-                />
-              </label>
-              {positions.length > 0 && (
-                <ul className="file-selection-list" aria-label="Selected Positions CSVs">
-                  {positions.map((file, index) => (
-                    <li key={`${file.name}:${file.size}:${file.lastModified}`}>
-                      <FileSpreadsheet size={15} />
-                      <span title={file.name}>{file.name}</span>
-                      <button type="button" aria-label={`Remove ${file.name} from Positions CSVs`} onClick={() => removeCsv("positions", index)}>
-                        <X size={14} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {fileDropError?.target === "positions" && <p className="file-drop-error" role="alert">{fileDropError.message}</p>}
+                <label className="file-drop__target">
+                  <FileSpreadsheet size={24} />
+                  <strong>Positions CSVs</strong>
+                  <span>
+                    2 of 3 · {positions.length ? `${positions.length} ${positions.length === 1 ? "file" : "files"} selected` : "Fidelity Portfolio Positions downloads"}
+                  </span>
+                  <small>{dragTarget === "positions" ? "Drop CSVs to add them" : positions.length ? "Drop or browse to add more CSVs" : "Drag and drop here, or click to browse"}</small>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    multiple
+                    aria-label="Choose Positions CSV"
+                    onChange={(event) => {
+                      addCsvs("positions", Array.from(event.target.files ?? []));
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+                {positions.length > 0 && (
+                  <ul className="file-selection-list" aria-label="Selected Positions CSVs">
+                    {positions.map((file, index) => (
+                      <li key={`${file.name}:${file.size}:${file.lastModified}`}>
+                        <FileSpreadsheet size={15} />
+                        <span title={file.name}>{file.name}</span>
+                        <button type="button" aria-label={`Remove ${file.name} from Positions CSVs`} onClick={() => removeCsv("positions", index)}>
+                          <X size={14} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {fileDropError?.target === "positions" && <p className="file-drop-error" role="alert">{fileDropError.message}</p>}
+              </div>
               <EvidenceHelp
                 label="Where to get the Positions CSV"
                 text="In Fidelity, open Portfolio → Positions and confirm the intended account or account group has a populated holdings table. In the Positions grid's actions or overflow menu, choose Download. Upload the current-snapshot CSVs here; every file must describe the same account boundary and snapshot. Do not substitute balances, activity, orders, tax-lot, or statement exports."
               />
             </div>
             <div className="evidence-control">
-              <label
+              <div
                 className={`file-drop${dragTarget === "cashFlows" ? " is-dragging" : ""}`}
                 onDragEnter={(event) => handleDragOver(event, "cashFlows")}
                 onDragOver={(event) => handleDragOver(event, "cashFlows")}
                 onDragLeave={(event) => handleDragLeave(event, "cashFlows")}
                 onDrop={(event) => handleDrop(event, "cashFlows")}
               >
-                <FileSpreadsheet size={22} />
-                <strong>Reviewed cash flow CSVs</strong>
-                <span>
-                  3 of 3 · {cashFlows.length ? `${cashFlows.length} ${cashFlows.length === 1 ? "file" : "files"} selected` : "normalized Activity & Orders candidates"}
-                </span>
-                <small>{dragTarget === "cashFlows" ? "Drop CSVs to add them" : cashFlows.length ? "Drop or browse to add more CSVs" : "Drag and drop here, or click to browse"}</small>
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  multiple
-                  aria-label="Choose reviewed cash flows CSV"
-                  onChange={(event) => {
-                    addCsvs("cashFlows", Array.from(event.target.files ?? []));
-                    event.target.value = "";
-                  }}
-                />
-              </label>
-              {cashFlows.length > 0 && (
-                <ul className="file-selection-list" aria-label="Selected reviewed cash flow CSVs">
-                  {cashFlows.map((file, index) => (
-                    <li key={`${file.name}:${file.size}:${file.lastModified}`}>
-                      <FileSpreadsheet size={15} />
-                      <span title={file.name}>{file.name}</span>
-                      <button type="button" aria-label={`Remove ${file.name} from reviewed cash flow CSVs`} onClick={() => removeCsv("cashFlows", index)}>
-                        <X size={14} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {fileDropError?.target === "cashFlows" && <p className="file-drop-error" role="alert">{fileDropError.message}</p>}
+                <label className="file-drop__target">
+                  <FileSpreadsheet size={22} />
+                  <strong>Reviewed cash flow CSVs</strong>
+                  <span>
+                    3 of 3 · {cashFlows.length ? `${cashFlows.length} ${cashFlows.length === 1 ? "file" : "files"} selected` : "normalized Activity & Orders candidates"}
+                  </span>
+                  <small>{dragTarget === "cashFlows" ? "Drop CSVs to add them" : cashFlows.length ? "Drop or browse to add more CSVs" : "Drag and drop here, or click to browse"}</small>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    multiple
+                    aria-label="Choose reviewed cash flows CSV"
+                    onChange={(event) => {
+                      addCsvs("cashFlows", Array.from(event.target.files ?? []));
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+                {cashFlows.length > 0 && (
+                  <ul className="file-selection-list" aria-label="Selected reviewed cash flow CSVs">
+                    {cashFlows.map((file, index) => (
+                      <li key={`${file.name}:${file.size}:${file.lastModified}`}>
+                        <FileSpreadsheet size={15} />
+                        <span title={file.name}>{file.name}</span>
+                        <button type="button" aria-label={`Remove ${file.name} from reviewed cash flow CSVs`} onClick={() => removeCsv("cashFlows", index)}>
+                          <X size={14} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {fileDropError?.target === "cashFlows" && <p className="file-drop-error" role="alert">{fileDropError.message}</p>}
+              </div>
               <EvidenceHelp
                 label="Where to get the reviewed cash flows CSV"
                 text="In Fidelity, open Activity & Orders for the same account and dates as BalanceHistory. Choose a Custom range, leave every activity category enabled, then select Download → Download as CSV. Fidelity allows up to 365 days per export, so longer periods need contiguous files. Normalize them and resolve every review candidate before uploading the reviewed CSVs."
