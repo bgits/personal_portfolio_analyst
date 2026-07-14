@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchDashboard, fetchPortfolios, importFidelityEvidence } from "./api";
+import { fetchDashboard, fetchPortfolios, importFidelityEvidence, previewFidelityCashFlows } from "./api";
 import { CapabilityStrip } from "./components/CapabilityStrip";
 import { PositionInspector } from "./components/PositionInspector";
 import { Shell } from "./components/Shell";
@@ -9,7 +9,7 @@ import { OverviewPage } from "./pages/OverviewPage";
 import { PerformancePage } from "./pages/PerformancePage";
 import { RebalancePage } from "./pages/RebalancePage";
 import { RiskPage } from "./pages/RiskPage";
-import type { DashboardData, HoldingMetric, PageKey, PortfolioRecord } from "./types";
+import type { CashFlowResolution, DashboardData, HoldingMetric, PageKey, PortfolioRecord } from "./types";
 
 export default function App() {
   const [portfolios, setPortfolios] = useState<PortfolioRecord[]>([]);
@@ -50,6 +50,7 @@ export default function App() {
     positions: File[],
     balanceHistoryPayload: string,
     cashFlows: File[],
+    cashFlowResolutions: Record<string, CashFlowResolution>,
   ) {
     setUploadBusy(true);
     setUploadError(null);
@@ -59,6 +60,7 @@ export default function App() {
         positions,
         balanceHistoryPayload,
         cashFlows,
+        cashFlowResolutions,
       );
       const items = await fetchPortfolios();
       setPortfolios(items);
@@ -97,7 +99,7 @@ export default function App() {
           {page === "data" && <DataPage data={dashboard} />}
         </>
       )}
-      <UploadDialog open={uploadOpen} busy={uploadBusy} error={uploadError} onClose={() => setUploadOpen(false)} onImport={handleImport} />
+      <UploadDialog open={uploadOpen} busy={uploadBusy} error={uploadError} onClose={() => setUploadOpen(false)} onPreviewCashFlows={previewFidelityCashFlows} onImport={handleImport} />
       <PositionInspector holding={selectedHolding} onClose={() => setSelectedHolding(null)} />
     </Shell>
   );

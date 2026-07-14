@@ -2,17 +2,20 @@ import { Bot, Check, CircleHelp, ClipboardPaste, FileSpreadsheet, LockKeyhole, U
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import { createPortal } from "react-dom";
+import type { CashFlowResolution, CashFlowReviewPreview } from "../types";
 
 interface UploadDialogProps {
   open: boolean;
   busy: boolean;
   error: string | null;
   onClose: () => void;
+  onPreviewCashFlows: (cashFlows: File[]) => Promise<CashFlowReviewPreview>;
   onImport: (
     name: string,
     positions: File[],
     balanceHistoryPayload: string,
     cashFlows: File[],
+    cashFlowResolutions: Record<string, CashFlowResolution>,
   ) => Promise<void>;
 }
 
@@ -33,6 +36,21 @@ interface TooltipPosition {
 }
 
 type CsvTarget = "cashFlows" | "positions";
+
+function formatRequirements(items: string[]): string {
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
+}
+
+const cashFlowAmountFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+
+function formatCashFlowRule(rule: string | null): string {
+  return (rule ?? "boundary review required").replaceAll("_", " ");
+}
 
 function EvidenceHelp({ label, text }: EvidenceHelpProps) {
   const tooltipId = useId();
@@ -114,7 +132,7 @@ function EvidenceHelp({ label, text }: EvidenceHelpProps) {
   );
 }
 
-export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDialogProps) {
+export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, onImport }: UploadDialogProps) {
   const [name, setName] = useState("");
   const [positions, setPositions] = useState<File[]>([]);
   const [balanceHistoryPayload, setBalanceHistoryPayload] = useState("");
@@ -124,6 +142,10 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const [dragTarget, setDragTarget] = useState<CsvTarget | null>(null);
   const [fileDropError, setFileDropError] = useState<{ message: string; target: CsvTarget } | null>(null);
+  const [cashFlowPreview, setCashFlowPreview] = useState<CashFlowReviewPreview | null>(null);
+  const [cashFlowResolutions, setCashFlowResolutions] = useState<Record<string, CashFlowResolution>>({});
+  const [cashFlowPreviewBusy, setCashFlowPreviewBusy] = useState(false);
+  const [cashFlowPreviewError, setCashFlowPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -135,6 +157,10 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
       setFlowReviewComplete(false);
       setDragTarget(null);
       setFileDropError(null);
+      setCashFlowPreview(null);
+      setCashFlowResolutions({});
+      setCashFlowPreviewBusy(false);
+      setCashFlowPreviewError(null);
     } else {
       setBalanceHistoryPayload("");
     }
@@ -147,6 +173,13 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
     } catch {
       setCopyStatus("error");
     }
+  }
+
+  function resetCashFlowReview() {
+    setCashFlowPreview(null);
+    setCashFlowResolutions({});
+    setCashFlowPreviewError(null);
+    setFlowReviewComplete(false);
   }
 
   function addCsvs(target: CsvTarget, files: File[]) {
@@ -167,13 +200,19 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
       ];
     };
     if (target === "positions") setPositions(addUnique);
-    else setCashFlows(addUnique);
+    else {
+      setCashFlows(addUnique);
+      resetCashFlowReview();
+    }
     setFileDropError(null);
   }
 
   function removeCsv(target: CsvTarget, index: number) {
     if (target === "positions") setPositions((current) => current.filter((_, itemIndex) => itemIndex !== index));
-    else setCashFlows((current) => current.filter((_, itemIndex) => itemIndex !== index));
+    else {
+      setCashFlows((current) => current.filter((_, itemIndex) => itemIndex !== index));
+      resetCashFlowReview();
+    }
     setFileDropError((current) => current?.target === target ? null : current);
   }
 
@@ -196,6 +235,40 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
     addCsvs(target, files);
   }
 
+  async function previewCashFlows() {
+    if (!cashFlows.length) return;
+    setCashFlowPreviewBusy(true);
+    setCashFlowPreviewError(null);
+    setFlowReviewComplete(false);
+    try {
+      setCashFlowPreview(await onPreviewCashFlows(cashFlows));
+      setCashFlowResolutions({});
+    } catch (previewError) {
+      setCashFlowPreview(null);
+      setCashFlowPreviewError(
+        previewError instanceof Error ? previewError.message : "Cash-flow preview failed",
+      );
+    } finally {
+      setCashFlowPreviewBusy(false);
+    }
+  }
+
+  const cashFlowDecisionsComplete = Boolean(
+    cashFlowPreview
+    && cashFlowPreview.review_candidates.every((candidate) => cashFlowResolutions[candidate.id]),
+  );
+
+  const missingManualRequirements = [
+    !name.trim() && "an account display name",
+    !balanceHistoryPayload.trim() && "a BalanceHistory response",
+    !positions.length && "at least one Positions CSV",
+    !cashFlows.length && "at least one Fidelity Activity or reviewed cash-flow CSV",
+    cashFlows.length && !cashFlowPreview && "a cash-flow preview",
+    cashFlowPreview && !cashFlowDecisionsComplete && "a classification for every flagged cash flow",
+    !flowReviewComplete && "the completed cash-flow review confirmation",
+  ].filter((requirement): requirement is string => Boolean(requirement));
+  const manualReady = missingManualRequirements.length === 0;
+
   if (!open) return null;
   return (
     <div className="dialog-backdrop" role="presentation">
@@ -209,10 +282,6 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
             <X size={19} />
           </button>
         </div>
-        <label className="field-label">
-          Account display name
-          <input value={name} onChange={(event) => { setName(event.target.value); setCopyStatus("idle"); }} placeholder="e.g. Joint brokerage" />
-        </label>
         <div className="setup-mode" role="tablist" aria-label="Account setup method">
           <button role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "active" : ""} onClick={() => setMode("manual")}>Import files manually</button>
           <button role="tab" aria-selected={mode === "codex"} className={mode === "codex" ? "active" : ""} onClick={() => setMode("codex")}>Use Codex</button>
@@ -231,6 +300,11 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
               <li><span>3</span><div><strong>Complete activity coverage</strong><small>Deposits, withdrawals, transfers, and review candidates</small></div></li>
               <li><span>4</span><div><strong>Reconcile and attach</strong><small>Blocking issues stop the import before anything is stored</small></div></li>
             </ol>
+            <label className="field-label setup-action-name">
+              Account display name
+              <input aria-label="Account display name" required value={name} onChange={(event) => { setName(event.target.value); setCopyStatus("idle"); }} placeholder="e.g. Joint brokerage" />
+              <small>Used only as the local label for this analysis.</small>
+            </label>
             <button className="primary-button primary-button--wide" disabled={!name.trim()} onClick={() => void copyPrompt()}>
               {copyStatus === "copied" ? <Check size={17} /> : <Bot size={17} />}
               {copyStatus === "copied" ? "Codex prompt copied" : "Copy Codex setup prompt"}
@@ -322,16 +396,16 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
               >
                 <label className="file-drop__target">
                   <FileSpreadsheet size={22} />
-                  <strong>Reviewed cash flow CSVs</strong>
+                  <strong>Activity & reviewed cash flow CSVs</strong>
                   <span>
-                    3 of 3 · {cashFlows.length ? `${cashFlows.length} ${cashFlows.length === 1 ? "file" : "files"} selected` : "normalized Activity & Orders candidates"}
+                    3 of 3 · {cashFlows.length ? `${cashFlows.length} ${cashFlows.length === 1 ? "file" : "files"} selected` : "raw Fidelity Activity exports or reviewed candidates"}
                   </span>
                   <small>{dragTarget === "cashFlows" ? "Drop CSVs to add them" : cashFlows.length ? "Drop or browse to add more CSVs" : "Drag and drop here, or click to browse"}</small>
                   <input
                     type="file"
                     accept=".csv,text/csv"
                     multiple
-                    aria-label="Choose reviewed cash flows CSV"
+                    aria-label="Choose Fidelity activity or reviewed cash flows CSV"
                     onChange={(event) => {
                       addCsvs("cashFlows", Array.from(event.target.files ?? []));
                       event.target.value = "";
@@ -339,12 +413,12 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
                   />
                 </label>
                 {cashFlows.length > 0 && (
-                  <ul className="file-selection-list" aria-label="Selected reviewed cash flow CSVs">
+                  <ul className="file-selection-list" aria-label="Selected Fidelity activity or reviewed cash flow CSVs">
                     {cashFlows.map((file, index) => (
                       <li key={`${file.name}:${file.size}:${file.lastModified}`}>
                         <FileSpreadsheet size={15} />
                         <span title={file.name}>{file.name}</span>
-                        <button type="button" aria-label={`Remove ${file.name} from reviewed cash flow CSVs`} onClick={() => removeCsv("cashFlows", index)}>
+                        <button type="button" aria-label={`Remove ${file.name} from Fidelity activity or reviewed cash flow CSVs`} onClick={() => removeCsv("cashFlows", index)}>
                           <X size={14} />
                         </button>
                       </li>
@@ -352,25 +426,99 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
                   </ul>
                 )}
                 {fileDropError?.target === "cashFlows" && <p className="file-drop-error" role="alert">{fileDropError.message}</p>}
+                <button
+                  type="button"
+                  className="secondary-button cash-flow-preview-button"
+                  disabled={!cashFlows.length || cashFlowPreviewBusy}
+                  onClick={() => void previewCashFlows()}
+                >
+                  {cashFlowPreviewBusy ? "Inspecting activity…" : cashFlowPreview ? "Review again" : "Review selected activity"}
+                </button>
               </div>
               <EvidenceHelp
-                label="Where to get the reviewed cash flows CSV"
-                text="In Fidelity, open Activity & Orders for the same account and dates as BalanceHistory. Choose a Custom range, leave every activity category enabled, then select Download → Download as CSV. Fidelity allows up to 365 days per export, so longer periods need contiguous files. Normalize them and resolve every review candidate before uploading the reviewed CSVs."
+                label="Where to get the Fidelity activity CSV"
+                text="In Fidelity, open Activity & Orders for the same account and dates as BalanceHistory. Choose a Custom range, leave every activity category enabled, then select Download → Download as CSV. Fidelity allows up to 365 days per export, so longer periods need contiguous files. Upload the raw exports here; the local API will normalize them and stop for any candidate that needs your boundary classification."
               />
+              {cashFlowPreviewError && <p className="cash-flow-review-error" role="alert">{cashFlowPreviewError}</p>}
+              {cashFlowPreview && (
+                <div className="cash-flow-review-panel" aria-label="Cash-flow candidate review">
+                  <div className="cash-flow-review-summary">
+                    <strong>
+                      {cashFlowPreview.input_kind === "fidelity_activity" ? "Raw activity normalized" : "Reviewed candidates validated"}
+                    </strong>
+                    <span>
+                      {cashFlowPreview.accepted_external_flows} accepted external · {cashFlowPreview.review_candidates.length} need {cashFlowPreview.review_candidates.length === 1 ? "a decision" : "decisions"}
+                    </span>
+                  </div>
+                  {cashFlowPreview.review_candidates.map((candidate) => {
+                    const amount = candidate.amount === null ? null : Number(candidate.amount);
+                    return (
+                      <label className="cash-flow-review-row" key={candidate.id}>
+                        <span>
+                          <strong>{candidate.date}</strong>
+                          <small>{amount === null ? "Amount unavailable" : cashFlowAmountFormatter.format(amount)} · {formatCashFlowRule(candidate.rule)}</small>
+                        </span>
+                        <select
+                          aria-label={`Classify cash-flow candidate ${candidate.id}`}
+                          value={cashFlowResolutions[candidate.id] ?? ""}
+                          onChange={(event) => {
+                            const resolution = event.target.value as CashFlowResolution | "";
+                            setCashFlowResolutions((current) => {
+                              if (!resolution) {
+                                const next = { ...current };
+                                delete next[candidate.id];
+                                return next;
+                              }
+                              return { ...current, [candidate.id]: resolution };
+                            });
+                            setFlowReviewComplete(false);
+                          }}
+                        >
+                          <option value="">Choose classification</option>
+                          {amount !== null && amount > 0 && <option value="deposit">External deposit</option>}
+                          {amount !== null && amount < 0 && <option value="withdrawal">External withdrawal</option>}
+                          <option value="non_external">Not external</option>
+                        </select>
+                      </label>
+                    );
+                  })}
+                  {cashFlowDecisionsComplete && <p className="cash-flow-review-ready">All candidate decisions are complete. Confirm coverage below.</p>}
+                </div>
+              )}
             </div>
-            <label className="review-attestation">
+            <label className={`review-attestation${cashFlowDecisionsComplete ? "" : " is-disabled"}`}>
               <input
                 type="checkbox"
                 checked={flowReviewComplete}
+                disabled={!cashFlowDecisionsComplete}
                 onChange={(event) => setFlowReviewComplete(event.target.checked)}
               />
-              <span>I reviewed every cash-flow candidate and confirmed complete activity coverage for this account and date range.</span>
+              <span>
+                {cashFlowDecisionsComplete
+                  ? "I reviewed every cash-flow candidate and confirmed complete activity coverage for this account and date range."
+                  : "Preview the selected activity and classify every flagged candidate before confirming coverage."}
+              </span>
+            </label>
+            <label className="field-label setup-action-name">
+              Account display name
+              <input aria-label="Account display name" required value={name} onChange={(event) => { setName(event.target.value); setCopyStatus("idle"); }} placeholder="e.g. Joint brokerage" />
+              <small>Used only as the local label for this analysis.</small>
             </label>
             {error && <p className="dialog-error">{error}</p>}
+            <p
+              id="manual-import-readiness"
+              className={`import-readiness ${manualReady ? "import-readiness--ready" : "import-readiness--blocked"}`}
+              role="status"
+            >
+              {manualReady
+                ? "Ready to validate through the local Fidelity ETL."
+                : `Still needed: ${formatRequirements(missingManualRequirements)}.`}
+            </p>
             <button
               className="primary-button primary-button--wide"
-              disabled={busy || !positions.length || !balanceHistoryPayload.trim() || !cashFlows.length || !flowReviewComplete || !name.trim()}
-              onClick={() => positions.length && cashFlows.length && onImport(name.trim(), positions, balanceHistoryPayload.trim(), cashFlows)}
+              aria-describedby="manual-import-readiness"
+              disabled={busy || !manualReady}
+              onClick={() => positions.length && cashFlows.length && onImport(name.trim(), positions, balanceHistoryPayload.trim(), cashFlows, cashFlowResolutions)}
             >
               <Upload size={17} />
               {busy ? "Validating data…" : "Import data"}

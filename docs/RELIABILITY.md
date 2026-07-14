@@ -13,6 +13,10 @@
 - Daily return histories require unique positive daily values, explicit completion of
   external-flow review, date-aligned flows, and positive flow-adjusted denominators.
 - `needs_review` activity blocks the complete daily series and all derived metrics.
+- Raw Fidelity activity is classified conservatively at the ingestion boundary. Transfers,
+  journals, deliveries, adjustments, ambiguous distributions, sign mismatches, and
+  symbol-bearing cash phrases require an explicit per-candidate resolution; a blanket
+  coverage checkbox cannot resolve them.
 - Verified TWR is reserved for provider-calculated returns or valuations around
   external cash flows.
 - Reviewed-evidence imports are atomic: no portfolio is created unless every positions and

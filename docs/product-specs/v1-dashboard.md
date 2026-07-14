@@ -59,8 +59,8 @@ The manual setup tab instead starts with a response-only JSON object copied from
 successful Fidelity `BalanceHistory` request in DevTools. The API accepts either the
 top-level `balHistoryDetail.balances[]` shape or the nested GraphQL response shape, then
 normalizes each `{date, value}` observation into the same daily account-value records.
-The user then uploads one or more current positions CSVs and one or more privacy-minimized
-Fidelity cash-flow candidate CSVs with:
+The user then uploads one or more current positions CSVs and either raw Fidelity Activity &
+Orders exports or privacy-minimized cash-flow candidate CSVs with:
 
 `date, flow_amount, direction, status`
 
@@ -70,9 +70,17 @@ the complete activity period has been reviewed. No-flow dates use daily valuatio
 returns. Dated external flows use a daily Modified Dietz estimate unless valuations
 immediately around the flow are available.
 
+Raw Activity exports are normalized in memory using the same conservative rules as the
+repository cash-flow skill. Explicit incoming and outgoing cash phrases with consistent
+signs are accepted; transfers, journals, deliveries, adjustments, and ambiguous
+distributions appear in a local preview and require an explicit external-deposit,
+external-withdrawal, or non-external decision. The browser sends those decisions with the
+unchanged raw files on final import so the API can recalculate and validate the complete
+series atomically. Raw rows and review previews are not persisted.
+
 The guarded `make codex-import` target sends three prepared CSV files to its localhost API
 boundary. The dashboard's manual setup form sends the pasted BalanceHistory JSON plus the
-positions and reviewed-flow CSV collections. Both paths recalculate the series, reject any blocking
+positions, Activity/reviewed-flow CSV collections, and candidate resolutions. Both paths recalculate the series, reject any blocking
 issue atomically, and persist normalized holdings, normalized daily account values, and the
 validated derived daily series. The raw JSON and uploads are discarded. Manual setup
 requires the same explicit complete-flow-review attestation as the Codex harness.

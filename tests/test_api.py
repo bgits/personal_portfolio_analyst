@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 from pathlib import Path
 
@@ -230,3 +231,106 @@ BBB,Synthetic B,1,$40,$30,07/10/2026
     assert payload["concentration"]["total_value"] == 100
     assert {holding["symbol"] for holding in payload["holdings"]} == {"AAA", "BBB"}
     assert payload["daily_returns"]["available"] is True
+
+
+def test_manual_activity_preview_and_resolution_feed_daily_return_etl(
+    tmp_path, monkeypatch
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+    raw_activity = b"""Account activity export
+Run Date,Action,Symbol,Description,Type,Amount ($),Settlement Date
+07/10/2026,TRANSFERRED TO ANOTHER ACCOUNT,,Synthetic transfer,Cash,-10.00,07/10/2026
+"""
+    balance_history = """{
+        "balHistoryDetail": {
+            "balances": [
+                {"date": "07/09/2026", "value": 100},
+                {"date": "07/10/2026", "value": 95}
+            ]
+        }
+    }"""
+
+    with TestClient(api_main.app) as client:
+        preview = client.post(
+            "/api/portfolios/import/fidelity-evidence/preview-cash-flows",
+            files={
+                "cash_flows_files": ("activity.csv", raw_activity, "text/csv"),
+            },
+        )
+
+        assert preview.status_code == 200, preview.text
+        assert preview.json() == {
+            "input_kind": "fidelity_activity",
+            "total_candidates": 1,
+            "accepted_external_flows": 0,
+            "resolved_non_external": 0,
+            "review_candidates": [
+                {
+                    "id": "cash-flow-1",
+                    "date": "2026-07-10",
+                    "amount": "-10.00",
+                    "direction": "unknown",
+                    "rule": "transfer_requires_boundary_review",
+                }
+            ],
+        }
+        assert "Synthetic transfer" not in preview.text
+
+        positions_content = (ROOT / "fixtures/fidelity_positions_sample.csv").read_bytes()
+        imported = client.post(
+            "/api/portfolios/import/fidelity-evidence",
+            data={
+                "name": "Raw activity fixture",
+                "flow_review_complete": "true",
+                "balance_history_payload": balance_history,
+                "cash_flow_resolutions": json.dumps({"cash-flow-1": "withdrawal"}),
+            },
+            files={
+                "positions_files": ("positions.csv", positions_content, "text/csv"),
+                "cash_flows_files": ("activity.csv", raw_activity, "text/csv"),
+            },
+        )
+
+    assert imported.status_code == 200, imported.text
+    payload = imported.json()
+    assert payload["daily_returns"]["available"] is True
+    assert payload["daily_returns"]["external_flow_dates"] == 1
+    assert payload["daily_returns"]["evidence_status"] == "modified_dietz_estimate"
+
+
+def test_manual_raw_activity_import_blocks_without_candidate_resolution(
+    tmp_path, monkeypatch
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+    raw_activity = b"""Run Date,Action,Symbol,Description,Type,Amount ($),Settlement Date
+07/10/2026,TRANSFERRED TO ANOTHER ACCOUNT,,Synthetic transfer,Cash,-10.00,07/10/2026
+"""
+
+    with TestClient(api_main.app) as client:
+        positions_content = (ROOT / "fixtures/fidelity_positions_sample.csv").read_bytes()
+        response = client.post(
+            "/api/portfolios/import/fidelity-evidence",
+            data={
+                "name": "Blocked raw activity fixture",
+                "flow_review_complete": "true",
+                "balance_history_payload": """{
+                    "balHistoryDetail": {
+                        "balances": [
+                            {"date": "07/09/2026", "value": 100},
+                            {"date": "07/10/2026", "value": 95}
+                        ]
+                    }
+                }""",
+            },
+            files={
+                "positions_files": ("positions.csv", positions_content, "text/csv"),
+                "cash_flows_files": ("activity.csv", raw_activity, "text/csv"),
+            },
+        )
+        portfolios = client.get("/api/portfolios")
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["issue_counts"] == {"unresolved_cash_flow": 1}
+    assert len(portfolios.json()) == 1

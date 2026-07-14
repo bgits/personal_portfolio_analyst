@@ -13,7 +13,7 @@ flowchart LR
     CODEX --> CSV["Private positions CSV"]
     CODEX --> DAILY["Private daily account values"]
     CODEX --> FLOWS["Reviewed external-flow candidates"]
-    MANUAL["Manual BalanceHistory paste plus two CSV collections"] --> INGEST
+    MANUAL["Manual BalanceHistory, positions, and raw Activity/reviewed flows"] --> INGEST
     CSV --> INGEST["Typed ingestion boundary"]
     HISTORY["Optional monthly history CSV"] --> INGEST
     DAILY --> INGEST
@@ -44,6 +44,9 @@ The structural rule is checked by `scripts/check_architecture.py`.
 
 - SQLite is the V1 system of record for normalized portfolios and analysis inputs.
 - Raw uploads are parsed in memory and discarded.
+- Raw Fidelity Activity exports may be previewed through the local API for conservative
+  candidate classification. The preview and submitted resolution map are ephemeral and are
+  not stored as source evidence.
 - Validated daily return summaries and points, including their normalized account values,
   may be stored after the complete import passes; raw positions, pasted BalanceHistory
   responses, and activity exports are not stored.
