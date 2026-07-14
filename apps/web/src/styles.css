@@ -1131,6 +1131,75 @@ td span {
   color: var(--ink);
 }
 
+.balance-paste {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 16px;
+  border: 1px dashed #a7aaa4;
+  border-radius: 10px;
+  color: var(--muted);
+  cursor: text;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.balance-paste:hover,
+.balance-paste:focus-within {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.balance-paste__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.balance-paste__heading > svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.balance-paste__heading > span {
+  display: grid;
+  gap: 3px;
+}
+
+.balance-paste__heading strong {
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.balance-paste__heading small,
+.balance-paste__status {
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.balance-paste textarea {
+  min-height: 112px;
+  resize: vertical;
+  padding: 11px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.58);
+  color: var(--ink);
+  font: 10px/1.45 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.balance-paste textarea:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  outline-offset: 1px;
+}
+
+.balance-paste textarea::placeholder {
+  color: #8a8d87;
+}
+
+.balance-paste__status {
+  min-height: 13px;
+}
+
 .setup-privacy-note {
   margin-bottom: 0;
   padding-top: 17px;

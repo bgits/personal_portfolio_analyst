@@ -13,7 +13,7 @@ flowchart LR
     CODEX --> CSV["Private positions CSV"]
     CODEX --> DAILY["Private daily account values"]
     CODEX --> FLOWS["Reviewed external-flow candidates"]
-    MANUAL["Manual three-file upload"] --> INGEST
+    MANUAL["Manual BalanceHistory paste plus two CSVs"] --> INGEST
     CSV --> INGEST["Typed ingestion boundary"]
     HISTORY["Optional monthly history CSV"] --> INGEST
     DAILY --> INGEST
@@ -44,8 +44,9 @@ The structural rule is checked by `scripts/check_architecture.py`.
 
 - SQLite is the V1 system of record for normalized portfolios and analysis inputs.
 - Raw uploads are parsed in memory and discarded.
-- Validated daily return summaries and points may be stored after the complete Codex import
-  passes; raw positions, BalanceHistory responses, and activity exports are not stored.
+- Validated daily return summaries and points, including their normalized account values,
+  may be stored after the complete import passes; raw positions, pasted BalanceHistory
+  responses, and activity exports are not stored.
 - Large future market histories belong in partitioned Parquet files, queried by
   the analytics layer through a provider adapter.
 - Database access is centralized in the API process and uses short transactions.

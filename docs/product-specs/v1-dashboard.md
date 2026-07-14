@@ -2,8 +2,8 @@
 
 ## Outcome
 
-A user can either ask Codex to collect and validate Fidelity evidence or manually upload
-the same three-part reviewed evidence bundle, then reach a trustworthy, visually clear
+A user can either ask Codex to collect and validate Fidelity evidence or manually paste
+a Fidelity BalanceHistory response and upload the other two reviewed evidence files, then reach a trustworthy, visually clear
 portfolio overview with cash-flow-reviewed daily returns. A legacy positions/monthly-history
 API remains available for snapshot-only integrations, but it is not the dashboard's primary
 manual setup path.
@@ -48,13 +48,17 @@ with the three files required for reviewed daily returns.
 ### Reviewed daily-return setup
 
 Codex can use the repo-scoped Fidelity positions, BalanceHistory, and activity skills to
-produce three private inputs. A user who already has those prepared artifacts can upload
-them through the manual setup tab. Both paths accept a current positions CSV and a validated
-daily account-value CSV with:
+produce three private inputs. The Codex handoff accepts a current positions CSV and a
+validated daily account-value CSV with:
 
 `date, account_value`
 
-It also accepts the privacy-minimized Fidelity cash-flow candidate CSV with:
+The manual setup tab instead starts with a response-only JSON object copied from the
+successful Fidelity `BalanceHistory` request in DevTools. The API accepts either the
+top-level `balHistoryDetail.balances[]` shape or the nested GraphQL response shape, then
+normalizes each `{date, value}` observation into the same daily account-value records.
+The user then uploads a current positions CSV and the privacy-minimized Fidelity cash-flow
+candidate CSV with:
 
 `date, flow_amount, direction, status`
 
@@ -64,11 +68,12 @@ the complete activity period has been reviewed. No-flow dates use daily valuatio
 returns. Dated external flows use a daily Modified Dietz estimate unless valuations
 immediately around the flow are available.
 
-The guarded `make codex-import` target and the dashboard's manual setup form send the same
-three files to localhost API boundaries. The API parses them in memory, recalculates the
-series, rejects any blocking issue atomically, and persists normalized holdings plus the
-validated derived daily series. Raw uploads are discarded. Manual setup requires the same
-explicit complete-flow-review attestation as the Codex harness.
+The guarded `make codex-import` target sends three prepared CSV files to its localhost API
+boundary. The dashboard's manual setup form sends the pasted BalanceHistory JSON plus the
+positions and reviewed-flow CSVs. Both paths recalculate the series, reject any blocking
+issue atomically, and persist normalized holdings, normalized daily account values, and the
+validated derived daily series. The raw JSON and uploads are discarded. Manual setup
+requires the same explicit complete-flow-review attestation as the Codex harness.
 
 ## Capability gates
 

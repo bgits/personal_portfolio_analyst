@@ -29,13 +29,13 @@ export async function fetchDashboard(portfolioId: string): Promise<DashboardData
 export async function importFidelityEvidence(
   name: string,
   positions: File,
-  accountValues: File,
+  balanceHistoryPayload: string,
   cashFlows: File,
 ): Promise<DashboardData> {
   const body = new FormData();
   body.append("name", name);
   body.append("positions_file", positions);
-  body.append("account_values_file", accountValues);
+  body.append("balance_history_payload", balanceHistoryPayload);
   body.append("cash_flows_file", cashFlows);
   body.append("flow_review_complete", "true");
   return json(

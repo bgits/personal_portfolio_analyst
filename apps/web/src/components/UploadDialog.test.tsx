@@ -27,7 +27,7 @@ test("manual import is the recommended default and Codex still provides its setu
   renderDialog();
 
   expect(screen.getByRole("tab", { name: "Import files manually" })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByText(/Recommended setup: upload the three-part evidence bundle/)).toBeInTheDocument();
+  expect(screen.getByText(/Recommended setup: provide the three-part evidence bundle/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "Use Codex" }));
   expect(screen.getByText("Guided Fidelity collection")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Account display name"), {
@@ -44,18 +44,22 @@ test("manual import is the recommended default and Codex still provides its setu
   expect(screen.getByText(/Paste the prompt into a Codex task/)).toBeInTheDocument();
 });
 
-test("manual setup requires the same three reviewed evidence files", () => {
+test("manual setup starts with a pasted BalanceHistory response", () => {
   const { onImport } = renderDialog();
 
+  const balanceHistory = '{"balHistoryDetail":{"balances":[{"date":"07/09/2026","value":100},{"date":"07/10/2026","value":101}]}}';
+  expect(screen.getByText("Paste BalanceHistory response")).toBeInTheDocument();
   expect(screen.getByText("Positions CSV")).toBeInTheDocument();
-  expect(screen.getByText("Daily account values CSV")).toBeInTheDocument();
   expect(screen.getByText("Reviewed cash flows CSV")).toBeInTheDocument();
-  expect(screen.getByText(/Recommended setup: upload the three-part evidence bundle/)).toBeInTheDocument();
+  expect(screen.getByText(/Recommended setup: provide the three-part evidence bundle/)).toBeInTheDocument();
+  const manualPath = screen.getByText("Paste BalanceHistory response").closest(".manual-setup-path");
+  expect(manualPath?.textContent?.indexOf("Paste BalanceHistory response")).toBeLessThan(
+    manualPath?.textContent?.indexOf("Positions CSV") ?? -1,
+  );
   expect(screen.getByRole("checkbox")).not.toBeChecked();
-  expect(screen.getByRole("button", { name: "Import files" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Import data" })).toBeDisabled();
 
   const positions = new File(["positions"], "positions.csv", { type: "text/csv" });
-  const accountValues = new File(["values"], "account-values.csv", { type: "text/csv" });
   const cashFlows = new File(["flows"], "cash-flows.csv", { type: "text/csv" });
   fireEvent.change(screen.getByLabelText("Account display name"), {
     target: { value: "Joint brokerage" },
@@ -63,19 +67,19 @@ test("manual setup requires the same three reviewed evidence files", () => {
   fireEvent.change(screen.getByText("Positions CSV").closest("label")!.querySelector("input")!, {
     target: { files: [positions] },
   });
-  fireEvent.change(screen.getByText("Daily account values CSV").closest("label")!.querySelector("input")!, {
-    target: { files: [accountValues] },
+  fireEvent.change(screen.getByLabelText("Fidelity BalanceHistory response JSON"), {
+    target: { value: balanceHistory },
   });
   fireEvent.change(screen.getByText("Reviewed cash flows CSV").closest("label")!.querySelector("input")!, {
     target: { files: [cashFlows] },
   });
   fireEvent.click(screen.getByRole("checkbox"));
-  fireEvent.click(screen.getByRole("button", { name: "Import files" }));
+  fireEvent.click(screen.getByRole("button", { name: "Import data" }));
 
   expect(onImport).toHaveBeenCalledWith(
     "Joint brokerage",
     positions,
-    accountValues,
+    balanceHistory,
     cashFlows,
   );
 });

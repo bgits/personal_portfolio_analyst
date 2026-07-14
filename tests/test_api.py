@@ -1,3 +1,4 @@
+from decimal import Decimal
 from pathlib import Path
 
 from app import main as api_main
@@ -149,14 +150,20 @@ def test_manual_evidence_import_persists_validated_daily_returns(tmp_path, monke
         positions_content = (ROOT / "fixtures/fidelity_positions_sample.csv").read_bytes()
         imported = client.post(
             "/api/portfolios/import/fidelity-evidence",
-            data={"name": "Manual fixture", "flow_review_complete": "true"},
+            data={
+                "name": "Manual fixture",
+                "flow_review_complete": "true",
+                "balance_history_payload": """{
+                    "balHistoryDetail": {
+                        "balances": [
+                            {"date": "07/09/2026", "value": 100},
+                            {"date": "07/10/2026", "value": 101}
+                        ]
+                    }
+                }""",
+            },
             files={
                 "positions_file": ("positions.csv", positions_content, "text/csv"),
-                "account_values_file": (
-                    "account-values.csv",
-                    b"date,account_value\n2026-07-09,100\n2026-07-10,101\n",
-                    "text/csv",
-                ),
                 "cash_flows_file": (
                     "cash-flows.csv",
                     b"date,flow_amount,direction,status\n",
@@ -168,7 +175,7 @@ def test_manual_evidence_import_persists_validated_daily_returns(tmp_path, monke
         assert imported.status_code == 200, imported.text
         payload = imported.json()
         assert payload["portfolio"]["source_label"] == (
-            "Fidelity manual upload · reviewed daily evidence"
+            "Fidelity manual paste · reviewed daily evidence"
         )
         assert payload["daily_returns"]["available"] is True
         assert payload["daily_returns"]["return_observations"] == 1
@@ -176,3 +183,9 @@ def test_manual_evidence_import_persists_validated_daily_returns(tmp_path, monke
         reloaded = client.get(f"/api/portfolios/{payload['portfolio']['id']}/dashboard")
         assert reloaded.status_code == 200
         assert reloaded.json()["daily_returns"] == payload["daily_returns"]
+        stored_points = repository.get_daily_returns(payload["portfolio"]["id"])
+        assert stored_points is not None
+        assert [point.account_value for point in stored_points.points] == [
+            Decimal("100"),
+            Decimal("101"),
+        ]

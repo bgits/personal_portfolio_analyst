@@ -1,7 +1,11 @@
 import csv
 import io
-from datetime import date
+import json
+import math
+import re
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
+from typing import Any
 
 from portfolio_analyst.types import (
     CashFlowCandidate,
@@ -21,6 +25,7 @@ FLOW_STATUSES: set[CashFlowStatus] = {
 }
 FLOW_DIRECTIONS: set[CashFlowDirection] = {"deposit", "withdrawal", "unknown"}
 EXTERNAL_STATUSES = {"explicit_external_flow", "resolved_external_flow"}
+ISO_DATE_PREFIX = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:[T\s].*)?$")
 
 
 def _reader(content: str) -> csv.DictReader:
@@ -66,50 +71,107 @@ def _decimal(raw: str, *, row_number: int, field: str, allow_blank: bool = False
     return -value if negative else value
 
 
-def parse_daily_account_values(
-    content: str, *, max_calendar_gap_days: int = 4
-) -> tuple[list[DailyAccountValue], list[ValidationIssue]]:
-    if max_calendar_gap_days < 1:
-        raise ValueError("max_calendar_gap_days must be positive")
-    reader = _reader(content)
-    if missing := VALUE_REQUIRED - _fields(reader):
-        raise ValueError(f"Missing required daily value columns: {', '.join(sorted(missing))}")
+def _balance_date(raw: object, *, observation: int) -> date:
+    if isinstance(raw, bool) or raw is None:
+        raise ValueError(f"BalanceHistory observation {observation} has an invalid date")
+    if isinstance(raw, (int, float, Decimal)):
+        timestamp = float(raw)
+        if not math.isfinite(timestamp):
+            raise ValueError(f"BalanceHistory observation {observation} has an invalid date")
+        if abs(timestamp) >= 100_000_000_000:
+            timestamp /= 1000
+        try:
+            return datetime.fromtimestamp(timestamp, tz=UTC).date()
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ValueError(
+                f"BalanceHistory observation {observation} has an invalid date"
+            ) from exc
+    if not isinstance(raw, str):
+        raise ValueError(f"BalanceHistory observation {observation} has an invalid date")
 
-    values: list[DailyAccountValue] = []
-    issues: list[ValidationIssue] = []
-    for row_number, raw_row in enumerate(reader, start=2):
-        if None in raw_row:
-            issues.append(
-                ValidationIssue(
-                    code="daily_value_row_width",
-                    severity="critical",
-                    message="Daily value input contains a row wider than its header.",
-                    row=row_number,
+    text = raw.strip()
+    if match := ISO_DATE_PREFIX.fullmatch(text):
+        try:
+            return date.fromisoformat(match.group(1))
+        except ValueError as exc:
+            raise ValueError(
+                f"BalanceHistory observation {observation} has an invalid date"
+            ) from exc
+    if re.fullmatch(r"-?\d+(?:\.\d+)?", text):
+        return _balance_date(Decimal(text), observation=observation)
+    for format_string in ("%m/%d/%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(text, format_string).date()
+        except ValueError:
+            pass
+    raise ValueError(f"BalanceHistory observation {observation} has an invalid date")
+
+
+def _balance_value(raw: object, *, observation: int) -> Decimal:
+    if isinstance(raw, bool) or raw is None:
+        raise ValueError(f"BalanceHistory observation {observation} has an invalid value")
+    if isinstance(raw, (int, float, Decimal)):
+        text = str(raw)
+    elif isinstance(raw, str):
+        text = raw.strip()
+        negative = text.startswith("(") and text.endswith(")")
+        if negative:
+            text = text[1:-1]
+        text = text.replace("$", "").replace(",", "").strip()
+        if negative:
+            text = f"-{text}"
+    else:
+        raise ValueError(f"BalanceHistory observation {observation} has an invalid value")
+    try:
+        value = Decimal(text)
+    except InvalidOperation as exc:
+        raise ValueError(f"BalanceHistory observation {observation} has an invalid value") from exc
+    if not value.is_finite():
+        raise ValueError(f"BalanceHistory observation {observation} has an invalid value")
+    return value
+
+
+def _find_balance_lists(payload: object) -> list[list[dict[str, Any]]]:
+    found: list[list[dict[str, Any]]] = []
+
+    def walk(node: object) -> None:
+        if isinstance(node, dict):
+            balances = node.get("balances")
+            if (
+                isinstance(balances, list)
+                and balances
+                and all(
+                    isinstance(item, dict) and "date" in item and "value" in item
+                    for item in balances
                 )
-            )
-            continue
-        row = _row(raw_row)
-        if not any(row.values()):
-            continue
-        valuation_date = _date(row.get("date", ""), row_number=row_number, field="date")
-        account_value = _decimal(
-            row.get("account_value", ""), row_number=row_number, field="account_value"
-        )
-        if account_value is None:
-            raise AssertionError("account_value parser returned no value")
-        if account_value <= 0:
+            ):
+                found.append(balances)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(payload)
+    return found
+
+
+def _daily_value_issues(
+    values: list[DailyAccountValue], *, max_calendar_gap_days: int
+) -> list[ValidationIssue]:
+    values.sort(key=lambda item: item.valuation_date)
+    issues: list[ValidationIssue] = []
+    for row_number, item in enumerate(values, start=2):
+        if item.account_value <= 0:
             issues.append(
                 ValidationIssue(
                     code="nonpositive_daily_value",
                     severity="critical",
-                    message=f"Daily account value on {valuation_date} must be positive.",
+                    message=(f"Daily account value on {item.valuation_date} must be positive."),
                     field="account_value",
                     row=row_number,
                 )
             )
-        values.append(DailyAccountValue(valuation_date=valuation_date, account_value=account_value))
-
-    values.sort(key=lambda item: item.valuation_date)
     dates = [item.valuation_date for item in values]
     if len(dates) != len(set(dates)):
         issues.append(
@@ -142,6 +204,81 @@ def parse_daily_account_values(
                     field="date",
                 )
             )
+    return issues
+
+
+def parse_daily_account_values(
+    content: str, *, max_calendar_gap_days: int = 4
+) -> tuple[list[DailyAccountValue], list[ValidationIssue]]:
+    if max_calendar_gap_days < 1:
+        raise ValueError("max_calendar_gap_days must be positive")
+    reader = _reader(content)
+    if missing := VALUE_REQUIRED - _fields(reader):
+        raise ValueError(f"Missing required daily value columns: {', '.join(sorted(missing))}")
+
+    values: list[DailyAccountValue] = []
+    issues: list[ValidationIssue] = []
+    for row_number, raw_row in enumerate(reader, start=2):
+        if None in raw_row:
+            issues.append(
+                ValidationIssue(
+                    code="daily_value_row_width",
+                    severity="critical",
+                    message="Daily value input contains a row wider than its header.",
+                    row=row_number,
+                )
+            )
+            continue
+        row = _row(raw_row)
+        if not any(row.values()):
+            continue
+        valuation_date = _date(row.get("date", ""), row_number=row_number, field="date")
+        account_value = _decimal(
+            row.get("account_value", ""), row_number=row_number, field="account_value"
+        )
+        if account_value is None:
+            raise AssertionError("account_value parser returned no value")
+        values.append(DailyAccountValue(valuation_date=valuation_date, account_value=account_value))
+    issues.extend(_daily_value_issues(values, max_calendar_gap_days=max_calendar_gap_days))
+    return values, issues
+
+
+def parse_fidelity_balance_history(
+    content: str, *, max_calendar_gap_days: int = 4
+) -> tuple[list[DailyAccountValue], list[ValidationIssue]]:
+    """Parse a response-only Fidelity BalanceHistory JSON payload."""
+    if max_calendar_gap_days < 1:
+        raise ValueError("max_calendar_gap_days must be positive")
+    try:
+        payload = json.loads(content, parse_float=Decimal, parse_int=Decimal)
+    except json.JSONDecodeError as exc:
+        raise ValueError("BalanceHistory paste must be valid JSON") from exc
+
+    candidates = _find_balance_lists(payload)
+    if not candidates:
+        raise ValueError(
+            "BalanceHistory JSON must contain a balances array with date and value fields"
+        )
+
+    valid_candidates: list[list[DailyAccountValue]] = []
+    errors: list[str] = []
+    for candidate_index, rows in enumerate(candidates, start=1):
+        try:
+            values = [
+                DailyAccountValue(
+                    valuation_date=_balance_date(row["date"], observation=index),
+                    account_value=_balance_value(row["value"], observation=index),
+                )
+                for index, row in enumerate(rows, start=1)
+            ]
+            valid_candidates.append(values)
+        except ValueError as exc:
+            errors.append(f"candidate {candidate_index}: {exc}")
+    if not valid_candidates:
+        raise ValueError(f"BalanceHistory observations failed validation: {'; '.join(errors)}")
+
+    values = max(valid_candidates, key=len)
+    issues = _daily_value_issues(values, max_calendar_gap_days=max_calendar_gap_days)
     return values, issues
 
 
