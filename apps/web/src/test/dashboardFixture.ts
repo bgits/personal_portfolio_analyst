@@ -79,6 +79,8 @@ export function dashboardFixture(): DashboardData {
     },
     tear_sheet: {
       available: true,
+      comparison_available: false,
+      comparison_detail: "No completely aligned benchmark comparison is attached.",
       evidence_status: "modified_dietz_estimate",
       methodology: "Daily Modified Dietz estimate",
       detail: "External-flow dates use date-level timing weights; affected intervals are estimates, not exact TWR.",
@@ -100,15 +102,17 @@ export function dashboardFixture(): DashboardData {
         { key: "rolling_sortino", label: "Rolling Sortino", group: "risk adjusted", value: null, format: "ratio", status: "missing_target", detail: "Requires an aligned target-return series." },
         { key: "treynor_ratio", label: "Treynor ratio", group: "relative", value: null, format: "ratio", status: "missing_benchmark", detail: "Uses the fixed 4.00% annual risk-free assumption, but still requires an aligned daily benchmark." },
       ],
+      benchmark_metrics: [],
       trailing_returns: [
         { key: "one_month", label: "1 month", start_date: "2025-12-30", end_date: "2026-01-02", return_value: 0.1, observations: 3, annualized: false, status: "available", detail: "Available reviewed interval." },
         { key: "one_year", label: "1 year", start_date: "2025-01-02", end_date: "2026-01-02", return_value: null, observations: 3, annualized: false, status: "insufficient_history", detail: "Requires account value coverage on or before Jan 2, 2025." },
       ],
+      benchmark_trailing_returns: [],
       daily_points: [
-        { valuation_date: "2025-12-30", cumulative_return: 0, drawdown: 0, benchmark_cumulative_return: null, rolling_return_252: null, rolling_volatility_63: null },
-        { valuation_date: "2025-12-31", cumulative_return: 0.1, drawdown: 0, benchmark_cumulative_return: null, rolling_return_252: null, rolling_volatility_63: null },
-        { valuation_date: "2026-01-01", cumulative_return: 0.08, drawdown: -0.01818, benchmark_cumulative_return: null, rolling_return_252: null, rolling_volatility_63: null },
-        { valuation_date: "2026-01-02", cumulative_return: 0.1, drawdown: 0, benchmark_cumulative_return: null, rolling_return_252: null, rolling_volatility_63: null },
+        { valuation_date: "2025-12-30", cumulative_return: 0, drawdown: 0, benchmark_cumulative_return: null, benchmark_drawdown: null, active_daily_return: null, cumulative_active_return: null, volatility_matched_cumulative_return: null, rolling_beta_126: null, rolling_beta_252: null, rolling_return_252: null, rolling_volatility_63: null, rolling_volatility_126: null, benchmark_rolling_volatility_126: null, rolling_sharpe_126: null, benchmark_rolling_sharpe_126: null },
+        { valuation_date: "2025-12-31", cumulative_return: 0.1, drawdown: 0, benchmark_cumulative_return: null, benchmark_drawdown: null, active_daily_return: null, cumulative_active_return: null, volatility_matched_cumulative_return: null, rolling_beta_126: null, rolling_beta_252: null, rolling_return_252: null, rolling_volatility_63: null, rolling_volatility_126: null, benchmark_rolling_volatility_126: null, rolling_sharpe_126: null, benchmark_rolling_sharpe_126: null },
+        { valuation_date: "2026-01-01", cumulative_return: 0.08, drawdown: -0.01818, benchmark_cumulative_return: null, benchmark_drawdown: null, active_daily_return: null, cumulative_active_return: null, volatility_matched_cumulative_return: null, rolling_beta_126: null, rolling_beta_252: null, rolling_return_252: null, rolling_volatility_63: null, rolling_volatility_126: null, benchmark_rolling_volatility_126: null, rolling_sharpe_126: null, benchmark_rolling_sharpe_126: null },
+        { valuation_date: "2026-01-02", cumulative_return: 0.1, drawdown: 0, benchmark_cumulative_return: null, benchmark_drawdown: null, active_daily_return: null, cumulative_active_return: null, volatility_matched_cumulative_return: null, rolling_beta_126: null, rolling_beta_252: null, rolling_return_252: null, rolling_volatility_63: null, rolling_volatility_126: null, benchmark_rolling_volatility_126: null, rolling_sharpe_126: null, benchmark_rolling_sharpe_126: null },
       ],
       monthly_returns: [
         { period_end: "2025-12-31", year: 2025, month: 12, return_value: 0.1, observations: 1, is_partial: true },
@@ -118,6 +122,8 @@ export function dashboardFixture(): DashboardData {
         { period_end: "2025-12-31", year: 2025, month: null, return_value: 0.1, observations: 1, is_partial: true },
         { period_end: "2026-01-02", year: 2026, month: null, return_value: -0.01, observations: 2, is_partial: true },
       ],
+      monthly_comparisons: [],
+      annual_comparisons: [],
       worst_drawdowns: [
         { started: "2025-12-31", trough: "2026-01-01", recovered: null, depth: -0.01818, days_to_trough: 1, recovery_days: null, total_days: 2, ongoing: true },
       ],
@@ -132,6 +138,7 @@ export function dashboardFixture(): DashboardData {
         { lower_bound: -0.05, upper_bound: 0, count: 1 },
         { lower_bound: 0, upper_bound: 0.15, count: 1 },
       ],
+      comparison_monthly_histogram: [],
       extremes: [
         { horizon: "daily", direction: "best", period_end: "2025-12-31", return_value: 0.1, is_partial: false },
         { horizon: "daily", direction: "worst", period_end: "2026-01-01", return_value: -0.01818, is_partial: false },

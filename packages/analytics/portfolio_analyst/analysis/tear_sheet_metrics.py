@@ -2,6 +2,8 @@ from contextlib import suppress
 from math import erf, isfinite, prod, sqrt
 from statistics import StatisticsError, correlation, covariance, fmean, stdev
 
+import numpy as np
+
 from portfolio_analyst.analysis.return_conventions import (
     ASSUMED_ANNUAL_RISK_FREE_RATE,
     ASSUMED_DAILY_RISK_FREE_RATE,
@@ -89,6 +91,14 @@ def sample_excess_kurtosis(values: list[float]) -> float | None:
     fourth_moment = fmean((value - mean) ** 4 for value in values)
     biased_excess = fourth_moment / second_moment**2 - 3.0
     return (count - 1) / ((count - 2) * (count - 3)) * ((count + 1) * biased_excess + 6.0)
+
+
+def empirical_tail_ratio(values: list[float]) -> float | None:
+    if len(values) < MINIMUM_TAIL_OBSERVATIONS:
+        return None
+    lower = float(np.quantile(values, 0.05, method="linear"))
+    upper = float(np.quantile(values, 0.95, method="linear"))
+    return abs(upper / lower) if lower != 0 else None
 
 
 def _annualized_sharpe(values: list[float]) -> float | None:
@@ -256,6 +266,40 @@ def build_period_metrics(
     monthly_win_rate = _win_rate(monthly_values) if len(monthly_values) >= 3 else None
     quarterly_win_rate = _win_rate(quarterly_values) if len(quarterly_values) >= 2 else None
     yearly_win_rate = _win_rate(yearly_values) if len(yearly_values) >= 2 else None
+    daily_win_rate = _win_rate(daily_values)
+    tail_ratio = empirical_tail_ratio(daily_values)
+    composite_history_available = len(daily_values) >= MINIMUM_TAIL_OBSERVATIONS
+    common_sense_ratio = (
+        profit_factor * tail_ratio
+        if composite_history_available and profit_factor is not None and tail_ratio is not None
+        else None
+    )
+    cpc_index = (
+        profit_factor * daily_win_rate * payoff_ratio
+        if composite_history_available
+        and profit_factor is not None
+        and daily_win_rate is not None
+        and payoff_ratio is not None
+        else None
+    )
+    outlier_win_ratio = (
+        float(np.quantile(daily_values, 0.99, method="linear")) / fmean(positive_daily)
+        if composite_history_available and positive_daily
+        else None
+    )
+    outlier_loss_ratio = (
+        float(np.quantile(daily_values, 0.01, method="linear")) / fmean(negative_daily)
+        if composite_history_available and negative_daily
+        else None
+    )
+    monthly_gain_to_pain = (
+        sum(monthly_values) / abs(sum(negative_monthly))
+        if len(monthly_values) >= 3
+        and positive_monthly
+        and negative_monthly
+        and sum(negative_monthly) != 0
+        else None
+    )
 
     return [
         metric(
@@ -263,8 +307,8 @@ def build_period_metrics(
             "Positive day rate",
             "period_behavior",
             "percent",
-            value=_win_rate(daily_values),
-            status="available" if _win_rate(daily_values) is not None else "not_derivable",
+            value=daily_win_rate,
+            status="available" if daily_win_rate is not None else "not_derivable",
             detail=period_detail,
         ),
         metric(
@@ -363,6 +407,90 @@ def build_period_metrics(
                 "Sum of daily returns divided by absolute sum of negative daily returns; "
                 "requires positive and negative periods."
             ),
+        ),
+        metric(
+            "monthly_gain_to_pain_ratio",
+            "Monthly return-period gain-to-pain",
+            "period_behavior",
+            "ratio",
+            value=monthly_gain_to_pain,
+            status=(
+                "available"
+                if monthly_gain_to_pain is not None
+                else "insufficient_history"
+                if len(monthly_values) < 3
+                else "not_derivable"
+            ),
+            detail=(
+                "Sum of complete monthly returns divided by absolute summed negative "
+                "complete-month returns; requires three months and both signs."
+            ),
+        ),
+        metric(
+            "common_sense_ratio",
+            "Return-period Common Sense Ratio",
+            "period_behavior",
+            "ratio",
+            value=common_sense_ratio,
+            status=(
+                "available"
+                if common_sense_ratio is not None
+                else "insufficient_history"
+                if not composite_history_available
+                else "not_derivable"
+            ),
+            detail=(
+                "Return-period profit factor multiplied by the empirical daily tail ratio; "
+                "requires 20 observations and both gain and loss periods."
+            ),
+        ),
+        metric(
+            "cpc_index",
+            "Return-period CPC index",
+            "period_behavior",
+            "ratio",
+            value=cpc_index,
+            status=(
+                "available"
+                if cpc_index is not None
+                else "insufficient_history"
+                if not composite_history_available
+                else "not_derivable"
+            ),
+            detail=(
+                "Return-period profit factor multiplied by positive-period rate and payoff "
+                "ratio; this is not a trade statistic."
+            ),
+        ),
+        metric(
+            "outlier_win_ratio",
+            "Outlier positive-period ratio",
+            "period_behavior",
+            "ratio",
+            value=outlier_win_ratio,
+            status=(
+                "available"
+                if outlier_win_ratio is not None
+                else "insufficient_history"
+                if not composite_history_available
+                else "not_derivable"
+            ),
+            detail="Daily 99th percentile divided by the mean positive daily return.",
+        ),
+        metric(
+            "outlier_loss_ratio",
+            "Outlier negative-period ratio",
+            "period_behavior",
+            "ratio",
+            value=outlier_loss_ratio,
+            status=(
+                "available"
+                if outlier_loss_ratio is not None
+                else "insufficient_history"
+                if not composite_history_available
+                else "not_derivable"
+            ),
+            detail="Daily first percentile divided by the mean negative daily return.",
         ),
         metric(
             "average_up_month",
@@ -476,7 +604,7 @@ def build_benchmark_metrics(
             )
         ]
         tracking_error = stdev(active_daily)
-        if tracking_error != 0:
+        if tracking_error > 1e-12:
             information_ratio = (
                 fmean(active_daily) / tracking_error * sqrt(TRADING_PERIODS_PER_YEAR)
             )

@@ -19,6 +19,7 @@ vi.mock("recharts", () => {
     LineChart: Container,
     Pie: Container,
     PieChart: Container,
+    ReferenceArea: Empty,
     ReferenceLine: Empty,
     ResponsiveContainer: Container,
     Tooltip: Empty,
@@ -35,7 +36,7 @@ test("renders the complete daily strategy tear sheet with explicit evidence gate
   expect(screen.getByRole("heading", { level: 1, name: "Strategy tear sheet" })).toBeInTheDocument();
   expect(screen.getByRole("navigation", { name: "Tear sheet sections" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Drawdowns" })).toHaveAttribute("href", "#tear-sheet-drawdowns");
-  expect(screen.getAllByText("Rolling 252-observation return").length).toBeGreaterThan(0);
+  expect(screen.getByText("Rolling 252-observation strategy return")).toBeInTheDocument();
   expect(screen.queryByText(/rolling year/i)).not.toBeInTheDocument();
   expect(screen.getAllByText("Daily Modified Dietz estimate").length).toBeGreaterThan(1);
   expect(screen.queryByText("Risk-free series not attached")).not.toBeInTheDocument();
@@ -73,6 +74,8 @@ test("shows configured Tiingo benchmark lineage when aligned evidence is availab
   benchmarkGate.available = true;
   benchmarkGate.label = "S&P 500 ETF proxy (SPY)";
   benchmarkGate.detail = data.benchmark.detail;
+  data.tear_sheet.comparison_available = true;
+  data.tear_sheet.comparison_detail = "SPY is aligned to every reviewed strategy valuation date.";
   data.tear_sheet.metrics.push({
     key: "benchmark_return",
     label: "Benchmark return",
@@ -82,13 +85,69 @@ test("shows configured Tiingo benchmark lineage when aligned evidence is availab
     status: "available",
     detail: data.benchmark.detail,
   });
+  data.tear_sheet.benchmark_metrics = [
+    { key: "cumulative_return", label: "Cumulative return", group: "returns", value: 0.08, format: "percent", status: "available", detail: data.benchmark.detail },
+    { key: "annualized_volatility", label: "Annualized volatility", group: "risk", value: 0.12, format: "percent", status: "available", detail: data.benchmark.detail },
+  ];
+  data.tear_sheet.benchmark_trailing_returns = [
+    { key: "one_month", label: "1 month", start_date: "2025-12-30", end_date: "2026-01-02", return_value: 0.08, observations: 3, annualized: false, status: "available", detail: "Available aligned interval." },
+  ];
+  data.tear_sheet.daily_points = data.tear_sheet.daily_points.map((point, index) => ({
+    ...point,
+    benchmark_cumulative_return: [0, 0.06, 0.05, 0.08][index],
+    benchmark_drawdown: [0, 0, -0.0094, 0][index],
+    active_daily_return: index === 0 ? null : [0, 0.04, -0.0088, -0.0115][index],
+    cumulative_active_return: [0, 0.04, 0.0312, 0.0197][index],
+    volatility_matched_cumulative_return: [0, 0.07, 0.06, 0.075][index],
+    rolling_beta_126: index === 3 ? 1.1 : null,
+    rolling_beta_252: index === 3 ? 1.05 : null,
+    rolling_volatility_126: index === 3 ? 0.17 : null,
+    benchmark_rolling_volatility_126: index === 3 ? 0.12 : null,
+    rolling_sharpe_126: index === 3 ? 0.8 : null,
+    benchmark_rolling_sharpe_126: index === 3 ? 0.6 : null,
+  }));
+  data.tear_sheet.monthly_comparisons = [
+    { period_end: "2025-12-31", year: 2025, month: 12, strategy_return: 0.1, benchmark_return: 0.06, arithmetic_active_return: 0.04, geometric_active_return: 0.0377, multiplier: 1.67, outcome: "won", observations: 1, is_partial: true },
+    { period_end: "2026-01-31", year: 2026, month: 1, strategy_return: -0.01, benchmark_return: 0.02, arithmetic_active_return: -0.03, geometric_active_return: -0.0294, multiplier: -0.5, outcome: "lost", observations: 2, is_partial: true },
+  ];
+  data.tear_sheet.annual_comparisons = [
+    { period_end: "2025-12-31", year: 2025, month: null, strategy_return: 0.1, benchmark_return: 0.06, arithmetic_active_return: 0.04, geometric_active_return: 0.0377, multiplier: 1.67, outcome: "won", observations: 1, is_partial: true },
+    { period_end: "2026-01-02", year: 2026, month: null, strategy_return: -0.01, benchmark_return: 0.02, arithmetic_active_return: -0.03, geometric_active_return: -0.0294, multiplier: -0.5, outcome: "lost", observations: 2, is_partial: true },
+  ];
+  data.tear_sheet.comparison_monthly_histogram = [
+    { lower_bound: -0.05, upper_bound: 0, strategy_count: 1, benchmark_count: 0 },
+    { lower_bound: 0, upper_bound: 0.15, strategy_count: 1, benchmark_count: 2 },
+  ];
 
   render(<PerformancePage data={data} onUpload={vi.fn()} />);
 
   expect(screen.getByText("SPY · tiingo")).toBeInTheDocument();
-  expect(screen.getByText("S&P 500 ETF proxy (SPY)")).toBeInTheDocument();
-  expect(screen.getByText("Benchmark return")).toBeInTheDocument();
+  expect(screen.getAllByText("S&P 500 ETF proxy (SPY)").length).toBeGreaterThan(0);
   expect(screen.getAllByText(/dividend- and split-adjusted closes/).length).toBeGreaterThan(0);
+  expect(screen.getByText("Cumulative returns vs benchmark")).toBeInTheDocument();
+  expect(screen.getByText("Cumulative returns vs benchmark · log scaled")).toBeInTheDocument();
+  expect(screen.getByText("Cumulative returns vs benchmark · volatility matched")).toBeInTheDocument();
+  expect(screen.getAllByText("Rolling beta to benchmark").length).toBeGreaterThan(0);
+  const comparisonTable = screen.getByRole("table", { name: "Key performance metrics comparing SPY and Illustrative strategy" });
+  expect(comparisonTable).toBeInTheDocument();
+  expect(within(comparisonTable).queryByText("Benchmark return")).not.toBeInTheDocument();
+  expect(within(comparisonTable).getAllByText("Cumulative return")).toHaveLength(1);
+  expect(screen.getByRole("table", { name: "End-of-year returns comparing SPY and Illustrative strategy" })).toBeInTheDocument();
+  const activeHeatmap = screen.getByRole("table", { name: "Geometric active monthly returns by calendar year" });
+  expect(within(activeHeatmap).getByLabelText("Jan 2026: -2.9% geometric active return, partial period")).toBeInTheDocument();
+});
+
+test("does not render comparison panels from raw benchmark availability alone", () => {
+  const data = dashboardFixture();
+  data.benchmark.available = true;
+  data.benchmark.symbol = "SPY";
+  data.benchmark.name = "S&P 500 ETF proxy";
+
+  render(<PerformancePage data={data} onUpload={vi.fn()} />);
+
+  expect(screen.queryByText("Cumulative returns vs benchmark")).not.toBeInTheDocument();
+  expect(screen.getByText("Cumulative strategy return")).toBeInTheDocument();
+  expect(screen.getByText("Benchmark comparison unavailable.")).toBeInTheDocument();
 });
 
 test("preserves the reduced monthly estimate when reviewed daily evidence is unavailable", () => {

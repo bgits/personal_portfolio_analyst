@@ -234,8 +234,18 @@ class TearSheetDailyPoint(BaseModel):
     cumulative_return: float
     drawdown: float
     benchmark_cumulative_return: float | None = None
+    benchmark_drawdown: float | None = None
+    active_daily_return: float | None = None
+    cumulative_active_return: float | None = None
+    volatility_matched_cumulative_return: float | None = None
+    rolling_beta_126: float | None = None
+    rolling_beta_252: float | None = None
     rolling_return_252: float | None = None
     rolling_volatility_63: float | None = None
+    rolling_volatility_126: float | None = None
+    benchmark_rolling_volatility_126: float | None = None
+    rolling_sharpe_126: float | None = None
+    benchmark_rolling_sharpe_126: float | None = None
 
 
 class TearSheetCalendarReturn(BaseModel):
@@ -277,6 +287,27 @@ class TearSheetHistogramBin(BaseModel):
     count: int
 
 
+class TearSheetComparisonHistogramBin(BaseModel):
+    lower_bound: float
+    upper_bound: float
+    strategy_count: int
+    benchmark_count: int
+
+
+class TearSheetCalendarComparison(BaseModel):
+    period_end: date
+    year: int
+    month: int | None = None
+    strategy_return: float
+    benchmark_return: float
+    arithmetic_active_return: float
+    geometric_active_return: float
+    multiplier: float | None = None
+    outcome: Literal["won", "lost", "tied"]
+    observations: int
+    is_partial: bool
+
+
 class TearSheetExtreme(BaseModel):
     horizon: str
     direction: Literal["best", "worst"]
@@ -311,6 +342,15 @@ class StrategyTearSheet(BaseModel):
     monthly_histogram: list[TearSheetHistogramBin] = Field(default_factory=list)
     extremes: list[TearSheetExtreme] = Field(default_factory=list)
     gates: list[TearSheetGate] = Field(default_factory=list)
+    comparison_available: bool = False
+    comparison_detail: str = "No aligned daily total-return benchmark is attached."
+    benchmark_metrics: list[TearSheetMetric] = Field(default_factory=list)
+    benchmark_trailing_returns: list[TearSheetTrailingReturn] = Field(default_factory=list)
+    monthly_comparisons: list[TearSheetCalendarComparison] = Field(default_factory=list)
+    annual_comparisons: list[TearSheetCalendarComparison] = Field(default_factory=list)
+    comparison_monthly_histogram: list[TearSheetComparisonHistogramBin] = Field(
+        default_factory=list
+    )
 
 
 class DashboardData(BaseModel):

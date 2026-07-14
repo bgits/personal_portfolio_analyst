@@ -98,6 +98,30 @@ Provider refresh happens at application startup, after a successful reviewed imp
 through the explicit refresh harness/API. Dashboard reads use only the normalized cache and
 remain available when Tiingo is unavailable.
 
+### Benchmark-comparison tear sheet
+
+When the configured benchmark passes the complete alignment gate, Performance becomes a
+paired comparison report rather than a strategy-only report with isolated relative metrics.
+The desktop surface uses a wide chart rail and a compact evidence rail. The evidence rail
+starts with a `Metric | Benchmark | Strategy` table and includes paired calendar-year rows,
+benchmark coverage, worst strategy drawdowns, and explicit unavailable-input reasons.
+
+The supported comparison charts are cumulative wealth, true log wealth, ex-post
+volatility-matched growth, paired calendar-year returns, a shared-bin complete-month
+distribution, cumulative arithmetic daily active return, 126- and 252-observation rolling
+beta, and 126-observation rolling volatility and rolling Sharpe. Strategy drawdown periods,
+the underwater plot, and horizon quantiles remain strategy-only. The monthly active-return
+heatmap uses the geometric wealth ratio between the aligned strategy and benchmark. Labels
+use observation counts rather than calendar-month names because V1 does not have a governed
+exchange-session calendar.
+
+The comparison is atomic: no paired table or chart appears unless the same aligned return
+pair supports it. Benchmark evidence never upgrades the portfolio series from its reviewed
+daily-valuation or date-level Modified Dietz status. Sharpe-family outputs retain the fixed
+4.00% annual effective risk-free assumption. Target-return-, trade-, exposure-, Sortino-,
+Omega-, Kelly-, and risk-of-ruin-dependent outputs remain unavailable under their existing
+gates.
+
 ## Capability gates
 
 | Capability | Required evidence |
@@ -107,7 +131,7 @@ remain available when Tiingo is unavailable.
 | Performance estimate | Valid contiguous monthly history |
 | Daily return history | Valid daily values, completed flow review, and no blocking issues |
 | Strategy tear sheet | Complete reviewed daily return history |
-| Benchmark-relative analytics | Strategy tear sheet plus a completely aligned configured benchmark |
+| Paired benchmark report | Strategy tear sheet plus a completely aligned configured benchmark |
 | Verified performance | Not implemented; requires provider return or exact valuation evidence |
 | Tax-aware transition | Not implemented; requires lot-level cost basis |
 
@@ -135,8 +159,11 @@ remain available when Tiingo is unavailable.
 - Data and model limitations are adjacent to affected results.
 - The full strategy tear sheet appears only for complete reviewed daily returns. Sharpe-
   family metrics visibly disclose the fixed 4.00% annual effective risk-free assumption;
-  benchmark-relative outputs appear only with completely aligned Tiingo proxy evidence;
-  target-return-, trade-, and exposure-dependent outputs remain unavailable.
+  paired metric rails and comparative charts appear only with completely aligned Tiingo
+  proxy evidence; comparison windows are labeled as observations; target-return-, trade-,
+  exposure-, Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent outputs remain unavailable.
+- Paired calendar rows contain only the shared report interval, mark partial years, and
+  never fill a benchmark value from a future provider observation.
 - Risk targets are long-only and sum to one within numerical tolerance.
 - Performance never appears when history validation fails.
 - The complete repository passes `make check`.

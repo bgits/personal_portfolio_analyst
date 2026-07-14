@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+from datetime import date
 from math import isfinite, sqrt
 from statistics import fmean, stdev
 
@@ -13,6 +15,7 @@ from portfolio_analyst.analysis.tear_sheet_metrics import (
     build_assumed_risk_free_metrics,
     build_benchmark_metrics,
     build_period_metrics,
+    empirical_tail_ratio,
     metric,
     sample_excess_kurtosis,
     sample_skew,
@@ -23,7 +26,9 @@ from portfolio_analyst.analysis.tear_sheet_periods import (
     TRADING_PERIODS_PER_YEAR,
     AggregateReturn,
     aggregate_returns,
+    calendar_comparisons,
     calendar_return,
+    comparison_histogram,
     compound_returns,
     daily_points,
     distribution,
@@ -35,9 +40,34 @@ from portfolio_analyst.types import (
     BenchmarkSeries,
     DailyReturnSeries,
     StrategyTearSheet,
+    TearSheetCalendarReturn,
+    TearSheetDailyPoint,
+    TearSheetDistribution,
+    TearSheetDrawdownPeriod,
     TearSheetExtreme,
     TearSheetGate,
+    TearSheetHistogramBin,
+    TearSheetMetric,
+    TearSheetTrailingReturn,
 )
+
+
+@dataclass(frozen=True)
+class _SeriesProjection:
+    daily_values: list[float]
+    metrics: list[TearSheetMetric]
+    trailing_returns: list[TearSheetTrailingReturn]
+    daily_points: list[TearSheetDailyPoint]
+    monthly_returns: list[TearSheetCalendarReturn]
+    annual_returns: list[TearSheetCalendarReturn]
+    worst_drawdowns: list[TearSheetDrawdownPeriod]
+    distributions: list[TearSheetDistribution]
+    monthly_histogram: list[TearSheetHistogramBin]
+    extremes: list[TearSheetExtreme]
+    path: list[tuple[date, float, float]]
+    monthly_periods: list[AggregateReturn]
+    annual_periods: list[AggregateReturn]
+    complete_monthly: list[float]
 
 
 def _gates(
@@ -134,44 +164,12 @@ def _unavailable(
     )
 
 
-def calculate_strategy_tear_sheet(
-    series: DailyReturnSeries,
-    benchmark: BenchmarkSeries | None = None,
-) -> StrategyTearSheet:
-    if not series.available:
-        return _unavailable(series, series.detail, benchmark)
-
-    ordered_points = sorted(series.points, key=lambda point: point.valuation_date)
-    dated_returns = [
-        (point.valuation_date, point.daily_return)
-        for point in ordered_points
-        if point.daily_return is not None
-    ]
-    if (
-        len(ordered_points) < 2
-        or not dated_returns
-        or ordered_points[0].daily_return is not None
-        or any(point.daily_return is None for point in ordered_points[1:])
-        or len({point.valuation_date for point in ordered_points}) != len(ordered_points)
-        or series.observations != len(ordered_points)
-        or series.return_observations != len(dated_returns)
-        or any(not isfinite(value) or value <= -1.0 for _, value in dated_returns)
-    ):
-        return _unavailable(
-            series,
-            "The stored daily return points are incomplete or invalid for tear-sheet analysis.",
-            benchmark,
-        )
-
-    start_date = ordered_points[0].valuation_date
-    end_date = ordered_points[-1].valuation_date
+def _build_series_projection(
+    dated_returns: list[tuple[date, float]],
+    start_date: date,
+    end_date: date,
+) -> _SeriesProjection:
     daily_values = [value for _, value in dated_returns]
-    active_benchmark = _validated_benchmark(benchmark, ordered_points)
-    benchmark_values = (
-        [point.daily_return for point in active_benchmark.points if point.daily_return is not None]
-        if active_benchmark
-        else None
-    )
     total_return = compound_returns(daily_values)
     elapsed_days = (end_date - start_date).days
 
@@ -238,12 +236,7 @@ def calculate_strategy_tear_sheet(
     expected_shortfall_95 = (
         fmean(value for value in daily_values if value <= var_95) if var_95 is not None else None
     )
-    tail_ratio = None
-    if len(daily_values) >= MINIMUM_TAIL_OBSERVATIONS:
-        lower = float(np.quantile(daily_values, 0.05, method="linear"))
-        upper = float(np.quantile(daily_values, 0.95, method="linear"))
-        if lower != 0:
-            tail_ratio = abs(upper / lower)
+    tail_ratio = empirical_tail_ratio(daily_values)
 
     metrics = [
         metric(
@@ -446,14 +439,6 @@ def calculate_strategy_tear_sheet(
         )
     )
     metrics.extend(build_assumed_risk_free_metrics(daily_values))
-    metrics.extend(
-        build_benchmark_metrics(
-            daily_values,
-            benchmark_values,
-            benchmark_detail=active_benchmark.detail if active_benchmark else "",
-        )
-    )
-    metrics.extend(unavailable_input_metrics())
 
     distributions = [
         distribution("daily", "Daily", daily_periods),
@@ -485,17 +470,134 @@ def calculate_strategy_tear_sheet(
                 )
             )
 
-    projected_daily_points = daily_points(path, dated_returns)
+    return _SeriesProjection(
+        daily_values=daily_values,
+        metrics=metrics,
+        trailing_returns=trailing_returns(dated_returns, start_date, end_date),
+        daily_points=daily_points(path, dated_returns),
+        monthly_returns=[
+            calendar_return(period, month=period.key[1]) for period in monthly_periods
+        ],
+        annual_returns=[calendar_return(period, month=None) for period in annual_periods],
+        worst_drawdowns=drawdown_periods[:10],
+        distributions=distributions,
+        monthly_histogram=histogram(complete_monthly),
+        extremes=extremes,
+        path=path,
+        monthly_periods=monthly_periods,
+        annual_periods=annual_periods,
+        complete_monthly=complete_monthly,
+    )
+
+
+def calculate_strategy_tear_sheet(
+    series: DailyReturnSeries,
+    benchmark: BenchmarkSeries | None = None,
+) -> StrategyTearSheet:
+    if not series.available:
+        return _unavailable(series, series.detail, benchmark)
+
+    ordered_points = sorted(series.points, key=lambda point: point.valuation_date)
+    dated_returns = [
+        (point.valuation_date, point.daily_return)
+        for point in ordered_points
+        if point.daily_return is not None
+    ]
+    if (
+        len(ordered_points) < 2
+        or not dated_returns
+        or ordered_points[0].daily_return is not None
+        or any(point.daily_return is None for point in ordered_points[1:])
+        or len({point.valuation_date for point in ordered_points}) != len(ordered_points)
+        or series.observations != len(ordered_points)
+        or series.return_observations != len(dated_returns)
+        or any(not isfinite(value) or value <= -1.0 for _, value in dated_returns)
+    ):
+        return _unavailable(
+            series,
+            "The stored daily return points are incomplete or invalid for tear-sheet analysis.",
+            benchmark,
+        )
+
+    start_date = ordered_points[0].valuation_date
+    end_date = ordered_points[-1].valuation_date
+    strategy_projection = _build_series_projection(dated_returns, start_date, end_date)
+    active_benchmark = _validated_benchmark(benchmark, ordered_points)
+
+    benchmark_projection: _SeriesProjection | None = None
+    benchmark_dated_returns: list[tuple[date, float]] | None = None
+    monthly_comparison_rows = None
+    annual_comparison_rows = None
     if active_benchmark:
-        benchmark_by_date = {
-            point.valuation_date: point.cumulative_return for point in active_benchmark.points
-        }
-        projected_daily_points = [
-            point.model_copy(
-                update={"benchmark_cumulative_return": benchmark_by_date.get(point.valuation_date)}
-            )
-            for point in projected_daily_points
+        benchmark_dated_returns = [
+            (point.valuation_date, point.daily_return)
+            for point in active_benchmark.points
+            if point.daily_return is not None
         ]
+        benchmark_projection = _build_series_projection(
+            benchmark_dated_returns,
+            start_date,
+            end_date,
+        )
+        monthly_comparison_rows = calendar_comparisons(
+            strategy_projection.monthly_periods,
+            benchmark_projection.monthly_periods,
+        )
+        annual_comparison_rows = calendar_comparisons(
+            strategy_projection.annual_periods,
+            benchmark_projection.annual_periods,
+        )
+
+    comparison_available = bool(
+        active_benchmark
+        and benchmark_projection
+        and benchmark_dated_returns
+        and monthly_comparison_rows is not None
+        and annual_comparison_rows is not None
+    )
+    if not comparison_available:
+        active_benchmark = None
+        benchmark_projection = None
+        benchmark_dated_returns = None
+        monthly_comparison_rows = None
+        annual_comparison_rows = None
+
+    benchmark_values = (
+        benchmark_projection.daily_values if benchmark_projection is not None else None
+    )
+    metrics = [
+        *strategy_projection.metrics,
+        *build_benchmark_metrics(
+            strategy_projection.daily_values,
+            benchmark_values,
+            benchmark_detail=active_benchmark.detail if active_benchmark else "",
+        ),
+        *unavailable_input_metrics(),
+    ]
+    benchmark_metrics = (
+        [*benchmark_projection.metrics, *unavailable_input_metrics()]
+        if benchmark_projection
+        else []
+    )
+    projected_daily_points = (
+        daily_points(
+            strategy_projection.path,
+            dated_returns,
+            benchmark_path=benchmark_projection.path,
+            benchmark_dated_returns=benchmark_dated_returns,
+        )
+        if benchmark_projection and benchmark_dated_returns
+        else strategy_projection.daily_points
+    )
+    comparison_detail = (
+        active_benchmark.detail
+        if active_benchmark
+        else benchmark.detail
+        if benchmark and not benchmark.available
+        else "The attached benchmark failed complete aligned-return validation."
+        if benchmark
+        else "No aligned daily total-return benchmark is attached."
+    )
 
     return StrategyTearSheet(
         available=True,
@@ -510,19 +612,33 @@ def calculate_strategy_tear_sheet(
         end_date=end_date,
         observations=series.observations,
         metrics=metrics,
-        trailing_returns=trailing_returns(dated_returns, start_date, end_date),
+        trailing_returns=strategy_projection.trailing_returns,
         daily_points=projected_daily_points,
-        monthly_returns=[
-            calendar_return(period, month=period.key[1]) for period in monthly_periods
-        ],
-        annual_returns=[calendar_return(period, month=None) for period in annual_periods],
-        worst_drawdowns=drawdown_periods[:10],
-        distributions=distributions,
-        monthly_histogram=histogram(complete_monthly),
-        extremes=extremes,
+        monthly_returns=strategy_projection.monthly_returns,
+        annual_returns=strategy_projection.annual_returns,
+        worst_drawdowns=strategy_projection.worst_drawdowns,
+        distributions=strategy_projection.distributions,
+        monthly_histogram=strategy_projection.monthly_histogram,
+        extremes=strategy_projection.extremes,
         gates=_gates(
             True,
             active_benchmark or (benchmark if benchmark and not benchmark.available else None),
+        ),
+        comparison_available=comparison_available,
+        comparison_detail=comparison_detail,
+        benchmark_metrics=benchmark_metrics,
+        benchmark_trailing_returns=(
+            benchmark_projection.trailing_returns if benchmark_projection else []
+        ),
+        monthly_comparisons=monthly_comparison_rows or [],
+        annual_comparisons=annual_comparison_rows or [],
+        comparison_monthly_histogram=(
+            comparison_histogram(
+                strategy_projection.complete_monthly,
+                benchmark_projection.complete_monthly,
+            )
+            if benchmark_projection
+            else []
         ),
     )
 

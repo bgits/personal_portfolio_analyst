@@ -18,6 +18,8 @@ owns the decision you need.
   implementation plan
 - `exec-plans/active/tiingo-benchmarks.md`: configured Tiingo benchmark cache, alignment,
   and relative-analytics implementation plan
+- `exec-plans/active/quantstats-comparison-parity.md`: paired benchmark tear-sheet layout,
+  comparative chart, and metric-parity implementation plan
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/joint-wros-methodology.md`: provenance of the initial research
