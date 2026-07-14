@@ -1,5 +1,7 @@
 import { Bot, Check, CircleHelp, ClipboardPaste, FileSpreadsheet, LockKeyhole, Upload, X } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { DragEvent } from "react";
+import { createPortal } from "react-dom";
 
 interface UploadDialogProps {
   open: boolean;
@@ -20,21 +22,94 @@ function codexSetupPrompt(name: string): string {
 
 interface EvidenceHelpProps {
   label: string;
-  placement?: "top" | "bottom";
   text: string;
 }
 
-function EvidenceHelp({ label, placement = "bottom", text }: EvidenceHelpProps) {
+interface TooltipPosition {
+  left: number;
+  side: "bottom" | "right" | "top";
+  top: number;
+  width: number;
+}
+
+type CsvTarget = "cashFlows" | "positions";
+
+function EvidenceHelp({ label, text }: EvidenceHelpProps) {
   const tooltipId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [position, setPosition] = useState<TooltipPosition>({ left: 0, side: "right", top: 0, width: 360 });
+
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+
+    const rect = trigger.getBoundingClientRect();
+    const viewportPadding = 16;
+    const gap = 12;
+    const maxWidth = Math.min(360, window.innerWidth - viewportPadding * 2);
+    const availableRight = window.innerWidth - rect.right - gap - viewportPadding;
+
+    if (availableRight >= 280) {
+      setPosition({
+        left: rect.right + gap,
+        side: "right",
+        top: Math.min(Math.max(rect.top - 12, viewportPadding), window.innerHeight - 220),
+        width: Math.min(maxWidth, availableRight),
+      });
+      return;
+    }
+
+    const side = rect.top > window.innerHeight / 2 ? "top" : "bottom";
+    setPosition({
+      left: Math.min(Math.max(rect.right - maxWidth, viewportPadding), window.innerWidth - maxWidth - viewportPadding),
+      side,
+      top: side === "top" ? rect.top - gap : rect.bottom + gap,
+      width: maxWidth,
+    });
+  }, []);
+
+  function showTooltip() {
+    updatePosition();
+    setVisible(true);
+  }
+
+  useEffect(() => {
+    if (!visible) return;
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [updatePosition, visible]);
 
   return (
     <span className="evidence-help">
-      <button type="button" className="evidence-help__trigger" aria-label={label} aria-describedby={tooltipId}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="evidence-help__trigger"
+        aria-label={label}
+        aria-describedby={tooltipId}
+        onBlur={() => setVisible(false)}
+        onFocus={showTooltip}
+        onMouseEnter={showTooltip}
+        onMouseLeave={() => setVisible(false)}
+      >
         <CircleHelp size={16} aria-hidden="true" />
       </button>
-      <span id={tooltipId} className={`evidence-help__tooltip evidence-help__tooltip--${placement}`} role="tooltip">
-        {text}
-      </span>
+      {createPortal(
+        <span
+          id={tooltipId}
+          className={`evidence-help__tooltip evidence-help__tooltip--${position.side}${visible ? " is-visible" : ""}`}
+          role="tooltip"
+          style={{ left: position.left, top: position.top, width: position.width }}
+        >
+          {text}
+        </span>,
+        document.body,
+      )}
     </span>
   );
 }
@@ -47,6 +122,8 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
   const [flowReviewComplete, setFlowReviewComplete] = useState(false);
   const [mode, setMode] = useState<"codex" | "manual">("manual");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
+  const [dragTarget, setDragTarget] = useState<CsvTarget | null>(null);
+  const [fileDropError, setFileDropError] = useState<{ message: string; target: CsvTarget } | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -56,6 +133,8 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
       setBalanceHistoryPayload("");
       setCashFlows(undefined);
       setFlowReviewComplete(false);
+      setDragTarget(null);
+      setFileDropError(null);
     } else {
       setBalanceHistoryPayload("");
     }
@@ -68,6 +147,44 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
     } catch {
       setCopyStatus("error");
     }
+  }
+
+  function selectCsv(target: CsvTarget, file: File | undefined) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      setFileDropError({
+        target,
+        message: `Choose a CSV file for ${target === "positions" ? "Positions" : "reviewed cash flows"}.`,
+      });
+      return;
+    }
+
+    if (target === "positions") setPositions(file);
+    else setCashFlows(file);
+    setFileDropError(null);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLLabelElement>, target: CsvTarget) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    setDragTarget(target);
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLLabelElement>, target: CsvTarget) {
+    const nextTarget = event.relatedTarget;
+    if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
+    setDragTarget((current) => current === target ? null : current);
+  }
+
+  function handleDrop(event: DragEvent<HTMLLabelElement>, target: CsvTarget) {
+    event.preventDefault();
+    setDragTarget(null);
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length !== 1) {
+      setFileDropError({ target, message: "Drop one CSV file at a time." });
+      return;
+    }
+    selectCsv(target, files[0]);
   }
 
   if (!open) return null;
@@ -141,27 +258,52 @@ export function UploadDialog({ open, busy, error, onClose, onImport }: UploadDia
               />
             </div>
             <div className="evidence-control">
-              <label className="file-drop">
+              <label
+                className={`file-drop${dragTarget === "positions" ? " is-dragging" : ""}`}
+                onDragEnter={(event) => handleDragOver(event, "positions")}
+                onDragOver={(event) => handleDragOver(event, "positions")}
+                onDragLeave={(event) => handleDragLeave(event, "positions")}
+                onDrop={(event) => handleDrop(event, "positions")}
+              >
                 <FileSpreadsheet size={24} />
                 <strong>{positions?.name ?? "Positions CSV"}</strong>
                 <span>2 of 3 · Fidelity Portfolio Positions download</span>
-                <input type="file" accept=".csv,text/csv" onChange={(event) => setPositions(event.target.files?.[0])} />
+                <small>{dragTarget === "positions" ? "Drop CSV to select it" : "Drag and drop here, or click to browse"}</small>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  aria-label="Choose Positions CSV"
+                  onChange={(event) => selectCsv("positions", event.target.files?.[0])}
+                />
               </label>
+              {fileDropError?.target === "positions" && <p className="file-drop-error" role="alert">{fileDropError.message}</p>}
               <EvidenceHelp
                 label="Where to get the Positions CSV"
                 text="In Fidelity, open Portfolio → Positions and confirm the intended account or account group has a populated holdings table. In the Positions grid's actions or overflow menu, choose Download. Upload that CSV here; do not substitute a balances, activity, orders, tax-lot, or statement export."
               />
             </div>
             <div className="evidence-control">
-              <label className="file-drop">
+              <label
+                className={`file-drop${dragTarget === "cashFlows" ? " is-dragging" : ""}`}
+                onDragEnter={(event) => handleDragOver(event, "cashFlows")}
+                onDragOver={(event) => handleDragOver(event, "cashFlows")}
+                onDragLeave={(event) => handleDragLeave(event, "cashFlows")}
+                onDrop={(event) => handleDrop(event, "cashFlows")}
+              >
                 <FileSpreadsheet size={22} />
                 <strong>{cashFlows?.name ?? "Reviewed cash flows CSV"}</strong>
                 <span>3 of 3 · normalized Activity &amp; Orders candidates</span>
-                <input type="file" accept=".csv,text/csv" onChange={(event) => setCashFlows(event.target.files?.[0])} />
+                <small>{dragTarget === "cashFlows" ? "Drop CSV to select it" : "Drag and drop here, or click to browse"}</small>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  aria-label="Choose reviewed cash flows CSV"
+                  onChange={(event) => selectCsv("cashFlows", event.target.files?.[0])}
+                />
               </label>
+              {fileDropError?.target === "cashFlows" && <p className="file-drop-error" role="alert">{fileDropError.message}</p>}
               <EvidenceHelp
                 label="Where to get the reviewed cash flows CSV"
-                placement="top"
                 text="In Fidelity, open Activity & Orders for the same account and dates as BalanceHistory. Choose a Custom range, leave every activity category enabled, then select Download → Download as CSV. Fidelity allows up to 365 days per export, so longer periods need contiguous files. Normalize them and resolve every review candidate before uploading the reviewed CSV."
               />
             </div>
