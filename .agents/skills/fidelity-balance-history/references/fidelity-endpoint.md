@@ -61,3 +61,5 @@ If the request is absent or the parser reports an unknown schema:
 2. Inspect current first-party assets and the response body without exposing secrets.
 3. Update this reference, parser tests, and parser together.
 4. Continue to name the output `account_value`; do not rename it `return` because the transport changed.
+
+If the rendered chart's selected range is longer than the validated response span, treat the response span as authoritative. Re-trigger the range selection and capture a new response; do not reconstruct the missing dates from the chart or from changes in account value.
