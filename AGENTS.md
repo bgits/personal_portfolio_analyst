@@ -3,6 +3,14 @@
 This repository is optimized for agent legibility. Start here, then open only the
 source-of-truth document needed for the task.
 
+## Primary product goal
+
+Help investors determine whether their active, individual-stock decisions are
+actually adding value over a comparable passive benchmark. The product should
+make a fair comparison of returns, risk-adjusted outcomes, and relevant risk so
+users can decide whether active management justifies its time, effort, and risk
+relative to a simpler passive allocation.
+
 ## Read first
 
 - Product scope and data gates: `docs/product-specs/v1-dashboard.md`
