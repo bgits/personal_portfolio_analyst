@@ -173,8 +173,18 @@ export interface TearSheetDailyPoint {
   cumulative_return: number;
   drawdown: number;
   benchmark_cumulative_return: number | null;
+  benchmark_drawdown: number | null;
+  active_daily_return: number | null;
+  cumulative_active_return: number | null;
+  volatility_matched_cumulative_return: number | null;
+  rolling_beta_126: number | null;
+  rolling_beta_252: number | null;
   rolling_return_252: number | null;
   rolling_volatility_63: number | null;
+  rolling_volatility_126: number | null;
+  benchmark_rolling_volatility_126: number | null;
+  rolling_sharpe_126: number | null;
+  benchmark_rolling_sharpe_126: number | null;
 }
 
 export interface TearSheetCalendarReturn {
@@ -216,6 +226,27 @@ export interface TearSheetHistogramBin {
   count: number;
 }
 
+export interface TearSheetCalendarComparison {
+  period_end: string;
+  year: number;
+  month: number | null;
+  strategy_return: number;
+  benchmark_return: number;
+  arithmetic_active_return: number;
+  geometric_active_return: number;
+  multiplier: number | null;
+  outcome: "won" | "lost" | "tied";
+  observations: number;
+  is_partial: boolean;
+}
+
+export interface TearSheetComparisonHistogramBin {
+  lower_bound: number;
+  upper_bound: number;
+  strategy_count: number;
+  benchmark_count: number;
+}
+
 export interface TearSheetExtreme {
   horizon: string;
   direction: "best" | "worst";
@@ -234,6 +265,8 @@ export interface TearSheetGate {
 
 export interface TearSheet {
   available: boolean;
+  comparison_available: boolean;
+  comparison_detail: string;
   evidence_status: "unavailable" | "cash_flow_reviewed" | "modified_dietz_estimate";
   methodology: string;
   detail: string;
@@ -241,13 +274,18 @@ export interface TearSheet {
   end_date: string | null;
   observations: number;
   metrics: TearSheetMetric[];
+  benchmark_metrics: TearSheetMetric[];
   trailing_returns: TearSheetTrailingReturn[];
+  benchmark_trailing_returns: TearSheetTrailingReturn[];
   daily_points: TearSheetDailyPoint[];
   monthly_returns: TearSheetCalendarReturn[];
   annual_returns: TearSheetCalendarReturn[];
+  monthly_comparisons: TearSheetCalendarComparison[];
+  annual_comparisons: TearSheetCalendarComparison[];
   worst_drawdowns: TearSheetDrawdown[];
   distributions: TearSheetDistribution[];
   monthly_histogram: TearSheetHistogramBin[];
+  comparison_monthly_histogram: TearSheetComparisonHistogramBin[];
   extremes: TearSheetExtreme[];
   gates: TearSheetGate[];
 }

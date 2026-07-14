@@ -9,7 +9,9 @@ Build a local-first, SQLite-backed dashboard that imports Fidelity-style
 positions, validates the evidence, computes deterministic concentration and
 proxy-risk analytics, compares risk-first transition portfolios, optionally
 calculates Modified Dietz history estimates, and produces a polished print-ready
-working surface.
+working surface. When the configured daily benchmark passes its complete alignment gate,
+Performance presents the supported analytics as a paired benchmark report rather than a
+strategy-only report with isolated relative metrics.
 
 ## Non-goals
 
@@ -41,6 +43,8 @@ working surface.
 - [x] Run the complete local harness and browser-validate the critical journey.
 - [x] Attach a configured Tiingo adjusted-close benchmark to reviewed daily returns and
   enable correctly gated benchmark-relative tear-sheet analytics.
+- [x] Complete and validate the superseding paired benchmark report rails, tables, and
+  supportable comparative charts under `quantstats-comparison-parity.md`.
 
 ## Acceptance criteria
 
@@ -51,6 +55,12 @@ working surface.
 - Invalid or absent history keeps performance unavailable.
 - All risk targets are long-only, normalized, and include solver status.
 - The interface is usable at desktop and mobile widths and prints cleanly.
+- A valid aligned benchmark produces an atomic `Metric | Benchmark | Strategy` rail,
+  paired shared-interval EOY rows, and supportable comparative charts; an invalid or absent
+  alignment produces no partial comparison surface.
+- Comparative rolling windows use observation-count labels, the benchmark never looks
+  forward, Modified Dietz disclosures remain adjacent, and target-, trade-, exposure-,
+  Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent outputs stay gated.
 - At least one current anonymized Fidelity positions export passes validation and
   any format differences are captured in fixtures and parser tests.
 
@@ -76,6 +86,10 @@ working surface.
   defaulting to the `SPY` ETF proxy. Cache normalized adjusted closes locally, refresh
   outside dashboard reads, preserve provider and proxy lineage, and keep factors plus the
   sourced risk-free series as separate future contracts.
+- 2026-07-14: Supersede the initial strategy-only tear-sheet layout with paired benchmark
+  chart and evidence rails when complete aligned proxy evidence exists. Preserve the
+  existing no-lookahead alignment, fixed 4.00% risk-free assumption, Modified Dietz labels,
+  observation-window names, and target/trade/exposure gates.
 
 ## Progress log
 
@@ -129,6 +143,12 @@ working surface.
 - 2026-07-14: Live-validated 764 cached Tiingo observations and full alignment across the
   790-observation synthetic demo; browser validation had zero console errors and the full
   harness passed with 61 Python and 15 frontend tests.
+- 2026-07-14: Started `quantstats-comparison-parity.md` to move the benchmark-capable tear
+  sheet to paired report rails and add only the comparative charts supported by the current
+  aligned daily pair.
+- 2026-07-14: Completed the atomic paired analytics contract and report rails. `make check`
+  passed with 68 Python and 16 frontend tests; synthetic browser checks at 1440 px and 390 px
+  plus print-media inspection passed with no document overflow or console diagnostics.
 
 ## Validation commands
 

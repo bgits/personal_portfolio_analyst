@@ -1,6 +1,6 @@
 # Daily strategy tear sheet
 
-Status: Implemented
+Status: Implemented; paired comparison follow-up implemented
 Started: 2026-07-14
 Completed: 2026-07-14
 
@@ -10,7 +10,9 @@ Turn a complete, cash-flow-reviewed daily return series into a comprehensive str
 tear sheet inside the Performance view. The report should make growth, drawdowns,
 calendar behavior, return distributions, rolling diagnostics, period statistics, and
 input limitations understandable without weakening the repository's financial-data
-gates.
+gates. When the configured daily benchmark is completely aligned, the initial
+strategy-only layout is superseded by paired benchmark chart and evidence rails under
+`quantstats-comparison-parity.md`.
 
 ## Non-goals
 
@@ -41,6 +43,9 @@ gates.
 - The implementation is inspired by the analytical breadth of QuantStats' full report,
   but uses independently implemented formulas, typed outputs, and the application's own
   interface system.
+- Comparative outputs use the backend's already validated aligned strategy/benchmark pair.
+  They never copy QuantStats' forward-looking date fill, active-chart preparation quirk,
+  duration-ranked “worst” drawdown label, or symmetric-log cumulative-return axis.
 
 ## Dashboard brief
 
@@ -54,20 +59,19 @@ gates.
 
 ## Visual thesis
 
-A quiet institutional tear sheet on warm paper: one teal performance line, ink-led metric
-tables, restrained clay loss shading, exact signed values, and generous dividers instead
-of a dense poster or card mosaic.
+A quiet institutional tear sheet on warm paper: teal strategy marks, muted-gold benchmark
+marks, ink-led paired metric tables, restrained clay loss shading, exact signed values, and
+generous dividers instead of a dense poster or card mosaic.
 
 ## Content plan
 
-1. Evidence status, coverage, and headline return/risk metrics
-2. Cumulative growth and current path statistics
-3. Underwater history and worst drawdown episodes
-4. Rolling return and volatility diagnostics
-5. Monthly heatmap and annual return comparison
-6. Monthly distribution and non-overlapping horizon quantiles
-7. Trailing returns, extremes, complete metric catalog, and unavailable-input reasons
-8. Methodology and period-statistics disclaimer
+1. Evidence status, shared coverage, proxy lineage, and fixed risk-free assumption
+2. Standard, true-log, and ex-post volatility-matched comparative growth
+3. Paired calendar years, monthly distributions, and cumulative arithmetic active return
+4. Observation-labeled rolling beta, volatility, and Sharpe comparisons
+5. Strategy drawdown periods, underwater history, active monthly heatmap, and quantiles
+6. Paired metric and EOY evidence rail, worst drawdowns, and unavailable-input reasons
+7. Methodology and period-statistics disclaimer
 
 ## Interaction thesis
 
@@ -81,13 +85,17 @@ of a dense poster or card mosaic.
 
 | Section | Question | Form | Data | Palette and distinction |
 |---|---|---|---|---|
-| Growth | How did one unit of capital compound? | Single-series line | Daily cumulative return | Teal line; exact date/value tooltip |
+| Growth | How did one unit of capital compound? | Two-series line when comparison is valid | Daily strategy and benchmark wealth | Teal strategy, gold benchmark, exact date/value tooltip |
+| Log growth | How did proportional growth evolve across scale? | Two-series true-log wealth line | Positive daily wealth indexes | Same visible series keys as standard growth |
+| Volatility matched | How does strategy growth compare at benchmark volatility? | Ex-post matched two-series line | Strategy returns scaled by the sample-volatility ratio; benchmark unchanged | Teal matched strategy, gold benchmark, explicit normalization label |
 | Drawdown | How far was the portfolio below its prior peak? | Underwater area | Daily drawdown | Clay open fill, dark zero line, signed axis |
-| Rolling return | What did the latest 252 return observations contribute? | Single-series line | Overlapping 252-observation rolling windows | Teal line, neutral zero line |
-| Rolling volatility | How variable was the recent path? | Single-series line | 63-return sample volatility annualized by `sqrt(252)` | Teal line, direct percent axis |
-| Calendar | How consistent were calendar-year returns? | Signed bars | Compounded calendar-year returns | Teal positive, clay negative, explicit signs |
-| Monthly pattern | Where were strong and weak months concentrated? | Semantic heatmap table | Compounded monthly returns | Tone plus signed text; partial periods marked |
-| Distribution | What shape did monthly returns take? | Histogram | Backend-defined monthly bins | Single teal root, zero reference |
+| Active return | Where did relative performance accumulate? | Single cumulative arithmetic line | Aligned daily `strategy - benchmark` | Teal line and neutral zero reference |
+| Rolling beta | How did benchmark sensitivity change? | 126- and 252-observation lines | Aligned daily return pair | Solid/dashed teal plus beta-one reference |
+| Rolling volatility | How variable was each recent path? | Paired 126-observation lines | Annualized strategy and benchmark sample volatility | Teal strategy, gold benchmark, direct percent axis |
+| Rolling Sharpe | How did recent risk-adjusted return compare? | Paired 126-observation lines | Fixed-4% excess return and sample volatility | Teal strategy, gold benchmark, zero reference |
+| Calendar | How consistent were shared calendar-year returns? | Grouped signed bars and paired table | Compounded shared-interval returns | Direct labels, exact signs, partial-period markers |
+| Monthly pattern | Where did relative monthly performance occur? | Semantic heatmap table | Geometric strategy/benchmark monthly wealth ratio | Tone plus signed text; partial periods marked |
+| Distribution | How did complete-month shapes compare? | Shared-bin grouped histogram | Independently compounded complete months | Strategy keyline, open benchmark fill, zero reference |
 | Horizon spread | How did return distributions change by observation horizon? | Quantile range rows | Independent daily, weekly, monthly, quarterly, yearly groups | Neutral whisker, teal interquartile band, numeric labels |
 
 ## Milestones
@@ -101,6 +109,8 @@ of a dense poster or card mosaic.
 - [x] Preserve the reduced monthly-estimate and unavailable setup branches.
 - [x] Add analytics, API, formatting, component, and availability-gate tests.
 - [x] Run the complete repository harness and browser-validate desktop, mobile, and print.
+- [x] Complete the superseding paired benchmark implementation and its regression,
+  responsive, print, and browser validation under `quantstats-comparison-parity.md`.
 
 ## Acceptance criteria
 
@@ -115,10 +125,17 @@ of a dense poster or card mosaic.
   `(end_date - start_date).days / 365.2425`. MTD, QTD, and YTD use their calendar boundary;
   3M, 6M, 1Y, and 3Y use exact calendar offsets, require coverage at or before the cutoff,
   and compound observations after the cutoff through the final date.
-- Sharpe, Probabilistic Sharpe, and latest rolling Sharpe use the disclosed fixed 4.00%
-  annual effective risk-free assumption. Sortino, Omega, rolling Sortino, benchmark
-  overlays, alpha, beta, correlation, information ratio, and time in market show an
-  explicit unavailable reason.
+- Sharpe, Probabilistic Sharpe, latest rolling Sharpe, comparative rolling Sharpe, alpha,
+  and Treynor use the disclosed fixed 4.00% annual effective risk-free assumption.
+- A completely aligned benchmark enables only like-for-like paired metrics, paired
+  shared-interval EOY rows, standard and true-log growth, ex-post volatility matching,
+  shared-bin monthly distributions, arithmetic daily active return, rolling beta, rolling
+  volatility, rolling Sharpe, and geometric monthly active return. A rejected alignment
+  enables none of them.
+- Rolling beta uses 126 and 252 observations; comparative rolling volatility and Sharpe use
+  126. Labels do not call these windows calendar months or years.
+- Sortino, Omega, rolling Sortino, time in market, Kelly, risk of ruin, and other target-,
+  trade-, or exposure-dependent outputs show an explicit unavailable reason.
 - First/last partial calendar periods and ongoing drawdowns are visibly labeled.
 - First and final calendar periods are conservatively excluded from complete-period
   statistics because V1 has no trading-calendar completeness contract.
@@ -163,13 +180,17 @@ of a dense poster or card mosaic.
   explicit fixed 4.00% annual effective assumption, converted geometrically to 252 daily
   periods. Keep this separate from the missing target-return contract used by Sortino and
   Omega.
+- 2026-07-14: Supersede the initial strategy-only visual decision when complete benchmark
+  evidence exists. Use paired report rails and supportable comparative charts while keeping
+  the original portfolio methodology, no-lookahead alignment, observation-window labels,
+  and target/trade/exposure gates unchanged.
 
 ## Progress log
 
 - 2026-07-14: Reviewed the product, architecture, design, security, reliability, daily ETL,
   current Performance implementation, and the current QuantStats full-report assembly.
-- 2026-07-14: Selected a strategy-only, summary-to-detail report that preserves evidence
-  labels and removes redundant or unsafe QuantStats panels.
+- 2026-07-14: The initial delivery selected a strategy-only, summary-to-detail report that
+  preserved evidence labels and removed redundant or unsafe QuantStats panels.
 - 2026-07-14: Implemented the typed analytical projection, deterministic synthetic demo,
   Performance report, responsive and print states, explicit missing-input catalog, and safe
   monthly/unavailable fallbacks.
@@ -185,6 +206,9 @@ of a dense poster or card mosaic.
 - 2026-07-14: The follow-up `tiingo-benchmarks.md` plan added a configured adjusted-close
   proxy, aligned relative metrics, and benchmark lineage while preserving this plan's
   portfolio-evidence and fixed-risk-free boundaries.
+- 2026-07-14: `quantstats-comparison-parity.md` superseded the strategy-only layout decision
+  for benchmark-capable reports. The paired projection and report rails passed the complete
+  harness plus synthetic desktop, 390 px mobile, and print-media browser validation.
 
 ## Validation commands
 

@@ -3,14 +3,20 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
-from math import ceil, prod, sqrt
-from statistics import stdev
+from math import ceil, isfinite, prod, sqrt
+from statistics import covariance, fmean, stdev
 
 import numpy as np
 
-from portfolio_analyst.analysis.return_conventions import TRADING_PERIODS_PER_YEAR
+from portfolio_analyst.analysis.return_conventions import (
+    ASSUMED_DAILY_RISK_FREE_RATE,
+    MINIMUM_VOLATILITY_OBSERVATIONS,
+    TRADING_PERIODS_PER_YEAR,
+)
 from portfolio_analyst.types import (
+    TearSheetCalendarComparison,
     TearSheetCalendarReturn,
+    TearSheetComparisonHistogramBin,
     TearSheetDailyPoint,
     TearSheetDistribution,
     TearSheetDrawdownPeriod,
@@ -20,6 +26,7 @@ from portfolio_analyst.types import (
 
 ROLLING_RETURN_OBSERVATIONS = 252
 ROLLING_VOLATILITY_OBSERVATIONS = 63
+QUANTSTATS_HALF_YEAR_OBSERVATIONS = 126
 MINIMUM_CAGR_DAYS = 365
 
 
@@ -130,6 +137,72 @@ def histogram(values: list[float]) -> list[TearSheetHistogramBin]:
         )
         for index, count in enumerate(counts)
     ]
+
+
+def comparison_histogram(
+    strategy_values: list[float], benchmark_values: list[float]
+) -> list[TearSheetComparisonHistogramBin]:
+    pooled = [*strategy_values, *benchmark_values]
+    if not strategy_values or not benchmark_values:
+        return []
+    minimum = min(pooled)
+    maximum = max(pooled)
+    if minimum == maximum:
+        padding = max(abs(minimum) * 0.05, 0.005)
+        edges = np.array([minimum - padding, maximum + padding])
+    else:
+        bin_count = min(12, max(5, ceil(sqrt(len(pooled)))))
+        edges = np.histogram_bin_edges(pooled, bins=bin_count)
+    strategy_counts, _ = np.histogram(strategy_values, bins=edges)
+    benchmark_counts, _ = np.histogram(benchmark_values, bins=edges)
+    return [
+        TearSheetComparisonHistogramBin(
+            lower_bound=float(edges[index]),
+            upper_bound=float(edges[index + 1]),
+            strategy_count=int(strategy_counts[index]),
+            benchmark_count=int(benchmark_counts[index]),
+        )
+        for index in range(len(edges) - 1)
+    ]
+
+
+def calendar_comparisons(
+    strategy_periods: list[AggregateReturn],
+    benchmark_periods: list[AggregateReturn],
+) -> list[TearSheetCalendarComparison] | None:
+    if [period.key for period in strategy_periods] != [period.key for period in benchmark_periods]:
+        return None
+    rows: list[TearSheetCalendarComparison] = []
+    for strategy, benchmark in zip(strategy_periods, benchmark_periods, strict=True):
+        if strategy.observations != benchmark.observations:
+            return None
+        difference = strategy.return_value - benchmark.return_value
+        outcome = "tied" if abs(difference) <= 1e-12 else "won" if difference > 0 else "lost"
+        multiplier = (
+            strategy.return_value / benchmark.return_value
+            if benchmark.return_value != 0.0
+            else None
+        )
+        if multiplier is not None and not isfinite(multiplier):
+            multiplier = None
+        rows.append(
+            TearSheetCalendarComparison(
+                period_end=strategy.period_end,
+                year=strategy.key[0],
+                month=strategy.key[1] if len(strategy.key) > 1 else None,
+                strategy_return=strategy.return_value,
+                benchmark_return=benchmark.return_value,
+                arithmetic_active_return=difference,
+                geometric_active_return=(
+                    (1.0 + strategy.return_value) / (1.0 + benchmark.return_value) - 1.0
+                ),
+                multiplier=multiplier,
+                outcome=outcome,
+                observations=strategy.observations,
+                is_partial=strategy.is_partial or benchmark.is_partial,
+            )
+        )
+    return rows
 
 
 def _subtract_months(value: date, months: int) -> date:
@@ -296,21 +369,114 @@ def drawdown_path_and_periods(
     return path, periods
 
 
+def _rolling_beta(
+    strategy_values: list[float], benchmark_values: list[float], observations: int
+) -> float | None:
+    if len(strategy_values) < observations or len(benchmark_values) < observations:
+        return None
+    strategy_window = strategy_values[-observations:]
+    benchmark_window = benchmark_values[-observations:]
+    benchmark_variance = covariance(benchmark_window, benchmark_window)
+    if benchmark_variance == 0:
+        return None
+    return covariance(strategy_window, benchmark_window) / benchmark_variance
+
+
+def _rolling_volatility(values: list[float], observations: int) -> float | None:
+    if len(values) < observations:
+        return None
+    return stdev(values[-observations:]) * sqrt(TRADING_PERIODS_PER_YEAR)
+
+
+def _rolling_sharpe(values: list[float], observations: int) -> float | None:
+    if len(values) < observations:
+        return None
+    excess = [value - ASSUMED_DAILY_RISK_FREE_RATE for value in values[-observations:]]
+    volatility = stdev(excess)
+    if volatility == 0:
+        return None
+    return fmean(excess) / volatility * sqrt(TRADING_PERIODS_PER_YEAR)
+
+
+def _volatility_match_scale(
+    strategy_values: list[float], benchmark_values: list[float]
+) -> float | None:
+    if len(strategy_values) < MINIMUM_VOLATILITY_OBSERVATIONS or len(strategy_values) != len(
+        benchmark_values
+    ):
+        return None
+    strategy_volatility = stdev(strategy_values)
+    benchmark_volatility = stdev(benchmark_values)
+    if strategy_volatility == 0 or benchmark_volatility == 0:
+        return None
+    scale = benchmark_volatility / strategy_volatility
+    if not isfinite(scale) or any(
+        not isfinite(value * scale) or value * scale <= -1.0 for value in strategy_values
+    ):
+        return None
+    return scale
+
+
 def daily_points(
-    path: list[tuple[date, float, float]], dated_returns: list[tuple[date, float]]
+    path: list[tuple[date, float, float]],
+    dated_returns: list[tuple[date, float]],
+    *,
+    benchmark_path: list[tuple[date, float, float]] | None = None,
+    benchmark_dated_returns: list[tuple[date, float]] | None = None,
 ) -> list[TearSheetDailyPoint]:
+    comparison_available = bool(
+        benchmark_path
+        and benchmark_dated_returns
+        and len(benchmark_path) == len(path)
+        and len(benchmark_dated_returns) == len(dated_returns)
+        and [point[0] for point in benchmark_path] == [point[0] for point in path]
+        and [point[0] for point in benchmark_dated_returns] == [point[0] for point in dated_returns]
+    )
+    benchmark_values = (
+        [value for _, value in benchmark_dated_returns]
+        if comparison_available and benchmark_dated_returns
+        else []
+    )
+    strategy_values = [value for _, value in dated_returns]
+    volatility_scale = (
+        _volatility_match_scale(strategy_values, benchmark_values) if comparison_available else None
+    )
     rows = [
         TearSheetDailyPoint(
             valuation_date=path[0][0],
             cumulative_return=path[0][1] - 1.0,
             drawdown=path[0][2],
+            benchmark_cumulative_return=(
+                benchmark_path[0][1] - 1.0 if comparison_available and benchmark_path else None
+            ),
+            benchmark_drawdown=(
+                benchmark_path[0][2] if comparison_available and benchmark_path else None
+            ),
+            cumulative_active_return=0.0 if comparison_available else None,
+            volatility_matched_cumulative_return=(
+                0.0 if comparison_available and volatility_scale is not None else None
+            ),
         )
     ]
     observed: list[float] = []
-    for (point_date, wealth, drawdown), (_, return_value) in zip(
-        path[1:], dated_returns, strict=True
+    benchmark_observed: list[float] = []
+    matched_wealth = 1.0
+    cumulative_active = 0.0
+    for index, ((point_date, wealth, drawdown), (_, return_value)) in enumerate(
+        zip(path[1:], dated_returns, strict=True), start=1
     ):
         observed.append(return_value)
+        benchmark_wealth = None
+        benchmark_drawdown = None
+        benchmark_return = None
+        if comparison_available and benchmark_path and benchmark_dated_returns:
+            benchmark_wealth = benchmark_path[index][1]
+            benchmark_drawdown = benchmark_path[index][2]
+            benchmark_return = benchmark_dated_returns[index - 1][1]
+            benchmark_observed.append(benchmark_return)
+            cumulative_active += return_value - benchmark_return
+        if volatility_scale is not None:
+            matched_wealth *= 1.0 + return_value * volatility_scale
         rolling_return = (
             compound_returns(observed[-ROLLING_RETURN_OBSERVATIONS:])
             if len(observed) >= ROLLING_RETURN_OBSERVATIONS
@@ -326,8 +492,45 @@ def daily_points(
                 valuation_date=point_date,
                 cumulative_return=wealth - 1.0,
                 drawdown=drawdown,
+                benchmark_cumulative_return=(
+                    benchmark_wealth - 1.0 if benchmark_wealth is not None else None
+                ),
+                benchmark_drawdown=benchmark_drawdown,
+                active_daily_return=(
+                    return_value - benchmark_return if benchmark_return is not None else None
+                ),
+                cumulative_active_return=(
+                    cumulative_active if benchmark_wealth is not None else None
+                ),
+                volatility_matched_cumulative_return=(
+                    matched_wealth - 1.0 if volatility_scale is not None else None
+                ),
+                rolling_beta_126=(
+                    _rolling_beta(observed, benchmark_observed, QUANTSTATS_HALF_YEAR_OBSERVATIONS)
+                    if comparison_available
+                    else None
+                ),
+                rolling_beta_252=(
+                    _rolling_beta(observed, benchmark_observed, ROLLING_RETURN_OBSERVATIONS)
+                    if comparison_available
+                    else None
+                ),
                 rolling_return_252=rolling_return,
                 rolling_volatility_63=rolling_volatility,
+                rolling_volatility_126=_rolling_volatility(
+                    observed, QUANTSTATS_HALF_YEAR_OBSERVATIONS
+                ),
+                benchmark_rolling_volatility_126=(
+                    _rolling_volatility(benchmark_observed, QUANTSTATS_HALF_YEAR_OBSERVATIONS)
+                    if comparison_available
+                    else None
+                ),
+                rolling_sharpe_126=_rolling_sharpe(observed, QUANTSTATS_HALF_YEAR_OBSERVATIONS),
+                benchmark_rolling_sharpe_126=(
+                    _rolling_sharpe(benchmark_observed, QUANTSTATS_HALF_YEAR_OBSERVATIONS)
+                    if comparison_available
+                    else None
+                ),
             )
         )
     return rows

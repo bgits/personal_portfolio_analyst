@@ -3,8 +3,8 @@
 ## Visual thesis
 
 A quiet private-wealth workstation: warm paper surfaces, ink-dark typography,
-one deep-teal action color, precise dividers, and charts that carry the visual
-weight without decorative dashboard chrome.
+one deep-teal strategy color, a muted-gold benchmark color, precise dividers, and
+charts that carry the visual weight without decorative dashboard chrome.
 
 ## Content plan
 
@@ -18,8 +18,12 @@ The application opens on the working surface rather than a marketing hero:
 
 Performance owns the full historical tear sheet. Overview remains snapshot-only so the
 interface never implies that realized performance came from current holdings or cost basis.
-The tear sheet follows a report sequence of evidence, headline metrics, growth, drawdowns,
-rolling diagnostics, calendar behavior, distributions, detailed statistics, and methodology.
+When benchmark evidence is complete, the earlier strategy-only report decision is
+superseded by a paired benchmark report: compact evidence masthead; standard, true-log, and
+volatility-matched growth; calendar, distribution, active-return, and rolling comparisons;
+strategy drawdowns and quantiles; a paired metric and EOY evidence rail; and methodology.
+Without valid benchmark alignment, the report keeps an explicit unavailable comparison
+state rather than rendering a partial or implied pair.
 
 Each view has one job. Explanatory copy is limited to scope, freshness,
 methodology, or action.
@@ -29,6 +33,13 @@ methodology, or action.
 - Page changes use a short fade-and-rise sequence to preserve orientation.
 - Long analytical reports use a slim horizontally scrollable section index. Related
   performance charts synchronize date hover where the charting surface supports it.
+- The benchmark-capable tear sheet uses an approximately two-thirds chart rail and one-third
+  evidence rail on wide screens. The rails collapse into one deliberate reading order on
+  tablet and mobile; wide tables scroll inside their own boundary rather than overflowing
+  the document.
+- Comparative charts use visible series keys and direct labels where practical. Strategy
+  and benchmark remain distinguishable by line treatment, text, and color, including in
+  print and high-contrast contexts.
 - Holdings and chart marks share hover and selection emphasis.
 - Position detail enters as a right-side inspector so context is not lost.
 - Upload and capability changes are confirmed with visible, persistent status.
@@ -59,3 +70,6 @@ Motion is removed when the user requests reduced motion.
 - Print output preserves hierarchy and includes methodology limitations.
 - Partial calendar periods, ongoing drawdowns, benchmark proxy lineage or unavailability,
   and the fixed 4.00% annual risk-free assumption remain visible in screen and print output.
+- Comparative rolling-window labels use exact observation counts. Ex-post volatility
+  matching, arithmetic daily active return, and geometric monthly active return are named
+  separately so visual proximity never implies identical methodology.

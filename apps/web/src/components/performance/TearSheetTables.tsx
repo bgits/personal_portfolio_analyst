@@ -2,20 +2,39 @@ import { formatDays, percent, shortDate, signedPercent } from "../../lib/format"
 import { tearSheetStatusLabel } from "../../lib/tearSheet";
 import type {
   TearSheetCalendarReturn,
+  TearSheetCalendarComparison,
   TearSheetDistribution,
   TearSheetDrawdown,
   TearSheetExtreme,
   TearSheetTrailingReturn,
 } from "../../types";
 
-export function TrailingReturnsTable({ returns }: { returns: TearSheetTrailingReturn[] }) {
+function trailingValue(item?: TearSheetTrailingReturn) {
+  if (!item || item.status !== "available" || item.return_value == null) {
+    return <><strong>—</strong>{item && <span>{tearSheetStatusLabel(item.status)}</span>}</>;
+  }
+  return <strong>{signedPercent.format(item.return_value)}</strong>;
+}
+
+export function TrailingReturnsTable({
+  returns,
+  benchmarkReturns = [],
+  strategyLabel = "Strategy",
+  benchmarkLabel = "Benchmark",
+}: {
+  returns: TearSheetTrailingReturn[];
+  benchmarkReturns?: TearSheetTrailingReturn[];
+  strategyLabel?: string;
+  benchmarkLabel?: string;
+}) {
   if (!returns.length) return <div className="section-empty">Trailing return windows are unavailable.</div>;
+  const benchmarkByKey = new Map(benchmarkReturns.map((item) => [item.key, item]));
   return (
     <div className="table-scroll report-table-scroll" tabIndex={0} aria-label="Scrollable trailing return table">
-      <table className="report-table">
-        <caption className="sr-only">Trailing portfolio return windows and their evidence status</caption>
+      <table className="report-table comparison-return-table">
+        <caption className="sr-only">Trailing return windows comparing benchmark and strategy</caption>
         <thead>
-          <tr><th scope="col">Window</th><th scope="col">Coverage</th><th scope="col">Observations</th><th scope="col" className="number-cell">Return</th></tr>
+          <tr><th scope="col">Window</th><th scope="col" className="number-cell">{benchmarkLabel}</th><th scope="col" className="number-cell">{strategyLabel}</th></tr>
         </thead>
         <tbody>
           {returns.map((item) => (
@@ -25,21 +44,11 @@ export function TrailingReturnsTable({ returns }: { returns: TearSheetTrailingRe
                 {item.annualized && !item.label.toLowerCase().includes("annualized") && (
                   <span className="table-qualifier">Annualized</span>
                 )}
+                <span>{item.observations} strategy observations</span>
+                {item.status !== "available" && <span>{item.detail}</span>}
               </th>
-              <td>
-                {item.start_date && item.end_date
-                  ? <><strong>{shortDate(item.start_date)}</strong><span>to {shortDate(item.end_date)}</span></>
-                  : <span>{item.detail}</span>}
-                {item.start_date && item.end_date && item.status !== "available" && (
-                  <span>{item.detail}</span>
-                )}
-              </td>
-              <td>{item.observations}</td>
-              <td className="number-cell">
-                {item.status === "available" && item.return_value != null
-                  ? <strong>{signedPercent.format(item.return_value)}</strong>
-                  : <><strong>Not available</strong><span>{tearSheetStatusLabel(item.status)}</span></>}
-              </td>
+              <td className="number-cell">{trailingValue(benchmarkByKey.get(item.key))}</td>
+              <td className="number-cell">{trailingValue(item)}</td>
             </tr>
           ))}
         </tbody>
@@ -52,16 +61,15 @@ export function DrawdownPeriodsTable({ drawdowns }: { drawdowns: TearSheetDrawdo
   if (!drawdowns.length) return <div className="section-empty">No drawdown episodes were identified.</div>;
   return (
     <div className="table-scroll report-table-scroll" tabIndex={0} aria-label="Scrollable worst drawdown table">
-      <table className="report-table drawdown-table">
+      <table className="report-table drawdown-table comparison-rail-table">
         <caption className="sr-only">Worst portfolio drawdown periods</caption>
         <thead>
-          <tr><th scope="col">Started</th><th scope="col">Trough</th><th scope="col">Recovered</th><th scope="col" className="number-cell">Depth</th><th scope="col" className="number-cell">Duration</th></tr>
+          <tr><th scope="col">Started</th><th scope="col">Recovered</th><th scope="col" className="number-cell">Depth</th><th scope="col" className="number-cell">Days</th></tr>
         </thead>
         <tbody>
           {drawdowns.map((item) => (
             <tr key={`${item.started}-${item.trough}`}>
-              <td>{shortDate(item.started)}</td>
-              <td>{shortDate(item.trough)}<span>{formatDays(item.days_to_trough)} to trough</span></td>
+              <td>{shortDate(item.started)}<span>Trough {shortDate(item.trough)}</span></td>
               <td>{item.recovered ? shortDate(item.recovered) : <strong className="ongoing-label">Ongoing</strong>}{item.recovery_days != null && <span>{formatDays(item.recovery_days)} to recover</span>}</td>
               <td className="number-cell negative"><strong>{signedPercent.format(item.depth)}</strong></td>
               <td className="number-cell">{formatDays(item.total_days)}</td>
@@ -92,6 +100,38 @@ export function AnnualReturnsTable({ returns }: { returns: TearSheetCalendarRetu
         </tbody>
       </table>
       {returns.some((item) => item.is_partial) && <p className="table-note">* Partial first or current calendar year</p>}
+    </div>
+  );
+}
+
+export function AnnualComparisonTable({
+  comparisons,
+  strategyLabel,
+  benchmarkLabel,
+}: {
+  comparisons: TearSheetCalendarComparison[];
+  strategyLabel: string;
+  benchmarkLabel: string;
+}) {
+  if (!comparisons.length) return <div className="section-empty">Calendar-year comparison is unavailable.</div>;
+  return (
+    <div className="table-scroll report-table-scroll" tabIndex={0} aria-label="Scrollable calendar-year comparison table">
+      <table className="report-table annual-comparison-table comparison-rail-table" aria-label={`End-of-year returns comparing ${benchmarkLabel} and ${strategyLabel}`}>
+        <caption className="sr-only">Calendar-year benchmark and strategy returns with relative outcome.</caption>
+        <thead><tr><th scope="col">Year</th><th scope="col" className="number-cell">Benchmark</th><th scope="col" className="number-cell">Strategy</th><th scope="col" className="number-cell">Mult.</th><th scope="col">Won</th></tr></thead>
+        <tbody>
+          {comparisons.map((item) => (
+            <tr key={item.period_end}>
+              <th scope="row">{item.year}{item.is_partial && <sup>*</sup>}</th>
+              <td className={item.benchmark_return < 0 ? "number-cell negative" : "number-cell positive"}>{signedPercent.format(item.benchmark_return)}</td>
+              <td className={item.strategy_return < 0 ? "number-cell negative" : "number-cell positive"}>{signedPercent.format(item.strategy_return)}</td>
+              <td className="number-cell">{item.multiplier == null ? "—" : `${item.multiplier.toFixed(2)}×`}</td>
+              <td><span className={`comparison-outcome comparison-outcome--${item.outcome}`}>{item.outcome === "won" ? "Yes" : item.outcome === "lost" ? "No" : "Tie"}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {comparisons.some((item) => item.is_partial) && <p className="table-note">* Partial first or current calendar year</p>}
     </div>
   );
 }
