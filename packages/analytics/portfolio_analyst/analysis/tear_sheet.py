@@ -1,0 +1,466 @@
+from math import isfinite, sqrt
+from statistics import fmean, stdev
+
+import numpy as np
+
+from portfolio_analyst.analysis.return_conventions import MINIMUM_VOLATILITY_OBSERVATIONS
+from portfolio_analyst.analysis.tear_sheet_metrics import (
+    MINIMUM_TAIL_OBSERVATIONS,
+    available_or_insufficient,
+    build_period_metrics,
+    metric,
+    sample_excess_kurtosis,
+    sample_skew,
+    unavailable_input_metrics,
+)
+from portfolio_analyst.analysis.tear_sheet_periods import (
+    MINIMUM_CAGR_DAYS,
+    TRADING_PERIODS_PER_YEAR,
+    AggregateReturn,
+    aggregate_returns,
+    calendar_return,
+    compound_returns,
+    daily_points,
+    distribution,
+    drawdown_path_and_periods,
+    histogram,
+    trailing_returns,
+)
+from portfolio_analyst.types import (
+    DailyReturnSeries,
+    StrategyTearSheet,
+    TearSheetExtreme,
+    TearSheetGate,
+)
+
+
+def _gates(daily_available: bool) -> list[TearSheetGate]:
+    return [
+        TearSheetGate(
+            key="daily_series",
+            label="Reviewed daily return history",
+            available=daily_available,
+            detail=(
+                "The tear sheet uses the complete cash-flow-reviewed daily series."
+                if daily_available
+                else "A complete cash-flow-reviewed daily series is required."
+            ),
+            affected_metrics=["all_strategy_metrics"],
+        ),
+        TearSheetGate(
+            key="risk_free",
+            label="Aligned daily risk-free returns",
+            available=False,
+            detail="No aligned daily risk-free series is attached; a zero rate is not assumed.",
+            affected_metrics=[
+                "sharpe",
+                "probabilistic_sharpe",
+                "rolling_sharpe",
+                "treynor_ratio",
+            ],
+        ),
+        TearSheetGate(
+            key="target_return",
+            label="Aligned target-return series",
+            available=False,
+            detail="No aligned target-return series or minimum acceptable return is attached.",
+            affected_metrics=["sortino", "omega", "rolling_sortino"],
+        ),
+        TearSheetGate(
+            key="benchmark",
+            label="Aligned daily total-return benchmark",
+            available=False,
+            detail="The optional legacy monthly benchmark cannot be mixed into daily analytics.",
+            affected_metrics=[
+                "alpha",
+                "beta",
+                "correlation",
+                "r_squared",
+                "information_ratio",
+                "treynor_ratio",
+                "rolling_beta",
+                "benchmark_return",
+                "active_return",
+            ],
+        ),
+        TearSheetGate(
+            key="exposure",
+            label="Historical exposure and trade evidence",
+            available=False,
+            detail="Account values do not reveal time in market, trades, or independent bets.",
+            affected_metrics=["time_in_market", "kelly_criterion", "risk_of_ruin"],
+        ),
+    ]
+
+
+def _unavailable(series: DailyReturnSeries, detail: str) -> StrategyTearSheet:
+    return StrategyTearSheet(
+        available=False,
+        evidence_status=series.evidence_status,
+        methodology=series.methodology,
+        detail=detail,
+        start_date=series.start_date,
+        end_date=series.end_date,
+        observations=series.observations,
+        gates=_gates(False),
+    )
+
+
+def calculate_strategy_tear_sheet(series: DailyReturnSeries) -> StrategyTearSheet:
+    if not series.available:
+        return _unavailable(series, series.detail)
+
+    ordered_points = sorted(series.points, key=lambda point: point.valuation_date)
+    dated_returns = [
+        (point.valuation_date, point.daily_return)
+        for point in ordered_points
+        if point.daily_return is not None
+    ]
+    if (
+        len(ordered_points) < 2
+        or not dated_returns
+        or ordered_points[0].daily_return is not None
+        or any(point.daily_return is None for point in ordered_points[1:])
+        or len({point.valuation_date for point in ordered_points}) != len(ordered_points)
+        or series.observations != len(ordered_points)
+        or series.return_observations != len(dated_returns)
+        or any(not isfinite(value) or value <= -1.0 for _, value in dated_returns)
+    ):
+        return _unavailable(
+            series,
+            "The stored daily return points are incomplete or invalid for tear-sheet analysis.",
+        )
+
+    start_date = ordered_points[0].valuation_date
+    end_date = ordered_points[-1].valuation_date
+    daily_values = [value for _, value in dated_returns]
+    total_return = compound_returns(daily_values)
+    elapsed_days = (end_date - start_date).days
+
+    monthly_periods = aggregate_returns(dated_returns, lambda value: (value.year, value.month))
+    annual_periods = aggregate_returns(dated_returns, lambda value: (value.year,))
+    weekly_periods = aggregate_returns(
+        dated_returns,
+        lambda value: (value.isocalendar().year, value.isocalendar().week),
+    )
+    quarterly_periods = aggregate_returns(
+        dated_returns, lambda value: (value.year, (value.month - 1) // 3 + 1)
+    )
+    daily_periods = [
+        AggregateReturn(
+            key=(point_date.toordinal(),),
+            period_end=point_date,
+            return_value=value,
+            observations=1,
+            is_partial=False,
+        )
+        for point_date, value in dated_returns
+    ]
+
+    complete_monthly = [period.return_value for period in monthly_periods if not period.is_partial]
+    complete_quarterly = [
+        period.return_value for period in quarterly_periods if not period.is_partial
+    ]
+    complete_yearly = [period.return_value for period in annual_periods if not period.is_partial]
+
+    path, drawdown_periods = drawdown_path_and_periods(dated_returns, start_date)
+    drawdowns = [drawdown for _, _, drawdown in path]
+    max_drawdown = min(drawdowns)
+    cagr = (
+        (1.0 + total_return) ** (1.0 / (elapsed_days / 365.2425)) - 1.0
+        if elapsed_days >= MINIMUM_CAGR_DAYS
+        else None
+    )
+    annualized_volatility = (
+        stdev(daily_values) * sqrt(TRADING_PERIODS_PER_YEAR)
+        if len(daily_values) >= MINIMUM_VOLATILITY_OBSERVATIONS
+        else None
+    )
+    calmar = cagr / abs(max_drawdown) if cagr is not None and max_drawdown < 0 else None
+    recovery_factor = total_return / abs(max_drawdown) if max_drawdown < 0 else None
+    ulcer_index = sqrt(fmean(drawdown**2 for drawdown in drawdowns))
+
+    average_drawdown = (
+        fmean(period.depth for period in drawdown_periods) if drawdown_periods else None
+    )
+    average_drawdown_days = (
+        fmean(period.total_days for period in drawdown_periods) if drawdown_periods else None
+    )
+    longest_drawdown_days = (
+        float(max(period.total_days for period in drawdown_periods)) if drawdown_periods else None
+    )
+
+    skew = sample_skew(daily_values)
+    kurtosis = sample_excess_kurtosis(daily_values)
+    var_95 = (
+        float(np.quantile(daily_values, 0.05, method="linear"))
+        if len(daily_values) >= MINIMUM_TAIL_OBSERVATIONS
+        else None
+    )
+    expected_shortfall_95 = (
+        fmean(value for value in daily_values if value <= var_95) if var_95 is not None else None
+    )
+    tail_ratio = None
+    if len(daily_values) >= MINIMUM_TAIL_OBSERVATIONS:
+        lower = float(np.quantile(daily_values, 0.05, method="linear"))
+        upper = float(np.quantile(daily_values, 0.95, method="linear"))
+        if lower != 0:
+            tail_ratio = abs(upper / lower)
+
+    metrics = [
+        metric(
+            "cumulative_return",
+            "Cumulative return",
+            "returns",
+            "percent",
+            value=total_return,
+            detail="Compounds every reviewed daily return interval.",
+        ),
+        available_or_insufficient(
+            "cagr",
+            "CAGR",
+            "returns",
+            "percent",
+            cagr,
+            requirement="Requires at least 365 elapsed calendar days.",
+            detail="Annualized over actual elapsed calendar years using 365.2425 days.",
+        ),
+        available_or_insufficient(
+            "annualized_volatility",
+            "Annualized volatility",
+            "risk",
+            "percent",
+            annualized_volatility,
+            requirement="Requires at least 20 daily return observations.",
+            detail="Sample daily volatility annualized using sqrt(252).",
+        ),
+        metric(
+            "max_drawdown",
+            "Maximum drawdown",
+            "drawdown",
+            "percent",
+            value=max_drawdown,
+            detail="Largest peak-to-trough decline in the compounded wealth path.",
+        ),
+        metric(
+            "current_drawdown",
+            "Current drawdown",
+            "drawdown",
+            "percent",
+            value=drawdowns[-1],
+            detail="Latest distance below the prior compounded-wealth peak.",
+        ),
+        metric(
+            "calmar_ratio",
+            "Calmar ratio",
+            "risk_adjusted",
+            "ratio",
+            value=calmar,
+            status=(
+                "available"
+                if calmar is not None
+                else "insufficient_history"
+                if cagr is None
+                else "not_derivable"
+            ),
+            detail="CAGR divided by absolute maximum drawdown; requires one year and a drawdown.",
+        ),
+        metric(
+            "recovery_factor",
+            "Recovery factor",
+            "drawdown",
+            "ratio",
+            value=recovery_factor,
+            status="available" if recovery_factor is not None else "not_derivable",
+            detail="Cumulative return divided by absolute maximum drawdown.",
+        ),
+        metric(
+            "ulcer_index",
+            "Ulcer index",
+            "drawdown",
+            "percent",
+            value=ulcer_index,
+            detail="Root mean square of daily drawdowns from the prior peak.",
+        ),
+        metric(
+            "average_drawdown",
+            "Average drawdown episode",
+            "drawdown",
+            "percent",
+            value=average_drawdown,
+            status="available" if average_drawdown is not None else "not_derivable",
+            detail="Arithmetic mean of completed and ongoing episode depths.",
+        ),
+        metric(
+            "average_drawdown_days",
+            "Average drawdown days",
+            "drawdown",
+            "days",
+            value=average_drawdown_days,
+            status="available" if average_drawdown_days is not None else "not_derivable",
+            detail="Inclusive calendar days from prior peak to recovery or series end.",
+        ),
+        metric(
+            "longest_drawdown_days",
+            "Longest drawdown days",
+            "drawdown",
+            "days",
+            value=longest_drawdown_days,
+            status="available" if longest_drawdown_days is not None else "not_derivable",
+            detail="Longest inclusive peak-to-recovery or peak-to-series-end episode.",
+        ),
+        metric(
+            "skew",
+            "Daily return skew",
+            "distribution",
+            "ratio",
+            value=skew,
+            status=(
+                "available"
+                if skew is not None
+                else "insufficient_history"
+                if len(daily_values) < 3
+                else "not_derivable"
+            ),
+            detail="Requires at least three non-constant daily returns.",
+        ),
+        metric(
+            "excess_kurtosis",
+            "Daily excess kurtosis",
+            "distribution",
+            "ratio",
+            value=kurtosis,
+            status=(
+                "available"
+                if kurtosis is not None
+                else "insufficient_history"
+                if len(daily_values) < 4
+                else "not_derivable"
+            ),
+            detail="Requires at least four non-constant daily returns.",
+        ),
+        available_or_insufficient(
+            "historical_var_95",
+            "Historical daily VaR (95%)",
+            "distribution",
+            "percent",
+            var_95,
+            requirement="Requires at least 20 daily return observations.",
+            detail="Empirical fifth percentile of daily returns; no distribution is assumed.",
+        ),
+        available_or_insufficient(
+            "historical_expected_shortfall_95",
+            "Historical daily expected shortfall (95%)",
+            "distribution",
+            "percent",
+            expected_shortfall_95,
+            requirement="Requires at least 20 daily return observations.",
+            detail="Mean daily return at or below the empirical fifth percentile.",
+        ),
+        metric(
+            "tail_ratio",
+            "Daily tail ratio",
+            "distribution",
+            "ratio",
+            value=tail_ratio,
+            status=(
+                "available"
+                if tail_ratio is not None
+                else "insufficient_history"
+                if len(daily_values) < MINIMUM_TAIL_OBSERVATIONS
+                else "not_derivable"
+            ),
+            detail="Ninety-fifth percentile divided by absolute fifth percentile.",
+        ),
+        metric(
+            "expected_daily_return",
+            "Average daily return",
+            "returns",
+            "percent",
+            value=fmean(daily_values),
+            detail="Arithmetic mean of reviewed daily return observations.",
+        ),
+        available_or_insufficient(
+            "expected_monthly_return",
+            "Average monthly return",
+            "returns",
+            "percent",
+            fmean(complete_monthly) if len(complete_monthly) >= 3 else None,
+            requirement="Requires at least three complete calendar months.",
+            detail="Arithmetic mean of independent compounded complete calendar months.",
+        ),
+        available_or_insufficient(
+            "expected_yearly_return",
+            "Average yearly return",
+            "returns",
+            "percent",
+            fmean(complete_yearly) if len(complete_yearly) >= 2 else None,
+            requirement="Requires at least two complete calendar years.",
+            detail="Arithmetic mean of independent compounded complete calendar years.",
+        ),
+    ]
+    metrics.extend(
+        build_period_metrics(
+            daily_values,
+            complete_monthly,
+            complete_quarterly,
+            complete_yearly,
+        )
+    )
+    metrics.extend(unavailable_input_metrics())
+
+    distributions = [
+        distribution("daily", "Daily", daily_periods),
+        distribution("weekly", "Weekly", weekly_periods),
+        distribution("monthly", "Monthly", monthly_periods),
+        distribution("quarterly", "Quarterly", quarterly_periods),
+        distribution("yearly", "Yearly", annual_periods),
+    ]
+
+    extremes: list[TearSheetExtreme] = []
+    for horizon, periods in [
+        ("daily", daily_periods),
+        ("monthly", monthly_periods),
+        ("yearly", annual_periods),
+    ]:
+        if not periods:
+            continue
+        for direction, selected in [
+            ("best", max(periods, key=lambda item: item.return_value)),
+            ("worst", min(periods, key=lambda item: item.return_value)),
+        ]:
+            extremes.append(
+                TearSheetExtreme(
+                    horizon=horizon,
+                    direction=direction,
+                    period_end=selected.period_end,
+                    return_value=selected.return_value,
+                    is_partial=selected.is_partial,
+                )
+            )
+
+    return StrategyTearSheet(
+        available=True,
+        evidence_status=series.evidence_status,
+        methodology=series.methodology,
+        detail=(
+            f"{series.detail} All statistics are deterministic projections of return periods, "
+            "not trades. First and final calendar periods are conservatively marked partial "
+            "because no trading-calendar completeness contract is attached."
+        ),
+        start_date=start_date,
+        end_date=end_date,
+        observations=series.observations,
+        metrics=metrics,
+        trailing_returns=trailing_returns(dated_returns, start_date, end_date),
+        daily_points=daily_points(path, dated_returns),
+        monthly_returns=[
+            calendar_return(period, month=period.key[1]) for period in monthly_periods
+        ],
+        annual_returns=[calendar_return(period, month=None) for period in annual_periods],
+        worst_drawdowns=drawdown_periods[:10],
+        distributions=distributions,
+        monthly_histogram=histogram(complete_monthly),
+        extremes=extremes,
+        gates=_gates(True),
+    )

@@ -69,6 +69,7 @@ export function Shell({
               <button
                 key={item.key}
                 className={page === item.key ? "nav-item nav-item--active" : "nav-item"}
+                aria-current={page === item.key ? "page" : undefined}
                 onClick={() => {
                   onPageChange(item.key);
                   onMobileOpen(false);

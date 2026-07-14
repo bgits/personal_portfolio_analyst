@@ -106,6 +106,10 @@ working surface.
 - 2026-07-14: Extended the manual path to accept raw Fidelity Activity exports. The local
   preview normalizes explicit flows and requires a per-candidate boundary decision before
   final atomic return calculation; raw activity and review state remain ephemeral.
+- 2026-07-14: Implemented the daily strategy tear sheet in Performance. It derives only
+  from the complete reviewed daily series, preserves monthly and unavailable fallbacks,
+  and keeps benchmark-, risk-free-, target-, trade-, and exposure-dependent analytics
+  visibly unavailable.
 
 ## Validation commands
 

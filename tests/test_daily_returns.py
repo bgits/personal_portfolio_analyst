@@ -177,7 +177,7 @@ def test_no_flow_daily_returns_are_cash_flow_reviewed() -> None:
     assert result.points[2].daily_return == pytest.approx(-0.1)
     assert result.points[2].cumulative_return == pytest.approx(-0.01)
     assert result.max_drawdown == pytest.approx(-0.1)
-    assert result.annualized_volatility is not None
+    assert result.annualized_volatility is None
 
 
 def test_external_flow_uses_daily_modified_dietz() -> None:

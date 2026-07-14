@@ -3,6 +3,10 @@ from decimal import Decimal
 from math import sqrt
 from statistics import stdev
 
+from portfolio_analyst.analysis.return_conventions import (
+    MINIMUM_VOLATILITY_OBSERVATIONS,
+    TRADING_PERIODS_PER_YEAR,
+)
 from portfolio_analyst.types import (
     CashFlowCandidate,
     DailyAccountValue,
@@ -281,8 +285,8 @@ def calculate_daily_return_series(
         start_date=value_dates[0],
         end_date=value_dates[-1],
         annualized_volatility=(
-            stdev(float(value) for value in return_values) * sqrt(252)
-            if len(return_values) > 1
+            stdev(float(value) for value in return_values) * sqrt(TRADING_PERIODS_PER_YEAR)
+            if len(return_values) >= MINIMUM_VOLATILITY_OBSERVATIONS
             else None
         ),
         max_drawdown=float(max_drawdown),

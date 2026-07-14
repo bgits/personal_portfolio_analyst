@@ -14,6 +14,8 @@ owns the decision you need.
 - `exec-plans/active/daily-return-etl.md`: daily account-return ETL implementation plan
 - `exec-plans/active/codex-fidelity-import.md`: Codex-led Fidelity collection and local
   dashboard handoff plan
+- `exec-plans/active/strategy-tear-sheet.md`: reviewed daily-return strategy tear sheet
+  implementation plan
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/joint-wros-methodology.md`: provenance of the initial research

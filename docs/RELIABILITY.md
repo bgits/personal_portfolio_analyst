@@ -32,7 +32,22 @@
 - Daily no-flow intervals report `daily valuation`; date-only external-flow intervals
   report `modified_dietz_estimate`, never exact TWR.
 - Annualized volatility and maximum drawdown are emitted only for an available complete
-  daily series. Sharpe remains unavailable without aligned daily risk-free returns.
+  daily series. Annualized volatility requires at least 20 daily return observations in
+  both the daily-series summary and tear sheet. Sharpe remains unavailable without aligned
+  daily risk-free returns.
+- The strategy tear sheet is derived only from a complete reviewed daily series. CAGR and
+  trailing-period metrics require explicit minimum calendar coverage; shorter histories
+  remain unavailable instead of being mislabeled as multi-year results.
+- Sharpe-family metrics remain unavailable until an aligned daily risk-free series exists.
+  Sortino- and Omega-family metrics require a separate typed minimum-acceptable-return or
+  threshold contract with explicit units and conversion rules. Relative return, alpha,
+  beta, correlation, information ratio, and rolling beta remain unavailable until an
+  aligned daily total-return benchmark exists.
+- Positive-period rates, streaks, payoff ratios, and profit factors describe return
+  observations, not trades. Time in market is not derived from account values.
+- First and final calendar periods remain conservatively partial in V1 because no market-
+  calendar completeness contract exists; they are shown but excluded from complete-period
+  distributions and averages.
 - Maximum-Sharpe and expected-return optimization are outside V1.
 
 ## Solver behavior

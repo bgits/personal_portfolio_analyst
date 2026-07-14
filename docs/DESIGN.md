@@ -16,12 +16,19 @@ The application opens on the working surface rather than a marketing hero:
 4. Holdings detail and position inspector
 5. Dedicated risk, rebalance, performance, and data views
 
+Performance owns the full historical tear sheet. Overview remains snapshot-only so the
+interface never implies that realized performance came from current holdings or cost basis.
+The tear sheet follows a report sequence of evidence, headline metrics, growth, drawdowns,
+rolling diagnostics, calendar behavior, distributions, detailed statistics, and methodology.
+
 Each view has one job. Explanatory copy is limited to scope, freshness,
 methodology, or action.
 
 ## Interaction thesis
 
 - Page changes use a short fade-and-rise sequence to preserve orientation.
+- Long analytical reports use a slim horizontally scrollable section index. Related
+  performance charts synchronize date hover where the charting surface supports it.
 - Holdings and chart marks share hover and selection emphasis.
 - Position detail enters as a right-side inspector so context is not lost.
 - Upload and capability changes are confirmed with visible, persistent status.
@@ -50,3 +57,5 @@ Motion is removed when the user requests reduced motion.
 - Proxy and unavailable states are visible adjacent to the affected metric.
 - Tables remain the drill-down layer beneath chart-led summaries.
 - Print output preserves hierarchy and includes methodology limitations.
+- Partial calendar periods, ongoing drawdowns, and unavailable benchmark or risk-free
+  metrics remain visible in screen and print output.

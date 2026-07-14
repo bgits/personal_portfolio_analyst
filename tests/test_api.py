@@ -9,6 +9,22 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+
+    with TestClient(api_main.app) as client:
+        portfolios = client.get("/api/portfolios").json()
+        dashboard = client.get(f"/api/portfolios/{portfolios[0]['id']}/dashboard")
+
+    assert dashboard.status_code == 200
+    payload = dashboard.json()
+    assert payload["portfolio"]["is_demo"] is True
+    assert payload["tear_sheet"]["available"] is True
+    assert payload["tear_sheet"]["observations"] > 750
+    assert "Synthetic illustrative history" in payload["tear_sheet"]["detail"]
+
+
 def test_api_import_journey(tmp_path, monkeypatch) -> None:
     repository = PortfolioRepository(tmp_path / "test.sqlite3")
     monkeypatch.setattr(api_main, "repository", repository)
@@ -105,10 +121,19 @@ def test_codex_import_persists_validated_daily_returns(tmp_path, monkeypatch) ->
         assert payload["daily_returns"]["evidence_status"] == "cash_flow_reviewed"
         assert payload["daily_returns"]["return_observations"] == 2
         assert payload["daily_returns"]["start_date"] == "2026-07-08"
+        assert payload["tear_sheet"]["available"] is True
+        assert payload["tear_sheet"]["observations"] == 3
+        assert (
+            next(
+                metric for metric in payload["tear_sheet"]["metrics"] if metric["key"] == "sharpe"
+            )["status"]
+            == "missing_risk_free"
+        )
 
         reloaded = client.get(f"/api/portfolios/{payload['portfolio']['id']}/dashboard")
         assert reloaded.status_code == 200
         assert reloaded.json()["daily_returns"] == payload["daily_returns"]
+        assert reloaded.json()["tear_sheet"] == payload["tear_sheet"]
 
 
 def test_codex_import_is_atomic_when_flow_review_is_unconfirmed(tmp_path, monkeypatch) -> None:

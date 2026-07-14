@@ -58,6 +58,13 @@ def test_dashboard_without_history_exposes_snapshot_but_not_performance() -> Non
     assert dashboard.concentration.total_value == 100
     assert dashboard.risk.available is True
     assert dashboard.performance.available is False
+    assert dashboard.tear_sheet.available is False
+    assert (
+        next(
+            capability for capability in dashboard.capabilities if capability.key == "tear_sheet"
+        ).available
+        is False
+    )
     assert all(result.turnover <= 0.270001 for result in dashboard.optimizations)
     assert all(result.solver_success for result in dashboard.optimizations)
 

@@ -2,6 +2,7 @@
 
 from portfolio_analyst.analysis.daily_returns import calculate_daily_return_series
 from portfolio_analyst.analysis.engine import build_dashboard
+from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
 from portfolio_analyst.ingest.daily_history import (
     parse_cash_flow_candidate_files,
     parse_cash_flow_candidates,
@@ -22,6 +23,7 @@ from portfolio_analyst.ingest.history import parse_monthly_history
 __all__ = [
     "build_dashboard",
     "calculate_daily_return_series",
+    "calculate_strategy_tear_sheet",
     "apply_cash_flow_resolutions",
     "cash_flow_candidate_id",
     "parse_cash_flow_candidate_files",

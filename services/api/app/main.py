@@ -27,7 +27,7 @@ from portfolio_analyst.ingest.fidelity_activity import CashFlowResolution
 from portfolio_analyst.types import DailyReturnSeries, DashboardData, PortfolioRecord
 from pydantic import BaseModel
 
-from app.demo import demo_history, demo_holdings, demo_issues
+from app.demo import demo_daily_returns, demo_history, demo_holdings, demo_issues
 from app.repo import PortfolioRepository
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -65,6 +65,7 @@ async def lifespan(_: FastAPI):
             demo_holdings(),
             demo_history(),
             demo_issues(),
+            daily_returns=demo_daily_returns(),
             is_demo=True,
         )
     yield
