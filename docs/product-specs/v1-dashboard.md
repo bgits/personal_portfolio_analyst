@@ -85,6 +85,19 @@ issue atomically, and persist normalized holdings, normalized daily account valu
 validated derived daily series. The raw JSON and uploads are discarded. Manual setup
 requires the same explicit complete-flow-review attestation as the Codex harness.
 
+### Configured daily benchmark
+
+The backend can use `TIINGO_API_KEY` to cache one configured Tiingo end-of-day benchmark,
+defaulting to the `SPY` S&P 500 ETF proxy. It derives a dividend- and split-adjusted return
+series from `adjClose`, aligns prices backward to the reviewed portfolio valuation dates,
+never looks forward, and blocks the entire benchmark capability when an as-of observation
+is more than four calendar days old. The benchmark is a comparison proxy; it does not alter
+the portfolio's return methodology or evidence status.
+
+Provider refresh happens at application startup, after a successful reviewed import, or
+through the explicit refresh harness/API. Dashboard reads use only the normalized cache and
+remain available when Tiingo is unavailable.
+
 ## Capability gates
 
 | Capability | Required evidence |
@@ -94,6 +107,7 @@ requires the same explicit complete-flow-review attestation as the Codex harness
 | Performance estimate | Valid contiguous monthly history |
 | Daily return history | Valid daily values, completed flow review, and no blocking issues |
 | Strategy tear sheet | Complete reviewed daily return history |
+| Benchmark-relative analytics | Strategy tear sheet plus a completely aligned configured benchmark |
 | Verified performance | Not implemented; requires provider return or exact valuation evidence |
 | Tax-aware transition | Not implemented; requires lot-level cost basis |
 
@@ -121,7 +135,8 @@ requires the same explicit complete-flow-review attestation as the Codex harness
 - Data and model limitations are adjacent to affected results.
 - The full strategy tear sheet appears only for complete reviewed daily returns. Sharpe-
   family metrics visibly disclose the fixed 4.00% annual effective risk-free assumption;
-  benchmark-, target-return-, trade-, and exposure-dependent outputs remain unavailable.
+  benchmark-relative outputs appear only with completely aligned Tiingo proxy evidence;
+  target-return-, trade-, and exposure-dependent outputs remain unavailable.
 - Risk targets are long-only and sum to one within numerical tolerance.
 - Performance never appears when history validation fails.
 - The complete repository passes `make check`.

@@ -53,6 +53,44 @@ test("renders the complete daily strategy tear sheet with explicit evidence gate
   expect(within(heatmap).getByLabelText("Jan 2026: -1%, partial period")).toBeInTheDocument();
 });
 
+test("shows configured Tiingo benchmark lineage when aligned evidence is available", () => {
+  const data = dashboardFixture();
+  data.benchmark = {
+    available: true,
+    symbol: "SPY",
+    name: "S&P 500 ETF proxy",
+    provider: "tiingo",
+    methodology: "Tiingo adjusted-close total-return proxy",
+    detail: "SPY uses dividend- and split-adjusted closes from tiingo.",
+    observations: 4,
+    return_observations: 3,
+    start_date: "2025-12-30",
+    end_date: "2026-01-02",
+    points: [],
+  };
+  const benchmarkGate = data.tear_sheet.gates.find((gate) => gate.key === "benchmark");
+  if (!benchmarkGate) throw new Error("Benchmark gate fixture is missing");
+  benchmarkGate.available = true;
+  benchmarkGate.label = "S&P 500 ETF proxy (SPY)";
+  benchmarkGate.detail = data.benchmark.detail;
+  data.tear_sheet.metrics.push({
+    key: "benchmark_return",
+    label: "Benchmark return",
+    group: "relative",
+    value: 0.08,
+    format: "percent",
+    status: "available",
+    detail: data.benchmark.detail,
+  });
+
+  render(<PerformancePage data={data} onUpload={vi.fn()} />);
+
+  expect(screen.getByText("SPY · tiingo")).toBeInTheDocument();
+  expect(screen.getByText("S&P 500 ETF proxy (SPY)")).toBeInTheDocument();
+  expect(screen.getByText("Benchmark return")).toBeInTheDocument();
+  expect(screen.getAllByText(/dividend- and split-adjusted closes/).length).toBeGreaterThan(0);
+});
+
 test("preserves the reduced monthly estimate when reviewed daily evidence is unavailable", () => {
   const data = dashboardFixture();
   data.daily_returns.available = false;

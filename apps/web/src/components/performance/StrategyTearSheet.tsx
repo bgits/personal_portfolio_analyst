@@ -95,7 +95,11 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
         <div className="tear-sheet-summary-grid">
           <article className="tear-sheet-panel">
             <div className="section-heading section-heading--compact"><div><span>Growth</span><h3>Cash-flow-adjusted cumulative return</h3></div></div>
-            <CumulativeReturnChart points={report.daily_points} methodology={report.methodology} />
+            <CumulativeReturnChart
+              points={report.daily_points}
+              methodology={report.methodology}
+              benchmarkLabel={data.benchmark.available ? `${data.benchmark.name} (${data.benchmark.symbol})` : undefined}
+            />
           </article>
           <aside className="tear-sheet-evidence" aria-label="Tear sheet evidence coverage">
             <div><span>Evidence</span><h3>Report coverage</h3></div>
@@ -105,6 +109,7 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
               <div><dt>Return intervals</dt><dd>{data.daily_returns.return_observations}</dd></div>
               <div><dt>Flow-adjusted dates</dt><dd>{data.daily_returns.external_flow_dates}</dd></div>
               <div><dt>Evidence status</dt><dd>{evidenceLabel(report.evidence_status)}</dd></div>
+              <div><dt>Benchmark</dt><dd>{data.benchmark.available ? `${data.benchmark.symbol} · ${data.benchmark.provider}` : "Unavailable"}</dd></div>
               <div><dt>Generated</dt><dd>{shortDateTime(data.generated_at)}</dd></div>
             </dl>
             <p>{unavailableGates.length} input gate{unavailableGates.length === 1 ? "" : "s"} keep dependent metrics unavailable.</p>
@@ -225,7 +230,7 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
         </section>
         <footer className="methodology-footer tear-sheet-footer">
           <strong>Methodology boundary</strong>
-          <p><b>{report.methodology}.</b> {report.detail} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Sharpe-family metrics use the disclosed fixed 4% annual effective risk-free assumption. Benchmark-, target-return-, trade-, and exposure-dependent results remain unavailable until their typed evidence is attached.</p>
+          <p><b>{report.methodology}.</b> {report.detail} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Sharpe-family metrics use the disclosed fixed 4% annual effective risk-free assumption. {data.benchmark.available ? `${data.benchmark.detail} Benchmark-relative metrics use identical aligned intervals.` : "Benchmark-relative metrics remain unavailable until aligned evidence is attached."} Target-return-, trade-, and exposure-dependent results remain unavailable.</p>
         </footer>
       </section>
     </div>

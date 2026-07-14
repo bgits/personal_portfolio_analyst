@@ -11,6 +11,7 @@ from portfolio_analyst.analysis.tear_sheet_metrics import (
     MINIMUM_TAIL_OBSERVATIONS,
     available_or_insufficient,
     build_assumed_risk_free_metrics,
+    build_benchmark_metrics,
     build_period_metrics,
     metric,
     sample_excess_kurtosis,
@@ -31,6 +32,7 @@ from portfolio_analyst.analysis.tear_sheet_periods import (
     trailing_returns,
 )
 from portfolio_analyst.types import (
+    BenchmarkSeries,
     DailyReturnSeries,
     StrategyTearSheet,
     TearSheetExtreme,
@@ -38,7 +40,11 @@ from portfolio_analyst.types import (
 )
 
 
-def _gates(daily_available: bool) -> list[TearSheetGate]:
+def _gates(
+    daily_available: bool,
+    benchmark: BenchmarkSeries | None = None,
+) -> list[TearSheetGate]:
+    benchmark_available = bool(benchmark and benchmark.available)
     return [
         TearSheetGate(
             key="daily_series",
@@ -76,9 +82,19 @@ def _gates(daily_available: bool) -> list[TearSheetGate]:
         ),
         TearSheetGate(
             key="benchmark",
-            label="Aligned daily total-return benchmark",
-            available=False,
-            detail="The optional legacy monthly benchmark cannot be mixed into daily analytics.",
+            label=(
+                f"{benchmark.name} ({benchmark.symbol})"
+                if benchmark_available and benchmark
+                else "Aligned daily total-return benchmark"
+            ),
+            available=benchmark_available,
+            detail=(
+                benchmark.detail
+                if benchmark_available and benchmark
+                else benchmark.detail
+                if benchmark
+                else "No aligned daily total-return benchmark is attached."
+            ),
             affected_metrics=[
                 "alpha",
                 "beta",
@@ -101,7 +117,11 @@ def _gates(daily_available: bool) -> list[TearSheetGate]:
     ]
 
 
-def _unavailable(series: DailyReturnSeries, detail: str) -> StrategyTearSheet:
+def _unavailable(
+    series: DailyReturnSeries,
+    detail: str,
+    benchmark: BenchmarkSeries | None = None,
+) -> StrategyTearSheet:
     return StrategyTearSheet(
         available=False,
         evidence_status=series.evidence_status,
@@ -110,13 +130,16 @@ def _unavailable(series: DailyReturnSeries, detail: str) -> StrategyTearSheet:
         start_date=series.start_date,
         end_date=series.end_date,
         observations=series.observations,
-        gates=_gates(False),
+        gates=_gates(False, benchmark),
     )
 
 
-def calculate_strategy_tear_sheet(series: DailyReturnSeries) -> StrategyTearSheet:
+def calculate_strategy_tear_sheet(
+    series: DailyReturnSeries,
+    benchmark: BenchmarkSeries | None = None,
+) -> StrategyTearSheet:
     if not series.available:
-        return _unavailable(series, series.detail)
+        return _unavailable(series, series.detail, benchmark)
 
     ordered_points = sorted(series.points, key=lambda point: point.valuation_date)
     dated_returns = [
@@ -137,11 +160,18 @@ def calculate_strategy_tear_sheet(series: DailyReturnSeries) -> StrategyTearShee
         return _unavailable(
             series,
             "The stored daily return points are incomplete or invalid for tear-sheet analysis.",
+            benchmark,
         )
 
     start_date = ordered_points[0].valuation_date
     end_date = ordered_points[-1].valuation_date
     daily_values = [value for _, value in dated_returns]
+    active_benchmark = _validated_benchmark(benchmark, ordered_points)
+    benchmark_values = (
+        [point.daily_return for point in active_benchmark.points if point.daily_return is not None]
+        if active_benchmark
+        else None
+    )
     total_return = compound_returns(daily_values)
     elapsed_days = (end_date - start_date).days
 
@@ -416,6 +446,13 @@ def calculate_strategy_tear_sheet(series: DailyReturnSeries) -> StrategyTearShee
         )
     )
     metrics.extend(build_assumed_risk_free_metrics(daily_values))
+    metrics.extend(
+        build_benchmark_metrics(
+            daily_values,
+            benchmark_values,
+            benchmark_detail=active_benchmark.detail if active_benchmark else "",
+        )
+    )
     metrics.extend(unavailable_input_metrics())
 
     distributions = [
@@ -448,6 +485,18 @@ def calculate_strategy_tear_sheet(series: DailyReturnSeries) -> StrategyTearShee
                 )
             )
 
+    projected_daily_points = daily_points(path, dated_returns)
+    if active_benchmark:
+        benchmark_by_date = {
+            point.valuation_date: point.cumulative_return for point in active_benchmark.points
+        }
+        projected_daily_points = [
+            point.model_copy(
+                update={"benchmark_cumulative_return": benchmark_by_date.get(point.valuation_date)}
+            )
+            for point in projected_daily_points
+        ]
+
     return StrategyTearSheet(
         available=True,
         evidence_status=series.evidence_status,
@@ -462,7 +511,7 @@ def calculate_strategy_tear_sheet(series: DailyReturnSeries) -> StrategyTearShee
         observations=series.observations,
         metrics=metrics,
         trailing_returns=trailing_returns(dated_returns, start_date, end_date),
-        daily_points=daily_points(path, dated_returns),
+        daily_points=projected_daily_points,
         monthly_returns=[
             calendar_return(period, month=period.key[1]) for period in monthly_periods
         ],
@@ -471,5 +520,33 @@ def calculate_strategy_tear_sheet(series: DailyReturnSeries) -> StrategyTearShee
         distributions=distributions,
         monthly_histogram=histogram(complete_monthly),
         extremes=extremes,
-        gates=_gates(True),
+        gates=_gates(
+            True,
+            active_benchmark or (benchmark if benchmark and not benchmark.available else None),
+        ),
     )
+
+
+def _validated_benchmark(
+    benchmark: BenchmarkSeries | None,
+    ordered_portfolio_points: list,
+) -> BenchmarkSeries | None:
+    if not benchmark or not benchmark.available:
+        return None
+    ordered_benchmark = sorted(benchmark.points, key=lambda point: point.valuation_date)
+    portfolio_dates = [point.valuation_date for point in ordered_portfolio_points]
+    benchmark_dates = [point.valuation_date for point in ordered_benchmark]
+    benchmark_returns = [
+        point.daily_return for point in ordered_benchmark if point.daily_return is not None
+    ]
+    if (
+        portfolio_dates != benchmark_dates
+        or not ordered_benchmark
+        or ordered_benchmark[0].daily_return is not None
+        or any(point.daily_return is None for point in ordered_benchmark[1:])
+        or benchmark.observations != len(ordered_benchmark)
+        or benchmark.return_observations != len(benchmark_returns)
+        or any(not isfinite(value) or value <= -1.0 for value in benchmark_returns)
+    ):
+        return None
+    return benchmark.model_copy(update={"points": ordered_benchmark})

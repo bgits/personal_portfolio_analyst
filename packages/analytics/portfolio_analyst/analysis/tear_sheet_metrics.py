@@ -1,5 +1,6 @@
-from math import erf, isfinite, sqrt
-from statistics import fmean, stdev
+from contextlib import suppress
+from math import erf, isfinite, prod, sqrt
+from statistics import StatisticsError, correlation, covariance, fmean, stdev
 
 from portfolio_analyst.analysis.return_conventions import (
     ASSUMED_ANNUAL_RISK_FREE_RATE,
@@ -15,6 +16,7 @@ from portfolio_analyst.types import (
 )
 
 MINIMUM_TAIL_OBSERVATIONS = 20
+MINIMUM_RELATIVE_OBSERVATIONS = 20
 
 
 def metric(
@@ -383,35 +385,21 @@ def build_period_metrics(
     ]
 
 
-def unavailable_input_metrics() -> list[TearSheetMetric]:
-    target_detail = "Requires an aligned target-return series or minimum acceptable return."
+def _beta(portfolio_values: list[float], benchmark_values: list[float]) -> float | None:
+    if len(portfolio_values) < 2 or len(portfolio_values) != len(benchmark_values):
+        return None
+    try:
+        benchmark_variance = covariance(benchmark_values, benchmark_values)
+        if benchmark_variance == 0:
+            return None
+        return covariance(portfolio_values, benchmark_values) / benchmark_variance
+    except StatisticsError:
+        return None
+
+
+def _missing_benchmark_metrics() -> list[TearSheetMetric]:
     benchmark_detail = "Requires an aligned daily total-return benchmark."
-    exposure_detail = "Cannot be inferred from account values or return observations."
     return [
-        metric(
-            "sortino",
-            "Sortino ratio",
-            "risk_adjusted",
-            "ratio",
-            status="missing_target",
-            detail=target_detail,
-        ),
-        metric(
-            "omega",
-            "Omega ratio",
-            "risk_adjusted",
-            "ratio",
-            status="missing_target",
-            detail=target_detail,
-        ),
-        metric(
-            "rolling_sortino",
-            "Rolling Sortino",
-            "risk_adjusted",
-            "ratio",
-            status="missing_target",
-            detail=target_detail,
-        ),
         *[
             metric(
                 key,
@@ -442,6 +430,210 @@ def unavailable_input_metrics() -> list[TearSheetMetric]:
                 "Uses the fixed 4.00% annual effective risk-free assumption for excess "
                 "return, but still requires an aligned daily total-return benchmark for beta."
             ),
+        ),
+    ]
+
+
+def build_benchmark_metrics(
+    portfolio_values: list[float],
+    benchmark_values: list[float] | None,
+    *,
+    benchmark_detail: str = "",
+) -> list[TearSheetMetric]:
+    if benchmark_values is None or len(portfolio_values) != len(benchmark_values):
+        return _missing_benchmark_metrics()
+
+    observations = len(portfolio_values)
+    portfolio_return = prod(1.0 + value for value in portfolio_values) - 1.0
+    benchmark_return = prod(1.0 + value for value in benchmark_values) - 1.0
+    active_return = (1.0 + portfolio_return) / (1.0 + benchmark_return) - 1.0
+    sufficient = observations >= MINIMUM_RELATIVE_OBSERVATIONS
+    beta = _beta(portfolio_values, benchmark_values) if sufficient else None
+
+    correlation_value = None
+    if sufficient:
+        with suppress(StatisticsError):
+            correlation_value = correlation(portfolio_values, benchmark_values)
+    r_squared = correlation_value**2 if correlation_value is not None else None
+
+    daily_alpha = None
+    treynor = None
+    if beta is not None:
+        portfolio_excess = [value - ASSUMED_DAILY_RISK_FREE_RATE for value in portfolio_values]
+        benchmark_excess = [value - ASSUMED_DAILY_RISK_FREE_RATE for value in benchmark_values]
+        daily_alpha = fmean(portfolio_excess) - beta * fmean(benchmark_excess)
+        if beta != 0:
+            treynor = fmean(portfolio_excess) * TRADING_PERIODS_PER_YEAR / beta
+
+    information_ratio = None
+    if sufficient:
+        active_daily = [
+            portfolio - benchmark
+            for portfolio, benchmark in zip(
+                portfolio_values,
+                benchmark_values,
+                strict=True,
+            )
+        ]
+        tracking_error = stdev(active_daily)
+        if tracking_error != 0:
+            information_ratio = (
+                fmean(active_daily) / tracking_error * sqrt(TRADING_PERIODS_PER_YEAR)
+            )
+
+    rolling_beta = (
+        _beta(
+            portfolio_values[-ROLLING_SHARPE_OBSERVATIONS:],
+            benchmark_values[-ROLLING_SHARPE_OBSERVATIONS:],
+        )
+        if observations >= ROLLING_SHARPE_OBSERVATIONS
+        else None
+    )
+    lineage = benchmark_detail or "Uses the configured aligned total-return benchmark."
+    minimum_detail = (
+        f"Requires at least {MINIMUM_RELATIVE_OBSERVATIONS} aligned daily return observations."
+    )
+
+    def relative_metric(
+        key: str,
+        label: str,
+        format: TearSheetMetricFormat,
+        value: float | None,
+        detail: str,
+    ) -> TearSheetMetric:
+        return metric(
+            key,
+            label,
+            "relative",
+            format,
+            value=value,
+            status=(
+                "available"
+                if value is not None
+                else "insufficient_history"
+                if not sufficient
+                else "not_derivable"
+            ),
+            detail=minimum_detail if not sufficient else f"{detail} {lineage}",
+        )
+
+    return [
+        relative_metric(
+            "alpha",
+            "Alpha",
+            "percent",
+            daily_alpha * TRADING_PERIODS_PER_YEAR if daily_alpha is not None else None,
+            (
+                "Arithmetic Jensen alpha annualized over 252 periods using the fixed 4.00% "
+                "annual effective risk-free assumption."
+            ),
+        ),
+        relative_metric(
+            "beta",
+            "Beta",
+            "ratio",
+            beta,
+            "Sample covariance with the benchmark divided by benchmark sample variance.",
+        ),
+        relative_metric(
+            "correlation",
+            "Correlation",
+            "ratio",
+            correlation_value,
+            "Pearson correlation over identical aligned daily return intervals.",
+        ),
+        relative_metric(
+            "r_squared",
+            "R-squared",
+            "ratio",
+            r_squared,
+            "Squared Pearson correlation over identical aligned daily intervals.",
+        ),
+        relative_metric(
+            "information_ratio",
+            "Information ratio",
+            "ratio",
+            information_ratio,
+            "Mean arithmetic active daily return divided by tracking error, annualized.",
+        ),
+        metric(
+            "rolling_beta",
+            "Latest rolling beta (252)",
+            "relative",
+            "ratio",
+            value=rolling_beta,
+            status=(
+                "available"
+                if rolling_beta is not None
+                else "insufficient_history"
+                if observations < ROLLING_SHARPE_OBSERVATIONS
+                else "not_derivable"
+            ),
+            detail=(
+                f"Requires {ROLLING_SHARPE_OBSERVATIONS} aligned observations."
+                if observations < ROLLING_SHARPE_OBSERVATIONS
+                else f"Beta over the latest 252 aligned return intervals. {lineage}"
+            ),
+        ),
+        metric(
+            "benchmark_return",
+            "Benchmark return",
+            "relative",
+            "percent",
+            value=benchmark_return,
+            detail=f"Compounds every aligned benchmark return interval. {lineage}",
+        ),
+        metric(
+            "active_return",
+            "Geometric active return",
+            "relative",
+            "percent",
+            value=active_return,
+            detail=(
+                "Portfolio wealth divided by benchmark wealth minus one over the aligned "
+                f"period. {lineage}"
+            ),
+        ),
+        relative_metric(
+            "treynor_ratio",
+            "Treynor ratio",
+            "ratio",
+            treynor,
+            (
+                "Annualized arithmetic portfolio excess return divided by beta using the "
+                "fixed 4.00% annual effective risk-free assumption."
+            ),
+        ),
+    ]
+
+
+def unavailable_input_metrics() -> list[TearSheetMetric]:
+    target_detail = "Requires an aligned target-return series or minimum acceptable return."
+    exposure_detail = "Cannot be inferred from account values or return observations."
+    return [
+        metric(
+            "sortino",
+            "Sortino ratio",
+            "risk_adjusted",
+            "ratio",
+            status="missing_target",
+            detail=target_detail,
+        ),
+        metric(
+            "omega",
+            "Omega ratio",
+            "risk_adjusted",
+            "ratio",
+            status="missing_target",
+            detail=target_detail,
+        ),
+        metric(
+            "rolling_sortino",
+            "Rolling Sortino",
+            "risk_adjusted",
+            "ratio",
+            status="missing_target",
+            detail=target_detail,
         ),
         metric(
             "time_in_market",

@@ -18,9 +18,12 @@ flowchart LR
     HISTORY["Optional monthly history CSV"] --> INGEST
     DAILY --> INGEST
     FLOWS --> INGEST
+    TIINGO["Tiingo EOD API"] --> PROVIDER["Server-side benchmark adapter"]
+    PROVIDER --> MARKET["Normalized benchmark cache"]
     INGEST --> QUALITY["Validation and capability gates"]
     QUALITY --> SQLITE["SQLite normalized state"]
     SQLITE --> ANALYTICS["Deterministic analytics"]
+    MARKET --> ANALYTICS
     ANALYTICS --> API["FastAPI dashboard projection"]
     API --> UI["React working surface"]
     QUALITY --> UI
@@ -50,6 +53,9 @@ The structural rule is checked by `scripts/check_architecture.py`.
 - Validated daily return summaries and points, including their normalized account values,
   may be stored after the complete import passes; raw positions, pasted BalanceHistory
   responses, and activity exports are not stored.
+- The V1 benchmark cache stores only normalized Tiingo symbol, provider, price date,
+  adjusted close, and fetch timestamp fields in SQLite. Raw provider responses and API
+  credentials are never persisted there.
 - Large future market histories belong in partitioned Parquet files, queried by
   the analytics layer through a provider adapter.
 - Database access is centralized in the API process and uses short transactions.
@@ -65,6 +71,8 @@ Every dashboard metric belongs to a capability tier:
 - Performance estimate: Modified Dietz results from statement-period inputs
 - Daily return history: cash-flow-reviewed daily valuation returns, with daily
   Modified Dietz estimates on date-only external-flow intervals
+- Benchmark-relative analysis: a configured adjusted-close ETF proxy aligned without
+  look-ahead to the complete daily portfolio calendar
 - Verified performance: reserved for provider-calculated returns or sufficient
   valuation and external-flow evidence
 
@@ -76,4 +84,6 @@ fallback numbers.
 - Development: Vite on port 5173 proxies API requests to FastAPI on port 8000.
 - Production: the built web bundle can be served by FastAPI from `apps/web/dist`.
 - Health: `GET /api/health`
+- Benchmark refresh: API startup, successful reviewed import, `make benchmark-sync`, or
+  `POST /api/benchmarks/refresh`; dashboard GET requests are cache-only.
 - API contract: FastAPI OpenAPI document at `/docs` in development.

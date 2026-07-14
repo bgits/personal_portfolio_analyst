@@ -181,6 +181,32 @@ class DailyReturnSeries(BaseModel):
     issues: list[ValidationIssue] = Field(default_factory=list)
 
 
+class BenchmarkPricePoint(BaseModel):
+    price_date: date
+    adjusted_close: float
+
+
+class BenchmarkReturnPoint(BaseModel):
+    valuation_date: date
+    price_as_of: date
+    daily_return: float | None = None
+    cumulative_return: float
+
+
+class BenchmarkSeries(BaseModel):
+    available: bool
+    symbol: str
+    name: str
+    provider: str
+    methodology: str
+    detail: str
+    observations: int = 0
+    return_observations: int = 0
+    start_date: date | None = None
+    end_date: date | None = None
+    points: list[BenchmarkReturnPoint] = Field(default_factory=list)
+
+
 class TearSheetMetric(BaseModel):
     key: str
     label: str
@@ -207,6 +233,7 @@ class TearSheetDailyPoint(BaseModel):
     valuation_date: date
     cumulative_return: float
     drawdown: float
+    benchmark_cumulative_return: float | None = None
     rolling_return_252: float | None = None
     rolling_volatility_63: float | None = None
 
@@ -295,6 +322,7 @@ class DashboardData(BaseModel):
     optimizations: list[OptimizationResult]
     performance: PerformanceSummary
     daily_returns: DailyReturnSeries
+    benchmark: BenchmarkSeries
     tear_sheet: StrategyTearSheet
     capabilities: list[Capability]
     validation_issues: list[ValidationIssue]

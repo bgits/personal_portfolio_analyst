@@ -23,6 +23,10 @@
   reviewed cash-flow CSV plus the prepared CSV or pasted BalanceHistory response parses
   successfully, the activity review is explicitly confirmed, and the complete daily series
   is available.
+- Benchmark alignment requires a positive, unique adjusted close on or before every
+  portfolio valuation date. It never looks forward, rejects as-of gaps greater than four
+  calendar days, and fails the whole benchmark capability instead of emitting partial
+  relative metrics.
 
 ## Model labels
 
@@ -43,9 +47,13 @@
   requires 252. Probabilistic Sharpe compares periodic Sharpe against zero and uses the
   sample-length, skew, and kurtosis adjustment under an IID approximation.
 - Sortino- and Omega-family metrics require a separate typed minimum-acceptable-return or
-  threshold contract with explicit units and conversion rules. Relative return, alpha,
-  beta, correlation, information ratio, and rolling beta remain unavailable until an
-  aligned daily total-return benchmark exists.
+  threshold contract with explicit units and conversion rules. Benchmark return and
+  geometric active return use every aligned interval. Alpha, beta, correlation, R-squared,
+  information ratio, and Treynor require 20 aligned observations; latest rolling beta
+  requires 252. Alpha and Treynor retain the disclosed fixed 4.00% risk-free assumption.
+- The configured Tiingo benchmark is a dividend- and split-adjusted ETF total-return proxy,
+  not the exact return of an index and not a claim that the proxy is uniquely appropriate
+  for the portfolio.
 - Positive-period rates, streaks, payoff ratios, and profit factors describe return
   observations, not trades. Time in market is not derived from account values.
 - First and final calendar periods remain conservatively partial in V1 because no market-
@@ -68,3 +76,6 @@
 - Every imported portfolio receives a stable identifier and source label.
 - Codex-led imports are recalculated at the API boundary rather than trusting a precomputed
   return file.
+- Tiingo refresh runs at startup, after reviewed imports, or through an explicit mutation.
+  Dashboard GET requests never call the provider. Provider, credential, quota, payload, and
+  coverage failures leave the benchmark unavailable without blocking the dashboard.

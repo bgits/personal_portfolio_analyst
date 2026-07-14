@@ -16,6 +16,8 @@ owns the decision you need.
   dashboard handoff plan
 - `exec-plans/active/strategy-tear-sheet.md`: reviewed daily-return strategy tear sheet
   implementation plan
+- `exec-plans/active/tiingo-benchmarks.md`: configured Tiingo benchmark cache, alignment,
+  and relative-analytics implementation plan
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/joint-wros-methodology.md`: provenance of the initial research

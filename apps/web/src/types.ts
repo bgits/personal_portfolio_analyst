@@ -115,6 +115,27 @@ export interface DailyReturnSeries {
   issues: ValidationIssue[];
 }
 
+export interface BenchmarkReturnPoint {
+  valuation_date: string;
+  price_as_of: string;
+  daily_return: number | null;
+  cumulative_return: number;
+}
+
+export interface BenchmarkSeries {
+  available: boolean;
+  symbol: string;
+  name: string;
+  provider: string;
+  methodology: string;
+  detail: string;
+  observations: number;
+  return_observations: number;
+  start_date: string | null;
+  end_date: string | null;
+  points: BenchmarkReturnPoint[];
+}
+
 export type TearSheetMetricFormat = "percent" | "ratio" | "count" | "days";
 
 export type TearSheetAvailabilityStatus =
@@ -151,6 +172,7 @@ export interface TearSheetDailyPoint {
   valuation_date: string;
   cumulative_return: number;
   drawdown: number;
+  benchmark_cumulative_return: number | null;
   rolling_return_252: number | null;
   rolling_volatility_63: number | null;
 }
@@ -264,6 +286,7 @@ export interface DashboardData {
     points: PerformancePoint[];
   };
   daily_returns: DailyReturnSeries;
+  benchmark: BenchmarkSeries;
   tear_sheet: TearSheet;
   capabilities: Capability[];
   validation_issues: ValidationIssue[];

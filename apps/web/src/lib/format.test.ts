@@ -25,6 +25,7 @@ describe("format helpers", () => {
     expect(formatTearSheetValue(12, "count")).toBe("12");
     expect(formatTearSheetValue(null, "percent")).toBe("Not available");
     expect(formatTearSheetValue(Number.NaN, "ratio")).toBe("Not available");
+    expect(formatTearSheetValue(-0.0001, "ratio")).toBe("0");
   });
 
   it("formats signed returns, calendar months, and durations", () => {
