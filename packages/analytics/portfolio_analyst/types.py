@@ -180,6 +180,7 @@ class DashboardData(BaseModel):
     allocation: list[AllocationSlice]
     optimizations: list[OptimizationResult]
     performance: PerformanceSummary
+    daily_returns: DailyReturnSeries
     capabilities: list[Capability]
     validation_issues: list[ValidationIssue]
     generated_at: datetime

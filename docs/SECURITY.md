@@ -7,8 +7,13 @@ V1 is local-first and intended for private beta use.
 - Brokerage credentials and MFA codes are never collected.
 - Uploads are parsed in memory and are not persisted as raw files.
 - Only normalized portfolio records are stored in SQLite.
+- A completed Codex import may store normalized daily return points and methodology, but not
+  raw Fidelity responses, activity descriptions, or account identifiers.
 - Full account numbers are neither required nor stored.
 - Logs must not include uploaded rows or statement contents.
+- Codex and API diagnostics are limited to status, counts, date ranges, methodology, and
+  issue codes; they do not include holdings, balances, returns, cash-flow amounts,
+  transaction descriptions, filenames, or private paths.
 - Synthetic fixtures are the only financial files committed to Git.
 
 ## Deployment boundary

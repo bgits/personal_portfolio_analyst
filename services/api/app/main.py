@@ -2,6 +2,7 @@ import csv
 import io
 from contextlib import asynccontextmanager
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated
 
@@ -9,8 +10,15 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from portfolio_analyst import build_dashboard, parse_fidelity_positions, parse_monthly_history
-from portfolio_analyst.types import DashboardData, PortfolioRecord
+from portfolio_analyst import (
+    build_dashboard,
+    calculate_daily_return_series,
+    parse_cash_flow_candidates,
+    parse_daily_account_values,
+    parse_fidelity_positions,
+    parse_monthly_history,
+)
+from portfolio_analyst.types import DailyReturnSeries, DashboardData, PortfolioRecord
 
 from app.demo import demo_history, demo_holdings, demo_issues
 from app.repo import PortfolioRepository
@@ -71,6 +79,7 @@ def _dashboard(portfolio_id: str) -> DashboardData:
         repository.get_holdings(portfolio_id),
         repository.get_history(portfolio_id),
         repository.get_issues(portfolio_id),
+        repository.get_daily_returns(portfolio_id),
     )
 
 
@@ -122,6 +131,86 @@ async def import_portfolio(
     return _dashboard(record.id)
 
 
+async def _read_csv(upload: UploadFile, label: str) -> str:
+    if not upload.filename or not upload.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail=f"{label} must be a CSV file")
+    content = await upload.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"{label} exceeds the 10 MB limit")
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail=f"{label} must be UTF-8 text") from exc
+
+
+def _flow_weight(raw: str) -> Decimal:
+    try:
+        weight = Decimal(raw)
+    except InvalidOperation as exc:
+        raise HTTPException(status_code=422, detail="Default flow weight must be numeric") from exc
+    if not weight.is_finite() or not Decimal(0) <= weight <= Decimal(1):
+        raise HTTPException(
+            status_code=422, detail="Default flow weight must be between zero and one"
+        )
+    return weight
+
+
+def _blocked_daily_import(series: DailyReturnSeries) -> dict[str, object]:
+    issue_counts: dict[str, int] = {}
+    for issue in series.issues:
+        issue_counts[issue.code] = issue_counts.get(issue.code, 0) + 1
+    return {
+        "code": "daily_return_import_blocked",
+        "message": series.detail,
+        "issue_counts": dict(sorted(issue_counts.items())),
+    }
+
+
+@app.post("/api/portfolios/import/codex", response_model=DashboardData)
+async def import_portfolio_from_codex(
+    name: Annotated[str, Form(min_length=1, max_length=100)],
+    positions_file: Annotated[UploadFile, File()],
+    account_values_file: Annotated[UploadFile, File()],
+    cash_flows_file: Annotated[UploadFile, File()],
+    flow_review_complete: Annotated[bool, Form()] = False,
+    default_flow_weight: Annotated[str, Form()] = "0.5",
+    max_calendar_gap_days: Annotated[int, Form(ge=1, le=31)] = 4,
+) -> DashboardData:
+    positions_content = await _read_csv(positions_file, "Positions")
+    account_values_content = await _read_csv(account_values_file, "Account values")
+    cash_flows_content = await _read_csv(cash_flows_file, "Cash flows")
+    try:
+        holdings, positions_issues = parse_fidelity_positions(positions_content)
+        values, value_issues = parse_daily_account_values(
+            account_values_content, max_calendar_gap_days=max_calendar_gap_days
+        )
+        candidates, flow_issues = parse_cash_flow_candidates(cash_flows_content)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    daily_returns = calculate_daily_return_series(
+        values,
+        candidates,
+        flow_review_complete=flow_review_complete,
+        default_flow_weight=_flow_weight(default_flow_weight),
+        input_issues=[*value_issues, *flow_issues],
+    )
+    if not daily_returns.available:
+        raise HTTPException(status_code=422, detail=_blocked_daily_import(daily_returns))
+
+    dated_prices = [item.price_as_of for item in holdings if item.price_as_of]
+    record = repository.create_portfolio(
+        name=name,
+        source_label="Fidelity via Codex · reviewed daily evidence",
+        snapshot_date=max(dated_prices, default=date.today()),
+        holdings=holdings,
+        history=[],
+        issues=[*positions_issues, *daily_returns.issues],
+        daily_returns=daily_returns,
+    )
+    return _dashboard(record.id)
+
+
 @app.get("/api/portfolios/{portfolio_id}/holdings.csv")
 def export_holdings(portfolio_id: str) -> StreamingResponse:
     dashboard_data = _dashboard(portfolio_id)
@@ -154,6 +243,10 @@ def methodology() -> dict[str, object]:
         "risk_model": "proxy_covariance_v1",
         "risk_detail": "Type-based volatility priors with regularized constant correlations.",
         "performance": "Modified Dietz estimate when validated monthly history is supplied.",
+        "daily_performance": (
+            "Cash-flow-reviewed daily valuation returns with date-level Modified Dietz "
+            "estimates on external-flow intervals."
+        ),
         "excluded": ["maximum Sharpe", "trade execution", "tax-lot optimization", "verified TWR"],
     }
 

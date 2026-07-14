@@ -12,6 +12,8 @@
 - `needs_review` activity blocks the complete daily series and all derived metrics.
 - Verified TWR is reserved for provider-calculated returns or valuations around
   external cash flows.
+- The Codex import is atomic: no portfolio is created unless positions parse successfully,
+  the activity review is explicitly confirmed, and the complete daily series is available.
 
 ## Model labels
 
@@ -37,3 +39,5 @@
 - Health checks do not mutate state.
 - The illustrative demo is idempotently seeded only when the database is empty.
 - Every imported portfolio receives a stable identifier and source label.
+- Codex-led imports are recalculated at the API boundary rather than trusting a precomputed
+  return file.

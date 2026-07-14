@@ -74,3 +74,68 @@ def test_api_rejects_non_csv_history(tmp_path, monkeypatch) -> None:
 
     assert response.status_code == 400
     assert response.json()["detail"] == "History must be a CSV file"
+
+
+def test_codex_import_persists_validated_daily_returns(tmp_path, monkeypatch) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+    daily_values = b"date,account_value\n2026-07-08,100\n2026-07-09,102\n2026-07-10,101\n"
+    reviewed_flows = b"date,flow_amount,direction,status\n"
+
+    with TestClient(api_main.app) as client:
+        positions_content = (ROOT / "fixtures/fidelity_positions_sample.csv").read_bytes()
+        imported = client.post(
+            "/api/portfolios/import/codex",
+            data={"name": "Codex fixture", "flow_review_complete": "true"},
+            files={
+                "positions_file": ("positions.csv", positions_content, "text/csv"),
+                "account_values_file": ("account-values.csv", daily_values, "text/csv"),
+                "cash_flows_file": ("cash-flows.csv", reviewed_flows, "text/csv"),
+            },
+        )
+
+        assert imported.status_code == 200, imported.text
+        payload = imported.json()
+        assert payload["portfolio"]["source_label"] == (
+            "Fidelity via Codex · reviewed daily evidence"
+        )
+        assert payload["daily_returns"]["available"] is True
+        assert payload["daily_returns"]["evidence_status"] == "cash_flow_reviewed"
+        assert payload["daily_returns"]["return_observations"] == 2
+        assert payload["daily_returns"]["start_date"] == "2026-07-08"
+
+        reloaded = client.get(f"/api/portfolios/{payload['portfolio']['id']}/dashboard")
+        assert reloaded.status_code == 200
+        assert reloaded.json()["daily_returns"] == payload["daily_returns"]
+
+
+def test_codex_import_is_atomic_when_flow_review_is_unconfirmed(tmp_path, monkeypatch) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+
+    with TestClient(api_main.app) as client:
+        positions_content = (ROOT / "fixtures/fidelity_positions_sample.csv").read_bytes()
+        response = client.post(
+            "/api/portfolios/import/codex",
+            data={"name": "Blocked fixture", "flow_review_complete": "false"},
+            files={
+                "positions_file": ("positions.csv", positions_content, "text/csv"),
+                "account_values_file": (
+                    "account-values.csv",
+                    b"date,account_value\n2026-07-09,100\n2026-07-10,101\n",
+                    "text/csv",
+                ),
+                "cash_flows_file": (
+                    "cash-flows.csv",
+                    b"date,flow_amount,direction,status\n",
+                    "text/csv",
+                ),
+            },
+        )
+        portfolios = client.get("/api/portfolios")
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "daily_return_import_blocked"
+    assert response.json()["detail"]["issue_counts"] == {"flow_review_not_confirmed": 1}
+    assert len(portfolios.json()) == 1
+    assert portfolios.json()[0]["is_demo"] is True

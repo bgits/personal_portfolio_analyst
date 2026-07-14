@@ -94,6 +94,9 @@ working surface.
   `daily-return-etl.md` plan. The private validation series was generated after the user
   resolved all ambiguous boundary movements; it remains a date-level Modified Dietz
   estimate pending provider reconciliation.
+- 2026-07-13: Added a Codex-first Fidelity setup path: a private positions-export skill,
+  guarded localhost import, normalized daily-series persistence, and dashboard rendering.
+  Manual positions/monthly-history upload remains a separately labeled fallback.
 
 ## Validation commands
 

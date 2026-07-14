@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns test lint check build clean
+.PHONY: setup dev api web daily-returns codex-import test lint check build clean
 
 setup:
 	uv sync --extra dev
@@ -27,6 +27,21 @@ daily-returns:
 		--default-flow-weight "$(or $(FLOW_WEIGHT),0.5)" \
 		--max-calendar-gap-days "$(or $(MAX_CALENDAR_GAP_DAYS),4)" \
 		$(if $(filter 1,$(OVERWRITE)),--overwrite,)
+
+codex-import:
+	@test -n "$(POSITIONS_CSV)" || (echo "POSITIONS_CSV is required" && exit 2)
+	@test -n "$(BALANCE_CSV)" || (echo "BALANCE_CSV is required" && exit 2)
+	@test -n "$(CASH_FLOW_CSV)" || (echo "CASH_FLOW_CSV is required" && exit 2)
+	@test -n "$(ACCOUNT_NAME)" || (echo "ACCOUNT_NAME is required" && exit 2)
+	@test "$(FLOW_REVIEW_COMPLETE)" = "1" || \
+		(echo "Set FLOW_REVIEW_COMPLETE=1 only after resolving every candidate" && exit 2)
+	@uv run python scripts/import_codex_fidelity_account.py \
+		"$(POSITIONS_CSV)" "$(BALANCE_CSV)" "$(CASH_FLOW_CSV)" \
+		--name "$(ACCOUNT_NAME)" \
+		--api-base "$(or $(API_BASE),http://127.0.0.1:8000)" \
+		--confirm-flow-review-complete \
+		--default-flow-weight "$(or $(FLOW_WEIGHT),0.5)" \
+		--max-calendar-gap-days "$(or $(MAX_CALENDAR_GAP_DAYS),4)"
 
 test:
 	uv run pytest

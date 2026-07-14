@@ -1,0 +1,4 @@
+interface:
+  display_name: "Fidelity Positions Export"
+  short_description: "Export and validate Fidelity portfolio positions"
+  default_prompt: "Use $fidelity-positions-export to download and validate a private Fidelity positions CSV for Portfolio Analyst."

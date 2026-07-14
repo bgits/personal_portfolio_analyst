@@ -26,6 +26,8 @@ export function DataPage({ data }: { data: DashboardData }) {
             <div><dt>Snapshot</dt><dd>{shortDate(data.portfolio.snapshot_date)}</dd></div>
             <div><dt>Generated</dt><dd>{new Date(data.generated_at).toLocaleString()}</dd></div>
             <div><dt>Risk model</dt><dd>{data.risk.model}</dd></div>
+            <div><dt>Daily returns</dt><dd>{data.daily_returns.available ? data.daily_returns.methodology : "Not attached"}</dd></div>
+            {data.daily_returns.available && <div><dt>Daily coverage</dt><dd>{data.daily_returns.start_date} to {data.daily_returns.end_date}</dd></div>}
             <div><dt>Storage</dt><dd>SQLite · normalized records</dd></div>
           </dl>
         </article>
