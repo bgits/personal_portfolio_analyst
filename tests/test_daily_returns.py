@@ -9,6 +9,11 @@ from portfolio_analyst.ingest.daily_history import (
     parse_daily_account_values,
     parse_fidelity_balance_history,
 )
+from portfolio_analyst.ingest.fidelity_activity import (
+    apply_cash_flow_resolutions,
+    cash_flow_candidate_id,
+    parse_cash_flow_evidence_files,
+)
 from portfolio_analyst.types import CashFlowCandidate, DailyAccountValue
 
 
@@ -127,6 +132,37 @@ def test_multiple_reviewed_cash_flow_files_are_combined() -> None:
         "2026-01-04",
     ]
     assert issues == []
+
+
+def test_raw_fidelity_activity_is_normalized_and_requires_ambiguous_flow_review() -> None:
+    content = """Account activity export
+Run Date,Action,Symbol,Description,Type,Amount ($),Settlement Date
+07/09/2026,ELECTRONIC FUNDS TRANSFER RECEIVED,,Synthetic deposit,Cash,20.00,07/09/2026
+07/10/2026,TRANSFERRED TO ANOTHER ACCOUNT,,Synthetic transfer,Cash,-10.00,07/10/2026
+07/10/2026,YOU BOUGHT,AAA,Synthetic trade,Trade,-50.00,07/10/2026
+"""
+
+    evidence = parse_cash_flow_evidence_files([content, content])
+
+    assert evidence.input_kind == "fidelity_activity"
+    assert len(evidence.candidates) == 2
+    assert evidence.candidates[0].status == "explicit_external_flow"
+    assert evidence.candidates[1].status == "needs_review"
+    assert cash_flow_candidate_id(1) == "cash-flow-2"
+
+    resolved = apply_cash_flow_resolutions(evidence, {"cash-flow-2": "withdrawal"})
+    assert resolved.candidates[1].status == "resolved_external_flow"
+    assert resolved.candidates[1].direction == "withdrawal"
+
+
+def test_raw_and_reviewed_cash_flow_inputs_cannot_be_mixed() -> None:
+    raw = """Run Date,Action,Symbol,Description,Type,Amount ($),Settlement Date
+07/09/2026,DIRECT DEPOSIT,,Synthetic,Cash,20.00,07/09/2026
+"""
+    reviewed = "date,flow_amount,direction,status\n"
+
+    with pytest.raises(ValueError, match="cannot mix"):
+        parse_cash_flow_evidence_files([raw, reviewed])
 
 
 def test_no_flow_daily_returns_are_cash_flow_reviewed() -> None:

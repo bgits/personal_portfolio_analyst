@@ -982,6 +982,19 @@ td span {
   box-shadow: 0 0 0 3px rgb(13 118 110 / 10%);
 }
 
+.field-label small {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.45;
+  text-transform: none;
+}
+
+.setup-action-name {
+  margin: 18px 0 12px;
+}
+
 .setup-mode {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1446,6 +1459,87 @@ td span {
   outline: none;
 }
 
+.cash-flow-preview-button {
+  width: calc(100% - 24px);
+  margin: 2px 12px 12px;
+}
+
+.cash-flow-review-error {
+  margin: 10px 0 0;
+  color: var(--danger);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.cash-flow-review-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.cash-flow-review-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cash-flow-review-summary strong {
+  font-size: 11px;
+}
+
+.cash-flow-review-summary span,
+.cash-flow-review-ready {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.cash-flow-review-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 0.7fr);
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.cash-flow-review-row span {
+  display: grid;
+  gap: 3px;
+}
+
+.cash-flow-review-row strong {
+  font-size: 10px;
+}
+
+.cash-flow-review-row small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cash-flow-review-row select {
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface);
+  font-size: 9px;
+}
+
+.cash-flow-review-ready {
+  margin: 0;
+  color: var(--accent);
+}
+
 .review-attestation {
   display: grid;
   grid-template-columns: 16px 1fr;
@@ -1463,6 +1557,26 @@ td span {
   height: 14px;
   margin: 1px 0 0;
   accent-color: var(--accent);
+}
+
+.review-attestation.is-disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.import-readiness {
+  margin: 0 0 10px;
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.import-readiness--blocked {
+  color: var(--danger);
+}
+
+.import-readiness--ready {
+  color: var(--accent);
 }
 
 .privacy-note {

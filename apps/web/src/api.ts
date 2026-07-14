@@ -1,4 +1,9 @@
-import type { DashboardData, PortfolioRecord } from "./types";
+import type {
+  CashFlowResolution,
+  CashFlowReviewPreview,
+  DashboardData,
+  PortfolioRecord,
+} from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -31,6 +36,7 @@ export async function importFidelityEvidence(
   positions: File[],
   balanceHistoryPayload: string,
   cashFlows: File[],
+  cashFlowResolutions: Record<string, CashFlowResolution>,
 ): Promise<DashboardData> {
   const body = new FormData();
   body.append("name", name);
@@ -38,8 +44,22 @@ export async function importFidelityEvidence(
   body.append("balance_history_payload", balanceHistoryPayload);
   cashFlows.forEach((file) => body.append("cash_flows_files", file));
   body.append("flow_review_complete", "true");
+  body.append("cash_flow_resolutions", JSON.stringify(cashFlowResolutions));
   return json(
     await fetch(`${API_BASE}/api/portfolios/import/fidelity-evidence`, {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
+export async function previewFidelityCashFlows(
+  cashFlows: File[],
+): Promise<CashFlowReviewPreview> {
+  const body = new FormData();
+  cashFlows.forEach((file) => body.append("cash_flows_files", file));
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/import/fidelity-evidence/preview-cash-flows`, {
       method: "POST",
       body,
     }),

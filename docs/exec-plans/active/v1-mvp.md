@@ -103,6 +103,9 @@ working surface.
 - 2026-07-14: Replaced the manual daily-values CSV picker with a step-one DevTools response
   paste. The API validates Fidelity BalanceHistory JSON, discards the raw response, and
   persists its normalized account values with the derived daily series in SQLite.
+- 2026-07-14: Extended the manual path to accept raw Fidelity Activity exports. The local
+  preview normalizes explicit flows and requires a per-candidate boundary decision before
+  final atomic return calculation; raw activity and review state remain ephemeral.
 
 ## Validation commands
 

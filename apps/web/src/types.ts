@@ -25,6 +25,24 @@ export interface ValidationIssue {
   row?: number;
 }
 
+export type CashFlowResolution = "deposit" | "withdrawal" | "non_external";
+
+export interface CashFlowReviewCandidate {
+  id: string;
+  date: string;
+  amount: string | null;
+  direction: "deposit" | "withdrawal" | "unknown";
+  rule: string | null;
+}
+
+export interface CashFlowReviewPreview {
+  input_kind: "fidelity_activity" | "reviewed_candidates";
+  total_candidates: number;
+  accepted_external_flows: number;
+  resolved_non_external: number;
+  review_candidates: CashFlowReviewCandidate[];
+}
+
 export interface HoldingMetric {
   symbol: string;
   name: string;

@@ -12,6 +12,10 @@ V1 is local-first and intended for private beta use.
   identifiers.
 - Full account numbers are neither required nor stored.
 - Logs must not include pasted responses, uploaded rows, or statement contents.
+- The local cash-flow preview may return a candidate date, signed amount, generic rule, and
+  suggested direction to the same browser for explicit review. It never returns source
+  descriptions or account identifiers, and neither the preview nor its resolution map is
+  logged or persisted.
 - Codex and API diagnostics are limited to status, counts, date ranges, methodology, and
   issue codes; they do not include holdings, balances, returns, cash-flow amounts,
   transaction descriptions, filenames, or private paths.

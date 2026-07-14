@@ -1,26 +1,31 @@
 import csv
 import io
+import json
 from contextlib import asynccontextmanager
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from portfolio_analyst import (
+    apply_cash_flow_resolutions,
     build_dashboard,
     calculate_daily_return_series,
-    parse_cash_flow_candidate_files,
+    cash_flow_candidate_id,
+    parse_cash_flow_evidence_files,
     parse_daily_account_values,
     parse_fidelity_balance_history,
     parse_fidelity_position_files,
     parse_fidelity_positions,
     parse_monthly_history,
 )
+from portfolio_analyst.ingest.fidelity_activity import CashFlowResolution
 from portfolio_analyst.types import DailyReturnSeries, DashboardData, PortfolioRecord
+from pydantic import BaseModel
 
 from app.demo import demo_history, demo_holdings, demo_issues
 from app.repo import PortfolioRepository
@@ -31,6 +36,22 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_EVIDENCE_FILES = 20
 MAX_EVIDENCE_TOTAL_BYTES = 50 * 1024 * 1024
 repository = PortfolioRepository()
+
+
+class CashFlowReviewCandidate(BaseModel):
+    id: str
+    date: date
+    amount: str | None
+    direction: Literal["deposit", "withdrawal", "unknown"]
+    rule: str | None
+
+
+class CashFlowReviewPreview(BaseModel):
+    input_kind: Literal["fidelity_activity", "reviewed_candidates"]
+    total_candidates: int
+    accepted_external_flows: int
+    resolved_non_external: int
+    review_candidates: list[CashFlowReviewCandidate]
 
 
 @asynccontextmanager
@@ -207,6 +228,66 @@ def _blocked_daily_import(series: DailyReturnSeries) -> dict[str, object]:
     }
 
 
+def _parse_cash_flow_resolutions(raw: str | None) -> dict[str, CashFlowResolution]:
+    if raw is None or not raw.strip():
+        return {}
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Cash-flow resolutions must be valid JSON") from exc
+    allowed = {"deposit", "withdrawal", "non_external"}
+    if not isinstance(payload, dict) or any(
+        not isinstance(key, str) or value not in allowed for key, value in payload.items()
+    ):
+        raise ValueError(
+            "Cash-flow resolutions must map candidate IDs to deposit, withdrawal, or non_external"
+        )
+    return payload
+
+
+def _cash_flow_preview(contents: list[str]) -> CashFlowReviewPreview:
+    evidence = parse_cash_flow_evidence_files(contents)
+    review_candidates = [
+        CashFlowReviewCandidate(
+            id=cash_flow_candidate_id(index),
+            date=candidate.flow_date,
+            amount=(
+                format(candidate.flow_amount, "f") if candidate.flow_amount is not None else None
+            ),
+            direction=candidate.direction,
+            rule=candidate.rule,
+        )
+        for index, candidate in enumerate(evidence.candidates)
+        if candidate.status == "needs_review"
+    ]
+    return CashFlowReviewPreview(
+        input_kind=evidence.input_kind,
+        total_candidates=len(evidence.candidates),
+        accepted_external_flows=sum(
+            candidate.status in {"explicit_external_flow", "resolved_external_flow"}
+            for candidate in evidence.candidates
+        ),
+        resolved_non_external=sum(
+            candidate.status == "resolved_non_external" for candidate in evidence.candidates
+        ),
+        review_candidates=review_candidates,
+    )
+
+
+@app.post(
+    "/api/portfolios/import/fidelity-evidence/preview-cash-flows",
+    response_model=CashFlowReviewPreview,
+)
+async def preview_manual_cash_flows(
+    cash_flows_files: Annotated[list[UploadFile], File()],
+) -> CashFlowReviewPreview:
+    contents = await _read_csv_files(cash_flows_files, "Cash flows")
+    try:
+        return _cash_flow_preview(contents)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 async def _import_reviewed_fidelity_evidence(
     *,
     name: str,
@@ -218,6 +299,7 @@ async def _import_reviewed_fidelity_evidence(
     default_flow_weight: str,
     max_calendar_gap_days: int,
     source_label: str,
+    cash_flow_resolutions: str | None = None,
 ) -> DashboardData:
     positions_contents = await _read_csv_files(positions_files, "Positions")
     cash_flows_contents = await _read_csv_files(cash_flows_files, "Cash flows")
@@ -238,7 +320,12 @@ async def _import_reviewed_fidelity_evidence(
             )
         else:
             raise HTTPException(status_code=400, detail="Daily account values are required")
-        candidates, flow_issues = parse_cash_flow_candidate_files(cash_flows_contents)
+        cash_flow_evidence = apply_cash_flow_resolutions(
+            parse_cash_flow_evidence_files(cash_flows_contents),
+            _parse_cash_flow_resolutions(cash_flow_resolutions),
+        )
+        candidates = cash_flow_evidence.candidates
+        flow_issues = cash_flow_evidence.issues
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -284,6 +371,7 @@ async def import_portfolio_from_codex(
         default_flow_weight=default_flow_weight,
         max_calendar_gap_days=max_calendar_gap_days,
         source_label="Fidelity via Codex · reviewed daily evidence",
+        cash_flow_resolutions=None,
     )
 
 
@@ -296,6 +384,7 @@ async def import_portfolio_from_manual_evidence(
     flow_review_complete: Annotated[bool, Form()] = False,
     default_flow_weight: Annotated[str, Form()] = "0.5",
     max_calendar_gap_days: Annotated[int, Form(ge=1, le=31)] = 4,
+    cash_flow_resolutions: Annotated[str | None, Form()] = None,
 ) -> DashboardData:
     return await _import_reviewed_fidelity_evidence(
         name=name,
@@ -306,6 +395,7 @@ async def import_portfolio_from_manual_evidence(
         default_flow_weight=default_flow_weight,
         max_calendar_gap_days=max_calendar_gap_days,
         source_label="Fidelity manual paste · reviewed daily evidence",
+        cash_flow_resolutions=cash_flow_resolutions,
     )
 
 

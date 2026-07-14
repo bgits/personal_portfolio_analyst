@@ -61,6 +61,8 @@ Authenticated Fidelity tab
 - [x] Add accessible, skill-aligned acquisition help for all three manual evidence inputs.
 - [x] Support multi-select browsing, multi-file drag-and-drop, and individual removal for
   both manual CSV collections.
+- [x] Normalize raw Fidelity Activity exports through the local API, preview ambiguous
+  candidates without source descriptions, and require explicit boundary classifications.
 - [x] Render daily return evidence, methodology, coverage, volatility, and drawdown in the
   Performance and Data & Methodology views.
 - [x] Add synthetic skill, API, repository, analytics, and frontend coverage.
@@ -78,8 +80,10 @@ Authenticated Fidelity tab
 - The dashboard distinguishes cash-flow-reviewed daily valuation returns from daily
   Modified Dietz estimates and never labels either as verified TWR.
 - The account setup dialog defaults to the recommended manual path, with pasted
-  BalanceHistory response JSON as step one, followed by positions and reviewed cash-flow
-  CSV collections. Both CSV cards accept multiple files through browsing or desktop drop,
+  BalanceHistory response JSON as step one, followed by positions and raw Activity or
+  reviewed cash-flow CSV collections. Raw activity is conservatively normalized and every
+  ambiguous candidate is explicitly classified before coverage can be confirmed. Both CSV
+  cards accept multiple files through browsing or desktop drop,
   show every selected filename, allow individual removal, and reject non-CSV files inline.
   Each input exposes hover and keyboard-focus guidance for obtaining the matching evidence
   from Fidelity. The Codex tab remains available with its evidence steps and copyable
@@ -102,6 +106,12 @@ Authenticated Fidelity tab
   SQLite storage.
 - 2026-07-14: Make manual BalanceHistory paste plus two-file upload the recommended and
   default setup tab; retain Codex as the guided collection alternative.
+- 2026-07-14: Keep the account display name adjacent to each tab's submit action and render
+  the exact unmet prerequisites beside a disabled manual-import button. The display name is
+  required transport metadata, not a fourth evidence leg.
+- 2026-07-14: Accept raw Activity & Orders exports at the manual ingestion boundary. Return
+  only date, signed amount, generic rule, and suggested direction for local candidate review;
+  require explicit deposit, withdrawal, or non-external resolution before final import.
 - 2026-07-13: Temporarily exclude an unvalued nine-character CUSIP-like position with a
   disclosed warning. Never infer its value or treat it as zero; other unvalued symbol-like
   rows remain blocking.
@@ -152,6 +162,13 @@ Authenticated Fidelity tab
   the normalized results are merged only after all inputs pass validation.
 - 2026-07-14: Moved the selected-file rows inside each dashed upload boundary so filenames
   and removal actions remain visibly grouped with their evidence collection.
+- 2026-07-14: Fixed the silent disabled-button state exposed after all three manual evidence
+  legs and the review attestation were complete but the off-screen display name was blank.
+  Added an accessible readiness message and a frontend regression test.
+- 2026-07-14: Confirmed the history files selected in the reported UI were raw Fidelity
+  Activity exports rather than normalized candidates. Added raw-schema detection,
+  conservative normalization, a local preview endpoint and review UI, resolution-aware final
+  import, synthetic analytics/API/frontend coverage, and retained the existing atomic gates.
 
 ## Validation commands
 
