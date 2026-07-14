@@ -1387,6 +1387,59 @@ td span {
   line-height: 1.4;
 }
 
+.file-selection-list {
+  display: grid;
+  gap: 6px;
+  margin: -4px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.file-selection-list li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 5px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--muted);
+  background: rgb(255 255 255 / 48%);
+  font-size: 10px;
+}
+
+.file-selection-list li > svg {
+  color: var(--accent);
+}
+
+.file-selection-list li > span {
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-selection-list button {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.file-selection-list button:hover,
+.file-selection-list button:focus-visible {
+  color: var(--danger);
+  background: #fae8e5;
+  outline: none;
+}
+
 .review-attestation {
   display: grid;
   grid-template-columns: 16px 1fr;

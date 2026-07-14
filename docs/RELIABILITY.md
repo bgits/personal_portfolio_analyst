@@ -15,9 +15,10 @@
 - `needs_review` activity blocks the complete daily series and all derived metrics.
 - Verified TWR is reserved for provider-calculated returns or valuations around
   external cash flows.
-- Reviewed-evidence imports are atomic: no portfolio is created unless positions and the
-  prepared CSV or pasted BalanceHistory response parse successfully, the activity review is
-  explicitly confirmed, and the complete daily series is available.
+- Reviewed-evidence imports are atomic: no portfolio is created unless every positions and
+  reviewed cash-flow CSV plus the prepared CSV or pasted BalanceHistory response parses
+  successfully, the activity review is explicitly confirmed, and the complete daily series
+  is available.
 
 ## Model labels
 

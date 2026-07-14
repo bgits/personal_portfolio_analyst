@@ -19,12 +19,14 @@ positions may be displayed but are not promised full model coverage.
 
 ## Inputs
 
-### Required positions CSV
+### Required positions CSV collection
 
+The manual path accepts one or more current-snapshot CSVs for the same account boundary.
 The parser recognizes common Fidelity labels for symbol, description, quantity,
 price, current value, cost basis, security type, and price date. It tolerates a
-preamble and currency formatting. Rows that cannot be safely interpreted become
-validation issues.
+preamble and currency formatting, validates every file independently, and explicitly
+aggregates duplicate symbols across the collection. Rows that cannot be safely interpreted
+become validation issues.
 
 As a temporary V1 policy, a nine-character alphanumeric CUSIP-like row with no
 parseable current value is excluded with a visible warning. Its value remains unknown
@@ -57,8 +59,8 @@ The manual setup tab instead starts with a response-only JSON object copied from
 successful Fidelity `BalanceHistory` request in DevTools. The API accepts either the
 top-level `balHistoryDetail.balances[]` shape or the nested GraphQL response shape, then
 normalizes each `{date, value}` observation into the same daily account-value records.
-The user then uploads a current positions CSV and the privacy-minimized Fidelity cash-flow
-candidate CSV with:
+The user then uploads one or more current positions CSVs and one or more privacy-minimized
+Fidelity cash-flow candidate CSVs with:
 
 `date, flow_amount, direction, status`
 
@@ -70,7 +72,7 @@ immediately around the flow are available.
 
 The guarded `make codex-import` target sends three prepared CSV files to its localhost API
 boundary. The dashboard's manual setup form sends the pasted BalanceHistory JSON plus the
-positions and reviewed-flow CSVs. Both paths recalculate the series, reject any blocking
+positions and reviewed-flow CSV collections. Both paths recalculate the series, reject any blocking
 issue atomically, and persist normalized holdings, normalized daily account values, and the
 validated derived daily series. The raw JSON and uploads are discarded. Manual setup
 requires the same explicit complete-flow-review attestation as the Codex harness.

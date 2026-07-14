@@ -163,8 +163,8 @@ def test_manual_evidence_import_persists_validated_daily_returns(tmp_path, monke
                 }""",
             },
             files={
-                "positions_file": ("positions.csv", positions_content, "text/csv"),
-                "cash_flows_file": (
+                "positions_files": ("positions.csv", positions_content, "text/csv"),
+                "cash_flows_files": (
                     "cash-flows.csv",
                     b"date,flow_amount,direction,status\n",
                     "text/csv",
@@ -189,3 +189,44 @@ def test_manual_evidence_import_persists_validated_daily_returns(tmp_path, monke
             Decimal("100"),
             Decimal("101"),
         ]
+
+
+def test_manual_evidence_import_merges_multiple_csv_files(tmp_path, monkeypatch) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+    positions_one = b"""Symbol,Description,Quantity,Current Value,Cost Basis Total,Price As Of
+AAA,Synthetic A,1,$60,$50,07/10/2026
+"""
+    positions_two = b"""Symbol,Description,Quantity,Current Value,Cost Basis Total,Price As Of
+BBB,Synthetic B,1,$40,$30,07/10/2026
+"""
+    cash_flow_header = b"date,flow_amount,direction,status\n"
+
+    with TestClient(api_main.app) as client:
+        imported = client.post(
+            "/api/portfolios/import/fidelity-evidence",
+            data={
+                "name": "Multi-file fixture",
+                "flow_review_complete": "true",
+                "balance_history_payload": """{
+                    "balHistoryDetail": {
+                        "balances": [
+                            {"date": "07/09/2026", "value": 100},
+                            {"date": "07/10/2026", "value": 101}
+                        ]
+                    }
+                }""",
+            },
+            files=[
+                ("positions_files", ("positions-1.csv", positions_one, "text/csv")),
+                ("positions_files", ("positions-2.csv", positions_two, "text/csv")),
+                ("cash_flows_files", ("cash-flows-1.csv", cash_flow_header, "text/csv")),
+                ("cash_flows_files", ("cash-flows-2.csv", cash_flow_header, "text/csv")),
+            ],
+        )
+
+    assert imported.status_code == 200, imported.text
+    payload = imported.json()
+    assert payload["concentration"]["total_value"] == 100
+    assert {holding["symbol"] for holding in payload["holdings"]} == {"AAA", "BBB"}
+    assert payload["daily_returns"]["available"] is True

@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from portfolio_analyst.analysis.daily_returns import calculate_daily_return_series
 from portfolio_analyst.ingest.daily_history import (
+    parse_cash_flow_candidate_files,
     parse_cash_flow_candidates,
     parse_daily_account_values,
     parse_fidelity_balance_history,
@@ -109,6 +110,23 @@ def test_cash_flow_parser_blocks_review_and_sign_mismatches() -> None:
         "unresolved_cash_flow",
         "external_flow_sign_mismatch",
     }
+
+
+def test_multiple_reviewed_cash_flow_files_are_combined() -> None:
+    first = """date,flow_amount,direction,status
+2026-01-03,20,deposit,resolved_external_flow
+"""
+    second = """date,flow_amount,direction,status
+2026-01-04,-10,withdrawal,resolved_external_flow
+"""
+
+    candidates, issues = parse_cash_flow_candidate_files([first, second])
+
+    assert [candidate.flow_date.isoformat() for candidate in candidates] == [
+        "2026-01-03",
+        "2026-01-04",
+    ]
+    assert issues == []
 
 
 def test_no_flow_daily_returns_are_cash_flow_reviewed() -> None:

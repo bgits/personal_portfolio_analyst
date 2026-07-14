@@ -1,7 +1,10 @@
 from pathlib import Path
 
 import pytest
-from portfolio_analyst.ingest.fidelity import parse_fidelity_positions
+from portfolio_analyst.ingest.fidelity import (
+    parse_fidelity_position_files,
+    parse_fidelity_positions,
+)
 from portfolio_analyst.ingest.history import parse_monthly_history
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +35,23 @@ VTI,Vanguard ETF,3,$300,$250
     assert holdings[0].quantity == 5
     assert holdings[0].market_value == 500
     assert holdings[0].cost_basis == 400
+    assert [issue.code for issue in issues] == ["duplicate_symbol_aggregated"]
+
+
+def test_multiple_fidelity_position_files_are_combined() -> None:
+    first = """Symbol,Description,Quantity,Current Value,Cost Basis Total
+AAA,Synthetic A,2,$200,$150
+"""
+    second = """Symbol,Description,Quantity,Current Value,Cost Basis Total
+AAA,Synthetic A,1,$100,$75
+BBB,Synthetic B,1,$50,$40
+"""
+
+    holdings, issues = parse_fidelity_position_files([first, second])
+
+    assert [holding.symbol for holding in holdings] == ["AAA", "BBB"]
+    assert holdings[0].market_value == 300
+    assert holdings[0].cost_basis == 225
     assert [issue.code for issue in issues] == ["duplicate_symbol_aggregated"]
 
 

@@ -28,8 +28,9 @@ methodology, or action.
 - Fidelity account setup defaults to the recommended manual workflow: paste the response-only
   BalanceHistory JSON first, then upload positions and reviewed cash-flow CSVs. The Codex-led
   evidence workflow remains available as a guided collection option.
-- Both CSV evidence cards support click-to-browse and desktop drag-and-drop, with a clear
-  drag-over state, filename confirmation, and inline rejection of non-CSV files.
+- Both CSV evidence cards support multi-select browsing and desktop drag-and-drop, with a
+  clear drag-over state, a removable list of selected filenames, and inline rejection of
+  non-CSV files.
 - Each manual evidence input includes a compact question-mark control. Hover and keyboard
   focus reveal readable Fidelity-specific acquisition guidance beside the dialog, without
   covering the import controls. Narrow screens fall back to an in-viewport placement.

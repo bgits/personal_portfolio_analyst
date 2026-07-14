@@ -222,3 +222,72 @@ def parse_fidelity_positions(content: str) -> tuple[list[Holding], list[Validati
             )
         )
     return sorted(holdings, key=lambda item: item.market_value, reverse=True), issues
+
+
+def parse_fidelity_position_files(
+    contents: list[str],
+) -> tuple[list[Holding], list[ValidationIssue]]:
+    """Parse and combine one or more position CSVs into one normalized snapshot."""
+    if not contents:
+        raise ValueError("At least one Positions CSV is required")
+
+    parsed_holdings: list[Holding] = []
+    issues: list[ValidationIssue] = []
+    for file_number, content in enumerate(contents, start=1):
+        try:
+            holdings, file_issues = parse_fidelity_positions(content)
+        except ValueError as exc:
+            raise ValueError(f"Positions CSV {file_number}: {exc}") from exc
+        parsed_holdings.extend(holdings)
+        issues.extend(file_issues)
+
+    if len(contents) == 1:
+        return parsed_holdings, issues
+
+    grouped: dict[str, list[Holding]] = defaultdict(list)
+    for holding in parsed_holdings:
+        grouped[holding.symbol].append(holding)
+
+    combined: list[Holding] = []
+    for symbol, rows in grouped.items():
+        if len(rows) > 1:
+            issues.append(
+                ValidationIssue(
+                    code="duplicate_symbol_aggregated",
+                    severity="medium",
+                    message=(
+                        f"{symbol} appeared across uploaded position files and was aggregated."
+                    ),
+                    field="symbol",
+                )
+            )
+        reference = max(rows, key=lambda item: item.price_as_of or date.min)
+        cost_values = [item.cost_basis for item in rows]
+        combined.append(
+            Holding(
+                symbol=symbol,
+                name=reference.name,
+                quantity=sum(item.quantity for item in rows),
+                price=reference.price,
+                market_value=sum(item.market_value for item in rows),
+                cost_basis=(
+                    None
+                    if any(value is None for value in cost_values)
+                    else sum(value for value in cost_values if value is not None)
+                ),
+                security_type=reference.security_type,
+                price_as_of=max(
+                    (item.price_as_of for item in rows if item.price_as_of), default=None
+                ),
+                supported=all(item.supported for item in rows),
+                exclusion_reason=next(
+                    (item.exclusion_reason for item in rows if item.exclusion_reason), None
+                ),
+            )
+        )
+
+    if len(combined) > 250:
+        raise ValueError("Combined Positions CSVs exceed the V1 limit of 250 normalized holdings")
+    if sum(max(item.market_value, 0.0) for item in combined) <= 0:
+        raise ValueError("Combined Positions CSVs do not contain a positive portfolio value")
+    return sorted(combined, key=lambda item: item.market_value, reverse=True), issues
