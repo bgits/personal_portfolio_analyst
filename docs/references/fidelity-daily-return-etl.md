@@ -87,7 +87,9 @@ blocks the series.
 The first valuation establishes the wealth-index base and has no daily return.
 Subsequent returns are geometrically linked. Annualized volatility uses sample daily
 standard deviation times `sqrt(252)`. Maximum drawdown uses the linked wealth index.
-Sharpe is deliberately omitted until an aligned daily risk-free return input exists.
+The ETL deliberately remains unaware of risk-free inputs. The later strategy tear sheet
+uses a disclosed fixed 4.00% annual effective assumption for Sharpe-family metrics until an
+aligned daily risk-free series replaces it.
 
 ## Evidence labels
 

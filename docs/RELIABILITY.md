@@ -33,13 +33,16 @@
   report `modified_dietz_estimate`, never exact TWR.
 - Annualized volatility and maximum drawdown are emitted only for an available complete
   daily series. Annualized volatility requires at least 20 daily return observations in
-  both the daily-series summary and tear sheet. Sharpe remains unavailable without aligned
-  daily risk-free returns.
+  both the daily-series summary and tear sheet.
 - The strategy tear sheet is derived only from a complete reviewed daily series. CAGR and
   trailing-period metrics require explicit minimum calendar coverage; shorter histories
   remain unavailable instead of being mislabeled as multi-year results.
-- Sharpe-family metrics remain unavailable until an aligned daily risk-free series exists.
-  Sortino- and Omega-family metrics require a separate typed minimum-acceptable-return or
+- Sharpe-family metrics use an explicit fixed 4.00% annual effective risk-free assumption,
+  geometrically converted to 252 daily return periods. It is labeled as an assumption, not
+  sourced market data. Sharpe requires 20 return observations; latest rolling Sharpe
+  requires 252. Probabilistic Sharpe compares periodic Sharpe against zero and uses the
+  sample-length, skew, and kurtosis adjustment under an IID approximation.
+- Sortino- and Omega-family metrics require a separate typed minimum-acceptable-return or
   threshold contract with explicit units and conversion rules. Relative return, alpha,
   beta, correlation, information ratio, and rolling beta remain unavailable until an
   aligned daily total-return benchmark exists.

@@ -1,6 +1,13 @@
-from math import isfinite, sqrt
-from statistics import fmean
+from math import erf, isfinite, sqrt
+from statistics import fmean, stdev
 
+from portfolio_analyst.analysis.return_conventions import (
+    ASSUMED_ANNUAL_RISK_FREE_RATE,
+    ASSUMED_DAILY_RISK_FREE_RATE,
+    MINIMUM_SHARPE_OBSERVATIONS,
+    ROLLING_SHARPE_OBSERVATIONS,
+    TRADING_PERIODS_PER_YEAR,
+)
 from portfolio_analyst.types import (
     TearSheetMetric,
     TearSheetMetricFormat,
@@ -80,6 +87,113 @@ def sample_excess_kurtosis(values: list[float]) -> float | None:
     fourth_moment = fmean((value - mean) ** 4 for value in values)
     biased_excess = fourth_moment / second_moment**2 - 3.0
     return (count - 1) / ((count - 2) * (count - 3)) * ((count + 1) * biased_excess + 6.0)
+
+
+def _annualized_sharpe(values: list[float]) -> float | None:
+    if len(values) < MINIMUM_SHARPE_OBSERVATIONS:
+        return None
+    excess_returns = [value - ASSUMED_DAILY_RISK_FREE_RATE for value in values]
+    volatility = stdev(excess_returns)
+    if volatility == 0:
+        return None
+    return fmean(excess_returns) / volatility * sqrt(TRADING_PERIODS_PER_YEAR)
+
+
+def _probabilistic_sharpe(values: list[float]) -> float | None:
+    if len(values) < MINIMUM_SHARPE_OBSERVATIONS:
+        return None
+    excess_returns = [value - ASSUMED_DAILY_RISK_FREE_RATE for value in values]
+    volatility = stdev(excess_returns)
+    skew = sample_skew(excess_returns)
+    excess_kurtosis = sample_excess_kurtosis(excess_returns)
+    if volatility == 0 or skew is None or excess_kurtosis is None:
+        return None
+
+    periodic_sharpe = fmean(excess_returns) / volatility
+    pearson_kurtosis = excess_kurtosis + 3.0
+    estimator_variance = (
+        1.0 - skew * periodic_sharpe + ((pearson_kurtosis - 1.0) / 4.0) * periodic_sharpe**2
+    )
+    if estimator_variance <= 0:
+        return None
+    z_score = periodic_sharpe * sqrt(len(excess_returns) - 1) / sqrt(estimator_variance)
+    return 0.5 * (1.0 + erf(z_score / sqrt(2.0)))
+
+
+def build_assumed_risk_free_metrics(daily_values: list[float]) -> list[TearSheetMetric]:
+    sharpe = _annualized_sharpe(daily_values)
+    probabilistic_sharpe = _probabilistic_sharpe(daily_values)
+    rolling_sharpe = (
+        _annualized_sharpe(daily_values[-ROLLING_SHARPE_OBSERVATIONS:])
+        if len(daily_values) >= ROLLING_SHARPE_OBSERVATIONS
+        else None
+    )
+    assumption_detail = (
+        "Uses a fixed 4.00% annual effective risk-free rate, converted geometrically "
+        "to each of 252 return periods; this is an assumption, not sourced market data."
+    )
+    return [
+        metric(
+            "risk_free_rate_assumption",
+            "Risk-free rate assumption",
+            "risk_adjusted",
+            "percent",
+            value=ASSUMED_ANNUAL_RISK_FREE_RATE,
+            detail=assumption_detail,
+        ),
+        metric(
+            "sharpe",
+            "Sharpe ratio",
+            "risk_adjusted",
+            "ratio",
+            value=sharpe,
+            status=(
+                "available"
+                if sharpe is not None
+                else "insufficient_history"
+                if len(daily_values) < MINIMUM_SHARPE_OBSERVATIONS
+                else "not_derivable"
+            ),
+            detail=(
+                assumption_detail
+                + " Annualizes mean daily excess return divided by sample volatility."
+            ),
+        ),
+        metric(
+            "probabilistic_sharpe",
+            "Probabilistic Sharpe",
+            "risk_adjusted",
+            "percent",
+            value=probabilistic_sharpe,
+            status=(
+                "available"
+                if probabilistic_sharpe is not None
+                else "insufficient_history"
+                if len(daily_values) < MINIMUM_SHARPE_OBSERVATIONS
+                else "not_derivable"
+            ),
+            detail=(
+                assumption_detail
+                + " Estimates the probability that periodic Sharpe exceeds zero, adjusted "
+                "for sample length, skew, and kurtosis under an IID approximation."
+            ),
+        ),
+        metric(
+            "rolling_sharpe",
+            "Latest rolling Sharpe (252)",
+            "risk_adjusted",
+            "ratio",
+            value=rolling_sharpe,
+            status=(
+                "available"
+                if rolling_sharpe is not None
+                else "insufficient_history"
+                if len(daily_values) < ROLLING_SHARPE_OBSERVATIONS
+                else "not_derivable"
+            ),
+            detail=(assumption_detail + " Uses the latest 252 reviewed return observations."),
+        ),
+    ]
 
 
 def _streaks(values: list[float]) -> tuple[int, int]:
@@ -270,35 +384,10 @@ def build_period_metrics(
 
 
 def unavailable_input_metrics() -> list[TearSheetMetric]:
-    risk_free_detail = "Requires aligned daily risk-free returns; zero is not assumed."
     target_detail = "Requires an aligned target-return series or minimum acceptable return."
     benchmark_detail = "Requires an aligned daily total-return benchmark."
     exposure_detail = "Cannot be inferred from account values or return observations."
     return [
-        metric(
-            "sharpe",
-            "Sharpe ratio",
-            "risk_adjusted",
-            "ratio",
-            status="missing_risk_free",
-            detail=risk_free_detail,
-        ),
-        metric(
-            "probabilistic_sharpe",
-            "Probabilistic Sharpe",
-            "risk_adjusted",
-            "percent",
-            status="missing_risk_free",
-            detail=risk_free_detail,
-        ),
-        metric(
-            "rolling_sharpe",
-            "Rolling Sharpe",
-            "risk_adjusted",
-            "ratio",
-            status="missing_risk_free",
-            detail=risk_free_detail,
-        ),
         metric(
             "sortino",
             "Sortino ratio",
@@ -350,8 +439,8 @@ def unavailable_input_metrics() -> list[TearSheetMetric]:
             "ratio",
             status="missing_benchmark",
             detail=(
-                "Requires both an aligned daily total-return benchmark for beta and "
-                "aligned daily risk-free returns for excess return."
+                "Uses the fixed 4.00% annual effective risk-free assumption for excess "
+                "return, but still requires an aligned daily total-return benchmark for beta."
             ),
         ),
         metric(

@@ -108,8 +108,11 @@ working surface.
   final atomic return calculation; raw activity and review state remain ephemeral.
 - 2026-07-14: Implemented the daily strategy tear sheet in Performance. It derives only
   from the complete reviewed daily series, preserves monthly and unavailable fallbacks,
-  and keeps benchmark-, risk-free-, target-, trade-, and exposure-dependent analytics
+  and keeps benchmark-, target-, trade-, and exposure-dependent analytics
   visibly unavailable.
+- 2026-07-14: Enabled Sharpe-family metrics with a prominently disclosed fixed 4.00%
+  annual effective risk-free assumption, converted geometrically to daily periods. The
+  separate target-return and benchmark gates remain unavailable.
 
 ## Validation commands
 

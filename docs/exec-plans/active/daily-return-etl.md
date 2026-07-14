@@ -114,7 +114,8 @@ make check
 
 ## Remaining external inputs
 
-- An aligned daily risk-free return series before Sharpe ratio is implemented
+- An aligned daily risk-free return series to replace the tear sheet's fixed 4.00% annual
+  assumption; the daily-return ETL itself remains risk-free-input agnostic
 - Provider-calculated return evidence or valuations around intraday flows before any
   affected date is labeled exact TWR
 - A provider-calculated return for the identical account and period if

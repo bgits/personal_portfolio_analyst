@@ -23,6 +23,13 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert payload["tear_sheet"]["available"] is True
     assert payload["tear_sheet"]["observations"] > 750
     assert "Synthetic illustrative history" in payload["tear_sheet"]["detail"]
+    metrics = {metric["key"]: metric for metric in payload["tear_sheet"]["metrics"]}
+    gates = {gate["key"]: gate for gate in payload["tear_sheet"]["gates"]}
+    assert metrics["risk_free_rate_assumption"]["value"] == 0.04
+    assert metrics["sharpe"]["status"] == "available"
+    assert metrics["probabilistic_sharpe"]["status"] == "available"
+    assert metrics["rolling_sharpe"]["status"] == "available"
+    assert gates["risk_free"]["available"] is True
 
 
 def test_api_import_journey(tmp_path, monkeypatch) -> None:
@@ -123,12 +130,10 @@ def test_codex_import_persists_validated_daily_returns(tmp_path, monkeypatch) ->
         assert payload["daily_returns"]["start_date"] == "2026-07-08"
         assert payload["tear_sheet"]["available"] is True
         assert payload["tear_sheet"]["observations"] == 3
-        assert (
-            next(
-                metric for metric in payload["tear_sheet"]["metrics"] if metric["key"] == "sharpe"
-            )["status"]
-            == "missing_risk_free"
-        )
+        metrics = {metric["key"]: metric for metric in payload["tear_sheet"]["metrics"]}
+        assert metrics["risk_free_rate_assumption"]["value"] == 0.04
+        assert metrics["sharpe"]["status"] == "insufficient_history"
+        assert metrics["sortino"]["status"] == "missing_target"
 
         reloaded = client.get(f"/api/portfolios/{payload['portfolio']['id']}/dashboard")
         assert reloaded.status_code == 200

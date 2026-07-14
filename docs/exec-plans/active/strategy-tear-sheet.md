@@ -31,7 +31,9 @@ gates.
   values, and per-date evidence labels. The tear sheet is a deterministic projection of
   those points and requires no database schema change.
 - The application does not yet have aligned daily benchmark or risk-free return series.
-  Benchmark-relative and risk-free-dependent metrics remain visibly unavailable.
+  Benchmark-relative metrics remain visibly unavailable. Sharpe-family metrics use a
+  prominently disclosed fixed 4.00% annual effective risk-free assumption until a sourced
+  series replaces it.
 - The optional monthly-history benchmark belongs only to the legacy monthly estimate and
   cannot be mixed into the reviewed daily series.
 - Only deterministic synthetic return history may be committed for the illustrative demo.
@@ -113,8 +115,10 @@ of a dense poster or card mosaic.
   `(end_date - start_date).days / 365.2425`. MTD, QTD, and YTD use their calendar boundary;
   3M, 6M, 1Y, and 3Y use exact calendar offsets, require coverage at or before the cutoff,
   and compound observations after the cutoff through the final date.
-- Sharpe, Sortino, Omega, rolling risk-adjusted ratios, benchmark overlays, alpha, beta,
-  correlation, information ratio, and time in market show an explicit unavailable reason.
+- Sharpe, Probabilistic Sharpe, and latest rolling Sharpe use the disclosed fixed 4.00%
+  annual effective risk-free assumption. Sortino, Omega, rolling Sortino, benchmark
+  overlays, alpha, beta, correlation, information ratio, and time in market show an
+  explicit unavailable reason.
 - First/last partial calendar periods and ongoing drawdowns are visibly labeled.
 - First and final calendar periods are conservatively excluded from complete-period
   statistics because V1 has no trading-calendar completeness contract.
@@ -148,12 +152,16 @@ of a dense poster or card mosaic.
 - 2026-07-14: Use 252 observations for risk annualization, explicit calendar coverage gates
   for trailing periods, independent non-overlapping observations for return quantiles, and
   calendar-day durations for drawdown episodes.
-- 2026-07-14: Keep risk-free-, threshold-, benchmark-, trade-, and exposure-dependent
-  outputs unavailable until their typed evidence contracts exist.
+- 2026-07-14: Keep threshold-, benchmark-, trade-, and exposure-dependent outputs
+  unavailable until their typed evidence contracts exist.
 - 2026-07-14: Treat excess-return inputs and minimum-acceptable-return inputs as distinct
-  future contracts. An aligned risk-free series would enable Sharpe-family calculations;
-  Sortino- and Omega-family calculations additionally require an explicit target/threshold
-  policy with units and annual-to-daily conversion rules.
+  future contracts. An aligned risk-free series would replace the temporary Sharpe-family
+  assumption; Sortino- and Omega-family calculations additionally require an explicit
+  target/threshold policy with units and annual-to-daily conversion rules.
+- 2026-07-14: Until an aligned risk-free series exists, enable the Sharpe family with an
+  explicit fixed 4.00% annual effective assumption, converted geometrically to 252 daily
+  periods. Keep this separate from the missing target-return contract used by Sortino and
+  Omega.
 
 ## Progress log
 
@@ -170,6 +178,9 @@ of a dense poster or card mosaic.
 - 2026-07-14: `make check` passed; desktop, 390 px mobile, print media, monthly-estimate,
   and unavailable-evidence states were verified in Chromium with no console warnings or
   document-level horizontal overflow.
+- 2026-07-14: Replaced the Sharpe-family missing-input state with a visible fixed 4.00%
+  annual effective risk-free assumption; added conventional, probabilistic, and latest
+  252-observation Sharpe calculations while retaining the separate target-return gate.
 
 ## Validation commands
 
@@ -182,7 +193,7 @@ make dev
 
 ## Remaining external inputs
 
-- An aligned daily risk-free return series before Sharpe-family metrics can be enabled
+- An aligned daily risk-free return series to replace the fixed 4.00% annual assumption
 - A typed minimum-acceptable-return or threshold contract, including units and conversion
   policy, before Sortino- and Omega-family metrics can be enabled
 - An aligned daily total-return benchmark before relative performance, alpha, beta,

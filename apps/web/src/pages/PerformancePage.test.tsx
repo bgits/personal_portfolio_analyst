@@ -38,9 +38,12 @@ test("renders the complete daily strategy tear sheet with explicit evidence gate
   expect(screen.getAllByText("Rolling 252-observation return").length).toBeGreaterThan(0);
   expect(screen.queryByText(/rolling year/i)).not.toBeInTheDocument();
   expect(screen.getAllByText("Daily Modified Dietz estimate").length).toBeGreaterThan(1);
-  expect(screen.getAllByText("Risk-free series not attached").length).toBeGreaterThan(0);
-  expect(screen.getByText("Target return not attached")).toBeInTheDocument();
-  expect(screen.getByText("Affects: Sharpe ratio, Probabilistic Sharpe, Rolling Sharpe, Treynor ratio")).toBeInTheDocument();
+  expect(screen.queryByText("Risk-free series not attached")).not.toBeInTheDocument();
+  expect(screen.getByText("Risk-free rate assumption")).toBeInTheDocument();
+  expect(screen.getByText("Fixed 4% annual risk-free assumption")).toBeInTheDocument();
+  expect(screen.getAllByText(/assumption, not sourced market data/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Target return not attached")).toHaveLength(3);
+  expect(screen.getByText("Affects: Sortino ratio, Omega ratio, Rolling Sortino")).toBeInTheDocument();
   expect(screen.queryByText(/rolling_sharpe/)).not.toBeInTheDocument();
   expect(screen.getByText("Requires account value coverage on or before Jan 2, 2025.")).toBeInTheDocument();
   expect(screen.getByText("Ongoing")).toBeInTheDocument();
