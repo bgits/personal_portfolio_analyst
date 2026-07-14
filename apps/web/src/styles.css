@@ -1131,6 +1131,100 @@ td span {
   color: var(--ink);
 }
 
+.evidence-control {
+  position: relative;
+}
+
+.evidence-help {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 4;
+}
+
+.evidence-help__trigger {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  cursor: help;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.evidence-help__trigger:hover,
+.evidence-help__trigger:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  background: #ffffff;
+  outline: none;
+}
+
+.evidence-help__trigger:focus-visible {
+  box-shadow: 0 0 0 3px rgb(13 118 110 / 14%);
+}
+
+.evidence-help__tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(330px, calc(100vw - 112px));
+  padding: 12px 13px;
+  border: 1px solid #40504b;
+  border-radius: 8px;
+  color: #f5f7f6;
+  background: #22312d;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 20%);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.55;
+  letter-spacing: 0;
+  text-align: left;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-3px);
+  transition: opacity 120ms ease, transform 120ms ease, visibility 120ms ease;
+}
+
+.evidence-help__tooltip::before {
+  position: absolute;
+  top: -5px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-top: 1px solid #40504b;
+  border-left: 1px solid #40504b;
+  background: #22312d;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.evidence-help__tooltip--top {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+.evidence-help__tooltip--top::before {
+  top: auto;
+  bottom: -5px;
+  border-top: 0;
+  border-right: 1px solid #40504b;
+  border-bottom: 1px solid #40504b;
+  border-left: 0;
+}
+
+.evidence-help:hover .evidence-help__tooltip,
+.evidence-help:focus-within .evidence-help__tooltip {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+}
+
 .balance-paste {
   display: grid;
   gap: 10px;
@@ -1153,6 +1247,7 @@ td span {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding-right: 30px;
 }
 
 .balance-paste__heading > svg {
@@ -1211,7 +1306,7 @@ td span {
   display: grid;
   justify-items: center;
   margin: 12px 0;
-  padding: 18px 24px;
+  padding: 18px 48px;
   border: 1px dashed #a7aaa4;
   border-radius: 10px;
   color: var(--muted);
