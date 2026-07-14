@@ -14,7 +14,7 @@ The application opens on the working surface rather than a marketing hero:
 2. Decision-relevant metrics and concentration
 3. Allocation and risk drivers
 4. Holdings detail and position inspector
-5. Dedicated risk, rebalance, performance, and data views
+5. Dedicated risk, factors, rebalance, performance, and data views
 
 Performance owns the full historical tear sheet. Overview remains snapshot-only so the
 interface never implies that realized performance came from current holdings or cost basis.
@@ -27,6 +27,19 @@ state rather than rendering a partial or implied pair.
 
 Each view has one job. Explanatory copy is limited to scope, freshness,
 methodology, or action.
+
+Factors owns the cross-sectional model workspace. Its available state begins with the model
+ID and unlicensed-proxy boundary, then moves through compact coverage and classification
+metrics, zero-centered style-exposure rails, a selected-factor driver rail, direct-sector and
+economic-theme capital summaries, and model lineage. Its unavailable state leads with the
+exact evidence gate and a normalized-CSV attachment form. Risk remains the separate
+`proxy_covariance_v1` surface and does not inherit factor-risk claims.
+
+Rebalance Lab keeps risk targets and Factor guardrails as two explicit modes. Factor
+guardrails presents illustrative least-change and long-run presets, editable caps, core and
+sleeve limits, turnover budget, and factor bands before any solve. A successful scenario
+shows current-to-target factor posture, one-way turnover, illustrative deltas, sales, and
+aggregate-basis gain estimates. A failed scenario shows its reason and no target portfolio.
 
 ## Interaction thesis
 
@@ -57,6 +70,18 @@ methodology, or action.
 - Keep the account display name adjacent to the action that requires it. When an action is
   disabled, state every unmet setup requirement beside that action instead of relying on an
   off-screen field or disabled styling to explain the block.
+- Factor rails center on zero but state that zero is a reference point rather than the
+  optimization objective. Each rail carries its signed value, direction, band, and text
+  status; selection reveals the largest positive and negative holding contributions.
+- The factor evidence form keeps the file picker with its required source, date, benchmark,
+  and score-convention metadata and remains reachable as an update action after attachment.
+  Stale or incomplete coverage keeps the prior valid model intact and presents the rejection
+  rather than partial scores.
+- Sector, economic-theme, and country summaries stay visually and verbally distinct. They are
+  supplied security-level classifications, not fund look-through, standardized style factors,
+  or factor-risk contributions.
+- Scenario output prints every concentration check, fixed unsupported holdings, factor bands,
+  and basis-coverage state with any feasible target.
 
 Motion is removed when the user requests reduced motion.
 
@@ -66,6 +91,12 @@ Motion is removed when the user requests reduced motion.
 - A metric receives a card only when the metric itself is the interaction.
 - Color is never the only carrier of gain/loss or severity.
 - Proxy and unavailable states are visible adjacent to the affected metric.
+- Factor surfaces always retain model ID, source, exposure date, benchmark, score convention,
+  coverage, and the statement that covariance and security-specific risk are absent.
+- Factor-band severity is never communicated by color alone; signed scores and text status
+  remain available in screen and print output.
+- Factor scenario presets are labeled as illustrative starting points, not recommendations,
+  and no result is styled as an order ticket or execution preview.
 - Tables remain the drill-down layer beneath chart-led summaries.
 - Print output preserves hierarchy and includes methodology limitations.
 - Partial calendar periods, ongoing drawdowns, benchmark proxy lineage or unavailability,

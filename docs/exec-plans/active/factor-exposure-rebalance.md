@@ -1,0 +1,164 @@
+# Style-factor exposure and rebalance guardrails
+
+Status: Implemented; awaiting governed production factor-source validation
+Started: 2026-07-14
+
+## Outcome
+
+Let a user attach versioned, normalized security-level style-factor evidence to a
+portfolio, understand its weighted factor posture and principal security drivers,
+and test a least-change rebalance against explicit factor, position, direct-sector,
+direct-theme, diversified-core, completion-sleeve, turnover, and long-only
+guardrails. The dedicated Factors view owns evidence, exposure, classification,
+and methodology; Rebalance Lab owns the editable Factor guardrails scenario.
+
+This capability reports weighted characteristics only. It does not attribute
+portfolio variance to factors or specific risk because the implemented evidence
+contract contains neither a factor covariance matrix nor security-specific risk
+forecasts.
+
+## Non-goals
+
+- Claiming licensed MSCI Barra data, official z-scores, or historical factor results
+- Estimating factor returns, expected returns, or factor risk premia
+- Attributing portfolio variance without factor covariance and security-specific risk
+- Selecting products, generating orders, executing trades, or providing personalized advice
+- Tax-lot-aware optimization or tax estimates based on holding period and lot selection
+- Fetching a factor provider during dashboard reads or accepting a proprietary workbook as
+  an undocumented application contract
+
+## Evidence and constraints
+
+- The application accepts one normalized CSV with `holding` rows for current securities and
+  optional `completion_sleeve` rows for scenario destinations. Required columns are
+  `symbol`, `name`, `profile_kind`, `sector`, `theme`, `country`, `beta`, `size`, `momentum`,
+  `residual_volatility`, `liquidity`, `value`, `growth`, `quality`, `leverage`, and
+  `dividend_yield`.
+- Model lineage arrives as explicit form metadata: model ID, source label, exposure date,
+  centering benchmark, and score convention. Model IDs use the exact version form
+  `style_factor_proxy_vN`; source and score-convention text cannot describe the proxy as
+  licensed, official, historical, MSCI, or Barra output.
+- Symbols are unique and normalized to uppercase. Every exposure must be finite and between
+  -5 and +5. Profile kinds and every required text classification are validated at the typed
+  ingestion boundary. V1 accepts at most 250 holding profiles and 25 completion sleeves;
+  completion sleeves must use the governed `Diversified core` sector and theme classification.
+- Weighted factor scores require matched profiles for 100% of positive portfolio value and
+  evidence no more than 31 calendar days from the holdings snapshot. Missing holdings remain
+  visible in rejected-import detail, and stale or incomplete evidence emits no weighted score
+  or normalized replacement. Any negative-value position blocks the long-only factor
+  capability instead of being silently omitted.
+- Scores are current holding weights multiplied by supplied security exposures. Sector,
+  theme, and country summaries use case-normalized security-level classifications; they are
+  neither fund look-through nor risk attribution.
+- The raw CSV is parsed in memory and discarded. SQLite stores normalized model lineage and
+  normalized security and completion-sleeve profiles only after portfolio-specific coverage
+  and freshness gates pass, because dashboard reads and scenarios require them.
+- A scenario requires at least one covered completion sleeve. The solver minimizes one-way
+  turnover subject to long-only weights summing to one, direct-security and fund/sleeve caps,
+  direct-stock sector and theme caps, a diversified-core minimum, factor bands, and a turnover
+  budget.
+- Existing unsupported holdings are fixed at current weight. A failed or post-validation-
+  invalid solve returns no target weights or target exposures.
+- Estimated embedded gain applies valid aggregate cost basis proportionally to modeled sales,
+  floors losses at zero, and becomes unavailable when any modeled sale lacks cost basis. Its
+  basis coverage is explicit; it is an illustrative transition diagnostic, not tax-aware output.
+- The supplied customer workbook and narrative are private reference evidence. They are not
+  committed, persisted as raw application inputs, or converted into customer fixtures.
+- Governed factor returns remain a separate external input and are not supplied by this
+  exposure contract.
+
+## Milestones
+
+- [x] Add typed factor-evidence, exposure, policy, driver, classification, and transition
+  contracts without introducing service dependencies into analytics.
+- [x] Add strict normalized CSV parsing, model-lineage validation, full-coverage gating, and
+  the 31-calendar-day freshness gate.
+- [x] Calculate weighted style exposures, directional policy-band states, top positive and
+  negative security drivers, and sector, theme, and country capital classifications.
+- [x] Persist normalized factor lineage and profiles in SQLite and expose attach and scenario
+  HTTP boundaries while discarding the raw upload.
+- [x] Implement the constrained least-change factor transition with explicit post-solve
+  validation and no plausible fallback target.
+- [x] Add the dedicated Factors view and the Rebalance Lab Factor guardrails mode with
+  a downloadable synthetic evidence template plus least-change and long-run illustrative presets.
+- [x] Add synthetic analytics, API, persistence, and frontend regressions plus repository
+  documentation.
+
+## Acceptance criteria
+
+- Invalid schemas, duplicate symbols, invalid profile kinds, ungoverned sleeves, excess rows,
+  missing lineage, non-finite or out-of-range scores, and misleading model lineage are rejected.
+- No weighted factor exposure appears unless 100% of positive portfolio value is covered and
+  the evidence date is within 31 calendar days of the holdings snapshot.
+- Available factor output displays model ID, source, exposure date, benchmark, score
+  convention, coverage, factor directions, drivers, and classification summaries.
+- Every factor surface states that the scores are unlicensed style-factor proxy exposures,
+  not official z-scores, expected returns, factor returns, or factor-risk shares.
+- Factor-risk attribution remains explicitly unavailable without factor covariance and
+  security-specific risk forecasts.
+- Successful targets are long-only, sum to one, satisfy factor bands, caps, core minimum, and
+  turnover budget, and include the solver result plus printable checks for every enforced
+  concentration constraint. Unsupported holdings remain fixed and visible on success or failure.
+- Infeasible and post-validation-failed scenarios contain no target portfolio or target
+  exposure projection.
+- Scenario deltas, sales, and embedded gains remain illustrative, non-executable, and visibly
+  not tax-aware.
+- Raw factor uploads are discarded; only normalized model lineage and profile rows persist.
+- All committed factor evidence is synthetic and the complete repository passes `make check`.
+
+## Decision log
+
+- 2026-07-14: Use `style_factor_proxy_v1` and reject model IDs that imply licensed MSCI Barra
+  output. Preserve the user's factor-model question while keeping product labels honest.
+- 2026-07-14: Make weighted security characteristics the first factor tier. Do not manufacture
+  factor covariance, security-specific risk, factor returns, or variance attribution from the
+  supplied exposure matrix.
+- 2026-07-14: Use a normalized CSV plus explicit lineage metadata as the application boundary.
+  Keep proprietary workbook extraction and provider-specific transformations outside the
+  deterministic analysis package.
+- 2026-07-14: Require complete positive-value coverage and a 31-calendar-day freshness window
+  before persisting or emitting scores instead of presenting a partial portfolio as complete.
+  Block negative-value positions because the V1 scenario is long-only.
+- 2026-07-14: Represent possible destinations as explicitly covered completion sleeves. The
+  solver may allocate only to current covered holdings and these supplied sleeves.
+- 2026-07-14: Minimize one-way turnover under user-visible policy constraints. Treat zero as a
+  reference point rather than the objective and return no target when constraints are
+  infeasible.
+- 2026-07-14: Put the analytical profile in a dedicated Factors view and retain Risk for the
+  separate `proxy_covariance_v1` model. Put action-oriented policy editing in the Rebalance
+  Lab's Factor guardrails mode.
+
+## Progress log
+
+- 2026-07-14: Reviewed the supplied factor-analysis response and workbook structure against
+  the repository's product, architecture, design, privacy, and reliability rules.
+- 2026-07-14: Added normalized factor contracts and ingestion, weighted exposure analytics,
+  explicit coverage and freshness gates, normalized SQLite persistence, and local API routes.
+- 2026-07-14: Added the constrained factor transition, basis-coverage-aware gain diagnostic,
+  post-solve validation, explicit fixed holdings, and empty failure result.
+- 2026-07-14: Added the Factors working surface, evidence attachment state, centered exposure
+  rails with data-derived domains, driver detail, sector/theme/country summaries, replaceable
+  evidence, lineage footer, and Factor guardrails mode with printable constraint checks.
+- 2026-07-14: Added synthetic analytics, API, and frontend regressions and updated the
+  repository knowledge hierarchy.
+
+## Validation commands
+
+```bash
+uv run pytest tests/test_factors.py tests/test_api.py
+pnpm --dir apps/web test -- --run src/pages/FactorPage.test.tsx src/pages/RebalancePage.test.tsx
+uv run python scripts/check_docs.py
+make check
+make dev
+```
+
+## Remaining external inputs
+
+- A governed production source or reviewed adapter for security-level factor exposures and
+  completion-sleeve profiles
+- A factor covariance matrix and security-specific risk forecasts before factor-risk or
+  specific-risk attribution is enabled
+- A separately governed factor-return source and an aligned sourced risk-free series
+- Lot-level cost basis, holding periods, transaction costs, and liquidity evidence before any
+  tax-aware transition claim
+- Market-data and factor-model licensing review before public hosting or redistribution

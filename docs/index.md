@@ -11,6 +11,8 @@ owns the decision you need.
 - `QUALITY_SCORE.md`: current quality grade and gaps
 - `PLANS.md`: how execution plans are written and maintained
 - `exec-plans/active/v1-mvp.md`: current implementation plan
+- `exec-plans/active/factor-exposure-rebalance.md`: normalized style-factor evidence,
+  weighted exposures, and factor-guardrail transition plan
 - `exec-plans/active/daily-return-etl.md`: daily account-return ETL implementation plan
 - `exec-plans/active/codex-fidelity-import.md`: Codex-led Fidelity collection and local
   dashboard handoff plan

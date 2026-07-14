@@ -11,7 +11,9 @@ proxy-risk analytics, compares risk-first transition portfolios, optionally
 calculates Modified Dietz history estimates, and produces a polished print-ready
 working surface. When the configured daily benchmark passes its complete alignment gate,
 Performance presents the supported analytics as a paired benchmark report rather than a
-strategy-only report with isolated relative metrics.
+strategy-only report with isolated relative metrics. A separately attached normalized
+style-factor profile enables weighted factor exposure, security drivers, capital
+classifications, and constrained factor guardrail scenarios without changing return evidence.
 
 ## Non-goals
 
@@ -20,14 +22,17 @@ strategy-only report with isolated relative metrics.
 - Trade execution
 - Exact TWR without sufficient evidence
 - Expected-return or maximum-Sharpe optimization
+- Licensed Barra claims or factor-risk attribution without covariance and specific-risk inputs
 
 ## Evidence and constraints
 
 - The repository began empty except for Git metadata.
 - The supplied implementation guide documents the research but not runnable code.
 - The validation ZIP contains research outputs, not the full portfolio pipeline.
-- Original Fidelity exports, five workbooks, and the report PNG are unavailable.
+- The five original referenced workbooks and report PNG remain unavailable.
 - V1 therefore uses synthetic fixtures and records parity as an external-input gap.
+- A later private factor-analysis workbook and narrative supplied the product and scenario
+  shape. They remain outside Git and are not treated as an application input contract.
 
 ## Milestones
 
@@ -45,6 +50,9 @@ strategy-only report with isolated relative metrics.
   enable correctly gated benchmark-relative tear-sheet analytics.
 - [x] Complete and validate the superseding paired benchmark report rails, tables, and
   supportable comparative charts under `quantstats-comparison-parity.md`.
+- [x] Add versioned normalized style-factor evidence, complete-coverage and freshness gates,
+  weighted exposure analytics, a dedicated Factors view, and constrained factor guardrails
+  under `factor-exposure-rebalance.md`.
 
 ## Acceptance criteria
 
@@ -60,7 +68,12 @@ strategy-only report with isolated relative metrics.
   alignment produces no partial comparison surface.
 - Comparative rolling windows use observation-count labels, the benchmark never looks
   forward, Modified Dietz disclosures remain adjacent, and target-, trade-, exposure-,
-  Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent outputs stay gated.
+  Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent Performance outputs stay gated.
+- Factor scores require fresh profiles covering 100% of positive portfolio value and remain
+  labeled as weighted, unlicensed style-factor proxy exposures rather than official z-scores,
+  factor returns, expected returns, or factor-risk shares.
+- Factor guardrail targets are long-only, normalized, satisfy all submitted caps, bands, core,
+  and turnover constraints, and contain no plausible target when the solve fails.
 - At least one current anonymized Fidelity positions export passes validation and
   any format differences are captured in fixtures and parser tests.
 
@@ -84,12 +97,23 @@ strategy-only report with isolated relative metrics.
   statements remain reconciliation evidence rather than manufactured daily data.
 - 2026-07-14: Select Tiingo as the V1 provider for one configured primary benchmark,
   defaulting to the `SPY` ETF proxy. Cache normalized adjusted closes locally, refresh
-  outside dashboard reads, preserve provider and proxy lineage, and keep factors plus the
-  sourced risk-free series as separate future contracts.
+  outside dashboard reads, preserve provider and proxy lineage, and keep governed factor
+  returns plus the sourced risk-free series as separate future contracts.
 - 2026-07-14: Supersede the initial strategy-only tear-sheet layout with paired benchmark
   chart and evidence rails when complete aligned proxy evidence exists. Preserve the
   existing no-lookahead alignment, fixed 4.00% risk-free assumption, Modified Dietz labels,
   observation-window names, and target/trade/exposure gates.
+- 2026-07-14: Add a separate `style_factor_proxy_v1` evidence contract for weighted
+  security characteristics. Require complete positive-value coverage and evidence within 31
+  calendar days, and block negative-value positions under the V1 long-only scope; do not infer
+  factor covariance, security-specific risk, factor returns, expected returns, or factor-risk
+  attribution.
+- 2026-07-14: Accept normalized factor CSV evidence with explicit lineage, persist only its
+  normalized rows after portfolio gates pass, preserve the prior model after rejected updates,
+  and keep the raw file and private workbook outside durable storage.
+- 2026-07-14: Model rebalance destinations as covered completion sleeves and minimize one-way
+  turnover under user-visible factor, cap, diversified-core, sleeve, and turnover constraints.
+  Return no target when the solve or post-solve validation fails.
 
 ## Progress log
 
@@ -149,6 +173,14 @@ strategy-only report with isolated relative metrics.
 - 2026-07-14: Completed the atomic paired analytics contract and report rails. `make check`
   passed with 68 Python and 16 frontend tests; synthetic browser checks at 1440 px and 390 px
   plus print-media inspection passed with no document overflow or console diagnostics.
+- 2026-07-14: Implemented normalized style-factor profile ingestion and persistence, weighted
+  factor scores and drivers, complete-coverage and 31-calendar-day freshness gates, and
+  explicit factor-risk unavailability. Misleading lineage, ungoverned sleeves, negative-value
+  positions, and stale or incomplete replacements are rejected before persistence.
+- 2026-07-14: Added the dedicated Factors view and the Rebalance Lab Factor guardrails mode.
+  The scenario solver covers direct-security, fund/sleeve, direct-sector, direct-theme,
+  diversified-core, factor-band, turnover, long-only, and normalization constraints; it
+  returns no target on failure and exposes fixed holdings and printable constraint checks.
 
 ## Validation commands
 
@@ -163,7 +195,11 @@ make dev
 - A real or anonymized current Fidelity positions CSV for parser validation
 - One or more anonymized Fidelity monthly statement PDFs
 - The five referenced Joint WROS Excel workbooks and validation-report image
-- A sourced risk-free series and separately governed factor-return source
+- A governed production source for normalized security-level factor exposures and completion
+  sleeves; the current demo and committed fixtures remain synthetic
+- A sourced risk-free series and separately governed factor-return source; weighted exposure
+  profiles do not satisfy either contract
+- Factor covariance and security-specific risk forecasts before factor-risk attribution
 - Market-data licensing review before any public hosting or redistribution
 - A provider-calculated return for the identical account and period before any
   provider-verified label is used; Balance-chart growth is not a return comparator

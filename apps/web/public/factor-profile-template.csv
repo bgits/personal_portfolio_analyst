@@ -1,0 +1,3 @@
+symbol,name,profile_kind,sector,theme,country,beta,size,momentum,residual_volatility,liquidity,value,growth,quality,leverage,dividend_yield
+SYNTH_HOLDING,Synthetic holding example,holding,Information technology,Illustrative growth,United States,0.20,0.40,0.10,0.30,0.80,-0.20,0.50,0.30,0.10,-0.10
+SYNTH_CORE,Synthetic diversified-core example,completion_sleeve,Diversified core,Diversified core,Global,0.00,0.20,0.00,-0.40,0.90,0.10,-0.10,0.40,-0.10,0.20

@@ -1,4 +1,4 @@
-export type PageKey = "overview" | "risk" | "rebalance" | "performance" | "data";
+export type PageKey = "overview" | "risk" | "factors" | "rebalance" | "performance" | "data";
 
 export interface PortfolioRecord {
   id: string;
@@ -81,6 +81,135 @@ export interface OptimizationResult {
   solver_success: boolean;
   solver_message: string;
   target_weights: WeightTarget[];
+}
+
+export type FactorKey =
+  | "beta"
+  | "size"
+  | "momentum"
+  | "residual_volatility"
+  | "liquidity"
+  | "value"
+  | "growth"
+  | "quality"
+  | "leverage"
+  | "dividend_yield";
+
+export type FactorBandStatus = "inside_band" | "above_band" | "below_band";
+
+export interface FactorBand {
+  key: FactorKey;
+  label: string;
+  direction: string;
+  lower_bound: number;
+  upper_bound: number;
+}
+
+export interface FactorDriver {
+  symbol: string;
+  name: string;
+  portfolio_weight: number;
+  security_exposure: number;
+  contribution: number;
+}
+
+export interface FactorExposure extends FactorBand {
+  score: number;
+  status: FactorBandStatus;
+  positive_drivers: FactorDriver[];
+  negative_drivers: FactorDriver[];
+}
+
+export interface FactorGroupExposure {
+  label: string;
+  weight: number;
+}
+
+export interface FactorExclusion {
+  symbol: string;
+  name: string;
+  weight: number;
+  reason: string;
+}
+
+export interface FactorPolicy {
+  label: string;
+  max_position_weight: number;
+  max_sector_weight: number;
+  max_theme_weight: number;
+  min_completion_weight: number;
+  max_completion_sleeve_weight: number;
+  turnover_limit: number;
+  factor_bands: FactorBand[];
+}
+
+export interface FactorAnalysis {
+  available: boolean;
+  gate: "ready" | "missing_evidence" | "incomplete_coverage" | "stale_evidence" | "long_only_scope" | "invalid_portfolio";
+  model_id: string;
+  methodology: string;
+  detail: string;
+  source_label: string;
+  as_of_date: string | null;
+  benchmark: string;
+  centering: string;
+  coverage: number;
+  profile_count: number;
+  completion_sleeves: number;
+  exposures: FactorExposure[];
+  sectors: FactorGroupExposure[];
+  themes: FactorGroupExposure[];
+  countries: FactorGroupExposure[];
+  exclusions: FactorExclusion[];
+  risk_attribution_available: boolean;
+  risk_attribution_detail: string;
+  default_policy: FactorPolicy;
+}
+
+export interface FactorWeightTarget {
+  symbol: string;
+  name: string;
+  profile_kind: "holding" | "completion_sleeve";
+  current_weight: number;
+  target_weight: number;
+  change_weight: number;
+  change_value: number;
+  estimated_gain: number | null;
+}
+
+export interface FactorScenarioExposure {
+  key: FactorKey;
+  label: string;
+  current_score: number;
+  target_score: number;
+  lower_bound: number;
+  upper_bound: number;
+  status: FactorBandStatus;
+}
+
+export interface FactorConstraintCheck {
+  key: string;
+  label: string;
+  target_value: number;
+  limit: number;
+  relation: "at_most" | "at_least";
+  passed: boolean;
+}
+
+export interface FactorTransitionResult {
+  available: boolean;
+  solver_success: boolean;
+  solver_message: string;
+  policy: FactorPolicy;
+  turnover: number;
+  estimated_sales: number;
+  estimated_gain: number | null;
+  gain_estimate_coverage: number;
+  target_weights: FactorWeightTarget[];
+  exposures: FactorScenarioExposure[];
+  constraint_checks: FactorConstraintCheck[];
+  fixed_symbols: string[];
+  remaining_violations: string[];
 }
 
 export interface PerformancePoint {
@@ -311,6 +440,7 @@ export interface DashboardData {
   holdings: HoldingMetric[];
   allocation: AllocationSlice[];
   optimizations: OptimizationResult[];
+  factor_analysis: FactorAnalysis;
   performance: {
     available: boolean;
     methodology: string;

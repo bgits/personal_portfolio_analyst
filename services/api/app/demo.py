@@ -6,8 +6,11 @@ from portfolio_analyst.analysis.daily_returns import calculate_daily_return_seri
 from portfolio_analyst.types import (
     DailyAccountValue,
     DailyReturnSeries,
+    FactorExposureVector,
+    FactorModelEvidence,
     HistoryPeriod,
     Holding,
+    SecurityFactorProfile,
     ValidationIssue,
 )
 
@@ -37,6 +40,168 @@ def demo_holdings() -> list[Holding]:
         )
         for symbol, name, quantity, price, value, cost, security_type in rows
     ]
+
+
+def demo_factor_model() -> FactorModelEvidence:
+    rows = [
+        (
+            "SEZL",
+            "Sezzle Inc",
+            "holding",
+            "Financials",
+            "Fintech & payments",
+            "United States",
+            (1.20, -0.20, 1.00, 2.00, 0.50, -1.50, 2.00, -0.50, 1.50, -1.00),
+        ),
+        (
+            "CLS",
+            "Celestica Inc",
+            "holding",
+            "Information technology",
+            "Electronic manufacturing",
+            "Canada",
+            (1.30, 0.80, 0.80, 1.30, 1.20, 0.20, 1.20, 0.80, 0.20, -0.50),
+        ),
+        (
+            "VTI",
+            "Vanguard Total Stock Market ETF",
+            "holding",
+            "Diversified core",
+            "Diversified core",
+            "United States",
+            (0.00, 0.30, 0.00, -0.80, 1.50, 0.00, 0.00, 0.20, 0.00, 0.00),
+        ),
+        (
+            "VXUS",
+            "Vanguard Total International Stock ETF",
+            "holding",
+            "Diversified core",
+            "Diversified core",
+            "Global ex-U.S.",
+            (-0.10, 0.20, 0.00, -0.60, 1.10, 0.30, -0.20, 0.10, 0.00, 0.50),
+        ),
+        (
+            "MSFT",
+            "Microsoft Corp",
+            "holding",
+            "Information technology",
+            "Enterprise software",
+            "United States",
+            (0.30, 1.40, 0.40, -0.20, 1.50, -0.50, 1.20, 1.00, -0.50, 0.00),
+        ),
+        (
+            "BRK.B",
+            "Berkshire Hathaway Class B",
+            "holding",
+            "Financials",
+            "Insurance & asset management",
+            "United States",
+            (0.10, 1.40, -0.10, -0.50, 1.50, 1.00, -0.50, 1.20, -0.30, 0.30),
+        ),
+        (
+            "AVGO",
+            "Broadcom Inc",
+            "holding",
+            "Information technology",
+            "Semiconductors",
+            "United States",
+            (0.70, 1.20, 0.50, 0.20, 1.40, -0.20, 1.20, 0.80, 0.20, 0.10),
+        ),
+        (
+            "SPAXX",
+            "Fidelity Government Money Market",
+            "holding",
+            "Cash",
+            "Cash",
+            "United States",
+            (0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00),
+        ),
+        (
+            "QQQ",
+            "Invesco QQQ Trust",
+            "holding",
+            "Diversified core",
+            "Growth index",
+            "United States",
+            (0.40, 1.00, 0.60, 0.10, 1.50, -0.80, 1.20, 0.80, -0.30, -0.20),
+        ),
+        (
+            "CORE_US",
+            "Broad U.S. equity",
+            "completion_sleeve",
+            "Diversified core",
+            "Diversified core",
+            "United States",
+            (0.00, 0.30, 0.00, -0.80, 1.50, 0.00, 0.00, 0.20, 0.00, 0.00),
+        ),
+        (
+            "CORE_DEV",
+            "Developed ex-U.S. equity",
+            "completion_sleeve",
+            "Diversified core",
+            "Diversified core",
+            "Developed ex-U.S.",
+            (-0.10, 0.20, 0.00, -0.60, 1.10, 0.30, -0.20, 0.10, 0.00, 0.50),
+        ),
+        (
+            "CORE_EM",
+            "Emerging-markets equity",
+            "completion_sleeve",
+            "Diversified core",
+            "Diversified core",
+            "Emerging markets",
+            (0.30, -0.20, 0.00, 0.00, 0.50, 0.40, 0.20, -0.20, 0.10, 0.30),
+        ),
+        (
+            "CORE_QUALITY",
+            "Global low-volatility / quality",
+            "completion_sleeve",
+            "Diversified core",
+            "Diversified core",
+            "Global",
+            (-1.00, 0.50, -0.20, -1.50, 1.30, 0.20, -0.30, 1.50, -0.80, 0.60),
+        ),
+        (
+            "CORE_VALUE",
+            "Global value",
+            "completion_sleeve",
+            "Diversified core",
+            "Diversified core",
+            "Global",
+            (0.00, 0.10, -0.20, -0.30, 1.20, 1.50, -1.00, 0.00, 0.10, 1.00),
+        ),
+    ]
+    factor_keys = (
+        "beta",
+        "size",
+        "momentum",
+        "residual_volatility",
+        "liquidity",
+        "value",
+        "growth",
+        "quality",
+        "leverage",
+        "dividend_yield",
+    )
+    return FactorModelEvidence(
+        model_id="style_factor_proxy_v1",
+        source_label="Synthetic illustrative factor profiles",
+        as_of_date=date(2026, 7, 10),
+        benchmark="Illustrative broad global equity policy benchmark",
+        centering="Synthetic approximately benchmark-centered exposure units",
+        profiles=[
+            SecurityFactorProfile(
+                symbol=symbol,
+                name=name,
+                profile_kind=profile_kind,
+                sector=sector,
+                theme=theme,
+                country=country,
+                exposures=FactorExposureVector(**dict(zip(factor_keys, values, strict=True))),
+            )
+            for symbol, name, profile_kind, sector, theme, country, values in rows
+        ],
+    )
 
 
 def demo_history() -> list[HistoryPeriod]:

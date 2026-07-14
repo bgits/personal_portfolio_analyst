@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 from datetime import UTC, date, datetime
@@ -9,9 +10,12 @@ from portfolio_analyst.types import (
     BenchmarkPricePoint,
     DailyReturnPoint,
     DailyReturnSeries,
+    FactorExposureVector,
+    FactorModelEvidence,
     HistoryPeriod,
     Holding,
     PortfolioRecord,
+    SecurityFactorProfile,
     ValidationIssue,
 )
 
@@ -121,6 +125,28 @@ class PortfolioRepository:
                 );
                 CREATE INDEX IF NOT EXISTS benchmark_prices_range_idx
                     ON benchmark_prices(symbol, provider, price_date);
+                CREATE TABLE IF NOT EXISTS factor_models (
+                    portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
+                    model_id TEXT NOT NULL,
+                    source_label TEXT NOT NULL,
+                    as_of_date TEXT NOT NULL,
+                    benchmark TEXT NOT NULL,
+                    centering TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS factor_profiles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                    symbol TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    profile_kind TEXT NOT NULL,
+                    sector TEXT NOT NULL,
+                    theme TEXT NOT NULL,
+                    country TEXT NOT NULL,
+                    exposures_json TEXT NOT NULL,
+                    UNIQUE(portfolio_id, symbol)
+                );
+                CREATE INDEX IF NOT EXISTS factor_profiles_portfolio_idx
+                    ON factor_profiles(portfolio_id, profile_kind);
                 """
             )
 
@@ -258,6 +284,88 @@ class PortfolioRepository:
                     ],
                 )
         return record
+
+    def replace_factor_model(self, portfolio_id: str, evidence: FactorModelEvidence) -> None:
+        with self._connect() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM portfolios WHERE id = ?", (portfolio_id,)
+            ).fetchone()
+            if exists is None:
+                raise KeyError("Portfolio not found")
+            connection.execute(
+                "DELETE FROM factor_profiles WHERE portfolio_id = ?", (portfolio_id,)
+            )
+            connection.execute("DELETE FROM factor_models WHERE portfolio_id = ?", (portfolio_id,))
+            connection.execute(
+                """
+                INSERT INTO factor_models (
+                    portfolio_id, model_id, source_label, as_of_date, benchmark, centering
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    portfolio_id,
+                    evidence.model_id,
+                    evidence.source_label,
+                    evidence.as_of_date.isoformat(),
+                    evidence.benchmark,
+                    evidence.centering,
+                ),
+            )
+            connection.executemany(
+                """
+                INSERT INTO factor_profiles (
+                    portfolio_id, symbol, name, profile_kind, sector, theme, country,
+                    exposures_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        portfolio_id,
+                        profile.symbol,
+                        profile.name,
+                        profile.profile_kind,
+                        profile.sector,
+                        profile.theme,
+                        profile.country,
+                        json.dumps(profile.exposures.model_dump(), sort_keys=True),
+                    )
+                    for profile in evidence.profiles
+                ],
+            )
+
+    def get_factor_model(self, portfolio_id: str) -> FactorModelEvidence | None:
+        with self._connect() as connection:
+            model = connection.execute(
+                "SELECT * FROM factor_models WHERE portfolio_id = ?", (portfolio_id,)
+            ).fetchone()
+            if model is None:
+                return None
+            profiles = connection.execute(
+                """
+                SELECT * FROM factor_profiles
+                WHERE portfolio_id = ? ORDER BY profile_kind, symbol
+                """,
+                (portfolio_id,),
+            ).fetchall()
+        return FactorModelEvidence(
+            model_id=model["model_id"],
+            source_label=model["source_label"],
+            as_of_date=date.fromisoformat(model["as_of_date"]),
+            benchmark=model["benchmark"],
+            centering=model["centering"],
+            profiles=[
+                SecurityFactorProfile(
+                    symbol=row["symbol"],
+                    name=row["name"],
+                    profile_kind=row["profile_kind"],
+                    sector=row["sector"],
+                    theme=row["theme"],
+                    country=row["country"],
+                    exposures=FactorExposureVector(**json.loads(row["exposures_json"])),
+                )
+                for row in profiles
+            ],
+        )
 
     def list_portfolios(self) -> list[PortfolioRecord]:
         with self._connect() as connection:
