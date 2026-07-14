@@ -39,6 +39,12 @@ Prefer a documented browser capability that returns the first-party response bod
 
 Never inspect or copy request headers, cookies, request variables, or cURL. Do not print the response body into the conversation or tool diagnostics.
 
+### 2a. Verify range fidelity
+
+Treat the parsed response's earliest date, latest date, and observation count as the authoritative coverage evidence. A chart that visibly displays a selected range does not prove that the captured `BalanceHistory` response covers that range.
+
+If the response is shorter than the selected range, change the range again to trigger a fresh request and recapture only the response. If the discrepancy persists, record the shorter validated coverage as unavailable history; do not transcribe chart values, infer the missing period, or use balance growth as a substitute return series.
+
 If DevTools automation is unavailable, ask for a response-only `.json` file. A sanitized HAR with response content is the final fallback; use it only after confirming it excludes sensitive request data.
 
 Restore or leave DevTools according to the user's existing UI state. Finalize the controlled Chrome tab when browser work is complete.
