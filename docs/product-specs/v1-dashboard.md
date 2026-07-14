@@ -25,6 +25,11 @@ price, current value, cost basis, security type, and price date. It tolerates a
 preamble and currency formatting. Rows that cannot be safely interpreted become
 validation issues.
 
+As a temporary V1 policy, a nine-character alphanumeric CUSIP-like row with no
+parseable current value is excluded with a visible warning. Its value remains unknown
+and is never inferred or treated as zero. Other symbol-like rows with missing current
+value remain blocking errors.
+
 ### Optional monthly history CSV
 
 Required columns:

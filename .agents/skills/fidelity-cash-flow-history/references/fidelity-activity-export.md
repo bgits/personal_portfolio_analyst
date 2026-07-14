@@ -51,6 +51,7 @@ Route these to review:
 - explicit cash phrases with missing or contradictory amount signs.
 
 Exclude symbol-bearing distributions because they are normally security income or corporate actions, not investor withdrawals. Exclude purchases, sales, dividends, interest, taxes, fees, margin interest, money-market sweeps, collateral changes, and securities-lending movements from external cash flow.
+Exclude exact zero-amount activity because it cannot change a cash-flow-adjusted return; do not route mathematically inert administrative entries to review.
 
 These rules intentionally favor review over false certainty. Fidelity wording can vary by account type and transaction channel.
 

@@ -35,6 +35,31 @@ VTI,Vanguard ETF,3,$300,$250
     assert [issue.code for issue in issues] == ["duplicate_symbol_aggregated"]
 
 
+def test_fidelity_skips_trailing_summary_row_with_missing_symbol_field() -> None:
+    content = """Description,Current Value,Symbol,Cost Basis Total
+Synthetic holding,$100,AAA,$80
+Account Total,$100
+"""
+
+    holdings, issues = parse_fidelity_positions(content)
+
+    assert [holding.symbol for holding in holdings] == ["AAA"]
+    assert issues == []
+
+
+def test_fidelity_excludes_unvalued_cusip_like_position_with_warning() -> None:
+    content = """Symbol,Description,Quantity,Current Value,Cost Basis Total
+AAA,Synthetic valued holding,1,$100,$80
+SYNTH0001,Synthetic unvalued identifier,1,--,--
+"""
+
+    holdings, issues = parse_fidelity_positions(content)
+
+    assert [holding.symbol for holding in holdings] == ["AAA"]
+    assert [issue.code for issue in issues] == ["unvalued_cusip_like_position_excluded"]
+    assert issues[0].severity == "medium"
+
+
 def test_fidelity_requires_market_value_column() -> None:
     with pytest.raises(ValueError, match="market_value"):
         parse_fidelity_positions("Symbol,Description\nVTI,Vanguard ETF\n")

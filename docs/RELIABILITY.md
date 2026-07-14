@@ -5,6 +5,9 @@
 - Snapshot metrics require a positive, reconciled portfolio value.
 - Duplicate symbols are explicitly aggregated and reported.
 - Missing cost basis is unknown, never zero.
+- An unvalued nine-character CUSIP-like position may be excluded under the temporary V1
+  policy only when the exclusion is disclosed; its value is not inferred or recorded as zero.
+  Other unvalued symbol-like positions remain blocking.
 - Unsupported holdings remain visible and are excluded with a reason.
 - Performance estimates require contiguous period inputs and positive denominators.
 - Daily return histories require unique positive daily values, explicit completion of

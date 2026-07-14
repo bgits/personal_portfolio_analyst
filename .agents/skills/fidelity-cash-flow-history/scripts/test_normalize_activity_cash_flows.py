@@ -103,6 +103,18 @@ class NormalizeActivityCashFlowsTests(unittest.TestCase):
         )
         self.assertIsNone(parser.classify(record))
 
+    def test_zero_amount_activity_is_not_a_cash_flow_candidate(self) -> None:
+        record = parser.ActivityRecord(
+            0,
+            3,
+            date(2024, 1, 2),
+            "ADJUSTMENT SYNTHETIC ADMINISTRATIVE ENTRY",
+            "",
+            parser.Decimal("0"),
+            (),
+        )
+        self.assertIsNone(parser.classify(record))
+
     def test_transfer_and_delivery_require_review(self) -> None:
         transfer = parser.ActivityRecord(
             0,
