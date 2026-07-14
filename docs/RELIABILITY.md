@@ -30,11 +30,37 @@
 - The paired benchmark report is atomic. Its metric rail, calendar table, and comparative
   charts all use the validated aligned return pair and shared report interval; provider-cache
   availability alone cannot enable any comparison surface.
+- A factor-profile CSV requires unique symbols, `holding` or `completion_sleeve` profile
+  kinds, complete text classifications, and finite style exposures between -5 and +5. Its
+  model ID must use `style_factor_proxy_vN`; source and score-convention metadata cannot call
+  the output licensed, official, historical, MSCI, or Barra data. V1 allows at most 250 holding
+  rows and 25 governed `Diversified core` completion sleeves.
+- Weighted factor scores require matching holding profiles for 100% of positive portfolio
+  value and an exposure date no more than 31 calendar days from the holdings snapshot. Any
+  missing holding or stale profile rejects replacement before persistence and blocks every
+  weighted score while preserving the exact coverage and exclusion detail. Any negative-value
+  holding blocks the long-only factor capability rather than disappearing from the denominator.
+- A factor guardrail scenario requires available weighted exposure evidence and at least one
+  covered completion sleeve. Missing or stale evidence and incomplete positive-value coverage
+  block the scenario before the solver runs.
 
 ## Model labels
 
 - The current covariance model is `proxy_covariance_v1`.
 - Risk contribution and optimization results are modeled, not historical.
+- The current style-factor exposure model is `style_factor_proxy_v1`. Its ten supported
+  characteristics are beta, size, momentum, residual volatility, liquidity, value, growth,
+  quality, leverage, and dividend yield.
+- Style-factor scores are holding-weighted, approximately benchmark-centered exposure units.
+  They are not licensed MSCI Barra data, official z-scores, historical factor returns,
+  expected returns, factor premia, or factor-risk shares.
+- Factor directions and default bands are explicit. Zero is a reference point, not the
+  optimization objective; a modest intentional tilt may remain inside a policy band.
+- Sector, theme, and country summaries are current capital weights using supplied
+  classifications. Economic themes are not standardized style factors.
+- Factor-risk and specific-risk attribution remain unavailable until the evidence contract
+  contains a factor covariance matrix and security-specific risk forecasts. Governed factor
+  returns remain a separate external input.
 - The monthly history engine reports `Modified Dietz estimate`, never TWR.
 - Daily no-flow intervals report `daily valuation`; date-only external-flow intervals
   report `modified_dietz_estimate`, never exact TWR.
@@ -79,9 +105,9 @@
 - First and final calendar periods remain conservatively partial in V1 because no market-
   calendar completeness contract exists; they are shown but excluded from complete-period
   distributions and averages.
-- Sortino, Omega, rolling Sortino, time in market, Kelly, risk of ruin, and other target-,
-  exposure-, or trade-dependent outputs remain unavailable until their typed evidence
-  contracts exist.
+- Sortino, Omega, rolling Sortino, time in market, Kelly, risk of ruin, and other Performance
+  outputs dependent on target-return, exposure, or trade evidence remain unavailable until
+  their typed contracts exist.
 - Maximum-Sharpe and expected-return optimization are outside V1.
 
 ## Solver behavior
@@ -90,6 +116,19 @@
 - Targets must be long-only, sum to one, and respect destination caps.
 - Transition portfolios report one-way turnover.
 - Failed solvers do not silently fall back to plausible-looking weights.
+- The factor solver minimizes one-way turnover over covered current holdings and supplied
+  completion sleeves. It applies direct-security or fund/sleeve caps, whitespace- and
+  case-normalized direct-stock sector and theme caps, a diversified-core minimum, factor bands,
+  and a one-way turnover budget.
+- Existing holdings marked unsupported by portfolio analytics remain fixed at current weight
+  in a factor scenario. Every factor scenario is post-validated for normalization, nonnegative
+  weights, destination bounds, factor bands, sector and theme caps, core minimum, and turnover.
+- An infeasible solve or any post-solve violation returns no target weights and no target
+  factor projection.
+- Estimated factor-scenario gains use aggregate cost basis proportionally on modeled sales,
+  floor losses at zero, report basis coverage, and become unavailable when any modeled sale
+  lacks basis. They omit lots, holding periods, spreads, liquidity, and product selection and
+  are not tax-aware.
 
 ## Operational behavior
 
@@ -99,6 +138,8 @@
 - Every imported portfolio receives a stable identifier and source label.
 - Codex-led imports are recalculated at the API boundary rather than trusting a precomputed
   return file.
+- Factor uploads are validated and normalized at the API boundary. The raw CSV is discarded;
+  normalized model lineage and profile rows are replaced atomically in SQLite.
 - Tiingo refresh runs at startup, after reviewed imports, or through an explicit mutation.
   Dashboard GET requests never call the provider. Provider, credential, quota, payload, and
   coverage failures leave the benchmark unavailable without blocking the dashboard.

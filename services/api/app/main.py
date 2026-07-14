@@ -19,21 +19,31 @@ from portfolio_analyst import (
     cash_flow_candidate_id,
     parse_cash_flow_evidence_files,
     parse_daily_account_values,
+    parse_factor_profiles,
     parse_fidelity_balance_history,
     parse_fidelity_position_files,
     parse_fidelity_positions,
     parse_monthly_history,
 )
+from portfolio_analyst.analysis.factors import analyze_factor_model, optimize_factor_transition
 from portfolio_analyst.ingest.fidelity_activity import CashFlowResolution
 from portfolio_analyst.types import (
     BenchmarkSeries,
     DailyReturnSeries,
     DashboardData,
+    FactorPolicy,
+    FactorTransitionResult,
     PortfolioRecord,
 )
 from pydantic import BaseModel
 
-from app.demo import demo_daily_returns, demo_history, demo_holdings, demo_issues
+from app.demo import (
+    demo_daily_returns,
+    demo_factor_model,
+    demo_history,
+    demo_holdings,
+    demo_issues,
+)
 from app.market_data.benchmarks import (
     BenchmarkConfig,
     BenchmarkSyncResult,
@@ -72,7 +82,7 @@ class CashFlowReviewPreview(BaseModel):
 async def lifespan(_: FastAPI):
     repository.ensure_schema()
     if not repository.list_portfolios():
-        repository.create_portfolio(
+        record = repository.create_portfolio(
             "Illustrative growth portfolio",
             "Synthetic demo",
             date(2026, 7, 10),
@@ -82,6 +92,11 @@ async def lifespan(_: FastAPI):
             daily_returns=demo_daily_returns(),
             is_demo=True,
         )
+        repository.replace_factor_model(record.id, demo_factor_model())
+    else:
+        for portfolio in repository.list_portfolios():
+            if portfolio.is_demo and repository.get_factor_model(portfolio.id) is None:
+                repository.replace_factor_model(portfolio.id, demo_factor_model())
     await asyncio.to_thread(_sync_benchmark, False)
     yield
 
@@ -158,6 +173,7 @@ def _dashboard(portfolio_id: str) -> DashboardData:
         repository.get_issues(portfolio_id),
         daily_returns,
         benchmark,
+        repository.get_factor_model(portfolio_id),
     )
 
 
@@ -169,6 +185,62 @@ def dashboard(portfolio_id: str) -> DashboardData:
 @app.post("/api/benchmarks/refresh", response_model=BenchmarkSyncResult)
 async def refresh_benchmark() -> BenchmarkSyncResult:
     return await asyncio.to_thread(_sync_benchmark, True)
+
+
+@app.post("/api/portfolios/{portfolio_id}/factor-model", response_model=DashboardData)
+async def import_factor_model(
+    portfolio_id: str,
+    profile_file: Annotated[UploadFile, File()],
+    source_label: Annotated[str, Form(min_length=1, max_length=200)],
+    as_of_date: Annotated[date, Form()],
+    benchmark: Annotated[str, Form(min_length=1, max_length=200)],
+    centering: Annotated[str, Form(min_length=1, max_length=300)],
+    model_id: Annotated[str, Form(min_length=1, max_length=100)] = "style_factor_proxy_v1",
+) -> DashboardData:
+    if repository.get_portfolio(portfolio_id) is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    content = await _read_csv(profile_file, "Factor profile")
+    try:
+        evidence = parse_factor_profiles(
+            content,
+            model_id=model_id,
+            source_label=source_label,
+            as_of_date=as_of_date,
+            benchmark=benchmark,
+            centering=centering,
+        )
+        portfolio = repository.get_portfolio(portfolio_id)
+        if portfolio is None:
+            raise HTTPException(status_code=404, detail="Portfolio not found")
+        validation = analyze_factor_model(
+            portfolio.snapshot_date,
+            repository.get_holdings(portfolio_id),
+            evidence,
+        )
+        if not validation.available:
+            missing = ", ".join(item.symbol for item in validation.exclusions)
+            suffix = f" Missing profiles: {missing}." if missing else ""
+            raise HTTPException(status_code=422, detail=validation.detail + suffix)
+        repository.replace_factor_model(portfolio_id, evidence)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _dashboard(portfolio_id)
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/factor-rebalance",
+    response_model=FactorTransitionResult,
+)
+def factor_rebalance(portfolio_id: str, policy: FactorPolicy) -> FactorTransitionResult:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    return optimize_factor_transition(
+        portfolio.snapshot_date,
+        repository.get_holdings(portfolio_id),
+        repository.get_factor_model(portfolio_id),
+        policy,
+    )
 
 
 @app.post("/api/portfolios/import", response_model=DashboardData)
@@ -497,6 +569,10 @@ def methodology() -> dict[str, object]:
         "benchmark": (
             "Configured Tiingo adjusted-close ETF proxy, aligned backward to reviewed "
             "portfolio valuation dates from a normalized local cache."
+        ),
+        "factor_model": (
+            "Versioned security-level style-factor proxy exposures. Weighted scores are not "
+            "licensed MSCI Barra output, official z-scores, expected returns, or risk attribution."
         ),
         "excluded": ["maximum Sharpe", "trade execution", "tax-lot optimization", "verified TWR"],
     }

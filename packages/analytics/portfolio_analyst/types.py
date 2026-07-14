@@ -23,6 +23,40 @@ TearSheetMetricStatus = Literal[
     "missing_target",
     "not_derivable",
 ]
+FactorKey = Literal[
+    "beta",
+    "size",
+    "momentum",
+    "residual_volatility",
+    "liquidity",
+    "value",
+    "growth",
+    "quality",
+    "leverage",
+    "dividend_yield",
+]
+FactorProfileKind = Literal["holding", "completion_sleeve"]
+FactorBandStatus = Literal["inside_band", "above_band", "below_band"]
+FactorGate = Literal[
+    "ready",
+    "missing_evidence",
+    "incomplete_coverage",
+    "stale_evidence",
+    "long_only_scope",
+    "invalid_portfolio",
+]
+FACTOR_KEYS: tuple[FactorKey, ...] = (
+    "beta",
+    "size",
+    "momentum",
+    "residual_volatility",
+    "liquidity",
+    "value",
+    "growth",
+    "quality",
+    "leverage",
+    "dividend_yield",
+)
 
 
 class Holding(BaseModel):
@@ -134,6 +168,158 @@ class OptimizationResult(BaseModel):
     solver_success: bool
     solver_message: str
     target_weights: list[WeightTarget]
+
+
+class FactorExposureVector(BaseModel):
+    beta: float
+    size: float
+    momentum: float
+    residual_volatility: float
+    liquidity: float
+    value: float
+    growth: float
+    quality: float
+    leverage: float
+    dividend_yield: float
+
+
+class SecurityFactorProfile(BaseModel):
+    symbol: str
+    name: str
+    profile_kind: FactorProfileKind
+    sector: str
+    theme: str
+    country: str
+    exposures: FactorExposureVector
+
+
+class FactorModelEvidence(BaseModel):
+    model_id: str
+    source_label: str
+    as_of_date: date
+    benchmark: str
+    centering: str
+    profiles: list[SecurityFactorProfile]
+
+
+class FactorBand(BaseModel):
+    key: FactorKey
+    label: str
+    direction: str
+    lower_bound: float = Field(ge=-5, le=5)
+    upper_bound: float = Field(ge=-5, le=5)
+
+
+class FactorDriver(BaseModel):
+    symbol: str
+    name: str
+    portfolio_weight: float
+    security_exposure: float
+    contribution: float
+
+
+class FactorExposure(BaseModel):
+    key: FactorKey
+    label: str
+    direction: str
+    score: float
+    lower_bound: float
+    upper_bound: float
+    status: FactorBandStatus
+    positive_drivers: list[FactorDriver] = Field(default_factory=list)
+    negative_drivers: list[FactorDriver] = Field(default_factory=list)
+
+
+class FactorGroupExposure(BaseModel):
+    label: str
+    weight: float
+
+
+class FactorExclusion(BaseModel):
+    symbol: str
+    name: str
+    weight: float
+    reason: str
+
+
+class FactorPolicy(BaseModel):
+    label: str = "Illustrative policy bands"
+    max_position_weight: float = Field(default=0.05, gt=0, le=1)
+    max_sector_weight: float = Field(default=0.20, gt=0, le=1)
+    max_theme_weight: float = Field(default=0.15, gt=0, le=1)
+    min_completion_weight: float = Field(default=0.25, ge=0, le=1)
+    max_completion_sleeve_weight: float = Field(default=0.25, gt=0, le=1)
+    turnover_limit: float = Field(default=0.50, gt=0, le=1)
+    factor_bands: list[FactorBand] = Field(default_factory=list)
+
+
+class FactorAnalysis(BaseModel):
+    available: bool
+    gate: FactorGate
+    model_id: str
+    methodology: str
+    detail: str
+    source_label: str
+    as_of_date: date | None = None
+    benchmark: str
+    centering: str
+    coverage: float
+    profile_count: int = 0
+    completion_sleeves: int = 0
+    exposures: list[FactorExposure] = Field(default_factory=list)
+    sectors: list[FactorGroupExposure] = Field(default_factory=list)
+    themes: list[FactorGroupExposure] = Field(default_factory=list)
+    countries: list[FactorGroupExposure] = Field(default_factory=list)
+    exclusions: list[FactorExclusion] = Field(default_factory=list)
+    risk_attribution_available: bool = False
+    risk_attribution_detail: str
+    default_policy: FactorPolicy
+
+
+class FactorWeightTarget(BaseModel):
+    symbol: str
+    name: str
+    profile_kind: FactorProfileKind
+    current_weight: float
+    target_weight: float
+    change_weight: float
+    change_value: float
+    estimated_gain: float | None
+
+
+class FactorScenarioExposure(BaseModel):
+    key: FactorKey
+    label: str
+    current_score: float
+    target_score: float
+    lower_bound: float
+    upper_bound: float
+    status: FactorBandStatus
+
+
+class FactorConstraintCheck(BaseModel):
+    key: str
+    label: str
+    target_value: float
+    limit: float
+    relation: Literal["at_most", "at_least"]
+    passed: bool
+
+
+class FactorTransitionResult(BaseModel):
+    available: bool
+    solver_success: bool
+    solver_message: str
+    policy: FactorPolicy
+    turnover: float = 0.0
+    estimated_sales: float = 0.0
+    estimated_gain: float | None = None
+    gain_estimate_coverage: float = 0.0
+    target_weights: list[FactorWeightTarget] = Field(default_factory=list)
+    exposures: list[FactorScenarioExposure] = Field(default_factory=list)
+    constraint_checks: list[FactorConstraintCheck] = Field(default_factory=list)
+    fixed_symbols: list[str] = Field(default_factory=list)
+    remaining_violations: list[str] = Field(default_factory=list)
 
 
 class PerformancePoint(BaseModel):
@@ -360,6 +546,7 @@ class DashboardData(BaseModel):
     holdings: list[HoldingMetric]
     allocation: list[AllocationSlice]
     optimizations: list[OptimizationResult]
+    factor_analysis: FactorAnalysis
     performance: PerformanceSummary
     daily_returns: DailyReturnSeries
     benchmark: BenchmarkSeries

@@ -6,7 +6,9 @@ A user can either ask Codex to collect and validate Fidelity evidence or manuall
 a Fidelity BalanceHistory response and upload the other two reviewed evidence files, then reach a trustworthy, visually clear
 portfolio overview with cash-flow-reviewed daily returns. A legacy positions/monthly-history
 API remains available for snapshot-only integrations, but it is not the dashboard's primary
-manual setup path.
+manual setup path. A separately attached, versioned style-factor profile can enable weighted
+factor exposure and constrained rebalance guardrails without changing the portfolio's return
+evidence status.
 
 ## Supported V1 accounts and holdings
 
@@ -98,6 +100,40 @@ Provider refresh happens at application startup, after a successful reviewed imp
 through the explicit refresh harness/API. Dashboard reads use only the normalized cache and
 remain available when Tiingo is unavailable.
 
+### Versioned style-factor profile
+
+The Factors view accepts one normalized CSV prepared by Codex, an analyst, or a governed
+provider. Each current-security row uses `profile_kind=holding`; optional scenario destinations
+use `profile_kind=completion_sleeve`. Required columns are:
+
+`symbol, name, profile_kind, sector, theme, country, beta, size, momentum,`
+`residual_volatility, liquidity, value, growth, quality, leverage, dividend_yield`
+
+The evidence state links a visibly synthetic CSV template with the exact import schema.
+
+The attachment also requires a model ID, source label, exposure date, centering benchmark,
+and score convention. Model IDs use `style_factor_proxy_vN`; source and score-convention text
+cannot label the proxy licensed, official, historical, MSCI, or Barra output. Symbols must be
+unique, text classifications must be present, and factor values must be finite between -5 and
++5. V1 accepts up to 250 holding rows and 25 completion sleeves. Completion sleeves use
+`Diversified core` for both sector and theme so a concentrated candidate cannot evade caps.
+
+Weighted scores are enabled only when the evidence date is no more than 31 calendar days from
+the holdings snapshot and matching holding profiles cover 100% of positive portfolio value.
+Missing holdings reject the normalized replacement and block all weighted scores. Any
+negative-value position blocks this long-only capability. Sector, theme, and country summaries
+are case-normalized security-level classifications, not fund look-through. Factor-risk and
+specific-risk attribution remain unavailable because this contract contains neither a factor
+covariance matrix nor security-specific risk forecasts.
+
+The raw CSV is parsed in memory and discarded. After portfolio-specific coverage and freshness
+validation, the API atomically replaces normalized model lineage and normalized profiles so
+subsequent dashboard reads and factor scenarios remain deterministic. A factor scenario
+additionally requires at least one covered completion sleeve. It minimizes one-way turnover
+subject to editable long-only direct-security, fund/sleeve, direct-sector, direct-theme,
+diversified-core, turnover, and factor-band constraints. It emits no target portfolio when the
+solver fails or post-solve validation finds a violation.
+
 ### Benchmark-comparison tear sheet
 
 When the configured benchmark passes the complete alignment gate, Performance becomes a
@@ -128,6 +164,9 @@ gates.
 |---|---|
 | Allocation and concentration | Valid positions and positive total value |
 | Proxy risk and transitions | Supported positive-value holdings |
+| Weighted style-factor exposure | Versioned factor profiles covering 100% of positive value and dated within 31 calendar days of the holdings snapshot |
+| Factor guardrail transition | Available weighted factor exposure, at least one covered completion sleeve, valid policy constraints, and a post-validated feasible solve |
+| Factor-risk attribution | Not implemented; requires factor covariance and security-specific risk forecasts |
 | Performance estimate | Valid contiguous monthly history |
 | Daily return history | Valid daily values, completed flow review, and no blocking issues |
 | Strategy tear sheet | Complete reviewed daily return history |
@@ -139,6 +178,7 @@ gates.
 
 - Overview
 - Risk
+- Factors
 - Rebalance Lab
 - Performance
 - Data & Methodology
@@ -149,6 +189,7 @@ gates.
 - Trading or order generation
 - Maximum-Sharpe optimization
 - Licensed Barra claims
+- Factor-risk attribution without factor covariance and security-specific risk
 - Public multi-tenant hosting
 - Tax advice or personalized investment advice
 
@@ -161,9 +202,15 @@ gates.
   family metrics visibly disclose the fixed 4.00% annual effective risk-free assumption;
   paired metric rails and comparative charts appear only with completely aligned Tiingo
   proxy evidence; comparison windows are labeled as observations; target-return-, trade-,
-  exposure-, Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent outputs remain unavailable.
+  exposure-, Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent Performance outputs remain
+  unavailable.
 - Paired calendar rows contain only the shared report interval, mark partial years, and
   never fill a benchmark value from a future provider observation.
 - Risk targets are long-only and sum to one within numerical tolerance.
+- Weighted factor scores appear only with fresh, complete positive-value coverage and remain
+  labeled as unlicensed style-factor proxy exposures rather than historical returns, expected
+  returns, official z-scores, or factor-risk shares.
+- Factor guardrail targets are long-only, sum to one, satisfy every submitted cap, core
+  minimum, turnover limit, and factor band, and disappear entirely when the solver fails.
 - Performance never appears when history validation fails.
 - The complete repository passes `make check`.

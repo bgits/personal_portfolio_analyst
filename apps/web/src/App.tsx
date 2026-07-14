@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchDashboard, fetchPortfolios, importFidelityEvidence, previewFidelityCashFlows } from "./api";
 import { CapabilityStrip } from "./components/CapabilityStrip";
 import { PositionInspector } from "./components/PositionInspector";
 import { Shell } from "./components/Shell";
 import { UploadDialog } from "./components/UploadDialog";
 import { DataPage } from "./pages/DataPage";
+import { FactorPage } from "./pages/FactorPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PerformancePage } from "./pages/PerformancePage";
 import { RebalancePage } from "./pages/RebalancePage";
@@ -22,15 +23,40 @@ export default function App() {
   const [selectedHolding, setSelectedHolding] = useState<HoldingMetric | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loadingError, setLoadingError] = useState<string | null>(null);
+  const dashboardRequest = useRef(0);
+  const selectedIdRef = useRef("");
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
 
   const loadDashboard = useCallback(async (id: string) => {
+    const request = ++dashboardRequest.current;
+    setDashboard(undefined);
     setLoadingError(null);
     try {
-      setDashboard(await fetchDashboard(id));
+      const next = await fetchDashboard(id);
+      if (request === dashboardRequest.current && next.portfolio.id === selectedIdRef.current) {
+        setDashboard(next);
+      }
     } catch (error) {
-      setLoadingError(error instanceof Error ? error.message : "Could not load portfolio");
+      if (request === dashboardRequest.current) {
+        setLoadingError(error instanceof Error ? error.message : "Could not load portfolio");
+      }
     }
   }, []);
+
+  const acceptDashboard = useCallback((next: DashboardData) => {
+    if (next.portfolio.id === selectedIdRef.current) setDashboard(next);
+  }, []);
+
+  function handlePortfolioChange(id: string) {
+    dashboardRequest.current += 1;
+    selectedIdRef.current = id;
+    setDashboard(undefined);
+    setSelectedHolding(null);
+    setSelectedId(id);
+  }
 
   useEffect(() => {
     void fetchPortfolios()
@@ -63,6 +89,8 @@ export default function App() {
         cashFlowResolutions,
       );
       const items = await fetchPortfolios();
+      dashboardRequest.current += 1;
+      selectedIdRef.current = imported.portfolio.id;
       setPortfolios(items);
       setSelectedId(imported.portfolio.id);
       setDashboard(imported);
@@ -81,7 +109,7 @@ export default function App() {
       onPageChange={setPage}
       portfolios={portfolios}
       selectedId={selectedId}
-      onPortfolioChange={setSelectedId}
+      onPortfolioChange={handlePortfolioChange}
       onUpload={() => setUploadOpen(true)}
       onRefresh={() => selectedId && loadDashboard(selectedId)}
       mobileOpen={mobileOpen}
@@ -94,6 +122,7 @@ export default function App() {
           <CapabilityStrip capabilities={dashboard.capabilities} />
           {page === "overview" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} />}
           {page === "risk" && <RiskPage data={dashboard} />}
+          {page === "factors" && <FactorPage data={dashboard} onData={acceptDashboard} />}
           {page === "rebalance" && <RebalancePage data={dashboard} />}
           {page === "performance" && <PerformancePage data={dashboard} onUpload={() => setUploadOpen(true)} />}
           {page === "data" && <DataPage data={dashboard} />}

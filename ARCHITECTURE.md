@@ -3,9 +3,9 @@
 ## System shape
 
 Portfolio Analyst is a local-first, upload-driven web application. The browser
-talks to a FastAPI service. The service parses Fidelity exports at a typed
-boundary, stores normalized records in SQLite, calls a deterministic analytics
-package, and returns a dashboard projection.
+talks to a FastAPI service. The service parses Fidelity and normalized factor
+evidence at typed boundaries, stores normalized records in SQLite, calls a
+deterministic analytics package, and returns a dashboard projection.
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,8 @@ flowchart LR
     HISTORY["Optional monthly history CSV"] --> INGEST
     DAILY --> INGEST
     FLOWS --> INGEST
+    FACTORCSV["Normalized style-factor CSV plus lineage"] --> FACTORINGEST["Typed factor-profile boundary"]
+    FACTORINGEST --> QUALITY
     TIINGO["Tiingo EOD API"] --> PROVIDER["Server-side benchmark adapter"]
     PROVIDER --> MARKET["Normalized benchmark cache"]
     INGEST --> QUALITY["Validation and capability gates"]
@@ -56,6 +58,11 @@ The structural rule is checked by `scripts/check_architecture.py`.
 - The V1 benchmark cache stores only normalized Tiingo symbol, provider, price date,
   adjusted close, and fetch timestamp fields in SQLite. Raw provider responses and API
   credentials are never persisted there.
+- A factor attachment is parsed and portfolio-validated before storage. Only evidence that
+  passes lineage, long-only, complete-coverage, freshness, and sleeve-governance gates
+  atomically replaces the normalized model ID, source, date, benchmark, score convention,
+  classifications, and security or completion-sleeve vectors in SQLite. The source CSV is
+  discarded.
 - Large future market histories belong in partitioned Parquet files, queried by
   the analytics layer through a provider adapter.
 - Database access is centralized in the API process and uses short transactions.
@@ -68,6 +75,12 @@ Every dashboard metric belongs to a capability tier:
 
 - Snapshot: allocation, valuation, and concentration
 - Proxy risk: modeled covariance, risk contribution, and risk-first transitions
+- Weighted factor exposure: current capital weights applied to a fresh, complete,
+  versioned security-level style-factor profile
+- Factor guardrail transition: a post-validated least-change target over covered current
+  holdings and supplied completion sleeves
+- Factor-risk attribution: reserved for a future factor covariance matrix and
+  security-specific risk forecasts
 - Performance estimate: Modified Dietz results from statement-period inputs
 - Daily return history: cash-flow-reviewed daily valuation returns, with daily
   Modified Dietz estimates on date-only external-flow intervals
@@ -79,6 +92,12 @@ Every dashboard metric belongs to a capability tier:
 The UI renders unavailable capabilities as unavailable. It does not manufacture
 fallback numbers.
 
+The style-factor contract is deliberately separate from the Tiingo benchmark contract and
+from any future governed factor-return source. It provides cross-sectional exposure inputs,
+not historical factor returns, expected returns, or a provider risk model. Analytics receives
+typed factor evidence and policy inputs and remains independent of CSV, HTTP, FastAPI, and
+SQLite concerns.
+
 ## Runtime
 
 - Development: Vite on port 5173 proxies API requests to FastAPI on port 8000.
@@ -86,4 +105,6 @@ fallback numbers.
 - Health: `GET /api/health`
 - Benchmark refresh: API startup, successful reviewed import, `make benchmark-sync`, or
   `POST /api/benchmarks/refresh`; dashboard GET requests are cache-only.
+- Factor evidence attachment: `POST /api/portfolios/{portfolio_id}/factor-model`
+- Factor guardrail scenario: `POST /api/portfolios/{portfolio_id}/factor-rebalance`
 - API contract: FastAPI OpenAPI document at `/docs` in development.
