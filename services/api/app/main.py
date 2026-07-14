@@ -166,15 +166,16 @@ def _blocked_daily_import(series: DailyReturnSeries) -> dict[str, object]:
     }
 
 
-@app.post("/api/portfolios/import/codex", response_model=DashboardData)
-async def import_portfolio_from_codex(
-    name: Annotated[str, Form(min_length=1, max_length=100)],
-    positions_file: Annotated[UploadFile, File()],
-    account_values_file: Annotated[UploadFile, File()],
-    cash_flows_file: Annotated[UploadFile, File()],
-    flow_review_complete: Annotated[bool, Form()] = False,
-    default_flow_weight: Annotated[str, Form()] = "0.5",
-    max_calendar_gap_days: Annotated[int, Form(ge=1, le=31)] = 4,
+async def _import_reviewed_fidelity_evidence(
+    *,
+    name: str,
+    positions_file: UploadFile,
+    account_values_file: UploadFile,
+    cash_flows_file: UploadFile,
+    flow_review_complete: bool,
+    default_flow_weight: str,
+    max_calendar_gap_days: int,
+    source_label: str,
 ) -> DashboardData:
     positions_content = await _read_csv(positions_file, "Positions")
     account_values_content = await _read_csv(account_values_file, "Account values")
@@ -201,7 +202,7 @@ async def import_portfolio_from_codex(
     dated_prices = [item.price_as_of for item in holdings if item.price_as_of]
     record = repository.create_portfolio(
         name=name,
-        source_label="Fidelity via Codex · reviewed daily evidence",
+        source_label=source_label,
         snapshot_date=max(dated_prices, default=date.today()),
         holdings=holdings,
         history=[],
@@ -209,6 +210,50 @@ async def import_portfolio_from_codex(
         daily_returns=daily_returns,
     )
     return _dashboard(record.id)
+
+
+@app.post("/api/portfolios/import/codex", response_model=DashboardData)
+async def import_portfolio_from_codex(
+    name: Annotated[str, Form(min_length=1, max_length=100)],
+    positions_file: Annotated[UploadFile, File()],
+    account_values_file: Annotated[UploadFile, File()],
+    cash_flows_file: Annotated[UploadFile, File()],
+    flow_review_complete: Annotated[bool, Form()] = False,
+    default_flow_weight: Annotated[str, Form()] = "0.5",
+    max_calendar_gap_days: Annotated[int, Form(ge=1, le=31)] = 4,
+) -> DashboardData:
+    return await _import_reviewed_fidelity_evidence(
+        name=name,
+        positions_file=positions_file,
+        account_values_file=account_values_file,
+        cash_flows_file=cash_flows_file,
+        flow_review_complete=flow_review_complete,
+        default_flow_weight=default_flow_weight,
+        max_calendar_gap_days=max_calendar_gap_days,
+        source_label="Fidelity via Codex · reviewed daily evidence",
+    )
+
+
+@app.post("/api/portfolios/import/fidelity-evidence", response_model=DashboardData)
+async def import_portfolio_from_manual_evidence(
+    name: Annotated[str, Form(min_length=1, max_length=100)],
+    positions_file: Annotated[UploadFile, File()],
+    account_values_file: Annotated[UploadFile, File()],
+    cash_flows_file: Annotated[UploadFile, File()],
+    flow_review_complete: Annotated[bool, Form()] = False,
+    default_flow_weight: Annotated[str, Form()] = "0.5",
+    max_calendar_gap_days: Annotated[int, Form(ge=1, le=31)] = 4,
+) -> DashboardData:
+    return await _import_reviewed_fidelity_evidence(
+        name=name,
+        positions_file=positions_file,
+        account_values_file=account_values_file,
+        cash_flows_file=cash_flows_file,
+        flow_review_complete=flow_review_complete,
+        default_flow_weight=default_flow_weight,
+        max_calendar_gap_days=max_calendar_gap_days,
+        source_label="Fidelity manual upload · reviewed daily evidence",
+    )
 
 
 @app.get("/api/portfolios/{portfolio_id}/holdings.csv")

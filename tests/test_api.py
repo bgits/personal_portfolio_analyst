@@ -139,3 +139,40 @@ def test_codex_import_is_atomic_when_flow_review_is_unconfirmed(tmp_path, monkey
     assert response.json()["detail"]["issue_counts"] == {"flow_review_not_confirmed": 1}
     assert len(portfolios.json()) == 1
     assert portfolios.json()[0]["is_demo"] is True
+
+
+def test_manual_evidence_import_persists_validated_daily_returns(tmp_path, monkeypatch) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+
+    with TestClient(api_main.app) as client:
+        positions_content = (ROOT / "fixtures/fidelity_positions_sample.csv").read_bytes()
+        imported = client.post(
+            "/api/portfolios/import/fidelity-evidence",
+            data={"name": "Manual fixture", "flow_review_complete": "true"},
+            files={
+                "positions_file": ("positions.csv", positions_content, "text/csv"),
+                "account_values_file": (
+                    "account-values.csv",
+                    b"date,account_value\n2026-07-09,100\n2026-07-10,101\n",
+                    "text/csv",
+                ),
+                "cash_flows_file": (
+                    "cash-flows.csv",
+                    b"date,flow_amount,direction,status\n",
+                    "text/csv",
+                ),
+            },
+        )
+
+        assert imported.status_code == 200, imported.text
+        payload = imported.json()
+        assert payload["portfolio"]["source_label"] == (
+            "Fidelity manual upload · reviewed daily evidence"
+        )
+        assert payload["daily_returns"]["available"] is True
+        assert payload["daily_returns"]["return_observations"] == 1
+
+        reloaded = client.get(f"/api/portfolios/{payload['portfolio']['id']}/dashboard")
+        assert reloaded.status_code == 200
+        assert reloaded.json()["daily_returns"] == payload["daily_returns"]

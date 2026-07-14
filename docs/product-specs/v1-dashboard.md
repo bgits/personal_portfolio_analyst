@@ -3,9 +3,10 @@
 ## Outcome
 
 A user can either ask Codex to collect and validate Fidelity evidence or manually upload
-a supported positions export, then reach a trustworthy, visually clear portfolio overview.
-The Codex-led path can attach cash-flow-reviewed daily returns; optional manual monthly
-history unlocks a separately labeled performance estimate.
+the same three-part reviewed evidence bundle, then reach a trustworthy, visually clear
+portfolio overview with cash-flow-reviewed daily returns. A legacy positions/monthly-history
+API remains available for snapshot-only integrations, but it is not the dashboard's primary
+manual setup path.
 
 ## Supported V1 accounts and holdings
 
@@ -30,7 +31,7 @@ parseable current value is excluded with a visible warning. Its value remains un
 and is never inferred or treated as zero. Other symbol-like rows with missing current
 value remain blocking errors.
 
-### Optional monthly history CSV
+### Legacy optional monthly history CSV
 
 Required columns:
 
@@ -40,13 +41,16 @@ Optional columns:
 
 `fees, benchmark_return`
 
-History produces Modified Dietz estimates. It does not claim exact TWR.
+History produces Modified Dietz estimates. It does not claim exact TWR. This input remains
+supported by the legacy `POST /api/portfolios/import` boundary but is not interchangeable
+with the three files required for reviewed daily returns.
 
-### Codex-led daily-return setup
+### Reviewed daily-return setup
 
-Codex uses the repo-scoped Fidelity positions, BalanceHistory, and activity skills to
-produce three private inputs. The local import harness accepts a current positions CSV and
-a validated daily account-value CSV with:
+Codex can use the repo-scoped Fidelity positions, BalanceHistory, and activity skills to
+produce three private inputs. A user who already has those prepared artifacts can upload
+them through the manual setup tab. Both paths accept a current positions CSV and a validated
+daily account-value CSV with:
 
 `date, account_value`
 
@@ -60,11 +64,11 @@ the complete activity period has been reviewed. No-flow dates use daily valuatio
 returns. Dated external flows use a daily Modified Dietz estimate unless valuations
 immediately around the flow are available.
 
-The guarded `make codex-import` target sends the three files to the localhost API. The API
-parses them in memory, recalculates the series, rejects any blocking issue atomically, and
-persists normalized holdings plus the validated derived daily series. The dashboard setup
-dialog provides a deterministic Codex prompt; manual upload remains a snapshot/monthly-
-estimate fallback.
+The guarded `make codex-import` target and the dashboard's manual setup form send the same
+three files to localhost API boundaries. The API parses them in memory, recalculates the
+series, rejects any blocking issue atomically, and persists normalized holdings plus the
+validated derived daily series. Raw uploads are discarded. Manual setup requires the same
+explicit complete-flow-review attestation as the Codex harness.
 
 ## Capability gates
 

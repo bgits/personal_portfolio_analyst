@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchDashboard, fetchPortfolios, importPortfolio } from "./api";
+import { fetchDashboard, fetchPortfolios, importFidelityEvidence } from "./api";
 import { CapabilityStrip } from "./components/CapabilityStrip";
 import { PositionInspector } from "./components/PositionInspector";
 import { Shell } from "./components/Shell";
@@ -45,11 +45,16 @@ export default function App() {
     if (selectedId) void loadDashboard(selectedId);
   }, [loadDashboard, selectedId]);
 
-  async function handleImport(name: string, positions: File, history?: File) {
+  async function handleImport(
+    name: string,
+    positions: File,
+    accountValues: File,
+    cashFlows: File,
+  ) {
     setUploadBusy(true);
     setUploadError(null);
     try {
-      const imported = await importPortfolio(name, positions, history);
+      const imported = await importFidelityEvidence(name, positions, accountValues, cashFlows);
       const items = await fetchPortfolios();
       setPortfolios(items);
       setSelectedId(imported.portfolio.id);
