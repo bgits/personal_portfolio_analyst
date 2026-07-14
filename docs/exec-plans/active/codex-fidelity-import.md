@@ -59,7 +59,8 @@ Authenticated Fidelity tab
 - [x] Make manual BalanceHistory paste plus two-file upload the recommended default setup
   path while retaining the Codex workflow as the guided evidence-collection option.
 - [x] Add accessible, skill-aligned acquisition help for all three manual evidence inputs.
-- [x] Support click-to-browse and desktop drag-and-drop for both manual CSV inputs.
+- [x] Support multi-select browsing, multi-file drag-and-drop, and individual removal for
+  both manual CSV collections.
 - [x] Render daily return evidence, methodology, coverage, volatility, and drawdown in the
   Performance and Data & Methodology views.
 - [x] Add synthetic skill, API, repository, analytics, and frontend coverage.
@@ -78,10 +79,11 @@ Authenticated Fidelity tab
   Modified Dietz estimates and never labels either as verified TWR.
 - The account setup dialog defaults to the recommended manual path, with pasted
   BalanceHistory response JSON as step one, followed by positions and reviewed cash-flow
-  CSVs. Both CSV cards accept click selection or a single desktop file drop and reject
-  non-CSV files inline. Each input exposes hover and keyboard-focus guidance for obtaining
-  the matching evidence from Fidelity. The Codex tab remains available with its evidence
-  steps and copyable deterministic prompt.
+  CSV collections. Both CSV cards accept multiple files through browsing or desktop drop,
+  show every selected filename, allow individual removal, and reject non-CSV files inline.
+  Each input exposes hover and keyboard-focus guidance for obtaining the matching evidence
+  from Fidelity. The Codex tab remains available with its evidence steps and copyable
+  deterministic prompt.
 - All committed financial data is synthetic and `make check` passes.
 
 ## Decision log
@@ -143,8 +145,11 @@ Authenticated Fidelity tab
   grounded in the repository Fidelity skills and exposes the same guidance on keyboard focus.
 - 2026-07-14: Increased tooltip readability and moved the floating surfaces outside the
   scrollable dialog so desktop help opens beside, rather than over, the import controls.
-- 2026-07-14: Added single-file drag-and-drop to the Positions and reviewed cash-flow CSV
-  cards, including drag-over feedback, filename confirmation, and non-CSV rejection.
+- 2026-07-14: Added drag-and-drop to the Positions and reviewed cash-flow CSV cards,
+  including drag-over feedback, filename confirmation, and non-CSV rejection.
+- 2026-07-14: Extended both cards and the manual API boundary to accept multiple CSVs.
+  Selected files render as individually removable rows; every file is parsed in memory and
+  the normalized results are merged only after all inputs pass validation.
 
 ## Validation commands
 

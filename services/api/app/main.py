@@ -13,9 +13,10 @@ from fastapi.staticfiles import StaticFiles
 from portfolio_analyst import (
     build_dashboard,
     calculate_daily_return_series,
-    parse_cash_flow_candidates,
+    parse_cash_flow_candidate_files,
     parse_daily_account_values,
     parse_fidelity_balance_history,
+    parse_fidelity_position_files,
     parse_fidelity_positions,
     parse_monthly_history,
 )
@@ -27,6 +28,8 @@ from app.repo import PortfolioRepository
 ROOT = Path(__file__).resolve().parents[3]
 WEB_DIST = ROOT / "apps/web/dist"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_EVIDENCE_FILES = 20
+MAX_EVIDENCE_TOTAL_BYTES = 50 * 1024 * 1024
 repository = PortfolioRepository()
 
 
@@ -144,6 +147,43 @@ async def _read_csv(upload: UploadFile, label: str) -> str:
         raise HTTPException(status_code=422, detail=f"{label} must be UTF-8 text") from exc
 
 
+async def _read_csv_files(uploads: list[UploadFile], label: str) -> list[str]:
+    if not uploads:
+        raise HTTPException(status_code=400, detail=f"At least one {label} CSV is required")
+    if len(uploads) > MAX_EVIDENCE_FILES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{label} accepts at most {MAX_EVIDENCE_FILES} CSV files",
+        )
+
+    contents: list[str] = []
+    total_bytes = 0
+    for file_number, upload in enumerate(uploads, start=1):
+        if not upload.filename or not upload.filename.lower().endswith(".csv"):
+            raise HTTPException(
+                status_code=400, detail=f"{label} file {file_number} must be a CSV file"
+            )
+        content = await upload.read(MAX_UPLOAD_BYTES + 1)
+        if len(content) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"{label} file {file_number} exceeds the 10 MB limit",
+            )
+        total_bytes += len(content)
+        if total_bytes > MAX_EVIDENCE_TOTAL_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Combined {label} files exceed the 50 MB limit",
+            )
+        try:
+            contents.append(content.decode("utf-8-sig"))
+        except UnicodeDecodeError as exc:
+            raise HTTPException(
+                status_code=422, detail=f"{label} file {file_number} must be UTF-8 text"
+            ) from exc
+    return contents
+
+
 def _flow_weight(raw: str) -> Decimal:
     try:
         weight = Decimal(raw)
@@ -170,8 +210,8 @@ def _blocked_daily_import(series: DailyReturnSeries) -> dict[str, object]:
 async def _import_reviewed_fidelity_evidence(
     *,
     name: str,
-    positions_file: UploadFile,
-    cash_flows_file: UploadFile,
+    positions_files: list[UploadFile],
+    cash_flows_files: list[UploadFile],
     account_values_file: UploadFile | None = None,
     balance_history_payload: str | None = None,
     flow_review_complete: bool,
@@ -179,10 +219,10 @@ async def _import_reviewed_fidelity_evidence(
     max_calendar_gap_days: int,
     source_label: str,
 ) -> DashboardData:
-    positions_content = await _read_csv(positions_file, "Positions")
-    cash_flows_content = await _read_csv(cash_flows_file, "Cash flows")
+    positions_contents = await _read_csv_files(positions_files, "Positions")
+    cash_flows_contents = await _read_csv_files(cash_flows_files, "Cash flows")
     try:
-        holdings, positions_issues = parse_fidelity_positions(positions_content)
+        holdings, positions_issues = parse_fidelity_position_files(positions_contents)
         if balance_history_payload is not None:
             if len(balance_history_payload.encode("utf-8")) > MAX_UPLOAD_BYTES:
                 raise HTTPException(
@@ -198,7 +238,7 @@ async def _import_reviewed_fidelity_evidence(
             )
         else:
             raise HTTPException(status_code=400, detail="Daily account values are required")
-        candidates, flow_issues = parse_cash_flow_candidates(cash_flows_content)
+        candidates, flow_issues = parse_cash_flow_candidate_files(cash_flows_contents)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -237,9 +277,9 @@ async def import_portfolio_from_codex(
 ) -> DashboardData:
     return await _import_reviewed_fidelity_evidence(
         name=name,
-        positions_file=positions_file,
+        positions_files=[positions_file],
         account_values_file=account_values_file,
-        cash_flows_file=cash_flows_file,
+        cash_flows_files=[cash_flows_file],
         flow_review_complete=flow_review_complete,
         default_flow_weight=default_flow_weight,
         max_calendar_gap_days=max_calendar_gap_days,
@@ -250,8 +290,8 @@ async def import_portfolio_from_codex(
 @app.post("/api/portfolios/import/fidelity-evidence", response_model=DashboardData)
 async def import_portfolio_from_manual_evidence(
     name: Annotated[str, Form(min_length=1, max_length=100)],
-    positions_file: Annotated[UploadFile, File()],
-    cash_flows_file: Annotated[UploadFile, File()],
+    positions_files: Annotated[list[UploadFile], File()],
+    cash_flows_files: Annotated[list[UploadFile], File()],
     balance_history_payload: Annotated[str, Form(min_length=2)],
     flow_review_complete: Annotated[bool, Form()] = False,
     default_flow_weight: Annotated[str, Form()] = "0.5",
@@ -259,8 +299,8 @@ async def import_portfolio_from_manual_evidence(
 ) -> DashboardData:
     return await _import_reviewed_fidelity_evidence(
         name=name,
-        positions_file=positions_file,
-        cash_flows_file=cash_flows_file,
+        positions_files=positions_files,
+        cash_flows_files=cash_flows_files,
         balance_history_payload=balance_history_payload,
         flow_review_complete=flow_review_complete,
         default_flow_weight=default_flow_weight,

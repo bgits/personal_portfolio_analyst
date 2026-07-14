@@ -28,15 +28,15 @@ export async function fetchDashboard(portfolioId: string): Promise<DashboardData
 
 export async function importFidelityEvidence(
   name: string,
-  positions: File,
+  positions: File[],
   balanceHistoryPayload: string,
-  cashFlows: File,
+  cashFlows: File[],
 ): Promise<DashboardData> {
   const body = new FormData();
   body.append("name", name);
-  body.append("positions_file", positions);
+  positions.forEach((file) => body.append("positions_files", file));
   body.append("balance_history_payload", balanceHistoryPayload);
-  body.append("cash_flows_file", cashFlows);
+  cashFlows.forEach((file) => body.append("cash_flows_files", file));
   body.append("flow_review_complete", "true");
   return json(
     await fetch(`${API_BASE}/api/portfolios/import/fidelity-evidence`, {

@@ -47,9 +47,9 @@ export default function App() {
 
   async function handleImport(
     name: string,
-    positions: File,
+    positions: File[],
     balanceHistoryPayload: string,
-    cashFlows: File,
+    cashFlows: File[],
   ) {
     setUploadBusy(true);
     setUploadError(null);

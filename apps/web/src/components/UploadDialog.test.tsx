@@ -49,12 +49,12 @@ test("manual setup starts with a pasted BalanceHistory response", () => {
 
   const balanceHistory = '{"balHistoryDetail":{"balances":[{"date":"07/09/2026","value":100},{"date":"07/10/2026","value":101}]}}';
   expect(screen.getByText("Paste BalanceHistory response")).toBeInTheDocument();
-  expect(screen.getByText("Positions CSV")).toBeInTheDocument();
-  expect(screen.getByText("Reviewed cash flows CSV")).toBeInTheDocument();
+  expect(screen.getByText("Positions CSVs")).toBeInTheDocument();
+  expect(screen.getByText("Reviewed cash flow CSVs")).toBeInTheDocument();
   expect(screen.getByText(/Recommended setup: provide the three-part evidence bundle/)).toBeInTheDocument();
   const manualPath = screen.getByText("Paste BalanceHistory response").closest(".manual-setup-path");
   expect(manualPath?.textContent?.indexOf("Paste BalanceHistory response")).toBeLessThan(
-    manualPath?.textContent?.indexOf("Positions CSV") ?? -1,
+    manualPath?.textContent?.indexOf("Positions CSVs") ?? -1,
   );
   expect(screen.getByRole("checkbox")).not.toBeChecked();
   expect(screen.getByRole("button", { name: "Import data" })).toBeDisabled();
@@ -64,13 +64,13 @@ test("manual setup starts with a pasted BalanceHistory response", () => {
   fireEvent.change(screen.getByLabelText("Account display name"), {
     target: { value: "Joint brokerage" },
   });
-  fireEvent.change(screen.getByText("Positions CSV").closest("label")!.querySelector("input")!, {
+  fireEvent.change(screen.getByLabelText("Choose Positions CSV"), {
     target: { files: [positions] },
   });
   fireEvent.change(screen.getByLabelText("Fidelity BalanceHistory response JSON"), {
     target: { value: balanceHistory },
   });
-  fireEvent.change(screen.getByText("Reviewed cash flows CSV").closest("label")!.querySelector("input")!, {
+  fireEvent.change(screen.getByLabelText("Choose reviewed cash flows CSV"), {
     target: { files: [cashFlows] },
   });
   fireEvent.click(screen.getByRole("checkbox"));
@@ -78,9 +78,9 @@ test("manual setup starts with a pasted BalanceHistory response", () => {
 
   expect(onImport).toHaveBeenCalledWith(
     "Joint brokerage",
-    positions,
+    [positions],
     balanceHistory,
-    cashFlows,
+    [cashFlows],
   );
 });
 
@@ -103,35 +103,47 @@ test("each manual evidence item explains where to obtain its Fidelity data", () 
   expect(balanceTooltip).not.toHaveClass("is-visible");
 });
 
-test("positions and cash-flow CSVs support desktop drag and drop", () => {
+test("positions and cash-flow CSV collections support adding and removing files", () => {
   renderDialog();
 
   const positionsDrop = screen.getByLabelText("Choose Positions CSV").closest("label")!;
   const cashFlowsDrop = screen.getByLabelText("Choose reviewed cash flows CSV").closest("label")!;
   const invalidFile = new File(["not csv"], "positions.txt", { type: "text/plain" });
   const positionsFile = new File(["positions"], "desktop-positions.csv", { type: "text/csv" });
+  const positionsFileTwo = new File(["positions two"], "desktop-positions-2.csv", { type: "text/csv" });
   const cashFlowsFile = new File(["flows"], "desktop-cash-flows.csv", { type: "text/csv" });
+  const cashFlowsFileTwo = new File(["flows two"], "desktop-cash-flows-2.csv", { type: "text/csv" });
 
   fireEvent.dragEnter(positionsDrop, {
     dataTransfer: { dropEffect: "none", files: [positionsFile], types: ["Files"] },
   });
   expect(positionsDrop).toHaveClass("is-dragging");
-  expect(screen.getByText("Drop CSV to select it")).toBeInTheDocument();
+  expect(screen.getByText("Drop CSVs to add them")).toBeInTheDocument();
 
   fireEvent.drop(positionsDrop, {
     dataTransfer: { dropEffect: "copy", files: [invalidFile], types: ["Files"] },
   });
-  expect(screen.getByRole("alert")).toHaveTextContent("Choose a CSV file for Positions");
+  expect(screen.getByRole("alert")).toHaveTextContent("Every selected file for Positions must be a CSV");
   expect(positionsDrop).not.toHaveClass("is-dragging");
 
   fireEvent.drop(positionsDrop, {
-    dataTransfer: { dropEffect: "copy", files: [positionsFile], types: ["Files"] },
+    dataTransfer: { dropEffect: "copy", files: [positionsFile, positionsFileTwo], types: ["Files"] },
   });
   fireEvent.drop(cashFlowsDrop, {
-    dataTransfer: { dropEffect: "copy", files: [cashFlowsFile], types: ["Files"] },
+    dataTransfer: { dropEffect: "copy", files: [cashFlowsFile, cashFlowsFileTwo], types: ["Files"] },
   });
 
   expect(screen.getByText("desktop-positions.csv")).toBeInTheDocument();
+  expect(screen.getByText("desktop-positions-2.csv")).toBeInTheDocument();
   expect(screen.getByText("desktop-cash-flows.csv")).toBeInTheDocument();
+  expect(screen.getByText("desktop-cash-flows-2.csv")).toBeInTheDocument();
+  expect(screen.getAllByText(/2 files selected/)).toHaveLength(2);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove desktop-positions.csv from Positions CSVs" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove desktop-cash-flows-2.csv from reviewed cash flow CSVs" }));
+
+  expect(screen.queryByText("desktop-positions.csv")).not.toBeInTheDocument();
+  expect(screen.queryByText("desktop-cash-flows-2.csv")).not.toBeInTheDocument();
+  expect(screen.getAllByText(/1 file selected/)).toHaveLength(2);
 });

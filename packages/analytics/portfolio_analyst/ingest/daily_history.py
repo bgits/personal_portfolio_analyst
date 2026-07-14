@@ -393,3 +393,22 @@ def parse_cash_flow_candidates(
             )
         )
     return candidates, issues
+
+
+def parse_cash_flow_candidate_files(
+    contents: list[str],
+) -> tuple[list[CashFlowCandidate], list[ValidationIssue]]:
+    """Parse and concatenate reviewed cash-flow evidence from multiple CSV windows."""
+    if not contents:
+        raise ValueError("At least one reviewed cash-flow CSV is required")
+
+    candidates: list[CashFlowCandidate] = []
+    issues: list[ValidationIssue] = []
+    for file_number, content in enumerate(contents, start=1):
+        try:
+            file_candidates, file_issues = parse_cash_flow_candidates(content)
+        except ValueError as exc:
+            raise ValueError(f"Cash-flow CSV {file_number}: {exc}") from exc
+        candidates.extend(file_candidates)
+        issues.extend(file_issues)
+    return candidates, issues
