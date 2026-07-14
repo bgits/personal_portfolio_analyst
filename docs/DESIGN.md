@@ -29,8 +29,8 @@ methodology, or action.
   BalanceHistory JSON first, then upload positions and reviewed cash-flow CSVs. The Codex-led
   evidence workflow remains available as a guided collection option.
 - Both CSV evidence cards support multi-select browsing and desktop drag-and-drop, with a
-  clear drag-over state, a removable list of selected filenames, and inline rejection of
-  non-CSV files.
+  clear drag-over state and inline rejection of non-CSV files. Keep each removable filename
+  list inside its dashed upload boundary so every file is visibly grouped with its evidence leg.
 - Each manual evidence input includes a compact question-mark control. Hover and keyboard
   focus reveal readable Fidelity-specific acquisition guidance beside the dialog, without
   covering the import controls. Narrow screens fall back to an in-viewport placement.
