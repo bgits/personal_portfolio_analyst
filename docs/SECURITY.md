@@ -29,7 +29,9 @@ V1 is local-first and intended for private beta use.
 - Risk explanation and deterministic shocks operate only on the normalized in-process
   holdings projection. They add no raw-input storage, scenario persistence, provider call,
   browser secret, or financial-data logging surface.
-- The Risk matrix is a capped projection of the normalized historical or proxy model.
+- The dashboard Risk matrix is a capped projection of the normalized historical or proxy
+  model. Its on-demand full-universe endpoint returns only normalized model symbols and
+  numeric matrix values; it adds no provider call, raw response, credential, or persistence.
   Per-security Tiingo requests remain backend-only, sequential, quota-bounded, and
   cache-backed; responses and secrets never enter the API projection or logs.
 

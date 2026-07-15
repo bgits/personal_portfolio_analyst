@@ -1,15 +1,15 @@
 # Quality score
 
-Updated: 2026-07-14
+Updated: 2026-07-15
 
 | Domain | Grade | Evidence | Next gap |
 |---|---|---|---|
 | Repository harness | A | Green one-command checks, CI, architecture and docs linters | Add release packaging |
 | Ingestion | B | Flexible Fidelity CSV parsers plus tested BalanceHistory JSON ingestion | Validate against additional real exports |
 | Data quality | B | Typed issues, duplicate and continuity checks, capability gates | Add statement PDF fixtures |
-| Analytics | B | Five-year Tiingo adjusted-return histories with exact-calendar gates, Ledoit-Wolf covariance, typed exclusions and proxy fallback, exact capped matrix projection, deterministic shocks, risk-first comparisons, and an aligned benchmark adapter | Add rolling out-of-sample shrinkage validation, factor returns, and a sourced risk-free series |
+| Analytics | B | Five-year Tiingo adjusted-return histories with exact-calendar gates, Ledoit-Wolf covariance, typed exclusions and proxy fallback, exact compact and full matrix projections, deterministic shocks, risk-first comparisons, and an aligned benchmark adapter | Add rolling out-of-sample shrinkage validation, factor returns, and a sourced risk-free series |
 | Performance | B | Daily reviewed NAV/flow returns, an aligned SPY proxy, atomic paired metrics/calendar/chart projections, and a disclosed 4% risk-free assumption | Replace the assumption with aligned risk-free data and add target-return inputs |
-| Dashboard | B | Five-view responsive surface with modeled-capital-versus-modeled-risk interpretation, an accessible historical-or-proxy matrix with exact lineage/scope disclosure, explicit shock evidence, and a print-ready paired Performance tear sheet | Complete cross-browser and assistive-technology audit |
+| Dashboard | B | Five-view responsive surface with modeled-capital-versus-modeled-risk interpretation, an accessible historical-or-proxy matrix with compact scope disclosure and searchable virtualized full-universe inspection, explicit shock evidence, and a print-ready paired Performance tear sheet | Complete cross-browser and assistive-technology audit |
 | Security | C | Local-first, pasted responses and raw uploads discarded | Required auth and tenant controls before hosting |
 | Reports | C | Print-ready dashboard | Server-side PDF artifact generation |
 

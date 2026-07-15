@@ -63,7 +63,8 @@ export function dashboardFixture(): DashboardData {
           [0.022, 0.0484],
         ],
         total_modeled_assets: 2,
-        displayed_modeled_value_share: 1,
+        default_display_asset_count: 2,
+        default_displayed_modeled_value_share: 1,
       },
       stress_scenarios: [
         {

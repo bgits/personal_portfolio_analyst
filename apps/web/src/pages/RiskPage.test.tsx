@@ -108,14 +108,78 @@ test("inspects proxy correlation by default and switches to exact annual covaria
 });
 
 test("discloses matrix truncation without implying omitted positions leave the model", () => {
-  const data = dashboardFixture();
-  data.risk.matrix!.total_modeled_assets = 24;
-  data.risk.matrix!.displayed_modeled_value_share = 0.82;
-  render(<RiskPage data={data} onSelect={vi.fn()} />);
+  const { data, fullMatrix } = expandedMatrixFixture();
+  const onLoadFullRiskMatrix = vi.fn().mockResolvedValue(fullMatrix);
+  render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onLoadFullRiskMatrix={onLoadFullRiskMatrix}
+    />,
+  );
 
   expect(screen.getByText("Top 2 of 24 modeled assets")).toBeInTheDocument();
   expect(screen.getByText("82% of modeled capital represented here. All 24 remain in calculations.")).toBeInTheDocument();
   expect(screen.getByText(/22 smaller modeled positions are omitted from this view but remain included in risk and optimizer calculations/i)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Show all 24" })).toBeInTheDocument();
+});
+
+test("opens, searches, switches, and closes the virtualized full matrix", async () => {
+  const { data, fullMatrix } = expandedMatrixFixture();
+  const onLoadFullRiskMatrix = vi.fn().mockResolvedValue(fullMatrix);
+  render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onLoadFullRiskMatrix={onLoadFullRiskMatrix}
+    />,
+  );
+
+  const trigger = screen.getByRole("button", { name: "Show all 24" });
+  trigger.focus();
+  fireEvent.click(trigger);
+
+  expect(onLoadFullRiskMatrix).toHaveBeenCalledOnce();
+  const dialog = await screen.findByRole("dialog", { name: "Proxy correlation & covariance" });
+  expect(dialog).toHaveAttribute("aria-modal", "true");
+  const grid = within(dialog).getByRole("grid", { name: "Complete proxy correlation matrix" });
+  expect(grid).toHaveAttribute("aria-rowcount", "25");
+  expect(grid).toHaveAttribute("aria-colcount", "25");
+  expect(within(grid).getAllByRole("gridcell").length).toBeLessThan(24 * 24);
+
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Find ticker" }), {
+    target: { value: "ASSET-24" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Go" }));
+  expect(within(dialog).getByText("ASSET-24 × ASSET-24")).toBeInTheDocument();
+  expect(within(grid).getByRole("gridcell", { name: "ASSET-24 with itself: correlation 100%" })).toBeInTheDocument();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Covariance" }));
+  expect(within(dialog).getByRole("grid", { name: "Complete proxy covariance matrix" })).toBeInTheDocument();
+  expect(within(dialog).getByText("Annual decimal-return covariance · 0.1600")).toBeInTheDocument();
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Proxy correlation & covariance" })).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+});
+
+test("keeps the compact matrix available when the full-matrix request fails", async () => {
+  const { data } = expandedMatrixFixture();
+  const onLoadFullRiskMatrix = vi.fn().mockRejectedValue(new Error("Full matrix unavailable"));
+  render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onLoadFullRiskMatrix={onLoadFullRiskMatrix}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Show all 24" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Full matrix unavailable");
+  expect(screen.getByRole("table", { name: "Proxy correlation by modeled asset" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Show all 24" })).not.toBeDisabled();
 });
 
 test("renders evidence, low confidence, assumptions, limitations, and modest diversification context", () => {
@@ -131,6 +195,29 @@ test("renders evidence, low confidence, assumptions, limitations, and modest div
   expect(screen.getByText("12%")).toBeInTheDocument();
   expect(screen.getByText(/reduction versus perfect co-movement using the same asset volatilities/i)).toBeInTheDocument();
 });
+
+function expandedMatrixFixture() {
+  const data = dashboardFixture();
+  const symbols = ["AAA", "BBB", ...Array.from(
+    { length: 22 },
+    (_, index) => `ASSET-${String(index + 3).padStart(2, "0")}`,
+  )];
+  const fullMatrix = {
+    symbols,
+    correlation: symbols.map((_, row) => symbols.map((__, column) => row === column ? 1 : 0.25)),
+    covariance: symbols.map((_, row) => symbols.map((__, column) => row === column ? 0.16 : 0.04)),
+    total_modeled_assets: symbols.length,
+    default_display_asset_count: 2,
+    default_displayed_modeled_value_share: 0.82,
+  };
+  data.risk.matrix = {
+    ...fullMatrix,
+    symbols: symbols.slice(0, 2),
+    correlation: fullMatrix.correlation.slice(0, 2).map((row) => row.slice(0, 2)),
+    covariance: fullMatrix.covariance.slice(0, 2).map((row) => row.slice(0, 2)),
+  };
+  return { data, fullMatrix };
+}
 
 test("labels and explains a historical shrinkage matrix", () => {
   const data = dashboardFixture();

@@ -52,8 +52,10 @@ methodology, or action.
 - The Risk matrix defaults to correlation, switches locally to annual decimal-return
   covariance, and uses sticky axes plus one arrow-key-navigable active cell. A pair readout
   mirrors pointer and keyboard inspection. Wide matrices scroll inside their own boundary;
-  the labeled projection is capped at 20 positions with exact scope and modeled-value-share
-  disclosure.
+  the primary projection is capped at 20 positions with exact scope and modeled-value-share
+  disclosure. `Show all` opens a dedicated full-universe workspace with ticker search,
+  virtualized rows and columns, sticky pair orientation, and focus restoration so the
+  compact Risk-page reading order remains intact.
 - When historical exclusions can be repaired with provider data, Risk places one
   `Fetch missing history` action beside the exclusion count. It remains disabled while the
   sequential request is active, reports fetched/reused/failed/deferred totals, and refreshes
@@ -89,7 +91,8 @@ Motion is removed when the user requests reduced motion.
   position values remain available in the table beneath the chart.
 - Risk matrix cells always contain exact numeric values; color is supplementary. Correlation
   and covariance units, historical window/estimator/observations or proxy fallback evidence,
-  exclusions, and display truncation remain adjacent on screen and in print.
+  exclusions, and display truncation remain adjacent on screen and in print. The full matrix
+  is requested only when opened and never changes model membership or calculations.
 - Risk shocks always retain their fixed percentage assumption, current-snapshot basis,
   coverage, exclusions, and non-forecast label on screen and in print.
 - Print output preserves hierarchy and includes methodology limitations.

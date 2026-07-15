@@ -80,6 +80,7 @@ def build_dashboard(
     daily_returns: DailyReturnSeries | None = None,
     benchmark: BenchmarkSeries | None = None,
     security_prices: list[SecurityPriceSeries] | None = None,
+    include_full_risk_matrix: bool = False,
 ) -> DashboardData:
     positive = [item for item in holdings if item.market_value > 0]
     total_value = sum(item.market_value for item in positive)
@@ -215,7 +216,7 @@ def build_dashboard(
             coverage=coverage,
             detail=detail,
             evidence=evidence,
-            matrix=project_risk_matrix(model),
+            matrix=project_risk_matrix(model, include_all=include_full_risk_matrix),
             stress_scenarios=build_stress_scenarios(
                 [item for item in holdings if item.symbol in modeled_symbols],
                 total_value,

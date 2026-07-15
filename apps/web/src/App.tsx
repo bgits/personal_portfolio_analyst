@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   fetchDashboard,
+  fetchFullRiskMatrix,
   fetchPortfolios,
   importFidelityEvidence,
   previewFidelityCashFlows,
@@ -135,6 +136,7 @@ export default function App() {
               data={dashboard}
               onSelect={setSelectedHolding}
               onRefreshHistory={handleHistoryRefresh}
+              onLoadFullRiskMatrix={() => fetchFullRiskMatrix(dashboard.portfolio.id)}
               historyRefreshBusy={historyRefreshBusy}
               historyRefreshResult={historyRefreshResult}
               historyRefreshError={historyRefreshError}

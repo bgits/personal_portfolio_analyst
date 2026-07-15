@@ -55,10 +55,13 @@
   historical or proxy arrays used by portfolio risk and every optimizer. Correlation is
   unitless; covariance is annual decimal-return covariance, and its diagonal is annual
   variance.
-- The labeled matrix contains at most the 20 largest modeled positions by descending modeled
-  capital share with stable ties. It reports total modeled assets and the displayed share of
-  modeled value. Smaller modeled positions remain in all calculations, while unsupported
-  holdings remain excluded rather than appearing as zero-valued rows.
+- The primary labeled matrix contains at most the 20 largest modeled positions by descending
+  modeled capital share with stable ties. It reports total modeled assets and the represented
+  share of modeled capital. Smaller modeled positions remain in all calculations, while
+  unsupported holdings remain excluded rather than appearing as zero-valued rows.
+- The complete capital-ordered matrix is projected on demand from the same selected model.
+  The browser virtualizes both dimensions instead of mounting every pair cell; search and
+  keyboard movement change only inspection state and never recompute or mutate covariance.
 - Historical evidence exposes provider, estimator, exact return dates/observations,
   annualization, shrinkage, observed/assumed inputs, limitations, and per-asset exclusions.
   It is medium confidence, not a probability score. Proxy fallback remains low confidence

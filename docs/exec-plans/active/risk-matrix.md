@@ -2,7 +2,7 @@
 
 Status: Implemented
 Started: 2026-07-14
-Completed: 2026-07-14
+Completed: 2026-07-15
 
 ## Outcome
 
@@ -17,8 +17,13 @@ the correlation assumptions and annual covariance values that already drive
 
 The surface defaults to correlation because that is the direct answer to how strongly two
 modeled assets move together. A nearby control switches the same matrix to annual covariance
-in decimal-return-squared units. Both views remain explicitly assumption-based proxy output:
-they do not become historical merely because they are displayed as a heatmap.
+in decimal-return-squared units. The evidence label follows the selected model: proxy arrays
+remain explicitly assumption-based, while the governed historical model names its adjusted-
+return source, estimator, dates, and exact shared observations.
+
+The compact Risk-page matrix remains a top-20 summary. A user-requested expansion adds a
+dedicated full-universe inspector so every modeled asset can be searched and inspected
+without forcing thousands of cells into the primary page or changing any analytical input.
 
 ## Non-goals
 
@@ -44,10 +49,15 @@ they do not become historical merely because they are displayed as a heatmap.
 - V1 supports up to 250 normalized positions. A fully labeled 250-by-250 DOM table would be
   difficult to read and unnecessarily expensive for an assumption model with few unique
   correlation values.
-- The matrix therefore shows at most the 20 largest modeled positions by modeled capital
-  share. It labels this as a display-only limit, reports both the total modeled-asset count
-  and the share of modeled capital represented by the visible rows, and states that every
-  modeled asset remains in risk and optimizer calculations.
+- The primary page therefore shows at most the 20 largest modeled positions by modeled
+  capital share. It labels this as a display-only limit, reports both the total modeled-asset
+  count and the share of modeled capital represented by the visible rows, and states that
+  every modeled asset remains in risk and optimizer calculations.
+- The dashboard projection remains the compact top-capital slice. A portfolio-scoped,
+  on-demand endpoint returns the complete capital-ordered matrix only when the expanded
+  inspector opens. The inspector virtualizes visible rows and columns, so a 250-asset model
+  does not create 62,500 live DOM cells. Ticker search jumps to the selected asset's diagonal
+  while sticky virtual headers preserve pair orientation.
 - Unsupported holdings never enter the matrix. Existing model coverage continues to report
   their exclusion relative to total positive portfolio value.
 - Analytics owns ordering, truncation, and matrix values. The API serializes the typed
@@ -58,10 +68,11 @@ they do not become historical merely because they are displayed as a heatmap.
 ### Analytics and API
 
 Add a typed `RiskMatrix` projection containing aligned `symbols`, `correlation`, and
-`covariance` square arrays plus `total_modeled_assets` and
-`displayed_modeled_value_share`. Sort modeled assets by descending modeled capital share
-with stable tie behavior, then project the first 20 rows and columns. Attach the projection
-only when proxy risk is available; unavailable risk keeps it absent.
+`covariance` square arrays plus `total_modeled_assets`, `default_display_asset_count`, and
+`default_displayed_modeled_value_share`. Sort modeled assets by descending modeled capital
+share with stable tie behavior. The dashboard uses the compact top-20 projection. A read-only
+`GET /api/portfolios/{id}/risk-matrix` projection includes the complete modeled universe on
+demand. Attach projections only when risk is available; unavailable risk keeps them absent.
 
 The matrix is a presentation projection of the exact covariance model already passed to the
 optimizers. It does not recalculate covariance at the service or browser boundary.
@@ -84,6 +95,11 @@ The section includes:
   security-return observations;
 - responsive internal scrolling and print-safe colors without document-level overflow.
 
+When more modeled assets exist than the compact display count, add one `Show all <count>`
+action. It opens a modal full-matrix workspace with the same measure, a complete-universe
+scope line, ticker search, selected-pair readout, virtualized rows and columns, arrow-key
+navigation, Escape/backdrop close, focus restoration, and no change to the underlying model.
+
 Correlation cells use percentages. Covariance cells use four decimal places and are labeled
 `annual decimal-return covariance`; no percentage-squared shorthand is used.
 
@@ -105,16 +121,23 @@ Correlation cells use percentages. Covariance cells use four decimal places and 
   Methodology documentation.
 - [x] Run `make check` and browser-validate desktop, mobile, print, keyboard navigation,
   internal scrolling, and the console.
+- [x] Extend the typed projection from the compact slice to the complete ordered universe
+  while retaining explicit default-display metadata.
+- [x] Add the searchable, virtualized full-matrix inspector and accessible modal behavior.
+- [x] Add regressions and browser-validate desktop, mobile, virtualization, focus, search,
+  internal scrolling, and the console.
 
 ## Acceptance criteria
 
 - Available Risk responses expose one symmetric, square correlation matrix and matching
   covariance matrix with identical symbol ordering.
 - The correlation diagonal is 1, covariance diagonal equals squared annual volatility, and
-  every covariance entry matches the existing proxy model exactly.
-- The projection includes at most 20 modeled assets ordered by descending modeled capital
-  share, reports the complete modeled-asset count, and reconciles the displayed modeled-value
-  share to the selected weights.
+  every covariance entry matches the selected risk model exactly.
+- The dashboard projection includes at most 20 modeled assets ordered by descending modeled
+  capital share, reports the complete modeled-asset count, and reconciles the default
+  displayed modeled-value share to the selected weights.
+- The full-matrix endpoint returns every modeled asset in the same capital order, with square
+  arrays whose leading top-20 block exactly matches the dashboard projection.
 - Omitted modeled assets remain in portfolio volatility, risk contribution, stress, and
   optimizer calculations. Unsupported holdings remain excluded and are never emitted as
   zero-valued matrix rows.
@@ -124,8 +147,9 @@ Correlation cells use percentages. Covariance cells use four decimal places and 
   readout names both assets and the selected measure.
 - A keyboard user can enter the table once and use arrow keys to move the active cell; the
   pointer and keyboard paths update the same pair readout.
-- The matrix states that it uses proxy assumptions and zero historical security-return
-  observations adjacent to the visualization.
+- The matrix keeps its evidence state adjacent: a historical model names the adjusted-return
+  provider and exact shared observations, while the proxy fallback states that it uses
+  assumptions and zero historical security-return observations.
 - Truncated matrices identify the visible rows as a display-only top-asset projection,
   state the represented share of modeled capital, and say that every modeled position
   remains in the calculations.
@@ -160,6 +184,21 @@ Correlation cells use percentages. Covariance cells use four decimal places and 
   wording ambiguous: the top 20 rows represent 69.9701% of modeled capital, rounded to 70%,
   while all 77 assets remain in risk and optimizer calculations. Browser validation at
   390 px found no document-level overflow and zero console errors or warnings.
+- 2026-07-15: Added the on-demand complete-matrix endpoint and kept the normal dashboard
+  projection at 20 assets. The live endpoint returns all 77 capital-ordered modeled assets;
+  its leading 20-by-20 blocks match the dashboard correlation and covariance arrays exactly.
+- 2026-07-15: Added the full-universe Risk inspector with shared measure state, ticker search,
+  exact pair readout, sticky virtual axes, two-dimensional row and column virtualization,
+  arrow/Page/Home/End navigation, focus trapping, Escape/backdrop close, and reliable focus
+  return to `Show all 77` after asynchronous loading.
+- 2026-07-15: Browser-validated the production build at 1200 px and 390 px. Search reached a
+  final ordered asset's diagonal, covariance switching and Arrow Left updated the exact pair
+  readout, the 5,929-cell live matrix mounted 399 desktop cells and 221 mobile cells, the
+  phone dialog filled its 390-by-844 viewport, document overflow stayed false, and the
+  console reported zero errors and zero warnings.
+- 2026-07-15: Final `make check` passed with 85 Python tests and 29 frontend tests plus
+  Ruff, Python formatting, ESLint, TypeScript, documentation, architecture, and the
+  production build.
 
 ## Decision log
 
@@ -174,6 +213,9 @@ Correlation cells use percentages. Covariance cells use four decimal places and 
   the only information carrier.
 - 2026-07-14: Reserve historical covariance for the governed shrinkage milestone already
   documented in `risk-page-v2.md`.
+- 2026-07-15: Preserve the top-20 Risk-page summary and add an explicit full-universe
+  inspector after the user chose the proposed `Show all` interaction. Virtualize the
+  expanded surface rather than rendering the product maximum of 62,500 cells at once.
 
 ## Validation commands
 
@@ -184,6 +226,7 @@ make check
 make dev
 ```
 
-Browser validation covers Risk at approximately 1440 px and 390 px, internal matrix
-scrolling, correlation/covariance switching, pointer and arrow-key inspection, truncation
-copy, print hierarchy, and a console with no errors or warnings.
+Browser validation covers Risk at desktop and 390 px, compact and full internal matrix
+scrolling, correlation/covariance switching, ticker search, pointer and keyboard inspection,
+two-dimensional virtualization, truncation copy, modal focus behavior, print hierarchy, and
+a console with no errors or warnings.

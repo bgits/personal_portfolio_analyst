@@ -106,9 +106,10 @@ strategy-only report with isolated relative metrics.
   shocks.
 - 2026-07-14: Expose the current model's correlation and annual decimal-return covariance
   arrays on Risk under [`risk-matrix.md`](risk-matrix.md). Default the interface to
-  correlation, preserve covariance as an adjacent view, cap the labeled projection at the
+  correlation, preserve covariance as an adjacent view, keep the primary projection at the
   20 largest modeled positions, and disclose the modeled-value share shown without changing
-  any risk or optimizer calculation.
+  any risk or optimizer calculation. Expose the complete ordered matrix on demand through a
+  searchable virtualized inspector rather than expanding the primary page.
 
 ## Progress log
 
@@ -190,6 +191,12 @@ strategy-only report with isolated relative metrics.
   32 fetched, leaving zero historical exclusions and 100% modeled-value coverage across 77
   assets. Added a Risk-page resume action with typed aggregate progress; successful cached
   assets are not re-downloaded unless an operator explicitly sets `FORCE=1`.
+- 2026-07-15: Completed the full-universe expansion in `risk-matrix.md`. Risk keeps its
+  top-20 summary while `Show all 77` fetches the complete capital-ordered matrix on demand
+  into a searchable, keyboard-navigable, two-dimensionally virtualized inspector. Live
+  desktop and 390 px checks covered all 77 assets, focus restoration, internal scrolling,
+  zero document overflow, and a clean console. `make check` passed with 85 Python tests and
+  29 frontend tests.
 - 2026-07-14: Completed the atomic paired analytics contract and report rails. `make check`
   passed with 68 Python and 16 frontend tests; synthetic browser checks at 1440 px and 390 px
   plus print-media inspection passed with no document overflow or console diagnostics.
