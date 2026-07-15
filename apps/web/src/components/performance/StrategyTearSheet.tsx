@@ -213,7 +213,20 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
         <aside className="tear-sheet-comparison-rail" aria-label="Benchmark and strategy comparison tables">
           <section className="comparison-rail-section">
             <RailHeading eyebrow="Key statistics" title="Performance metrics" />
-            <PerformanceMetricCatalog metrics={report.metrics} benchmarkMetrics={comparisonAvailable ? report.benchmark_metrics : []} strategyLabel={strategyLabel} benchmarkLabel={benchmarkShortLabel} />
+            <PerformanceMetricCatalog
+              metrics={data.passive_replica.full_period_portfolio_metrics.length > 0
+                ? data.passive_replica.full_period_portfolio_metrics
+                : report.metrics}
+              benchmarkMetrics={data.passive_replica.full_period_benchmark_metrics.length > 0
+                ? data.passive_replica.full_period_benchmark_metrics
+                : comparisonAvailable ? report.benchmark_metrics : []}
+              passiveMetrics={data.passive_replica.available ? data.passive_replica.full_period_metrics : []}
+              passiveScope={data.passive_replica.full_start_date && data.passive_replica.full_end_date && data.passive_replica.holdout_start_date
+                ? `${shortDate(data.passive_replica.full_start_date)} – ${shortDate(data.passive_replica.full_end_date)} · ${data.passive_replica.full_observations} identical return observations · passive replica is an in-sample backcast before ${shortDate(data.passive_replica.holdout_start_date)} and held out afterward.`
+                : undefined}
+              strategyLabel={strategyLabel}
+              benchmarkLabel={benchmarkShortLabel}
+            />
             <PassiveReplicaMetricComparison replica={data.passive_replica} strategyLabel={strategyLabel} benchmarkLabel={data.benchmark.symbol || "SPY"} />
           </section>
 

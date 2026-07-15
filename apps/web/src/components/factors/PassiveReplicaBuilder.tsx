@@ -160,7 +160,7 @@ export function PassiveReplicaBuilder({
           onClick={() => void handleBuild()}
         >
           {busy ? <LoaderCircle className="factor-spin" size={16} /> : <RefreshCw size={16} />}
-          {busy ? "Building passive replica…" : data.passive_replica.available ? "Refresh passive replica" : "Build passive replica"}
+          {busy ? "Fitting passive replica…" : data.passive_replica.available ? "Refit passive replica" : "Build passive replica"}
         </button>
       </div>
 
@@ -200,7 +200,7 @@ export function PassiveReplicaBuilder({
           </div>
         )}
         {compilation?.status === "ready" && (
-          <p className="passive-replica-run__ready">The held-out comparison, selected weights, and factor-loading differences are ready on Performance.</p>
+          <p className="passive-replica-run__ready">The full comparison path, frozen weights, factor-loading differences, and holdout validation are ready on Performance.</p>
         )}
       </div>
 

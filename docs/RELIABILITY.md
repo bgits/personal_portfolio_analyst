@@ -161,6 +161,10 @@
   It enumerates subsets up to five instruments, enforces long-only weights that sum to one and
   a 5% minimum for every selected proxy, freezes the chosen training weights, and calculates
   tracking error, correlation, R-squared, residual return, and cumulative paths only afterward.
+  The fit continues to require public-factor observations, but the frozen performance path
+  does not: it uses only comparable selected-proxy adjusted returns and reviewed portfolio
+  returns after the freeze. Full-history output labels the pre-freeze segment an in-sample
+  backcast and applies the fixed weights as a constant-weight daily-rebalanced synthetic mix.
   A solver or post-solve failure emits no new replica.
 - The factor solver minimizes one-way turnover over covered current holdings and selected
   reviewed completion profiles. It applies direct-security and fund/sleeve caps, an approved-

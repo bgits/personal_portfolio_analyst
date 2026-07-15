@@ -9,6 +9,7 @@ import numpy as np
 from scipy.optimize import minimize
 
 from portfolio_analyst.analysis.factor_public_sources import PublicFactorObservation
+from portfolio_analyst.analysis.tear_sheet import calculate_return_path_metrics
 from portfolio_analyst.types import (
     BenchmarkPricePoint,
     DailyReturnSeries,
@@ -24,13 +25,12 @@ from portfolio_analyst.types import (
 )
 
 PASSIVE_REPLICA_MODEL_ID = "historical_factor_replica_v1"
-PASSIVE_REPLICA_FORMULA_VERSION = "ff6_holdout_subset_v1"
+PASSIVE_REPLICA_FORMULA_VERSION = "ff6_frozen_path_v2"
 MINIMUM_COMMON_INTERVALS = 252
 MINIMUM_HOLDOUT_INTERVALS = 63
 TRAINING_SHARE = 0.75
 MAXIMUM_PROXY_COUNT = 5
 MINIMUM_SELECTED_WEIGHT = 0.05
-MAX_FACTOR_STALENESS_DAYS = 62
 TRACKING_ERROR_OBJECTIVE_WEIGHT = 0.05
 ADDITIONAL_PROXY_PENALTY = 0.002
 
@@ -82,6 +82,15 @@ class _SubsetSolution:
     objective: float
     indices: tuple[int, ...]
     weights: np.ndarray
+
+
+@dataclass(frozen=True)
+class _PerformanceInterval:
+    start_date: date
+    end_date: date
+    portfolio_return: float
+    replica_return: float
+    benchmark_return: float | None
 
 
 def unavailable_passive_replica(
@@ -176,13 +185,10 @@ def _aligned_intervals(
             "The public factor-return series contains duplicated observation dates.",
             gate="source_unavailable",
         )
-    if (
-        not factors
-        or (series.end_date - factors[-1].observation_date).days > MAX_FACTOR_STALENESS_DAYS
-    ):
+    if not factors:
         raise PassiveReplicaError(
-            "factor_history_stale",
-            "The public factor-return series is not fresh enough for the reviewed return period.",
+            "factor_history_missing",
+            "No public factor-return observations overlap the reviewed return period.",
             gate="source_unavailable",
             retryable=True,
         )
@@ -368,6 +374,110 @@ def _tracking_error(portfolio: np.ndarray, replica: np.ndarray) -> float:
     return float(np.std(difference, ddof=1) * sqrt(252))
 
 
+def _performance_intervals(
+    series: DailyReturnSeries,
+    candidate_prices: dict[str, list[BenchmarkPricePoint]],
+    candidates: list[PassiveReplicaCatalogItem],
+    weights: np.ndarray,
+) -> list[_PerformanceInterval]:
+    """Build the frozen path without requiring post-fit factor observations."""
+    selected_indices = [index for index, weight in enumerate(weights) if weight > 1e-8]
+    spy_index = next(
+        (index for index, candidate in enumerate(candidates) if candidate.symbol == "SPY"),
+        None,
+    )
+    required_indices = sorted(
+        set(selected_indices) | ({spy_index} if spy_index is not None else set())
+    )
+    price_by_index = {
+        index: _price_map(
+            candidate_prices.get(candidates[index].symbol, []),
+            candidates[index].symbol,
+        )
+        for index in required_indices
+    }
+    returns_by_date = {
+        point.valuation_date: point.daily_return
+        for point in series.points
+        if point.daily_return is not None
+    }
+    valuation_dates = sorted({point.valuation_date for point in series.points})
+    common_dates = [
+        observation_date
+        for observation_date in valuation_dates
+        if all(observation_date in price_by_index[index] for index in required_indices)
+    ]
+    output: list[_PerformanceInterval] = []
+    for previous_date, current_date in zip(common_dates, common_dates[1:], strict=False):
+        portfolio_return = _compound_portfolio_interval(
+            returns_by_date,
+            previous_date,
+            current_date,
+        )
+        if portfolio_return is None:
+            continue
+        replica_return = sum(
+            float(weights[index])
+            * (price_by_index[index][current_date] / price_by_index[index][previous_date] - 1.0)
+            for index in selected_indices
+        )
+        benchmark_return = (
+            price_by_index[spy_index][current_date] / price_by_index[spy_index][previous_date] - 1.0
+            if spy_index is not None
+            else None
+        )
+        values = [portfolio_return, replica_return]
+        if benchmark_return is not None:
+            values.append(benchmark_return)
+        if any(not np.isfinite(value) or value <= -1.0 for value in values):
+            continue
+        output.append(
+            _PerformanceInterval(
+                start_date=previous_date,
+                end_date=current_date,
+                portfolio_return=float(portfolio_return),
+                replica_return=float(replica_return),
+                benchmark_return=(
+                    float(benchmark_return) if benchmark_return is not None else None
+                ),
+            )
+        )
+    return output
+
+
+def _comparison_path(intervals: list[_PerformanceInterval]) -> list[PassiveReplicaPoint]:
+    if not intervals:
+        return []
+    benchmark_available = all(interval.benchmark_return is not None for interval in intervals)
+    portfolio_cumulative = 1.0
+    replica_cumulative = 1.0
+    benchmark_cumulative = 1.0
+    points = [
+        PassiveReplicaPoint(
+            observation_date=intervals[0].start_date,
+            portfolio_cumulative_return=0.0,
+            replica_cumulative_return=0.0,
+            benchmark_cumulative_return=0.0 if benchmark_available else None,
+        )
+    ]
+    for interval in intervals:
+        portfolio_cumulative *= 1.0 + interval.portfolio_return
+        replica_cumulative *= 1.0 + interval.replica_return
+        if benchmark_available:
+            benchmark_cumulative *= 1.0 + float(interval.benchmark_return)
+        points.append(
+            PassiveReplicaPoint(
+                observation_date=interval.end_date,
+                portfolio_cumulative_return=portfolio_cumulative - 1.0,
+                replica_cumulative_return=replica_cumulative - 1.0,
+                benchmark_cumulative_return=(
+                    benchmark_cumulative - 1.0 if benchmark_available else None
+                ),
+            )
+        )
+    return points
+
+
 def _returns_from_cumulative(values: np.ndarray) -> np.ndarray:
     wealth = 1.0 + values
     if len(wealth) < 2 or np.any(~np.isfinite(wealth)) or np.any(wealth <= 0):
@@ -486,9 +596,9 @@ def build_passive_replica(
         )
 
     training_count = int(len(intervals) * TRAINING_SHARE)
-    holdout_count = len(intervals) - training_count
+    factor_holdout_count = len(intervals) - training_count
     if training_count < MINIMUM_COMMON_INTERVALS - MINIMUM_HOLDOUT_INTERVALS or (
-        holdout_count < MINIMUM_HOLDOUT_INTERVALS
+        factor_holdout_count < MINIMUM_HOLDOUT_INTERVALS
     ):
         raise PassiveReplicaError(
             "holdout_history_insufficient",
@@ -497,7 +607,7 @@ def build_passive_replica(
             gate="insufficient_history",
         )
     training = intervals[:training_count]
-    holdout = intervals[training_count:]
+    factor_holdout = intervals[training_count:]
     training_design, training_risk_free = _factor_design(training)
     training_portfolio = np.asarray(
         [interval.portfolio_return for interval in training], dtype=float
@@ -526,10 +636,23 @@ def build_passive_replica(
     )
     replica_loadings = candidate_loadings @ weights
 
-    holdout_portfolio = np.asarray([interval.portfolio_return for interval in holdout], dtype=float)
-    holdout_candidates = np.vstack([interval.candidate_returns for interval in holdout])
-    holdout_replica = holdout_candidates @ weights
     training_replica = training_candidates @ weights
+    freeze_date = factor_holdout[0].start_date
+    performance_intervals = _performance_intervals(
+        series,
+        candidate_prices,
+        candidates,
+        weights,
+    )
+    holdout = [interval for interval in performance_intervals if interval.start_date >= freeze_date]
+    if len(holdout) < MINIMUM_HOLDOUT_INTERVALS:
+        raise PassiveReplicaError(
+            "holdout_price_history_insufficient",
+            "The frozen proxy mix does not have enough comparable post-fit price intervals.",
+            gate="insufficient_history",
+        )
+    holdout_portfolio = np.asarray([interval.portfolio_return for interval in holdout], dtype=float)
+    holdout_replica = np.asarray([interval.replica_return for interval in holdout], dtype=float)
     if np.std(holdout_portfolio) <= 1e-12 or np.std(holdout_replica) <= 1e-12:
         raise PassiveReplicaError(
             "holdout_variance_insufficient",
@@ -574,57 +697,65 @@ def build_passive_replica(
         for index, key in enumerate(FACTOR_KEYS)
     ]
 
-    spy_index = next(
-        (index for index, candidate in enumerate(candidates) if candidate.symbol == "SPY"),
-        None,
+    points = _comparison_path(holdout)
+    full_points = _comparison_path(performance_intervals)
+    benchmark_dated_returns = (
+        [
+            (interval.end_date, float(interval.benchmark_return))
+            for interval in performance_intervals
+        ]
+        if all(interval.benchmark_return is not None for interval in performance_intervals)
+        else None
     )
-    portfolio_cumulative = 1.0
-    replica_cumulative = 1.0
-    benchmark_cumulative = 1.0
-    points = [
-        PassiveReplicaPoint(
-            observation_date=holdout[0].start_date,
-            portfolio_cumulative_return=0.0,
-            replica_cumulative_return=0.0,
-            benchmark_cumulative_return=0.0 if spy_index is not None else None,
-        )
-    ]
-    for interval, portfolio_value, replica_value in zip(
-        holdout,
-        holdout_portfolio,
-        holdout_replica,
-        strict=True,
-    ):
-        portfolio_cumulative *= 1.0 + float(portfolio_value)
-        replica_cumulative *= 1.0 + float(replica_value)
-        if spy_index is not None:
-            benchmark_cumulative *= 1.0 + float(interval.candidate_returns[spy_index])
-        points.append(
-            PassiveReplicaPoint(
-                observation_date=interval.end_date,
-                portfolio_cumulative_return=portfolio_cumulative - 1.0,
-                replica_cumulative_return=replica_cumulative - 1.0,
-                benchmark_cumulative_return=(
-                    benchmark_cumulative - 1.0 if spy_index is not None else None
-                ),
+    full_period_metrics = calculate_return_path_metrics(
+        [(interval.end_date, interval.replica_return) for interval in performance_intervals],
+        performance_intervals[0].start_date,
+        performance_intervals[-1].end_date,
+        benchmark_dated_returns=benchmark_dated_returns,
+        benchmark_detail=(
+            "SPY adjusted returns over the identical passive-replica comparison interval."
+        ),
+    )
+    full_period_portfolio_metrics = calculate_return_path_metrics(
+        [(interval.end_date, interval.portfolio_return) for interval in performance_intervals],
+        performance_intervals[0].start_date,
+        performance_intervals[-1].end_date,
+        benchmark_dated_returns=benchmark_dated_returns,
+        benchmark_detail=(
+            "SPY adjusted returns over the identical passive-replica comparison interval."
+        ),
+    )
+    full_period_benchmark_metrics = (
+        [
+            metric
+            for metric in calculate_return_path_metrics(
+                benchmark_dated_returns,
+                performance_intervals[0].start_date,
+                performance_intervals[-1].end_date,
             )
-        )
+            if metric.group != "relative"
+        ]
+        if benchmark_dated_returns is not None
+        else []
+    )
 
     generated_at = generated_at or datetime.now(UTC)
     return PassiveReplicaAnalysis(
         available=True,
         gate="ready",
-        methodology="Historical factor-loading passive replica",
+        methodology="Historical factor-loading passive replica with a daily-rebalanced path",
         detail=(
             "Weights were selected from an earlier training interval and frozen before the "
-            "chronological holdout. ETF proxies are research comparators, not recommendations."
+            "chronological holdout. The complete path applies those weights as a constant-weight "
+            "daily-rebalanced synthetic mix; its pre-freeze segment is an in-sample backcast. "
+            "ETF proxies are research comparators, not recommendations."
         ),
         model_id=PASSIVE_REPLICA_MODEL_ID,
         formula_version=PASSIVE_REPLICA_FORMULA_VERSION,
         catalog_version=catalog_version,
         compilation_id=compilation_id,
         generated_at=generated_at,
-        as_of_date=holdout[-1].end_date,
+        as_of_date=performance_intervals[-1].end_date,
         evidence_status=series.evidence_status,
         factor_source_version=factor_source_version,
         training_start_date=training[0].start_date,
@@ -633,6 +764,9 @@ def build_passive_replica(
         holdout_start_date=holdout[0].start_date,
         holdout_end_date=holdout[-1].end_date,
         holdout_observations=len(holdout),
+        full_start_date=performance_intervals[0].start_date,
+        full_end_date=performance_intervals[-1].end_date,
+        full_observations=len(performance_intervals),
         weights=selected_weights,
         factor_loadings=factor_loadings,
         diagnostics=PassiveReplicaDiagnostics(
@@ -649,4 +783,8 @@ def build_passive_replica(
         ),
         comparison_metrics=passive_replica_comparison_metrics(points),
         points=points,
+        full_period_metrics=full_period_metrics,
+        full_period_portfolio_metrics=full_period_portfolio_metrics,
+        full_period_benchmark_metrics=full_period_benchmark_metrics,
+        full_points=full_points,
     )

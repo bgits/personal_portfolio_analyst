@@ -47,6 +47,9 @@ test("renders a held-out passive replica without calling residual return alpha",
     holdout_start_date: "2025-01-02",
     holdout_end_date: "2025-04-02",
     holdout_observations: 63,
+    full_start_date: "2024-01-02",
+    full_end_date: "2025-04-02",
+    full_observations: 315,
     weights: [
       { symbol: "SPY", name: "SPY", category: "U.S. large-cap broad market", weight: 0.65, official_url: "https://example.com/spy" },
       { symbol: "IWM", name: "IWM", category: "U.S. small-cap broad market", weight: 0.35, official_url: "https://example.com/iwm" },
@@ -76,6 +79,26 @@ test("renders a held-out passive replica without calling residual return alpha",
       { observation_date: "2025-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0 },
       { observation_date: "2025-04-02", portfolio_cumulative_return: 0.12, replica_cumulative_return: 0.1, benchmark_cumulative_return: 0.08 },
     ],
+    full_period_metrics: [
+      { key: "cumulative_return", label: "Cumulative return", group: "return", value: 0.28, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "annualized_volatility", label: "Annualized volatility", group: "risk", value: 0.14, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "max_drawdown", label: "Maximum drawdown", group: "drawdown", value: -0.06, format: "percent", status: "available", detail: "Complete comparable path." },
+    ],
+    full_period_portfolio_metrics: [
+      { key: "cumulative_return", label: "Cumulative return", group: "return", value: 0.32, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "annualized_volatility", label: "Annualized volatility", group: "risk", value: 0.16, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "max_drawdown", label: "Maximum drawdown", group: "drawdown", value: -0.08, format: "percent", status: "available", detail: "Complete comparable path." },
+    ],
+    full_period_benchmark_metrics: [
+      { key: "cumulative_return", label: "Cumulative return", group: "return", value: 0.21, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "annualized_volatility", label: "Annualized volatility", group: "risk", value: 0.11, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "max_drawdown", label: "Maximum drawdown", group: "drawdown", value: -0.04, format: "percent", status: "available", detail: "Complete comparable path." },
+    ],
+    full_points: [
+      { observation_date: "2024-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0 },
+      { observation_date: "2025-01-02", portfolio_cumulative_return: 0.18, replica_cumulative_return: 0.16, benchmark_cumulative_return: 0.12 },
+      { observation_date: "2025-04-02", portfolio_cumulative_return: 0.32, replica_cumulative_return: 0.28, benchmark_cumulative_return: 0.21 },
+    ],
   };
 
   render(<PerformancePage data={data} onUpload={vi.fn()} />);
@@ -86,6 +109,11 @@ test("renders a held-out passive replica without calling residual return alpha",
   expect(screen.getByText("Investment")).toBeInTheDocument();
   expect(screen.getByText("ff5_momentum_fixture_v1")).toBeInTheDocument();
   expect(screen.getByText("65%")).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Full history" }).length).toBeGreaterThan(0);
+  const fullPeriodTable = screen.getByRole("table", { name: /Full-period key performance metrics comparing .* passive replica/i });
+  expect(within(fullPeriodTable).getByText("Passive replica")).toBeInTheDocument();
+  expect(within(fullPeriodTable).getByText("28%")).toBeInTheDocument();
+  expect(screen.getByText(/passive replica is an in-sample backcast before Jan 2, 2025/i)).toBeInTheDocument();
   expect(screen.getAllByText(/Residual return/i).length).toBeGreaterThan(0);
   expect(screen.queryByRole("heading", { name: /alpha/i })).not.toBeInTheDocument();
   const heldOutTable = screen.getByRole("table", {

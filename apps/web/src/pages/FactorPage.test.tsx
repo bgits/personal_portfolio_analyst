@@ -21,6 +21,7 @@ vi.mock("recharts", () => {
     Legend: Empty,
     Line: Empty,
     LineChart: Container,
+    ReferenceLine: Empty,
     ResponsiveContainer: Container,
     Tooltip: Empty,
     XAxis: Empty,
@@ -106,6 +107,9 @@ describe("FactorPage", () => {
       holdout_start_date: "2025-01-02",
       holdout_end_date: "2025-04-02",
       holdout_observations: 63,
+      full_start_date: "2024-01-02",
+      full_end_date: "2025-04-02",
+      full_observations: 315,
       weights: [
         { symbol: "IWM", name: "IWM", category: "U.S. small-cap broad market", weight: 0.65, official_url: "https://example.com/iwm" },
         { symbol: "MTUM", name: "MTUM", category: "U.S. momentum factor", weight: 0.35, official_url: "https://example.com/mtum" },
@@ -124,16 +128,25 @@ describe("FactorPage", () => {
         { observation_date: "2025-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0 },
         { observation_date: "2025-04-02", portfolio_cumulative_return: 0.12, replica_cumulative_return: 0.1, benchmark_cumulative_return: 0.08 },
       ],
+      full_period_metrics: [],
+      full_points: [
+        { observation_date: "2024-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0 },
+        { observation_date: "2025-01-02", portfolio_cumulative_return: 0.18, replica_cumulative_return: 0.16, benchmark_cumulative_return: 0.12 },
+        { observation_date: "2025-04-02", portfolio_cumulative_return: 0.32, replica_cumulative_return: 0.28, benchmark_cumulative_return: 0.21 },
+      ],
     };
 
     render(<FactorPage data={data} onData={vi.fn()} />);
 
-    expect(screen.getByRole("heading", { name: "Component weights and held-out return path" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Component weights and complete return path" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "2 selected proxies" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /IWM.*65%/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /MTUM.*35%/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Portfolio, passive replica, and SPY" })).toBeInTheDocument();
-    expect(screen.getByText(/Jan 2, 2025 – Apr 2, 2025 · Tracking error 9% · Correlation 0.91/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Full history" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Jan 2, 2024 – Apr 2, 2025 · dashed before weights froze, solid afterward/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Holdout only" }));
+    expect(screen.getByText(/63 held-out observations, rebased to zero/)).toBeInTheDocument();
   });
 
   it("explains and explicitly starts the historical passive-replica workflow", async () => {

@@ -24,6 +24,7 @@ from portfolio_analyst.types import (
     DailyReturnPoint,
     DailyReturnSeries,
     Holding,
+    PassiveReplicaAnalysis,
 )
 
 
@@ -177,6 +178,18 @@ def test_builds_simple_long_only_replica_and_reports_holdout_evidence() -> None:
     assert replica.training_end_date < replica.holdout_end_date
     assert replica.holdout_observations >= 63
     assert len(replica.points) == replica.holdout_observations + 1
+    assert replica.formula_version == "ff6_frozen_path_v2"
+    assert replica.return_convention == "constant_weight_daily_rebalanced"
+    assert replica.full_start_date == series.start_date
+    assert replica.full_end_date == series.end_date
+    assert replica.full_observations == series.return_observations
+    assert len(replica.full_points) == replica.full_observations + 1
+    assert {metric.key for metric in replica.full_period_metrics} >= {
+        "cumulative_return",
+        "annualized_volatility",
+        "max_drawdown",
+        "correlation",
+    }
     assert {item.label for item in replica.factor_loadings} == {
         "Market",
         "Size",
@@ -204,6 +217,44 @@ def test_builds_simple_long_only_replica_and_reports_holdout_evidence() -> None:
         replica.diagnostics.holdout_correlation
     )
     assert "recommendations" in replica.detail
+
+
+def test_frozen_performance_path_extends_beyond_factor_source_end_date() -> None:
+    series, prices, factors = _synthetic_replica_inputs(340)
+    factor_rows_ending_early = factors[:-20]
+
+    replica = _build(series, prices, factor_rows_ending_early)
+
+    assert factor_rows_ending_early[-1].observation_date < series.end_date
+    assert replica.full_end_date == series.end_date
+    assert replica.holdout_end_date == series.end_date
+    assert replica.as_of_date == series.end_date
+    factor_holdout_observations = len(factor_rows_ending_early) - replica.training_observations
+    assert replica.holdout_observations > factor_holdout_observations
+
+
+def test_v1_stored_replica_remains_readable_without_full_history_fields() -> None:
+    series, prices, factors = _synthetic_replica_inputs()
+    payload = _build(series, prices, factors).model_dump(mode="json")
+    payload["formula_version"] = "ff6_holdout_subset_v1"
+    for key in (
+        "full_start_date",
+        "full_end_date",
+        "full_observations",
+        "return_convention",
+        "full_period_metrics",
+        "full_period_portfolio_metrics",
+        "full_period_benchmark_metrics",
+        "full_points",
+    ):
+        payload.pop(key)
+
+    restored = PassiveReplicaAnalysis.model_validate(payload)
+
+    assert restored.available is True
+    assert restored.points
+    assert restored.full_points == []
+    assert restored.full_period_metrics == []
 
 
 def test_holdout_changes_do_not_change_training_selected_weights() -> None:
@@ -393,6 +444,9 @@ def test_api_compiles_persists_and_reuses_cached_candidate_prices(tmp_path, monk
     assert dashboard.json()["passive_replica"]["available"] is True
     assert dashboard.json()["passive_replica"]["compilation_id"] == latest.json()["id"]
     assert len(dashboard.json()["passive_replica"]["comparison_metrics"]) == 4
+    assert dashboard.json()["passive_replica"]["full_observations"] == series.return_observations
+    assert dashboard.json()["passive_replica"]["full_end_date"] == series.end_date.isoformat()
+    assert len(dashboard.json()["passive_replica"]["full_period_metrics"]) > 20
     assert len(dashboard.json()["passive_replica_catalog"]) == 8
     assert second.status_code == 202
     assert second_latest.json()["status"] == "ready"

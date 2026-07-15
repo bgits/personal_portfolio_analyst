@@ -27,13 +27,14 @@ state rather than rendering a partial or implied pair.
 
 Factors also owns the explicit passive-replica generation entry point because that is where
 the current-snapshot versus historical-loading distinction can be made before provider work
-starts. A ready run expands in place to show frozen selected weights beside the held-out
-portfolio/replica/SPY path. Performance owns the deeper active-versus-passive comparison: a
-full-width held-out path, four diagnostic metrics, a quiet selected-proxy rail, and exact
-factor-loading differences. Key Statistics adds a separately dated four-column holdout table
-for SPY, passive replica, and portfolio rather than mixing it with full-period metrics. The
-fitted replica is a third series with clay line treatment; it never replaces the teal
-portfolio or muted-gold configured benchmark.
+starts. A ready run expands in place to show frozen selected weights beside a complete
+portfolio/replica/SPY path. The teal portfolio and muted-gold SPY lines remain continuous;
+the clay replica is muted and dashed before the labeled freeze boundary, then solid afterward.
+A compact full-history/holdout-only control changes scope without hiding the validation split.
+Performance owns the deeper active-versus-passive comparison: the same phase-aware full path,
+four holdout diagnostics, a quiet selected-proxy rail, and exact factor-loading differences.
+Key Statistics adds the passive replica as a full-period peer with an explicit mixed-scope
+note and retains a separately dated holdout validation table.
 
 Each view has one job. Explanatory copy is limited to scope, freshness,
 methodology, or action.

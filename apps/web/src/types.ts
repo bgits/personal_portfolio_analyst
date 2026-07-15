@@ -394,11 +394,19 @@ export interface PassiveReplicaAnalysis {
   holdout_start_date: string | null;
   holdout_end_date: string | null;
   holdout_observations: number;
+  full_start_date: string | null;
+  full_end_date: string | null;
+  full_observations: number;
+  return_convention: "constant_weight_daily_rebalanced";
   weights: PassiveReplicaWeight[];
   factor_loadings: PassiveReplicaFactorLoading[];
   diagnostics: PassiveReplicaDiagnostics | null;
   comparison_metrics: PassiveReplicaComparisonMetric[];
   points: PassiveReplicaPoint[];
+  full_period_metrics: TearSheetMetric[];
+  full_period_portfolio_metrics: TearSheetMetric[];
+  full_period_benchmark_metrics: TearSheetMetric[];
+  full_points: PassiveReplicaPoint[];
 }
 
 export interface PassiveReplicaCompilationIssue {
