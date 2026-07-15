@@ -61,10 +61,11 @@ forecasts.
 - The raw CSV is parsed in memory and discarded. SQLite stores normalized model lineage and
   normalized security and completion-sleeve profiles only after portfolio-specific coverage
   and freshness gates pass, because dashboard reads and scenarios require them.
-- A scenario requires at least one covered completion sleeve. The solver minimizes one-way
-  turnover subject to long-only weights summing to one, direct-security and fund/sleeve caps,
-  direct-stock sector and theme caps, a diversified-core minimum, factor bands, and a turnover
-  budget.
+- The original complete-model route requires at least one covered completion sleeve. The
+  scoped route in `scoped-factor-guardrails.md` also permits user-approved current funds or
+  cash. The solver minimizes one-way turnover subject to long-only weights summing to one,
+  direct-security and fund/sleeve caps, an approved-destination minimum, enabled factor bands,
+  optional governed direct-stock sector/theme caps, and a turnover budget.
 - Existing unsupported holdings are fixed at current weight. A failed or post-validation-
   invalid solve returns no target weights or target exposures.
 - Estimated embedded gain applies valid aggregate cost basis proportionally to modeled sales,
@@ -139,6 +140,9 @@ forecasts.
 - 2026-07-14: Retain this CSV contract as the advanced external-evidence path. Make automated,
   snapshot-bound compilation primary while preserving complete coverage as a solver gate;
   `tiered-factor-evidence.md` may show partial analysis without policy-band status.
+- 2026-07-15: Continue scenario productization in `scoped-factor-guardrails.md`. Preserve strict
+  full-model readiness while allowing a user-selected subset of fully covered factors and
+  explicitly approved compatible destinations.
 
 ## Progress log
 

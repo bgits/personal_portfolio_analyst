@@ -157,12 +157,15 @@ evidence. Scores are robust z-scores relative to comparable covered holdings in 
 portfolio, not a market or benchmark universe. Factors also shows the source manifest's
 version, eligible effective date, and retrieval time for each acquired source.
 
-Compilation reports analysis readiness and rebalance readiness separately. A factor with
+Compilation reports analysis readiness and strict full-model rebalance readiness separately. A factor with
 positive evidence coverage may show a covered-holdings-only score with exact direct,
 returns-based, and unavailable portfolio weight. Partial scores receive no policy-band state.
-Factor guardrail transitions still require 100% evidence for every constrained factor, a
-governed completion sleeve, and the existing solver gates. Neither readiness state implies
-factor covariance, specific risk, factor returns, or factor-risk attribution.
+The dashboard also projects scoped-scenario configurability. A scoped transition requires
+100% evidence for every factor the user enables and a compatible destination explicitly
+approved by the user. Eligible destinations are current supported fund or cash holdings or
+reviewed completion profiles. Strict `rebalance_ready` retains the full-ten-factor and reviewed-
+sleeve meaning. Neither readiness state implies factor covariance, specific risk, factor
+returns, or factor-risk attribution.
 
 ### Versioned style-factor profile
 
@@ -200,10 +203,15 @@ neither a factor covariance matrix nor security-specific risk forecasts.
 The raw CSV is parsed in memory and discarded. After portfolio-specific coverage and freshness
 validation, the API atomically replaces normalized model lineage and normalized profiles so
 subsequent dashboard reads and factor scenarios remain deterministic. A factor scenario
-additionally requires at least one covered completion sleeve. It minimizes one-way turnover
-subject to editable long-only direct-security, fund/sleeve, direct-sector, direct-theme,
-diversified-core, turnover, and factor-band constraints. It emits no target portfolio when the
-solver fails or post-solve validation finds a violation.
+additionally requires at least one approved destination with evidence for every enabled factor.
+Current funds and cash are eligible but are not approved automatically; unapproved current
+funds cannot receive increased weights. Reviewed `completion_sleeve` profiles may be preselected
+because attaching them is already an explicit governed action. The solver minimizes one-way
+turnover subject to editable long-only direct-security, fund/sleeve, approved-destination,
+turnover, and enabled factor-band constraints. Direct-sector and direct-theme caps are
+independent switches and are unavailable when an editable equity has a placeholder
+classification. It emits no target portfolio when the solver fails or post-solve validation
+finds a violation.
 
 ### Benchmark-comparison tear sheet
 
@@ -237,7 +245,7 @@ gates.
 | Proxy risk and transitions | Supported positive-value holdings |
 | Automated factor compilation | Explicit user mutation, exact holdings fingerprint, backend Tiingo or configured normalized provider, typed source evidence, and atomic validation |
 | Weighted style-factor exposure | Fresh reviewed complete profiles, or generated per-factor evidence with positive coverage and exact missing weight |
-| Factor guardrail transition | Complete evidence for every constrained factor, canonical routing, at least one governed completion sleeve, valid policy constraints, and a post-validated feasible solve |
+| Factor guardrail transition | Complete evidence for every user-enabled factor, canonical routing, at least one compatible user-approved current fund/cash or reviewed completion profile, valid available classification switches, and a post-validated feasible solve |
 | Factor-risk attribution | Not implemented; requires factor covariance and security-specific risk forecasts |
 | Performance estimate | Valid contiguous monthly history |
 | Daily return history | Valid daily values, completed flow review, and no blocking issues |
@@ -289,6 +297,9 @@ gates.
   z-scores, or factor-risk shares.
 - The Factors interface distinguishes analysis-ready from rebalance-ready and keeps the
   normalized CSV available as a secondary advanced path.
+- A partial generated model may expose a scoped scenario only when every enabled factor has
+  complete current-holding evidence and every approved destination has those same factors.
+  Omitted factors and unavailable classification caps remain explicit.
 - Factor guardrail targets are long-only, sum to one, satisfy every submitted cap, core
   minimum, turnover limit, and factor band, and disappear entirely when the solver fails.
 - Performance never appears when history validation fails.

@@ -195,6 +195,93 @@ def test_fully_unavailable_factor_remains_visible_without_a_score() -> None:
     assert leverage.coverage.unavailable_holdings == 2
 
 
+def test_scoped_scenario_uses_only_complete_factors_and_user_approved_current_fund() -> None:
+    unavailable = {
+        "growth": (None, "unavailable"),
+        "leverage": (None, "unavailable"),
+        "liquidity": (None, "unavailable"),
+    }
+    current_fund = profile("BBB", overrides=unavailable).model_copy(
+        update={"instrument_kind": "fund", "sector": "Unclassified", "theme": "Unclassified"}
+    )
+    model = evidence(
+        [
+            profile(
+                "AAA",
+                overrides={"growth": (None, "unavailable"), "leverage": (None, "unavailable")},
+            ),
+            current_fund,
+        ]
+    )
+
+    analysis = analyze_factor_model(AS_OF, holdings(), model)
+
+    assert analysis.rebalance_ready is False
+    assert analysis.scenario_configurable is True
+    assert analysis.default_policy.enabled_factor_keys == [
+        "beta",
+        "size",
+        "momentum",
+        "residual_volatility",
+        "value",
+        "quality",
+        "dividend_yield",
+    ]
+    assert analysis.default_policy.completion_destination_symbols == []
+    assert analysis.sector_constraint_available is True
+    assert analysis.theme_constraint_available is True
+    assert [(item.symbol, item.approval_kind) for item in analysis.completion_candidates] == [
+        ("BBB", "current_holding")
+    ]
+
+    policy = analysis.default_policy.model_copy(
+        update={
+            "completion_destination_symbols": ["BBB"],
+            "max_position_weight": 0.8,
+            "max_sector_weight": 1.0,
+            "max_theme_weight": 1.0,
+            "min_completion_weight": 0.3,
+            "max_completion_sleeve_weight": 0.8,
+            "turnover_limit": 0.8,
+        }
+    )
+    solved = optimize_factor_transition(AS_OF, holdings(), model, policy)
+
+    assert solved.solver_success is True, solved.solver_message
+    assert [item.key for item in solved.exposures] == analysis.default_policy.enabled_factor_keys
+    assert solved.policy.completion_destination_symbols == ["BBB"]
+
+
+def test_scoped_scenario_rejects_unavailable_classification_switches() -> None:
+    model = evidence(
+        [
+            profile("AAA").model_copy(update={"sector": "Unclassified", "theme": "Unknown"}),
+            profile("BBB").model_copy(
+                update={
+                    "instrument_kind": "fund",
+                    "sector": "Unclassified",
+                    "theme": "Unclassified",
+                }
+            ),
+        ]
+    )
+    analysis = analyze_factor_model(AS_OF, holdings(), model)
+    assert analysis.scenario_configurable is True
+    assert analysis.sector_constraint_available is False
+    assert analysis.theme_constraint_available is False
+
+    policy = analysis.default_policy.model_copy(
+        update={
+            "completion_destination_symbols": ["BBB"],
+            "sector_constraint_enabled": True,
+        }
+    )
+    result = optimize_factor_transition(AS_OF, holdings(), model, policy)
+
+    assert result.solver_success is False
+    assert "governed classifications" in result.solver_message
+
+
 def test_legacy_vectors_keep_provided_model_coverage() -> None:
     from portfolio_analyst.types import FactorExposureVector
 

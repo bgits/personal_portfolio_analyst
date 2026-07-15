@@ -342,7 +342,7 @@ def test_partial_compilation_persists_coverage_counts_and_scoped_issues(tmp_path
     assert coverage["size"].gate == "missing_evidence"
     assert coverage["size"].coverage.unavailable_weight == pytest.approx(1)
     assert {issue.scope for issue in result.issues} == {"analysis", "rebalance"}
-    assert any(issue.code == "partial_factor_model" for issue in result.issues)
+    assert any(issue.code == "scoped_factor_scenario_unavailable" for issue in result.issues)
     persisted = repository.get_factor_model(portfolio.id)
     assert persisted is not None
     assert persisted.schema_version == 2

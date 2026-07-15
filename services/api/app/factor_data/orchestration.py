@@ -159,14 +159,11 @@ def _ready_issues(
                 scope="analysis",
             )
         )
-    if analysis.gate != "ready":
+    if analysis.gate != "ready" and not analysis.scenario_configurable:
         issues.append(
             FactorCompilationIssue(
-                code="partial_factor_model",
-                message=(
-                    "Factor rebalancing remains unavailable until every constrained factor "
-                    "has complete current-holding evidence."
-                ),
+                code="scoped_factor_scenario_unavailable",
+                message=analysis.scenario_detail,
                 stage="complete",
                 scope="rebalance",
             )
@@ -185,13 +182,13 @@ def _ready_issues(
                 scope="rebalance",
             )
         )
-    if not any(profile.profile_kind == "completion_sleeve" for profile in evidence.profiles):
+    if not analysis.completion_candidates:
         issues.append(
             FactorCompilationIssue(
-                code="completion_sleeves_unavailable",
+                code="completion_destinations_unavailable",
                 message=(
-                    "No governed completion-sleeve catalog is attached, so factor-rebalance "
-                    "scenarios remain unavailable."
+                    "No eligible current fund or cash holding and no reviewed completion "
+                    "profile is available as a user-approved scenario destination."
                 ),
                 stage="complete",
                 scope="rebalance",

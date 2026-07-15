@@ -44,8 +44,13 @@ tooltips that open on hover, keyboard focus, or touch and dismiss on blur or Esc
 remains the separate `proxy_covariance_v1` surface and does not inherit factor-risk claims.
 
 Rebalance Lab keeps risk targets and Factor guardrails as two explicit modes. Factor
-guardrails presents illustrative least-change and long-run presets, editable caps, core and
-sleeve limits, turnover budget, and factor bands before any solve. A successful scenario
+guardrails is a calm policy workspace rather than a control-card grid. Its reading order is
+scenario scope, fully covered factor selection, explicitly approved current or reviewed
+destinations, optional classification constraints, limits, and factor bands. Included versus
+omitted evidence is more prominent than numeric solver controls. Placeholder classifications
+disable sector and theme switches instead of appearing as one concentration. Illustrative
+least-change and long-run presets, position and destination limits, turnover budget, and
+enabled factor bands remain editable before any solve. A successful scenario
 shows current-to-target factor posture, one-way turnover, illustrative deltas, sales, and
 aggregate-basis gain estimates. A failed scenario shows its reason and no target portfolio.
 
@@ -75,9 +80,10 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   completed run that no longer owns the attached model is labeled `Ready run · superseded`,
   and stopped preflight work says `Formula not acquired` rather than displaying a placeholder
   as provider lineage.
-- Analysis readiness and rebalance readiness are separate labels. Positive per-factor
-  generated coverage may unlock covered-only analytical orientation; bands and Factor
-  guardrails remain unavailable until evidence is complete and completion sleeves exist.
+- Analysis readiness, strict full-model readiness, and scoped-scenario configurability are
+  separate labels. Positive per-factor generated coverage may unlock covered-only analytical
+  orientation. Only fully covered factors are selectable, and a scoped scenario also requires
+  a compatible destination the user approves.
 - Fidelity account setup defaults to the recommended manual workflow: paste the response-only
   BalanceHistory JSON first, then upload positions and raw Activity & Orders or reviewed
   cash-flow CSVs. Raw activity is normalized locally and every ambiguous candidate receives
@@ -104,6 +110,9 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   or factor-risk contributions.
 - Scenario output prints every concentration check, fixed unsupported holdings, factor bands,
   and basis-coverage state with any feasible target.
+- Factor and destination checkbox changes immediately update the scope counts and run-state
+  explanation. Incompatible destinations remain visible with their missing-factor state;
+  selected destinations can always be deselected. Omitted band inputs become visibly inert.
 
 Motion is removed when the user requests reduced motion.
 

@@ -104,7 +104,8 @@ Every dashboard metric belongs to a capability tier:
   level profile; generated partial factors normalize only across covered value and expose the
   omitted weight
 - Factor guardrail transition: a post-validated least-change target over covered current
-  holdings and supplied completion sleeves
+  holdings and user-approved current fund/cash or reviewed completion destinations, using only
+  explicitly enabled fully covered factors
 - Factor-risk attribution: reserved for a future factor covariance matrix and
   security-specific risk forecasts
 - Performance estimate: Modified Dietz results from statement-period inputs
@@ -128,7 +129,10 @@ remains independent of CSV, ZIP, HTTP, FastAPI, and SQLite concerns.
 Factor acquisition is an explicit mutation, never a dashboard-read side effect. The service
 persists `queued`, `running`, `ready`, `blocked`, or `failed` state and binds each run to the
 requesting holdings fingerprint. Analysis readiness requires at least one valid factor score;
-rebalance readiness requires full evidence for every factor plus a governed completion sleeve.
+strict rebalance readiness requires full evidence for every factor plus a governed completion
+sleeve. Scoped-scenario configurability is projected independently from complete current-
+holding factors, eligible destinations, and canonical routing. Sector and theme constraints
+remain unavailable until direct-equity classifications are governed.
 
 Active compilation rows use expiring leases and conditional legal transitions. This permits
 multiple local API processes to share SQLite without treating another process's live work as

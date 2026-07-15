@@ -103,6 +103,7 @@ def test_factor_profile_round_trip_and_rebalance_are_explicitly_gated(
         assert factor_analysis["available"] is True
         assert factor_analysis["coverage"] == 1
         assert factor_analysis["risk_attribution_available"] is False
+        assert factor_analysis["scenario_configurable"] is True
 
         reloaded = client.get(f"/api/portfolios/{portfolio_id}/dashboard")
         assert reloaded.json()["factor_analysis"] == factor_analysis
@@ -126,9 +127,13 @@ def test_factor_profile_round_trip_and_rebalance_are_explicitly_gated(
         after_rejection = client.get(f"/api/portfolios/{portfolio_id}/dashboard")
         assert after_rejection.json()["factor_analysis"] == factor_analysis
 
+        scoped_policy = factor_analysis["default_policy"]
+        scoped_policy["completion_destination_symbols"] = [
+            candidate["symbol"] for candidate in factor_analysis["completion_candidates"]
+        ]
         scenario = client.post(
             f"/api/portfolios/{portfolio_id}/factor-rebalance",
-            json=factor_analysis["default_policy"],
+            json=scoped_policy,
         )
         assert scenario.status_code == 200, scenario.text
         payload = scenario.json()

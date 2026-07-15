@@ -17,6 +17,8 @@ owns the decision you need.
   provider and privacy boundary, snapshot binding, atomic attachment, and release gates
 - `exec-plans/active/tiered-factor-evidence.md`: direct, returns-based, provided, and
   unavailable factor evidence; public-source compilation; partial-analysis and rebalance gates
+- `exec-plans/active/scoped-factor-guardrails.md`: user-selected fully covered factors,
+  approved current destinations, optional classification caps, and scoped solver behavior
 - `exec-plans/active/daily-return-etl.md`: daily account-return ETL implementation plan
 - `exec-plans/active/codex-fidelity-import.md`: Codex-led Fidelity collection and local
   dashboard handoff plan

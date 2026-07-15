@@ -292,11 +292,20 @@ function issueResolutionLabel(
   return "Setup change required";
 }
 
-function CompilationIssues({ compilation }: { compilation: FactorCompilation }) {
+function CompilationIssues({
+  compilation,
+  scenarioConfigurable,
+}: {
+  compilation: FactorCompilation;
+  scenarioConfigurable: boolean;
+}) {
   return (
     <div className="factor-compilation-issues">
       {issueGroupConfig.map((group) => {
-        const scoped = compilation.issues.filter((issue) => issue.scope === group.scope);
+        const scoped = compilation.issues.filter((issue) => (
+          issue.scope === group.scope
+          && !(scenarioConfigurable && issue.scope === "rebalance")
+        ));
         if (!scoped.length) return null;
         return (
           <section className="factor-issue-group" key={group.scope}>
@@ -317,11 +326,21 @@ function CompilationIssues({ compilation }: { compilation: FactorCompilation }) 
   );
 }
 
-function CompilationLedger({ compilation }: { compilation: FactorCompilation }) {
+function CompilationLedger({
+  compilation,
+  scenarioConfigurable,
+}: {
+  compilation: FactorCompilation;
+  scenarioConfigurable: boolean;
+}) {
   const providerLabel = compilation.provider.replaceAll("_", " ");
   const superseded = compilation.status === "ready" && !compilation.current_model;
   const providerFormulaPending = compilation.formula_version === "pending_provider_formula";
-  const hasRebalanceIssues = compilation.issues.some((issue) => issue.scope === "rebalance");
+  const hasRebalanceIssues = !scenarioConfigurable
+    && compilation.issues.some((issue) => issue.scope === "rebalance");
+  const hasVisibleIssues = compilation.issues.some(
+    (issue) => !scenarioConfigurable || issue.scope !== "rebalance",
+  );
   const estimateTotal = compilation.progress.direct_estimates
     + compilation.progress.returns_based_estimates
     + compilation.progress.provided_estimates
@@ -359,7 +378,7 @@ function CompilationLedger({ compilation }: { compilation: FactorCompilation }) 
         <div><span>Holdings processed</span><strong>{compilation.progress.completed_holdings} of {compilation.progress.total_holdings}</strong></div>
         <div><span>Holdings with any score</span><strong>{compilation.progress.covered_holdings} of {compilation.progress.total_holdings}</strong></div>
         <div><span>{superseded ? "Run validation" : "Exposure analysis"}</span><strong>{compilation.analysis_ready ? "Ready" : "Waiting"}</strong></div>
-        <div><span>Rebalance inputs</span><strong>{compilation.rebalance_ready ? "Ready" : "Incomplete"}</strong></div>
+        <div><span>Full-model inputs</span><strong>{compilation.rebalance_ready ? "Ready" : "Incomplete"}</strong></div>
       </div>
 
       {estimateTotal > 0 && (
@@ -387,7 +406,7 @@ function CompilationLedger({ compilation }: { compilation: FactorCompilation }) 
       {compilation.analysis_ready && !compilation.rebalance_ready && !superseded && (
         <div className="factor-readiness-note">
           <CircleAlert size={16} aria-hidden="true" />
-          <p><strong>Exposure analysis is ready.</strong> {hasRebalanceIssues ? "Rebalance-specific inputs remain incomplete; see the rebalance blockers below." : "Factor guardrail rebalancing needs at least one governed completion-sleeve profile."}</p>
+          <p><strong>Exposure analysis is ready.</strong> {scenarioConfigurable ? "A fully evidenced subset can be configured in Rebalance Lab; unavailable factors remain omitted." : hasRebalanceIssues ? "Rebalance-specific inputs remain incomplete; see the rebalance blockers below." : "No fully evidenced factor-and-destination combination is currently available."}</p>
         </div>
       )}
 
@@ -398,7 +417,12 @@ function CompilationLedger({ compilation }: { compilation: FactorCompilation }) 
         </div>
       )}
 
-      {compilation.issues.length > 0 && <CompilationIssues compilation={compilation} />}
+      {hasVisibleIssues && (
+        <CompilationIssues
+          compilation={compilation}
+          scenarioConfigurable={scenarioConfigurable}
+        />
+      )}
 
       <p className="factor-compilation-lineage">
         {providerFormulaPending
@@ -747,7 +771,10 @@ export function FactorPage({ data, onData }: FactorPageProps) {
 
             {automationError && <p className="factor-automation-error" role="alert">{automationError}</p>}
             {compilation ? (
-              <CompilationLedger compilation={compilation} />
+              <CompilationLedger
+                compilation={compilation}
+                scenarioConfigurable={analysis.scenario_configurable}
+              />
             ) : (
               <div className="factor-automation-empty">
                 <span>No automated run yet</span>
@@ -826,10 +853,10 @@ export function FactorPage({ data, onData }: FactorPageProps) {
               help="The number of fully covered factor scores above or below their illustrative review range. These flags are prompts for review, not prescribed targets or investment recommendations."
             />
             <FactorMetric
-              label="Completion sleeves"
-              value={analysis.completion_sleeves}
-              summary="Covered scenario destinations"
-              help="Governed diversified destination profiles that the factor scenario solver may add. A value of 0 keeps factor rebalancing unavailable even when exposure analysis can still run."
+              label="Scenario destinations"
+              value={analysis.completion_candidates.length}
+              summary="Eligible; user approval is still required"
+              help="Current fund or cash holdings and reviewed completion profiles that have factor evidence and may be approved in Rebalance Lab. Eligibility is not a recommendation, and current holdings are never approved automatically."
             />
           </section>
 

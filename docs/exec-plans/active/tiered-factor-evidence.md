@@ -41,7 +41,7 @@ semantics.
 - Mapping Fama-French CMA to the existing `growth` characteristic or manufacturing leverage,
   growth, classification, or fund look-through values
 - Inferring stock versus fund from Fidelity's `Margin` brokerage label
-- Enabling factor guardrail rebalancing from partial evidence or inventing completion sleeves
+- Enabling a constraint for a partially covered factor or inventing completion destinations
 - Fetching any upstream source during dashboard reads
 - Persisting raw Tiingo responses, public factor-return archives, SEC filings, portfolio
   uploads, credentials, account identifiers, values, weights, quantities, or cost basis
@@ -99,9 +99,10 @@ semantics.
 - Every factor result reports direct, returns-based, provided-model, and unavailable portfolio
   weight. Missing weight never disappears from a re-normalized coverage display.
 - A generated factor may emit a covered-holdings-only score when it has positive coverage.
-  Only 100% coverage may receive `within`, `above`, or `below` policy-band status. The factor
-  solver requires complete values for every modeled destination and remains unavailable for
-  the generated partial model.
+  Only 100% coverage may receive `within`, `above`, or `below` policy-band status or be enabled
+  in a scenario. The factor solver requires complete values for every enabled factor and every
+  approved destination. A partial model may therefore support a smaller fully covered subset,
+  while its partial and unavailable factors remain omitted and visible.
 - A negative-value position blocks the generated long-only capability. Duplicate normalized
   symbols block compilation rather than sharing one estimate across ambiguous positions.
 
@@ -132,8 +133,8 @@ semantics.
   failure, and migrate existing SQLite databases additively.
 - [x] Surface per-factor tier coverage, missing weight, evidence labels, covered-only score
   semantics, analysis versus rebalance blockers, and source lineage in Factors.
-- [x] Mirror backend readiness in Rebalance Lab so a useful partial analysis cannot submit a
-  factor scenario until complete constrained-factor evidence and completion sleeves exist.
+- [x] Mirror backend readiness in Rebalance Lab so a useful partial analysis can submit only
+  fully covered factors with compatible user-approved destinations.
 - [x] Enforce a true wall-clock compilation deadline, bounded holding dispatch, duplicate-date
   rejection, historical-snapshot source dates, and a 62-day return-loading freshness ceiling.
 - [x] Add synthetic analytics, adapter, orchestration, persistence, API, and frontend tests.
@@ -153,9 +154,10 @@ semantics.
   without governed direct evidence.
 - Every unavailable estimate includes a stable reason. The API and interface report its exact
   positive portfolio weight per factor and never imply full coverage.
-- Partial factor scores are labeled as covered-holdings-only, omit policy-band status, and do
-  not enable factor rebalancing. A complete reviewed model continues to show bands and may use
-  the existing solver when completion sleeves are present.
+- Partial factor scores are labeled as covered-holdings-only, omit policy-band status, and
+  cannot be constrained. Fully covered factors in the same generated model may be used in a
+  scoped scenario with compatible user-approved destinations. A complete reviewed model
+  continues to support the strict full-model route.
 - Generated outputs are labeled portfolio-relative, unlicensed style-factor proxy evidence.
   They are not called benchmark-centered, Barra data, factor returns, or factor-risk shares.
 - Dashboard reads perform no upstream calls. Compilation discloses only symbols and requested
@@ -196,6 +198,9 @@ semantics.
 - 2026-07-14: Make canonical instrument routing an explicit scenario-readiness output. A
   complete manual model with an ambiguous brokerage type remains analyzable but cannot bypass
   equity sector and theme constraints.
+- 2026-07-15: Add scoped scenario configurability without weakening per-factor evidence gates.
+  Current fund and cash holdings require explicit destination approval; placeholder
+  classifications disable sector/theme switches rather than forming false groups.
 
 ## Progress log
 
@@ -266,5 +271,6 @@ Browser acceptance uses a copied SQLite database, never the local-main database 
 - Tiingo, SEC, and derived-data redistribution review before hosted or multi-user release
 - A governed external normalization universe before generated scores can be described as
   market- or benchmark-centered
-- Governed completion-sleeve evidence before automated factor guardrail rebalancing is enabled
+- Governed direct fundamentals and fund look-through remain needed to expand factor coverage;
+  reviewed completion profiles remain needed for destinations not already held by the user
 - Factor covariance and security-specific risk forecasts before factor-risk attribution
