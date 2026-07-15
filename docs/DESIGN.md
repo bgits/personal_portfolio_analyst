@@ -41,7 +41,9 @@ and ex-post volatility-matched views. A complete, always-visible
 `Metric | Benchmark | Strategy` catalog sits beside the chart stack and presents the seven
 decision metrics, supporting diagnostics, and unavailable states in governed order.
 The catalog begins with a compact search-and-pin command strip: search is for fuzzy discovery,
-while removable chips define the custom table view and `Clear all` restores the full catalog.
+while removable, reorderable chips define the custom table view and its row order. `Clear all`
+restores the full catalog in governed decision order. Once a custom view exists, the same order
+can be edited directly from a grip on each table row.
 Methodology retains definitions, assumptions, and evidence gates but does not repeat the
 catalog. Growth, risk, drawdown, rolling, calendar, distribution, and methodology evidence
 remain available in the long report.
@@ -70,7 +72,11 @@ methodology, or action.
   their own boundary rather than overflowing the document.
 - The metric-view builder behaves as an accessible multi-select combobox. Typing opens a short
   ranked result list; Enter or pointer selection pins a metric; Escape closes results; chips
-  remove individual metrics; `Clear all` returns to the complete view. Query text does not
+  remove individual metrics; `Clear all` returns to the complete view. Each chip has a visible
+  grip for pointer or touch reordering, with Arrow keys plus Home and End providing equivalent
+  keyboard movement and a live position announcement. Selected table rows expose equivalent
+  grips. A dragged row lifts as a single sheet and marks the before/after insertion boundary;
+  reduced motion keeps the source and destination states without movement. Query text does not
   silently filter the table before a result is pinned.
 - Report-period text is a static evidence label, not an interactive date filter. Controls do
   not appear unless the complete report can recompute atomically for the selected state.
@@ -119,7 +125,10 @@ Motion is removed when the user requests reduced motion.
   supporting Growth charts, so section navigation and assistive reading order stay aligned.
 - Metric-view controls are presentation-only and never change calculations or evidence gates.
   A selected view survives the responsive rail move, hides its controls in print, and prints
-  the selected rows in canonical decision order. Clearing every chip restores the full catalog.
+  the selected rows in the user-authored chip order. Clearing every chip restores the full
+  catalog and its canonical decision order.
+- Direct row handles appear only for a pinned custom view. Reordering from a chip or table row
+  updates one shared order; row handles and drag feedback never appear in print.
 - Print output preserves hierarchy and includes methodology limitations.
 - Partial calendar periods, ongoing drawdowns, benchmark proxy lineage or unavailability,
   and the fixed 4.00% annual risk-free assumption remain visible in screen and print output.

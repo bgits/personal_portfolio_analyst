@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { Activity, BarChart3, Plus, Search, ShieldCheck, TrendingDown, TrendingUp, X } from "lucide-react";
+import { Activity, BarChart3, GripVertical, Plus, Search, ShieldCheck, TrendingDown, TrendingUp, X } from "lucide-react";
 import { formatTearSheetValue } from "../../lib/format";
 import {
   isCoreDecisionMetric,
@@ -53,6 +53,11 @@ const RELATIVE_RESULT_KEYS = new Set([
 ]);
 
 const SHARED_ASSUMPTION_KEYS = new Set(["risk_free_rate_assumption"]);
+
+type MetricDropTarget = {
+  key: string;
+  placement: "before" | "after";
+};
 
 function normalizeSearchText(value: string): string {
   return value.toLowerCase().replaceAll("_", " ").replace(/[^a-z0-9]+/g, " ").trim();
@@ -234,11 +239,18 @@ export function PerformanceMetricCatalog({
   const searchInputId = useId();
   const searchHelpId = useId();
   const searchListboxId = useId();
+  const reorderHelpId = useId();
   const searchControlRef = useRef<HTMLDivElement>(null);
+  const draggedMetricKeyRef = useRef<string | null>(null);
+  const draggedRowMetricKeyRef = useRef<string | null>(null);
   const [internalSelectedMetricKeys, setInternalSelectedMetricKeys] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeSearchIndex, setActiveSearchIndex] = useState(0);
+  const [draggedMetricKey, setDraggedMetricKey] = useState<string | null>(null);
+  const [draggedRowMetricKey, setDraggedRowMetricKey] = useState<string | null>(null);
+  const [rowDropTarget, setRowDropTarget] = useState<MetricDropTarget | null>(null);
+  const [reorderAnnouncement, setReorderAnnouncement] = useState("");
   const selectedKeys = selectedMetricKeys ?? internalSelectedMetricKeys;
   const updateSelectedKeys = onSelectedMetricKeysChange ?? setInternalSelectedMetricKeys;
 
@@ -260,10 +272,10 @@ export function PerformanceMetricCatalog({
   const activeSelectedKeys = selectedKeys.filter((key) => displayedMetricKeys.has(key));
   const selectedKeySet = new Set(activeSelectedKeys);
   const filteredMetrics = activeSelectedKeys.length
-    ? displayedMetrics.filter((metric) => selectedKeySet.has(metric.key))
+    ? activeSelectedKeys
+      .map((key) => displayedMetricByKey.get(key))
+      .filter((metric): metric is TearSheetMetric => metric != null)
     : displayedMetrics;
-  const filteredCoreMetrics = filteredMetrics.filter((metric) => isCoreDecisionMetric(metric.key));
-  const filteredSupportingMetrics = filteredMetrics.filter((metric) => !isCoreDecisionMetric(metric.key));
   const matchingMetrics = searchQuery.trim()
     ? displayedMetrics
       .map((metric, sourceIndex) => ({ metric, sourceIndex, score: fuzzyMetricScore(metric, searchQuery) }))
@@ -293,6 +305,165 @@ export function PerformanceMetricCatalog({
     setActiveSearchIndex(0);
   }
 
+  function reorderMetric(metricKey: string, targetIndex: number): number | null {
+    const currentIndex = activeSelectedKeys.indexOf(metricKey);
+    if (currentIndex < 0 || activeSelectedKeys.length < 2) return null;
+    const nextKeys = [...activeSelectedKeys];
+    nextKeys.splice(currentIndex, 1);
+    const boundedIndex = Math.max(0, Math.min(targetIndex, nextKeys.length));
+    nextKeys.splice(boundedIndex, 0, metricKey);
+    if (boundedIndex === currentIndex) return currentIndex;
+    updateSelectedKeys(nextKeys);
+    return boundedIndex;
+  }
+
+  function dropDestinationIndex(
+    sourceIndex: number,
+    targetIndex: number,
+    placement: MetricDropTarget["placement"],
+  ): number {
+    let destinationIndex = targetIndex;
+    if (sourceIndex < targetIndex) destinationIndex -= 1;
+    if (placement === "after") destinationIndex += 1;
+    return destinationIndex;
+  }
+
+  function announceMetricPosition(metricKey: string, prefix = "Moved") {
+    const metric = displayedMetricByKey.get(metricKey);
+    const position = activeSelectedKeys.indexOf(metricKey);
+    if (!metric || position < 0) return;
+    setReorderAnnouncement(`${prefix} ${metric.label} to position ${position + 1} of ${activeSelectedKeys.length}.`);
+  }
+
+  function handleReorderKeyDown(
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    metricKey: string,
+  ) {
+    const currentIndex = activeSelectedKeys.indexOf(metricKey);
+    if (currentIndex < 0 || activeSelectedKeys.length < 2) return;
+    let targetIndex: number | null = null;
+    if (event.key === "ArrowLeft" || event.key === "ArrowUp") targetIndex = currentIndex - 1;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") targetIndex = currentIndex + 1;
+    if (event.key === "Home") targetIndex = 0;
+    if (event.key === "End") targetIndex = activeSelectedKeys.length - 1;
+    if (targetIndex == null) return;
+    event.preventDefault();
+    const movedTo = reorderMetric(metricKey, targetIndex);
+    const metric = displayedMetricByKey.get(metricKey);
+    if (!metric || movedTo == null) return;
+    setReorderAnnouncement(
+      movedTo === currentIndex
+        ? `${metric.label} is already at position ${currentIndex + 1} of ${activeSelectedKeys.length}.`
+        : `Moved ${metric.label} to position ${movedTo + 1} of ${activeSelectedKeys.length}.`,
+    );
+  }
+
+  function handleReorderPointerDown(
+    event: React.PointerEvent<HTMLButtonElement>,
+    metricKey: string,
+  ) {
+    if (activeSelectedKeys.length < 2) return;
+    event.currentTarget.focus();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    draggedMetricKeyRef.current = metricKey;
+    setDraggedMetricKey(metricKey);
+    announceMetricPosition(metricKey, "Picked up");
+  }
+
+  function handleReorderPointerMove(
+    event: React.PointerEvent<HTMLButtonElement>,
+    metricKey: string,
+  ) {
+    if (draggedMetricKeyRef.current !== metricKey) return;
+    const targetChip = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-metric-key]");
+    const targetKey = targetChip?.dataset.metricKey;
+    if (!targetKey || targetKey === metricKey) return;
+    const sourceIndex = activeSelectedKeys.indexOf(metricKey);
+    const targetIndex = activeSelectedKeys.indexOf(targetKey);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+    const targetRect = targetChip.getBoundingClientRect();
+    const centerX = targetRect.left + targetRect.width / 2;
+    const centerY = targetRect.top + targetRect.height / 2;
+    const useVerticalPosition = Math.abs(event.clientY - centerY) > targetRect.height / 4;
+    const placeAfter = useVerticalPosition ? event.clientY > centerY : event.clientX > centerX;
+    const destinationIndex = dropDestinationIndex(
+      sourceIndex,
+      targetIndex,
+      placeAfter ? "after" : "before",
+    );
+    const movedTo = reorderMetric(metricKey, destinationIndex);
+    const metric = displayedMetricByKey.get(metricKey);
+    if (metric && movedTo != null && movedTo !== sourceIndex) {
+      setReorderAnnouncement(`Moved ${metric.label} to position ${movedTo + 1} of ${activeSelectedKeys.length}.`);
+    }
+  }
+
+  function finishReorderPointer(
+    event: React.PointerEvent<HTMLButtonElement>,
+    metricKey: string,
+  ) {
+    if (draggedMetricKeyRef.current !== metricKey) return;
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    draggedMetricKeyRef.current = null;
+    setDraggedMetricKey(null);
+    announceMetricPosition(metricKey, "Placed");
+  }
+
+  function handleRowPointerDown(
+    event: React.PointerEvent<HTMLButtonElement>,
+    metricKey: string,
+  ) {
+    if (activeSelectedKeys.length < 2) return;
+    event.currentTarget.focus();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    draggedRowMetricKeyRef.current = metricKey;
+    setDraggedRowMetricKey(metricKey);
+    setRowDropTarget(null);
+    announceMetricPosition(metricKey, "Picked up");
+  }
+
+  function handleRowPointerMove(
+    event: React.PointerEvent<HTMLButtonElement>,
+    metricKey: string,
+  ) {
+    if (draggedRowMetricKeyRef.current !== metricKey) return;
+    const targetRow = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-metric-row-key]");
+    const targetKey = targetRow?.dataset.metricRowKey;
+    if (!targetKey || targetKey === metricKey) return;
+    const sourceIndex = activeSelectedKeys.indexOf(metricKey);
+    const targetIndex = activeSelectedKeys.indexOf(targetKey);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+    const targetRect = targetRow.getBoundingClientRect();
+    const placement: MetricDropTarget["placement"] = event.clientY >= targetRect.top + targetRect.height / 2
+      ? "after"
+      : "before";
+    setRowDropTarget({ key: targetKey, placement });
+    const movedTo = reorderMetric(
+      metricKey,
+      dropDestinationIndex(sourceIndex, targetIndex, placement),
+    );
+    const metric = displayedMetricByKey.get(metricKey);
+    if (metric && movedTo != null && movedTo !== sourceIndex) {
+      setReorderAnnouncement(`Moved ${metric.label} to position ${movedTo + 1} of ${activeSelectedKeys.length}.`);
+    }
+  }
+
+  function finishRowPointer(
+    event: React.PointerEvent<HTMLButtonElement>,
+    metricKey: string,
+  ) {
+    if (draggedRowMetricKeyRef.current !== metricKey) return;
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    draggedRowMetricKeyRef.current = null;
+    setDraggedRowMetricKey(null);
+    setRowDropTarget(null);
+    announceMetricPosition(metricKey, "Placed");
+  }
+
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
       setSearchOpen(false);
@@ -313,8 +484,8 @@ export function PerformanceMetricCatalog({
     }
   }
 
-  function metricRows(items: TearSheetMetric[]) {
-    return items.map((metric) => {
+  function metricRows(items: TearSheetMetric[], reorderRows = false) {
+    return items.map((metric, index) => {
       const core = isCoreDecisionMetric(metric.key);
       const displayedMetric = gateRelativeMetric(metric, comparisonAvailable);
       const pairedMetric = comparisonAvailable ? benchmarkByKey.get(metric.key) : undefined;
@@ -327,10 +498,39 @@ export function PerformanceMetricCatalog({
         "metric-comparison-row",
         core ? "metric-comparison-row--core" : "",
         unavailable ? "metric-comparison-row--unavailable" : "",
+        draggedRowMetricKey === metric.key ? "metric-comparison-row--dragging" : "",
+        rowDropTarget?.key === metric.key ? `metric-comparison-row--drop-${rowDropTarget.placement}` : "",
       ].filter(Boolean).join(" ");
       return (
-        <tr className={classNames} key={metric.key}>
-          <th scope="row" title={metric.detail}>{metric.label}<span>{metric.detail}</span></th>
+        <tr
+          className={classNames}
+          data-metric-row-key={reorderRows ? metric.key : undefined}
+          key={metric.key}
+        >
+          <th
+            className={reorderRows ? "metric-comparison-row-heading metric-comparison-row-heading--reorderable" : "metric-comparison-row-heading"}
+            scope="row"
+            title={metric.detail}
+          >
+            {metric.label}<span>{metric.detail}</span>
+            {reorderRows && (
+              <button
+                className="metric-comparison-row-handle"
+                type="button"
+                aria-label={`Reorder ${metric.label} row, position ${index + 1} of ${items.length}`}
+                aria-describedby={reorderHelpId}
+                title="Drag row to reorder"
+                disabled={items.length < 2}
+                onKeyDown={(event) => handleReorderKeyDown(event, metric.key)}
+                onPointerDown={(event) => handleRowPointerDown(event, metric.key)}
+                onPointerMove={(event) => handleRowPointerMove(event, metric.key)}
+                onPointerUp={(event) => finishRowPointer(event, metric.key)}
+                onPointerCancel={(event) => finishRowPointer(event, metric.key)}
+              >
+                <GripVertical size={15} aria-hidden="true" />
+              </button>
+            )}
+          </th>
           {!comparisonAvailable ? (
             <td data-label={strategyLabel}><MetricValue metric={displayedMetric} /></td>
           ) : relationResult || sharedAssumption ? (
@@ -361,6 +561,7 @@ export function PerformanceMetricCatalog({
     ariaLabel: string,
     caption: string,
     supportingItems: TearSheetMetric[] = [],
+    reorderRows = false,
   ) {
     return (
       <div
@@ -368,7 +569,7 @@ export function PerformanceMetricCatalog({
         tabIndex={variant === "rail" ? undefined : 0}
         aria-label={variant === "rail" ? undefined : `Scrollable ${ariaLabel.toLowerCase()}`}
       >
-        <table className={variant === "rail" ? `metric-comparison-table metric-comparison-table--rail${comparisonAvailable ? "" : " metric-comparison-table--strategy-only"}` : "metric-comparison-table"} aria-label={ariaLabel}>
+        <table className={variant === "rail" ? `metric-comparison-table metric-comparison-table--rail${comparisonAvailable ? "" : " metric-comparison-table--strategy-only"}${draggedRowMetricKey ? " metric-comparison-table--row-dragging" : ""}` : "metric-comparison-table"} aria-label={ariaLabel}>
           <caption className="sr-only">{caption}</caption>
           <colgroup>{comparisonAvailable ? <><col /><col /><col /></> : <><col /><col /></>}</colgroup>
           <thead>
@@ -376,7 +577,7 @@ export function PerformanceMetricCatalog({
             <tr className="metric-comparison-labels"><th aria-hidden="true" />{comparisonAvailable && <th scope="col">{benchmarkLabel}</th>}<th scope="col">{strategyLabel}</th></tr>
           </thead>
           <tbody className={core ? "metric-comparison-group metric-comparison-group--core" : "metric-comparison-group"}>
-            {metricRows(items)}
+            {metricRows(items, reorderRows)}
           </tbody>
           {supportingItems.length > 0 && (
             <tbody className="metric-comparison-group metric-comparison-group--supporting">
@@ -447,7 +648,7 @@ export function PerformanceMetricCatalog({
                 </button>
               )}
             </div>
-            <p id={searchHelpId}>Type to find a metric, then pin it to build a custom view.</p>
+            <p id={searchHelpId}>Type to find a metric. Drag chips or table rows to set order.</p>
             {resultsVisible && availableSearchResults.length > 0 && (
               <div className="metric-search-results" id={searchListboxId} role="listbox" aria-label="Matching performance metrics">
                 {availableSearchResults.map(({ metric }, index) => (
@@ -485,14 +686,40 @@ export function PerformanceMetricCatalog({
           </div>
 
           {activeSelectedKeys.length > 0 && (
-            <div className="metric-filter-chips" aria-label="Pinned performance metrics">
-              {activeSelectedKeys.map((key) => {
+            <div
+              className={draggedMetricKey ? "metric-filter-chips metric-filter-chips--dragging" : "metric-filter-chips"}
+              aria-label="Pinned performance metrics"
+              role="list"
+            >
+              <span className="sr-only" id={reorderHelpId}>Drag to reorder. Use arrow keys to move one position, or Home and End to move to the beginning or end.</span>
+              <span className="sr-only" aria-live="polite">{reorderAnnouncement}</span>
+              {activeSelectedKeys.map((key, index) => {
                 const metric = displayedMetricByKey.get(key);
                 if (!metric) return null;
                 return (
-                  <span className="metric-filter-chip" key={key}>
-                    <span>{metric.label}</span>
-                    <button type="button" aria-label={`Remove ${metric.label} from view`} onClick={() => removeMetric(key)}><X size={13} /></button>
+                  <span
+                    className={draggedMetricKey === key ? "metric-filter-chip metric-filter-chip--dragging" : "metric-filter-chip"}
+                    data-metric-key={key}
+                    key={key}
+                    role="listitem"
+                  >
+                    <button
+                      className="metric-filter-chip-handle"
+                      type="button"
+                      aria-label={`Reorder ${metric.label}, position ${index + 1} of ${activeSelectedKeys.length}`}
+                      aria-describedby={reorderHelpId}
+                      title="Drag to reorder"
+                      disabled={activeSelectedKeys.length < 2}
+                      onKeyDown={(event) => handleReorderKeyDown(event, key)}
+                      onPointerDown={(event) => handleReorderPointerDown(event, key)}
+                      onPointerMove={(event) => handleReorderPointerMove(event, key)}
+                      onPointerUp={(event) => finishReorderPointer(event, key)}
+                      onPointerCancel={(event) => finishReorderPointer(event, key)}
+                    >
+                      <GripVertical size={14} aria-hidden="true" />
+                    </button>
+                    <span className="metric-filter-chip-label">{metric.label}</span>
+                    <button className="metric-filter-chip-remove" type="button" aria-label={`Remove ${metric.label} from view`} onClick={() => removeMetric(key)}><X size={13} /></button>
                   </span>
                 );
               })}
@@ -500,15 +727,18 @@ export function PerformanceMetricCatalog({
           )}
         </div>
         {metricTable(
-          filteredCoreMetrics,
+          activeSelectedKeys.length ? filteredMetrics : coreMetrics,
           true,
           comparisonAvailable
             ? `All performance metrics comparing ${benchmarkLabel} and ${strategyLabel}`
             : `All strategy performance metrics for ${strategyLabel}`,
-          comparisonAvailable
-            ? "All available strategy and benchmark metrics, with relationship metrics presented as strategy-versus-benchmark results."
-            : "Strategy performance metrics shown without a benchmark column because complete alignment is unavailable.",
-          filteredSupportingMetrics,
+          activeSelectedKeys.length
+            ? "Selected performance metrics shown in the order set by the pinned metric chips."
+            : comparisonAvailable
+              ? "All available strategy and benchmark metrics, with relationship metrics presented as strategy-versus-benchmark results."
+              : "Strategy performance metrics shown without a benchmark column because complete alignment is unavailable.",
+          activeSelectedKeys.length ? [] : supportingMetrics,
+          activeSelectedKeys.length > 0,
         )}
       </div>
     );

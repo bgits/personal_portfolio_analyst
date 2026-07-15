@@ -1598,7 +1598,10 @@ td span {
 }
 
 .metric-comparison-row {
+  position: relative;
   cursor: default;
+  transform-origin: center;
+  transition: transform 150ms ease, opacity 150ms ease, filter 150ms ease;
 }
 
 .metric-comparison-row:hover,
@@ -1621,6 +1624,67 @@ td span {
   letter-spacing: 0;
   line-height: 1.35;
   text-transform: none;
+}
+
+.metric-comparison-row .metric-comparison-row-heading--reorderable {
+  position: relative;
+  padding-left: 34px;
+}
+
+.metric-comparison-row-handle {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: grid;
+  width: 28px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: rgb(21 128 61 / 62%);
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  transform: translateY(-50%);
+  transition: color 130ms ease, background 130ms ease, box-shadow 130ms ease;
+  user-select: none;
+}
+
+.metric-comparison-row-handle:hover,
+.metric-comparison-row-handle:focus-visible {
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px rgb(34 139 47 / 16%);
+}
+
+.metric-comparison-row-handle:active,
+.metric-comparison-row--dragging .metric-comparison-row-handle {
+  cursor: grabbing;
+}
+
+.metric-comparison-row--dragging {
+  z-index: 3;
+  opacity: 0.97;
+  filter: drop-shadow(0 9px 12px rgb(15 23 42 / 20%));
+  transform: scale(0.996);
+}
+
+.metric-comparison-row--dragging > th,
+.metric-comparison-row--dragging > td {
+  border-color: rgb(34 139 47 / 22%);
+  background: #ffffff;
+  box-shadow: inset 0 1px 0 rgb(34 139 47 / 20%), inset 0 -1px 0 rgb(34 139 47 / 20%);
+}
+
+.metric-comparison-row--drop-before > th,
+.metric-comparison-row--drop-before > td {
+  box-shadow: inset 0 3px 0 var(--accent-dark);
+}
+
+.metric-comparison-row--drop-after > th,
+.metric-comparison-row--drop-after > td {
+  box-shadow: inset 0 -3px 0 var(--accent-dark);
 }
 
 .metric-comparison-row th span {
@@ -1953,8 +2017,8 @@ td span {
   max-width: 100%;
   min-height: 30px;
   align-items: center;
-  gap: 6px;
-  padding: 4px 5px 4px 10px;
+  gap: 4px;
+  padding: 4px 5px 4px 4px;
   border: 1px solid rgb(34 139 47 / 24%);
   border-radius: 999px;
   color: var(--accent-dark);
@@ -1962,10 +2026,12 @@ td span {
   font-size: 11.5px;
   font-weight: 600;
   animation: metric-chip-enter 140ms ease-out both;
+  transition: border-color 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
 }
 
-.metric-filter-chip > span {
+.metric-filter-chip-label {
   overflow: hidden;
+  padding-left: 1px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1982,6 +2048,36 @@ td span {
   color: inherit;
   background: rgb(255 255 255 / 58%);
   cursor: pointer;
+}
+
+.metric-filter-chip .metric-filter-chip-handle {
+  width: 24px;
+  height: 24px;
+  color: rgb(21 128 61 / 62%);
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.metric-filter-chip-handle:active,
+.metric-filter-chip--dragging .metric-filter-chip-handle {
+  cursor: grabbing;
+}
+
+.metric-filter-chip .metric-filter-chip-handle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.metric-filter-chip--dragging {
+  z-index: 1;
+  border-color: var(--accent-dark);
+  box-shadow: 0 5px 16px rgb(15 23 42 / 14%);
+}
+
+.metric-filter-chips--dragging .metric-filter-chip:not(.metric-filter-chip--dragging) {
+  opacity: 0.72;
 }
 
 .metric-filter-chip button:hover,
@@ -2025,6 +2121,10 @@ td span {
 .metric-comparison-table--rail .metric-comparison-row th {
   padding-left: 0;
   font-size: 12.5px;
+}
+
+.metric-comparison-table--rail .metric-comparison-row .metric-comparison-row-heading--reorderable {
+  padding-left: 34px;
 }
 
 .metric-comparison-table--rail .metric-comparison-row th span {
@@ -4334,6 +4434,10 @@ td span {
     font-size: 14px;
   }
 
+  .metric-comparison-table--rail .metric-comparison-row .metric-comparison-row-heading--reorderable {
+    padding-left: 38px;
+  }
+
   .metric-comparison-table--rail .metric-comparison-row th span {
     display: -webkit-box;
     margin-top: 4px;
@@ -4450,6 +4554,7 @@ td span {
   .capability-strip,
   .tear-sheet-nav,
   .metric-view-controls,
+  .metric-comparison-row-handle,
   .dialog-backdrop,
   .inspector-backdrop,
   .text-button {
@@ -4563,6 +4668,10 @@ td span {
 
   .metric-comparison-table--rail .metric-comparison-row {
     break-inside: avoid-page;
+  }
+
+  .metric-comparison-table--rail .metric-comparison-row .metric-comparison-row-heading--reorderable {
+    padding-left: 0;
   }
 
   .supporting-metrics summary {

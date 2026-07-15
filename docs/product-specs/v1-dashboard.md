@@ -157,12 +157,16 @@ benchmark-side relative metric.
 
 The Strategy Tear Sheet catalog includes a presentation-only metric-view builder. A bounded
 fuzzy search matches metric names, keys, groups, and definitions; choosing a result pins it as
-a removable chip. One or more pins reduce the table to those metrics while preserving the
-governed order, values, evidence statuses, and benchmark semantics. Query text discovers
-metrics but does not itself redefine the table. Removing the final pin or choosing `Clear all`
-restores the complete catalog. The selected view is local to the mounted report and is not a
-named, persisted, or API-backed configuration. Search controls do not print, while the selected
-table view does. This refinement is tracked in
+a removable, reorderable chip. One or more pins reduce the table to those metrics; their chip
+order is the selected table order, while values, evidence statuses, and benchmark semantics
+remain unchanged. Each chip exposes a pointer/touch grip and equivalent keyboard movement.
+Every row in a pinned view exposes the same movement controls; row dragging provides a lifted
+source treatment and a visible before/after insertion boundary, and updates chip order
+immediately. Query text discovers metrics but does not itself redefine the table. Removing the
+final pin or choosing `Clear all` restores the complete catalog in governed decision order. The
+selected view is local to the mounted report and is not a named, persisted, or API-backed
+configuration. Search and row-order controls do not print, while the selected table view prints
+in user-authored order. This refinement is tracked in
 `docs/exec-plans/active/performance-metric-view-filters.md`.
 
 The application supplies qualified evidence for judging whether active management earned
