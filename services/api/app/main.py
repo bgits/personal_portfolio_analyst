@@ -40,7 +40,13 @@ from app.market_data.benchmarks import (
     load_cached_benchmark,
     sync_benchmark_cache,
 )
-from app.market_data.tiingo import BenchmarkPriceProvider
+from app.market_data.security_history import (
+    SecurityHistoryConfig,
+    SecurityHistorySyncResult,
+    load_cached_security_history,
+    sync_security_history_cache,
+)
+from app.market_data.tiingo import AdjustedCloseProvider, BenchmarkPriceProvider
 from app.repo import PortfolioRepository
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -50,6 +56,7 @@ MAX_EVIDENCE_FILES = 20
 MAX_EVIDENCE_TOTAL_BYTES = 50 * 1024 * 1024
 repository = PortfolioRepository()
 benchmark_provider: BenchmarkPriceProvider | None = None
+security_history_provider: AdjustedCloseProvider | None = None
 
 
 class CashFlowReviewCandidate(BaseModel):
@@ -83,6 +90,9 @@ async def lifespan(_: FastAPI):
             is_demo=True,
         )
     await asyncio.to_thread(_sync_benchmark, False)
+    portfolios = repository.list_portfolios()
+    if portfolios:
+        await asyncio.to_thread(_sync_security_history, portfolios[0].id, False)
     yield
 
 
@@ -145,19 +155,59 @@ def _load_benchmark(daily_returns: DailyReturnSeries) -> BenchmarkSeries:
     return load_cached_benchmark(repository, config, daily_returns)
 
 
+def _sync_security_history(portfolio_id: str, force: bool) -> SecurityHistorySyncResult:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        return SecurityHistorySyncResult(
+            status="failed",
+            provider="tiingo",
+            detail="Portfolio not found.",
+            issue_code="portfolio_not_found",
+        )
+    try:
+        config = SecurityHistoryConfig.from_env()
+    except ValueError as exc:
+        return SecurityHistorySyncResult(
+            status="failed",
+            provider="tiingo",
+            detail=str(exc),
+            issue_code="security_history_config_invalid",
+        )
+    return sync_security_history_cache(
+        repository,
+        config,
+        repository.get_holdings(portfolio_id),
+        portfolio.snapshot_date,
+        provider=security_history_provider,
+        force=force,
+    )
+
+
 def _dashboard(portfolio_id: str) -> DashboardData:
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
     daily_returns = repository.get_daily_returns(portfolio_id)
     benchmark = _load_benchmark(daily_returns) if daily_returns else None
+    holdings = repository.get_holdings(portfolio_id)
+    try:
+        security_config = SecurityHistoryConfig.from_env()
+        security_prices = load_cached_security_history(
+            repository,
+            security_config,
+            holdings,
+            portfolio.snapshot_date,
+        )
+    except ValueError:
+        security_prices = []
     return build_dashboard(
         portfolio,
-        repository.get_holdings(portfolio_id),
+        holdings,
         repository.get_history(portfolio_id),
         repository.get_issues(portfolio_id),
         daily_returns,
         benchmark,
+        security_prices,
     )
 
 
@@ -169,6 +219,14 @@ def dashboard(portfolio_id: str) -> DashboardData:
 @app.post("/api/benchmarks/refresh", response_model=BenchmarkSyncResult)
 async def refresh_benchmark() -> BenchmarkSyncResult:
     return await asyncio.to_thread(_sync_benchmark, True)
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/security-history/refresh",
+    response_model=SecurityHistorySyncResult,
+)
+async def refresh_security_history(portfolio_id: str) -> SecurityHistorySyncResult:
+    return await asyncio.to_thread(_sync_security_history, portfolio_id, True)
 
 
 @app.post("/api/portfolios/import", response_model=DashboardData)
@@ -211,6 +269,7 @@ async def import_portfolio(
         history=history,
         issues=issues,
     )
+    await asyncio.to_thread(_sync_security_history, record.id, False)
     return _dashboard(record.id)
 
 
@@ -408,6 +467,7 @@ async def _import_reviewed_fidelity_evidence(
         daily_returns=daily_returns,
     )
     await asyncio.to_thread(_sync_benchmark, False)
+    await asyncio.to_thread(_sync_security_history, record.id, False)
     return _dashboard(record.id)
 
 
@@ -487,11 +547,15 @@ def export_holdings(portfolio_id: str) -> StreamingResponse:
 @app.get("/api/methodology")
 def methodology() -> dict[str, object]:
     return {
-        "risk_model": "proxy_covariance_v1",
-        "risk_detail": "Type-based volatility priors with regularized constant correlations.",
+        "risk_model": "historical_shrinkage_v1 with proxy_covariance_v1 fallback",
+        "risk_detail": (
+            "Up to five calendar years of Tiingo adjusted closes, exact shared-date simple "
+            "daily returns, Ledoit-Wolf covariance, and 252-period annualization."
+        ),
         "risk_matrix": (
-            "Exact proxy correlation and annual decimal-return covariance inputs, with a "
-            "20-asset labeled display cap that does not change portfolio calculations."
+            "The exact historical or proxy correlation and annual decimal-return covariance "
+            "inputs used by Risk and every optimizer, with a 20-asset labeled display cap "
+            "that does not change portfolio calculations."
         ),
         "risk_stress_scenarios": (
             "Deterministic instantaneous current-snapshot shocks; not forecasts, "

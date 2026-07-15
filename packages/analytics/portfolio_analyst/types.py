@@ -24,7 +24,11 @@ TearSheetMetricStatus = Literal[
     "not_derivable",
 ]
 RiskConfidence = Literal["low", "medium", "high"]
-RiskEvidenceStatus = Literal["unavailable", "assumption_based_proxy"]
+RiskEvidenceStatus = Literal[
+    "unavailable",
+    "assumption_based_proxy",
+    "historical_adjusted_returns",
+]
 RiskStressScenarioKind = Literal["instantaneous_shock"]
 
 
@@ -119,9 +123,21 @@ class RiskEvidence(BaseModel):
     status: RiskEvidenceStatus
     confidence: RiskConfidence | None
     security_return_observations: int
+    provider: str | None = None
+    estimator: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    annualization_periods: int | None = None
+    shrinkage: float | None = None
     observed_inputs: list[str] = Field(default_factory=list)
     assumed_inputs: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
+    exclusions: list["RiskAssetExclusion"] = Field(default_factory=list)
+
+
+class RiskAssetExclusion(BaseModel):
+    symbol: str
+    reason: str
 
 
 class RiskStressScenario(BaseModel):
@@ -227,6 +243,13 @@ class DailyReturnSeries(BaseModel):
 class BenchmarkPricePoint(BaseModel):
     price_date: date
     adjusted_close: float
+
+
+class SecurityPriceSeries(BaseModel):
+    symbol: str
+    provider_symbol: str
+    provider: str
+    points: list[BenchmarkPricePoint] = Field(default_factory=list)
 
 
 class BenchmarkReturnPoint(BaseModel):

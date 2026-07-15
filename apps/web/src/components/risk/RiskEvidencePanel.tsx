@@ -24,6 +24,14 @@ export function RiskEvidencePanel({
           <div><dt>Confidence</dt><dd className={`confidence-text confidence-text--${risk.evidence.confidence ?? "none"}`}>{formatConfidence(risk.evidence.confidence)}</dd></div>
           <div><dt>Snapshot</dt><dd>{shortDate(snapshotDate)}</dd></div>
           <div><dt>Security return observations</dt><dd>{risk.evidence.security_return_observations.toLocaleString()}</dd></div>
+          {risk.evidence.provider && <div><dt>Market-data provider</dt><dd>{risk.evidence.provider}</dd></div>}
+          {risk.evidence.estimator && <div><dt>Estimator</dt><dd>{risk.evidence.estimator}</dd></div>}
+          {risk.evidence.start_date && risk.evidence.end_date && (
+            <div><dt>Return window</dt><dd>{shortDate(risk.evidence.start_date)}–{shortDate(risk.evidence.end_date)}</dd></div>
+          )}
+          {risk.evidence.shrinkage != null && (
+            <div><dt>Shrinkage coefficient</dt><dd>{percent.format(risk.evidence.shrinkage)}</dd></div>
+          )}
           {risk.available && risk.diversification_benefit != null && (
             <div>
               <dt>Modeled diversification benefit</dt>
@@ -32,13 +40,18 @@ export function RiskEvidencePanel({
           )}
         </dl>
         {risk.available && risk.diversification_benefit != null && (
-          <p className="risk-evidence-summary__note">Modeled volatility reduction versus perfect co-movement using the same volatility priors.</p>
+          <p className="risk-evidence-summary__note">Modeled volatility reduction versus perfect co-movement using the same asset volatilities.</p>
         )}
       </div>
       <div className="risk-evidence-lists">
         <EvidenceList label="Observed inputs" items={risk.evidence.observed_inputs} emptyLabel="No observed inputs recorded." />
         <EvidenceList label="Assumed inputs" items={risk.evidence.assumed_inputs} emptyLabel="No assumptions recorded." />
         <EvidenceList label="Limitations" items={risk.evidence.limitations} emptyLabel="No limitations recorded." />
+        <EvidenceList
+          label="Historical-model exclusions"
+          items={risk.evidence.exclusions.map(({ symbol, reason }) => `${symbol} — ${reason}`)}
+          emptyLabel="No supported positive-value asset was excluded by the historical model."
+        />
       </div>
     </section>
   );
@@ -56,6 +69,7 @@ function EvidenceList({ label, items, emptyLabel }: { label: string; items: stri
 }
 
 function formatEvidenceStatus(status: RiskSummary["evidence"]["status"]): string {
+  if (status === "historical_adjusted_returns") return "Historical adjusted returns";
   return status === "assumption_based_proxy" ? "Assumption-based proxy" : "Unavailable";
 }
 

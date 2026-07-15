@@ -55,3 +55,22 @@ test("labels an unmodeled holding as excluded and does not manufacture an explan
   expect(screen.getByText("Private holdings do not have V1 proxy-risk coverage.")).toBeInTheDocument();
   expect(screen.queryByText("Why it ranks here")).not.toBeInTheDocument();
 });
+
+test("uses historical volatility and correlation language for a historical model", () => {
+  const data = dashboardFixture();
+  data.risk.evidence.status = "historical_adjusted_returns";
+
+  render(
+    <PositionInspector
+      holding={data.holdings[0]}
+      onClose={vi.fn()}
+      risk={data.risk}
+    />,
+  );
+
+  expect(screen.getByText("Historical adjusted returns")).toBeInTheDocument();
+  expect(screen.getByText("Annualized volatility")).toBeInTheDocument();
+  expect(screen.getByText("Average historical correlation")).toBeInTheDocument();
+  expect(screen.getByText(/within this historical model/i)).toBeInTheDocument();
+  expect(screen.getByText(/weighted average historical correlation/i)).toBeInTheDocument();
+});

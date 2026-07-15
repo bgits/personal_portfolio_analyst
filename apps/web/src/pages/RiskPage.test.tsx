@@ -42,10 +42,10 @@ test("compares modeled capital with modeled risk and supports keyboard drill-dow
   expect(within(summary).getByText("2 modeled positions")).toBeInTheDocument();
   expect(within(summary).getByText("AAA · 78%")).toBeInTheDocument();
   expect(within(summary).getByText("90%")).toBeInTheDocument();
-  expect(screen.getByText(/primarily a concentration signal—not company-specific measured risk/i)).toBeInTheDocument();
+  expect(screen.getByText(/primarily a concentration signal, not company-specific measured risk/i)).toBeInTheDocument();
 
   const table = screen.getByRole("table", { name: "Modeled capital and risk contribution by position" });
-  expect(within(table).getByText("Weighted assumed correlation")).toBeInTheDocument();
+  expect(within(table).getByText("Weighted average correlation")).toBeInTheDocument();
   const aaaRow = within(table).getByRole("row", { name: /AAA Alpha Industries/i });
   expect(within(aaaRow).getByText("66.7%")).toBeInTheDocument();
   expect(within(aaaRow).getByText("78%")).toBeInTheDocument();
@@ -129,7 +129,38 @@ test("renders evidence, low confidence, assumptions, limitations, and modest div
   expect(screen.getByText(/Constant correlations: same non-cash type 35%/)).toBeInTheDocument();
   expect(screen.getByText("No security-level return history")).toBeInTheDocument();
   expect(screen.getByText("12%")).toBeInTheDocument();
-  expect(screen.getByText(/reduction versus perfect co-movement using the same volatility priors/i)).toBeInTheDocument();
+  expect(screen.getByText(/reduction versus perfect co-movement using the same asset volatilities/i)).toBeInTheDocument();
+});
+
+test("labels and explains a historical shrinkage matrix", () => {
+  const data = dashboardFixture();
+  data.risk.model = "historical_shrinkage_v1";
+  data.risk.detail = "Synthetic historical risk fixture.";
+  data.risk.evidence = {
+    status: "historical_adjusted_returns",
+    confidence: "medium",
+    security_return_observations: 1_259,
+    provider: "tiingo",
+    estimator: "Ledoit-Wolf shrinkage",
+    start_date: "2021-07-13",
+    end_date: "2026-07-10",
+    annualization_periods: 252,
+    shrinkage: 0.18,
+    observed_inputs: ["Tiingo adjusted daily closes"],
+    assumed_inputs: ["Simple daily returns"],
+    limitations: ["Security returns are not account returns."],
+    exclusions: [{ symbol: "CASH", reason: "Cash has no governed EOD return series." }],
+  };
+
+  render(<RiskPage data={data} onSelect={vi.fn()} />);
+
+  expect(screen.getByText("Historical adjusted-return covariance.")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Historical correlation & covariance matrix" })).toBeInTheDocument();
+  expect(screen.getByRole("table", { name: "Historical correlation by modeled asset" })).toBeInTheDocument();
+  expect(screen.getByText(/1,259 exact shared observations/i)).toBeInTheDocument();
+  expect(screen.getAllByText("Ledoit-Wolf shrinkage").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("18%").length).toBeGreaterThan(0);
+  expect(screen.getByText(/CASH — Cash has no governed EOD return series/i)).toBeInTheDocument();
 });
 
 test("shows an explicit unavailable state without leaking modeled figures or stresses", () => {

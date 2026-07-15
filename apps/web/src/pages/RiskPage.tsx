@@ -16,6 +16,7 @@ export function RiskPage({
   onSelect: (holding: HoldingMetric) => void;
 }) {
   const confidence = data.risk.evidence.confidence;
+  const isHistorical = data.risk.evidence.status === "historical_adjusted_returns";
 
   return (
     <div className="page-enter risk-page">
@@ -23,7 +24,7 @@ export function RiskPage({
         <div>
           <span>Risk</span>
           <h1>Modeled risk contribution</h1>
-          <p>See what dominates the proxy model, why it ranks highly, and how much evidence supports the result.</p>
+          <p>See what dominates the current covariance model, why it ranks highly, and how much evidence supports the result.</p>
         </div>
         <div className="risk-heading-meta" aria-label="Risk model and confidence">
           <div className="model-badge">{data.risk.model}</div>
@@ -43,8 +44,8 @@ export function RiskPage({
           <div className="model-callout model-callout--risk">
             <CircleAlert size={19} />
             <div>
-              <strong>Proxy assumptions, not historical covariance.</strong>
-              <p>{data.risk.detail} The model covers {percent.format(data.risk.coverage)} of total positive portfolio value. Holdings of the same type share the same volatility and correlation rules, so this ranking is primarily a concentration signal—not company-specific measured risk.</p>
+              <strong>{isHistorical ? "Historical adjusted-return covariance." : "Proxy assumptions; historical gates were not met."}</strong>
+              <p>{data.risk.detail} The model covers {percent.format(data.risk.coverage)} of total positive portfolio value. {isHistorical ? "Excluded assets are not filled or assigned proxy rows." : "Type-level rules make the ranking primarily a concentration signal, not company-specific measured risk."}</p>
             </div>
           </div>
 
@@ -66,7 +67,7 @@ export function RiskPage({
               </div>
               <p>Select a row for a plain-language explanation.</p>
             </div>
-            <RiskContributorTable holdings={data.holdings} onSelect={onSelect} />
+            <RiskContributorTable holdings={data.holdings} onSelect={onSelect} risk={data.risk} />
           </section>
 
           <RiskMatrixPanel risk={data.risk} />

@@ -30,28 +30,39 @@
 - The paired benchmark report is atomic. Its metric rail, calendar table, and comparative
   charts all use the validated aligned return pair and shared report interval; provider-cache
   availability alone cannot enable any comparison surface.
+- Historical security risk requests at most five calendar years ending at the snapshot and
+  never consumes a later cached price. A security needs 253 positive unique adjusted closes,
+  a latest close within seven calendar days, and exact shared dates with the selected
+  capital-prioritized universe. Prices and returns are never forward-filled or zero-filled.
+- Per-security Tiingo synchronization is sequential, cache-first, and request-budgeted.
+  Provider, credential, symbol, quota, payload, and partial-refresh failures do not block the
+  dashboard; they remain visible through proxy fallback evidence and asset exclusions.
 
 ## Model labels
 
-- The current covariance model is `proxy_covariance_v1`.
-- Risk contribution and optimization results are modeled, not historical.
+- The preferred covariance model is `historical_shrinkage_v1`; `proxy_covariance_v1` is the
+  atomic fallback when fewer than two non-cash assets have 253 exact shared price dates.
+- Historical security returns are simple returns from Tiingo split- and dividend-adjusted
+  closes. They are market-price returns, not broker-verified account returns.
+- Ledoit-Wolf estimates daily covariance over one observations-by-assets matrix. Covariance
+  is annualized by 252 return periods; correlation, volatility, risk contribution, portfolio
+  volatility, GMV, ERC, and HRP all derive from that exact annual matrix.
 - Risk's correlation and covariance matrix is a presentation projection of the exact
-  `proxy_covariance_v1` arrays used by portfolio-risk and optimizer calculations. Correlation
-  is unitless; covariance is annual decimal-return covariance, and its diagonal is annual
+  historical or proxy arrays used by portfolio risk and every optimizer. Correlation is
+  unitless; covariance is annual decimal-return covariance, and its diagonal is annual
   variance.
 - The labeled matrix contains at most the 20 largest modeled positions by descending modeled
   capital share with stable ties. It reports total modeled assets and the displayed share of
   modeled value. Smaller modeled positions remain in all calculations, while unsupported
   holdings remain excluded rather than appearing as zero-valued rows.
-- The matrix is assumption-based proxy evidence with zero security-return observations. A
-  heatmap does not upgrade it to historical, observed, realized, or provider-verified
-  co-movement.
-- Risk presents `proxy_covariance_v1` as low-confidence proxy evidence. Coverage is a
-  measurable share of positive portfolio value; the confidence label is categorical and is
-  not a statistical confidence score.
-- Risk evidence projects typed `status`, `confidence`, `security_return_observations`,
-  `observed_inputs`, `assumed_inputs`, and `limitations`. The current model has zero
-  historical security-return observations.
+- Historical evidence exposes provider, estimator, exact return dates/observations,
+  annualization, shrinkage, observed/assumed inputs, limitations, and per-asset exclusions.
+  It is medium confidence, not a probability score. Proxy fallback remains low confidence
+  with zero historical security-return observations and its exact priors.
+- Historically ineligible assets are excluded from the historical covariance and optimizer
+  universe rather than mixed with proxy rows. They also remain unshocked by scenarios tied
+  to that modeled universe. Weights renormalize over eligible current value, and coverage
+  remains eligible value divided by total positive portfolio value.
 - Security-type casing and surrounding whitespace are normalized before same-type
   correlation comparison, so equivalent values such as `Stock` and `stock` receive the same
   35% assumption.
@@ -64,7 +75,8 @@
   the remaining modeled capital weights. Modeled diversification benefit is
   `1 - modeled portfolio volatility / weighted average volatility prior`; it is an
   assumption-based comparison with perfect co-movement, not an observed benefit.
-- The current-snapshot scenarios contain exactly three instantaneous assumptions:
+- The current-snapshot scenarios remain independent of the selected covariance estimator
+  and contain exactly three instantaneous assumptions:
   `largest_position_down_30` applies -30% to the largest modeled positive-value non-cash
   holding, `top_three_down_20` applies -20% to the largest up to three, and
   `modeled_non_cash_down_15` applies -15% to all modeled positive-value non-cash holdings.
@@ -142,6 +154,7 @@
 - Every imported portfolio receives a stable identifier and source label.
 - Codex-led imports are recalculated at the API boundary rather than trusting a precomputed
   return file.
-- Tiingo refresh runs at startup, after reviewed imports, or through an explicit mutation.
-  Dashboard GET requests never call the provider. Provider, credential, quota, payload, and
-  coverage failures leave the benchmark unavailable without blocking the dashboard.
+- Tiingo benchmark and security-history refreshes run at lifecycle mutation points or
+  through explicit mutations. Dashboard GET requests never call the provider. Provider,
+  credential, quota, payload, and coverage failures leave the affected capability
+  unavailable or on its explicit fallback without blocking the dashboard.

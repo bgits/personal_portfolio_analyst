@@ -12,6 +12,7 @@ from portfolio_analyst.types import (
     HistoryPeriod,
     Holding,
     PortfolioRecord,
+    SecurityPriceSeries,
     ValidationIssue,
 )
 
@@ -20,6 +21,14 @@ class BenchmarkCacheMetadata(TypedDict):
     observations: int
     start_date: date
     end_date: date
+    fetched_at: datetime
+
+
+class SecurityPriceSyncMetadata(TypedDict):
+    requested_start: date
+    requested_end: date
+    status: str
+    issue_code: str | None
     fetched_at: datetime
 
 
@@ -121,6 +130,28 @@ class PortfolioRepository:
                 );
                 CREATE INDEX IF NOT EXISTS benchmark_prices_range_idx
                     ON benchmark_prices(symbol, provider, price_date);
+                CREATE TABLE IF NOT EXISTS security_prices (
+                    symbol TEXT NOT NULL,
+                    provider_symbol TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    price_date TEXT NOT NULL,
+                    adjusted_close REAL NOT NULL CHECK(adjusted_close > 0),
+                    fetched_at TEXT NOT NULL,
+                    PRIMARY KEY(symbol, provider, price_date)
+                );
+                CREATE INDEX IF NOT EXISTS security_prices_range_idx
+                    ON security_prices(symbol, provider, price_date);
+                CREATE TABLE IF NOT EXISTS security_price_syncs (
+                    symbol TEXT NOT NULL,
+                    provider_symbol TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    requested_start TEXT NOT NULL,
+                    requested_end TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    issue_code TEXT,
+                    fetched_at TEXT NOT NULL,
+                    PRIMARY KEY(symbol, provider)
+                );
                 """
             )
 
@@ -455,6 +486,135 @@ class PortfolioRepository:
             end_date=date.fromisoformat(row["end_date"]),
             fetched_at=datetime.fromisoformat(row["fetched_at"]),
         )
+
+    def upsert_security_prices(
+        self,
+        symbol: str,
+        provider_symbol: str,
+        provider: str,
+        points: list[BenchmarkPricePoint],
+    ) -> None:
+        fetched_at = datetime.now(UTC).isoformat()
+        with self._connect() as connection:
+            connection.executemany(
+                """
+                INSERT INTO security_prices (
+                    symbol, provider_symbol, provider, price_date, adjusted_close, fetched_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, provider, price_date) DO UPDATE SET
+                    provider_symbol = excluded.provider_symbol,
+                    adjusted_close = excluded.adjusted_close,
+                    fetched_at = excluded.fetched_at
+                """,
+                [
+                    (
+                        symbol,
+                        provider_symbol,
+                        provider,
+                        point.price_date.isoformat(),
+                        point.adjusted_close,
+                        fetched_at,
+                    )
+                    for point in points
+                ],
+            )
+
+    def record_security_price_sync(
+        self,
+        symbol: str,
+        provider_symbol: str,
+        provider: str,
+        requested_start: date,
+        requested_end: date,
+        status: str,
+        issue_code: str | None = None,
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO security_price_syncs (
+                    symbol, provider_symbol, provider, requested_start, requested_end,
+                    status, issue_code, fetched_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, provider) DO UPDATE SET
+                    provider_symbol = excluded.provider_symbol,
+                    requested_start = excluded.requested_start,
+                    requested_end = excluded.requested_end,
+                    status = excluded.status,
+                    issue_code = excluded.issue_code,
+                    fetched_at = excluded.fetched_at
+                """,
+                (
+                    symbol,
+                    provider_symbol,
+                    provider,
+                    requested_start.isoformat(),
+                    requested_end.isoformat(),
+                    status,
+                    issue_code,
+                    datetime.now(UTC).isoformat(),
+                ),
+            )
+
+    def get_security_price_sync_metadata(
+        self,
+        symbol: str,
+        provider: str,
+    ) -> SecurityPriceSyncMetadata | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT requested_start, requested_end, status, issue_code, fetched_at
+                FROM security_price_syncs WHERE symbol = ? AND provider = ?
+                """,
+                (symbol, provider),
+            ).fetchone()
+        if row is None:
+            return None
+        return SecurityPriceSyncMetadata(
+            requested_start=date.fromisoformat(row["requested_start"]),
+            requested_end=date.fromisoformat(row["requested_end"]),
+            status=row["status"],
+            issue_code=row["issue_code"],
+            fetched_at=datetime.fromisoformat(row["fetched_at"]),
+        )
+
+    def get_security_price_series(
+        self,
+        symbols: list[str],
+        provider: str,
+        start_date: date,
+        end_date: date,
+    ) -> list[SecurityPriceSeries]:
+        series: list[SecurityPriceSeries] = []
+        with self._connect() as connection:
+            for symbol in symbols:
+                rows = connection.execute(
+                    """
+                    SELECT provider_symbol, price_date, adjusted_close
+                    FROM security_prices
+                    WHERE symbol = ? AND provider = ? AND price_date BETWEEN ? AND ?
+                    ORDER BY price_date
+                    """,
+                    (symbol, provider, start_date.isoformat(), end_date.isoformat()),
+                ).fetchall()
+                if not rows:
+                    continue
+                series.append(
+                    SecurityPriceSeries(
+                        symbol=symbol,
+                        provider_symbol=rows[0]["provider_symbol"],
+                        provider=provider,
+                        points=[
+                            BenchmarkPricePoint(
+                                price_date=date.fromisoformat(row["price_date"]),
+                                adjusted_close=row["adjusted_close"],
+                            )
+                            for row in rows
+                        ],
+                    )
+                )
+        return series
 
     @staticmethod
     def _portfolio(row: sqlite3.Row) -> PortfolioRecord:

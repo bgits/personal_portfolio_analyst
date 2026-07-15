@@ -26,7 +26,7 @@ export function DataPage({ data }: { data: DashboardData }) {
             <div><dt>Snapshot</dt><dd>{shortDate(data.portfolio.snapshot_date)}</dd></div>
             <div><dt>Generated</dt><dd>{new Date(data.generated_at).toLocaleString()}</dd></div>
             <div><dt>Risk model</dt><dd>{data.risk.model}</dd></div>
-            <div><dt>Risk evidence</dt><dd>{data.risk.evidence.status === "assumption_based_proxy" ? "Assumption-based proxy" : "Unavailable"}{data.risk.evidence.confidence ? ` · ${data.risk.evidence.confidence} confidence` : ""}</dd></div>
+            <div><dt>Risk evidence</dt><dd>{data.risk.evidence.status === "historical_adjusted_returns" ? "Historical adjusted returns" : data.risk.evidence.status === "assumption_based_proxy" ? "Assumption-based proxy" : "Unavailable"}{data.risk.evidence.confidence ? ` · ${data.risk.evidence.confidence} confidence` : ""}</dd></div>
             <div><dt>Security return history</dt><dd>{data.risk.evidence.security_return_observations.toLocaleString()} observations</dd></div>
             <div><dt>Risk matrix</dt><dd>{data.risk.matrix ? `${data.risk.matrix.symbols.length} of ${data.risk.matrix.total_modeled_assets} modeled assets · ${percent.format(data.risk.matrix.displayed_modeled_value_share)} of modeled value` : "Unavailable"}</dd></div>
             <div><dt>Snapshot stresses</dt><dd>{data.risk.stress_scenarios.length} deterministic scenarios</dd></div>
@@ -49,7 +49,7 @@ export function DataPage({ data }: { data: DashboardData }) {
       </section>
       <section className="methodology-footer">
         <strong>Methodology boundary</strong>
-        <p>Risk is modeled from type-level volatility priors and regularized correlations. The Risk matrix shows those same proxy correlation and annual decimal-return covariance inputs; it does not show historical company-specific co-movement. Holdings of the same type share the same rules, so risk rank is primarily a concentration signal rather than company-specific measured risk. Snapshot shocks are deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a Tiingo adjusted-close ETF total-return proxy and does not change portfolio evidence status. Sharpe-family, alpha, and Treynor metrics use a fixed 4% annual effective risk-free assumption, not sourced market data. Maximum-Sharpe optimization, verified TWR, tax-lot optimization, and trade execution are outside V1.</p>
+        <p>Risk uses up to five calendar years of cached Tiingo adjusted closes when at least two non-cash assets pass exact shared-calendar gates. It calculates simple daily returns, estimates Ledoit-Wolf covariance, annualizes by 252 return periods, and derives correlation from that same matrix. Ineligible assets are excluded and disclosed; if the historical gate fails, the complete type-level proxy model is shown instead. Security returns are not broker-verified account returns. Snapshot shocks remain deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a separate Tiingo adjusted-close ETF total-return proxy and does not change portfolio evidence status.</p>
       </section>
     </div>
   );

@@ -1,10 +1,21 @@
 from dataclasses import dataclass
+from datetime import date
 
 import numpy as np
+from sklearn.covariance import LedoitWolf
 
-from portfolio_analyst.types import Holding, RiskMatrix, RiskStressScenario
+from portfolio_analyst.types import (
+    Holding,
+    RiskAssetExclusion,
+    RiskMatrix,
+    RiskStressScenario,
+    SecurityPriceSeries,
+)
 
 RISK_MATRIX_ASSET_LIMIT = 20
+HISTORICAL_MIN_PRICE_OBSERVATIONS = 253
+HISTORICAL_ANNUALIZATION_PERIODS = 252
+HISTORICAL_MAX_ASOF_GAP_DAYS = 7
 
 
 @dataclass(frozen=True)
@@ -17,6 +28,17 @@ class RiskModel:
     risk_contribution: np.ndarray
     weighted_average_correlation: np.ndarray
     portfolio_volatility: float
+
+
+@dataclass(frozen=True)
+class HistoricalRiskResult:
+    model: RiskModel | None
+    observations: int
+    start_date: date | None
+    end_date: date | None
+    shrinkage: float | None
+    exclusions: list[RiskAssetExclusion]
+    failure_reason: str | None = None
 
 
 def normalized_security_type(holding: Holding) -> str:
@@ -40,8 +62,6 @@ def build_proxy_risk_model(holdings: list[Holding]) -> RiskModel:
     modeled = [item for item in holdings if item.supported and item.market_value > 0]
     if len(modeled) < 2:
         raise ValueError("At least two supported positive-value holdings are required")
-    values = np.array([item.market_value for item in modeled], dtype=float)
-    weights = values / values.sum()
     volatility = np.array([volatility_prior(item) for item in modeled], dtype=float)
     security_types = [normalized_security_type(item) for item in modeled]
 
@@ -55,6 +75,28 @@ def build_proxy_risk_model(holdings: list[Holding]) -> RiskModel:
             elif left_security_type == right_security_type:
                 correlation[left, right] = 0.35
     covariance = np.outer(volatility, volatility) * correlation
+    return _build_risk_model(modeled, covariance)
+
+
+def _build_risk_model(modeled: list[Holding], covariance: np.ndarray) -> RiskModel:
+    values = np.array([item.market_value for item in modeled], dtype=float)
+    weights = values / values.sum()
+    covariance = np.asarray(covariance, dtype=float)
+    if covariance.shape != (len(modeled), len(modeled)):
+        raise ValueError("Covariance dimensions must match the modeled holdings")
+    if not np.isfinite(covariance).all():
+        raise ValueError("Covariance must contain only finite values")
+    covariance = (covariance + covariance.T) / 2.0
+    volatility = np.sqrt(np.clip(np.diag(covariance), 0.0, None))
+    denominator = np.outer(volatility, volatility)
+    correlation = np.divide(
+        covariance,
+        denominator,
+        out=np.zeros_like(covariance),
+        where=denominator > 0,
+    )
+    correlation = np.clip(correlation, -1.0, 1.0)
+    np.fill_diagonal(correlation, 1.0)
     variance = float(weights @ covariance @ weights)
     marginal = covariance @ weights
     risk_contribution = weights * marginal / variance if variance > 0 else np.zeros_like(weights)
@@ -75,6 +117,129 @@ def build_proxy_risk_model(holdings: list[Holding]) -> RiskModel:
         risk_contribution=risk_contribution,
         weighted_average_correlation=weighted_average_correlation,
         portfolio_volatility=float(np.sqrt(max(variance, 0.0))),
+    )
+
+
+def build_historical_risk_model(
+    holdings: list[Holding],
+    price_series: list[SecurityPriceSeries],
+    as_of: date,
+    *,
+    min_price_observations: int = HISTORICAL_MIN_PRICE_OBSERVATIONS,
+    max_asof_gap_days: int = HISTORICAL_MAX_ASOF_GAP_DAYS,
+) -> HistoricalRiskResult:
+    if min_price_observations < 3:
+        raise ValueError("Historical risk requires at least three price observations")
+    series_by_symbol = {series.symbol: series for series in price_series}
+    candidates = sorted(
+        (
+            item
+            for item in holdings
+            if item.supported and item.market_value > 0 and normalized_security_type(item) != "cash"
+        ),
+        key=lambda item: item.market_value,
+        reverse=True,
+    )
+    exclusions = [
+        RiskAssetExclusion(
+            symbol=item.symbol,
+            reason="Cash has no governed Tiingo EOD return-series contract.",
+        )
+        for item in holdings
+        if item.supported and item.market_value > 0 and normalized_security_type(item) == "cash"
+    ]
+    eligible: list[tuple[Holding, dict[date, float]]] = []
+    for holding in candidates:
+        series = series_by_symbol.get(holding.symbol)
+        if series is None or not series.points:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=holding.symbol,
+                    reason="No cached Tiingo adjusted-close history is available.",
+                )
+            )
+            continue
+        prices = {
+            point.price_date: point.adjusted_close
+            for point in series.points
+            if point.price_date <= as_of
+        }
+        if len(prices) < min_price_observations:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=holding.symbol,
+                    reason=(
+                        f"Only {len(prices)} adjusted closes are available; "
+                        f"{min_price_observations} are required."
+                    ),
+                )
+            )
+            continue
+        latest = max(prices)
+        if (as_of - latest).days > max_asof_gap_days:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=holding.symbol,
+                    reason=(
+                        f"Latest adjusted close is {(as_of - latest).days} calendar days "
+                        f"before the snapshot; at most {max_asof_gap_days} are allowed."
+                    ),
+                )
+            )
+            continue
+        eligible.append((holding, prices))
+
+    selected: list[tuple[Holding, dict[date, float]]] = []
+    common_dates: set[date] = set()
+    for holding, prices in eligible:
+        proposed_dates = set(prices) if not selected else common_dates.intersection(prices)
+        if len(proposed_dates) < min_price_observations:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=holding.symbol,
+                    reason=(
+                        "Adding this asset would leave fewer than "
+                        f"{min_price_observations} exact shared price dates."
+                    ),
+                )
+            )
+            continue
+        selected.append((holding, prices))
+        common_dates = proposed_dates
+
+    if len(selected) < 2:
+        return HistoricalRiskResult(
+            model=None,
+            observations=0,
+            start_date=None,
+            end_date=None,
+            shrinkage=None,
+            exclusions=exclusions,
+            failure_reason=(
+                "At least two non-cash assets with 253 exact shared adjusted-close dates "
+                "are required for historical covariance."
+            ),
+        )
+
+    ordered_dates = sorted(common_dates)
+    prices = np.asarray(
+        [[price_map[price_date] for _, price_map in selected] for price_date in ordered_dates],
+        dtype=float,
+    )
+    returns = prices[1:] / prices[:-1] - 1.0
+    if not np.isfinite(returns).all():
+        raise ValueError("Historical adjusted-close returns must be finite")
+    estimator = LedoitWolf(store_precision=False).fit(returns)
+    covariance = np.asarray(estimator.covariance_, dtype=float)
+    covariance *= HISTORICAL_ANNUALIZATION_PERIODS
+    model = _build_risk_model([holding for holding, _ in selected], covariance)
+    return HistoricalRiskResult(
+        model=model,
+        observations=len(returns),
+        start_date=ordered_dates[1],
+        end_date=ordered_dates[-1],
+        shrinkage=float(estimator.shrinkage_),
+        exclusions=exclusions,
     )
 
 

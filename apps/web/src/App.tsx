@@ -100,7 +100,7 @@ export default function App() {
         </>
       )}
       <UploadDialog open={uploadOpen} busy={uploadBusy} error={uploadError} onClose={() => setUploadOpen(false)} onPreviewCashFlows={previewFidelityCashFlows} onImport={handleImport} />
-      <PositionInspector holding={selectedHolding} onClose={() => setSelectedHolding(null)} />
+      <PositionInspector holding={selectedHolding} onClose={() => setSelectedHolding(null)} risk={dashboard?.risk} />
     </Shell>
   );
 }

@@ -25,7 +25,7 @@ export function RebalancePage({ data }: { data: DashboardData }) {
           </div>
           <section className="metric-strip metric-strip--compact">
             <div className="metric"><span>Method</span><strong>{selected.method.toUpperCase()}</strong><small>{selected.solver_success ? "Solver completed" : "Review required"}</small></div>
-            <div className="metric"><span>Modeled volatility</span><strong>{percent.format(selected.modeled_volatility)}</strong><small>Proxy covariance</small></div>
+            <div className="metric"><span>Modeled volatility</span><strong>{percent.format(selected.modeled_volatility)}</strong><small>{data.risk.evidence.status === "historical_adjusted_returns" ? "Historical covariance" : "Proxy covariance"}</small></div>
             <div className="metric"><span>One-way turnover</span><strong>{percent.format(selected.turnover)}</strong><small>Transition limit</small></div>
           </section>
           <section className="two-column-section two-column-section--rebalance">

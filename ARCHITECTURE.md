@@ -18,8 +18,8 @@ flowchart LR
     HISTORY["Optional monthly history CSV"] --> INGEST
     DAILY --> INGEST
     FLOWS --> INGEST
-    TIINGO["Tiingo EOD API"] --> PROVIDER["Server-side benchmark adapter"]
-    PROVIDER --> MARKET["Normalized benchmark cache"]
+    TIINGO["Tiingo EOD API"] --> PROVIDER["Server-side adjusted-close adapters"]
+    PROVIDER --> MARKET["Normalized benchmark and security-price caches"]
     INGEST --> QUALITY["Validation and capability gates"]
     QUALITY --> SQLITE["SQLite normalized state"]
     SQLITE --> ANALYTICS["Deterministic analytics"]
@@ -53,8 +53,8 @@ The structural rule is checked by `scripts/check_architecture.py`.
 - Validated daily return summaries and points, including their normalized account values,
   may be stored after the complete import passes; raw positions, pasted BalanceHistory
   responses, and activity exports are not stored.
-- The V1 benchmark cache stores only normalized Tiingo symbol, provider, price date,
-  adjusted close, and fetch timestamp fields in SQLite. Raw provider responses and API
+- V1 market caches store only normalized portfolio/provider symbols, provider, price date,
+  adjusted close, request status, and timestamps in SQLite. Raw provider responses and API
   credentials are never persisted there.
 - Large future market histories belong in partitioned Parquet files, queried by
   the analytics layer through a provider adapter.
@@ -67,9 +67,10 @@ The structural rule is checked by `scripts/check_architecture.py`.
 Every dashboard metric belongs to a capability tier:
 
 - Snapshot: allocation, valuation, and concentration
-- Proxy risk: modeled covariance, correlation, risk contribution, and risk-first transitions;
-  the dashboard receives a typed top-capital matrix projection from analytics rather than
-  rebuilding covariance in the service or browser
+- Historical risk: eligible non-cash holdings use exact shared-date Tiingo adjusted-close
+  returns and Ledoit-Wolf covariance; ineligible assets are disclosed and a complete proxy
+  model is used when fewer than two assets pass. The dashboard receives a typed top-capital
+  matrix projection from analytics rather than rebuilding covariance in service or browser
 - Deterministic stress: instantaneous current-snapshot shocks over normalized modeled
   holdings, with unsupported value retained in the full-portfolio denominator and no
   probability, forecast, VaR, or trade contract
@@ -91,4 +92,7 @@ fallback numbers.
 - Health: `GET /api/health`
 - Benchmark refresh: API startup, successful reviewed import, `make benchmark-sync`, or
   `POST /api/benchmarks/refresh`; dashboard GET requests are cache-only.
+- Security-history refresh: API startup for one portfolio, successful import,
+  `make security-history-sync PORTFOLIO_ID=...`, or
+  `POST /api/portfolios/{id}/security-history/refresh`; dashboard GET requests are cache-only.
 - API contract: FastAPI OpenAPI document at `/docs` in development.
