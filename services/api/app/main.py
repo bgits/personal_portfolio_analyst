@@ -155,7 +155,11 @@ def _load_benchmark(daily_returns: DailyReturnSeries) -> BenchmarkSeries:
     return load_cached_benchmark(repository, config, daily_returns)
 
 
-def _sync_security_history(portfolio_id: str, force: bool) -> SecurityHistorySyncResult:
+def _sync_security_history(
+    portfolio_id: str,
+    force: bool,
+    retry_failures: bool = False,
+) -> SecurityHistorySyncResult:
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         return SecurityHistorySyncResult(
@@ -180,6 +184,7 @@ def _sync_security_history(portfolio_id: str, force: bool) -> SecurityHistorySyn
         portfolio.snapshot_date,
         provider=security_history_provider,
         force=force,
+        retry_failures=retry_failures,
     )
 
 
@@ -226,7 +231,7 @@ async def refresh_benchmark() -> BenchmarkSyncResult:
     response_model=SecurityHistorySyncResult,
 )
 async def refresh_security_history(portfolio_id: str) -> SecurityHistorySyncResult:
-    return await asyncio.to_thread(_sync_security_history, portfolio_id, True)
+    return await asyncio.to_thread(_sync_security_history, portfolio_id, False, True)
 
 
 @app.post("/api/portfolios/import", response_model=DashboardData)

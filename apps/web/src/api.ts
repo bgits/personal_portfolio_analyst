@@ -3,6 +3,7 @@ import type {
   CashFlowReviewPreview,
   DashboardData,
   PortfolioRecord,
+  SecurityHistorySyncResult,
 } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -29,6 +30,16 @@ export async function fetchPortfolios(): Promise<PortfolioRecord[]> {
 
 export async function fetchDashboard(portfolioId: string): Promise<DashboardData> {
   return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/dashboard`));
+}
+
+export async function refreshSecurityHistory(
+  portfolioId: string,
+): Promise<SecurityHistorySyncResult> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/security-history/refresh`, {
+      method: "POST",
+    }),
+  );
 }
 
 export async function importFidelityEvidence(

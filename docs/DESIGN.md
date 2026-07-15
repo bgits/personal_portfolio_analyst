@@ -54,6 +54,10 @@ methodology, or action.
   mirrors pointer and keyboard inspection. Wide matrices scroll inside their own boundary;
   the labeled projection is capped at 20 positions with exact scope and modeled-value-share
   disclosure.
+- When historical exclusions can be repaired with provider data, Risk places one
+  `Fetch missing history` action beside the exclusion count. It remains disabled while the
+  sequential request is active, reports fetched/reused/failed/deferred totals, and refreshes
+  the page projection without adding a separate settings card.
 - Position detail enters as a right-side inspector so context is not lost.
 - Upload and capability changes are confirmed with visible, persistent status.
 - Fidelity account setup defaults to the recommended manual workflow: paste the response-only

@@ -14,6 +14,11 @@ def main() -> None:
         description="Refresh cached Tiingo adjusted-close history for one local portfolio."
     )
     parser.add_argument("portfolio_id")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-fetch completed cache entries as well as missing or failed entries.",
+    )
     args = parser.parse_args()
 
     repository = PortfolioRepository()
@@ -30,7 +35,8 @@ def main() -> None:
         config,
         repository.get_holdings(portfolio.id),
         portfolio.snapshot_date,
-        force=True,
+        force=args.force,
+        retry_failures=True,
     )
     print(json.dumps(result.model_dump(mode="json"), sort_keys=True))
     if result.status in {"disabled", "failed"}:

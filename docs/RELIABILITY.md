@@ -37,6 +37,10 @@
 - Per-security Tiingo synchronization is sequential, cache-first, and request-budgeted.
   Provider, credential, symbol, quota, payload, and partial-refresh failures do not block the
   dashboard; they remain visible through proxy fallback evidence and asset exclusions.
+- User-triggered security-history refreshes resume missing entries and retry failures while
+  reusing successful cache entries. Re-fetching successful entries requires the explicit
+  operator `FORCE=1` flag; the browser action cannot accidentally spend quota on a complete
+  cache.
 
 ## Model labels
 

@@ -6,14 +6,26 @@ import { RiskEvidencePanel } from "../components/risk/RiskEvidencePanel";
 import { RiskMatrixPanel } from "../components/risk/RiskMatrixPanel";
 import { RiskStressPanel } from "../components/risk/RiskStressPanel";
 import { percent } from "../lib/format";
-import type { DashboardData, HoldingMetric } from "../types";
+import type {
+  DashboardData,
+  HoldingMetric,
+  SecurityHistorySyncResult,
+} from "../types";
 
 export function RiskPage({
   data,
   onSelect,
+  onRefreshHistory,
+  historyRefreshBusy = false,
+  historyRefreshResult = null,
+  historyRefreshError = null,
 }: {
   data: DashboardData;
   onSelect: (holding: HoldingMetric) => void;
+  onRefreshHistory?: () => void;
+  historyRefreshBusy?: boolean;
+  historyRefreshResult?: SecurityHistorySyncResult | null;
+  historyRefreshError?: string | null;
 }) {
   const confidence = data.risk.evidence.confidence;
   const isHistorical = data.risk.evidence.status === "historical_adjusted_returns";
@@ -49,6 +61,11 @@ export function RiskPage({
             </div>
           </div>
 
+          <HistoryRefreshStatus
+            result={historyRefreshResult}
+            error={historyRefreshError}
+          />
+
           <RiskDecisionStrip data={data} />
 
           <section className="risk-analysis-section" aria-labelledby="risk-concentration-heading">
@@ -67,7 +84,13 @@ export function RiskPage({
               </div>
               <p>Select a row for a plain-language explanation.</p>
             </div>
-            <RiskContributorTable holdings={data.holdings} onSelect={onSelect} risk={data.risk} />
+            <RiskContributorTable
+              holdings={data.holdings}
+              onSelect={onSelect}
+              risk={data.risk}
+              onRefreshHistory={onRefreshHistory}
+              historyRefreshBusy={historyRefreshBusy}
+            />
           </section>
 
           <RiskMatrixPanel risk={data.risk} />
@@ -77,6 +100,40 @@ export function RiskPage({
       )}
     </div>
   );
+}
+
+function HistoryRefreshStatus({
+  result,
+  error,
+}: {
+  result: SecurityHistorySyncResult | null;
+  error: string | null;
+}) {
+  if (error) {
+    return <div className="risk-history-status risk-history-status--error" role="alert">History refresh failed · {error}</div>;
+  }
+  if (!result) return null;
+  const hasProblem = result.status === "partial" || result.status === "failed" || result.status === "disabled";
+  return (
+    <div
+      className={hasProblem ? "risk-history-status risk-history-status--warning" : "risk-history-status"}
+      role={hasProblem ? "alert" : "status"}
+    >
+      <strong>{historyRefreshLabel(result)}</strong>
+      <span>
+        {result.refreshed_assets} fetched · {result.cached_assets} reused · {result.failed_assets} failed · {result.deferred_assets} deferred
+      </span>
+    </div>
+  );
+}
+
+function historyRefreshLabel(result: SecurityHistorySyncResult): string {
+  if (result.status === "refreshed") return "Security history refresh complete";
+  if (result.status === "cached") return "Security history was already complete";
+  if (result.status === "partial") return "Security history refresh paused; retry when quota is available";
+  if (result.status === "disabled") return "Security history provider is not configured";
+  if (result.status === "no_assets") return "No eligible assets need security history";
+  return "Security history refresh failed";
 }
 
 function UnavailableRisk({ data }: { data: DashboardData }) {

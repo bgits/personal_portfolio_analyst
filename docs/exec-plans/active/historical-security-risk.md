@@ -134,6 +134,10 @@ evidence block dynamically:
   estimate cannot pass its gates.
 - 2026-07-14: Preserve the 20-asset display cap only as a UI projection; analytics and
   optimizers continue to use the complete eligible historical universe.
+- 2026-07-15: Treat a user-triggered refresh as a resume operation: reuse completed cache
+  entries, fetch missing entries, and retry failed entries. Full re-fetch remains an
+  operator-only `FORCE=1` option so normal completion cannot consume quota on assets already
+  cached.
 
 ## Progress log
 
@@ -159,10 +163,18 @@ evidence block dynamically:
   and zero warnings. At 390 px the document width matched the viewport while the 670 px
   matrix scrolled within a 339 px container.
 
+- 2026-07-15: Resumed the live 77-asset portfolio after quota reset. The synchronizer reused
+  45 cached assets and fetched all 32 missing assets with zero failures or deferrals. The
+  historical model now covers all 77 assets and 100% of positive portfolio value using 365
+  exact shared return observations from 2025-01-17 through 2026-07-14.
+- 2026-07-15: Added `Fetch missing history` beside Risk's exclusion list. The control calls
+  the portfolio-scoped refresh endpoint, prevents duplicate requests, reports fetched,
+  reused, failed, and deferred counts, and reloads the dashboard after completion.
+
 ## Remaining external input
 
-- Available Tiingo request quota. Re-run the portfolio-scoped refresh after the provider
-  limit resets; the cache and historical model will activate without another code change.
+- None for the current local portfolio. Future missing or failed histories can be resumed
+  from Risk or with `make security-history-sync PORTFOLIO_ID=<id>`.
 
 ## Validation commands
 

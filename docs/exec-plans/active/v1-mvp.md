@@ -186,6 +186,10 @@ strategy-only report with isolated relative metrics.
   25 frontend tests; live refresh correctly stopped on a provider rate limit and deferred
   the remaining requests without hiding the proxy state. The final harness passed with 81
   Python and 26 frontend tests.
+- 2026-07-15: Completed the deferred live security-history cache: 45 assets were reused and
+  32 fetched, leaving zero historical exclusions and 100% modeled-value coverage across 77
+  assets. Added a Risk-page resume action with typed aggregate progress; successful cached
+  assets are not re-downloaded unless an operator explicitly sets `FORCE=1`.
 - 2026-07-14: Completed the atomic paired analytics contract and report rails. `make check`
   passed with 68 Python and 16 frontend tests; synthetic browser checks at 1440 px and 390 px
   plus print-media inspection passed with no document overflow or console diagnostics.
@@ -205,7 +209,5 @@ make dev
 - The five referenced Joint WROS Excel workbooks and validation-report image
 - A sourced risk-free series and separately governed factor-return source
 - Market-data licensing review before any public hosting or redistribution
-- Available Tiingo request quota to populate the newly implemented per-security cache for
-  the current local portfolio
 - A provider-calculated return for the identical account and period before any
   provider-verified label is used; Balance-chart growth is not a return comparator
