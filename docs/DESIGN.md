@@ -32,11 +32,15 @@ Factors owns the cross-sectional model workspace. Its available state begins wit
 ID and unlicensed-proxy boundary, then moves through compact coverage and classification
 metrics, zero-centered style-exposure rails, a selected-factor driver rail, direct-sector and
 economic-theme capital summaries, and model lineage. Its unavailable state leads with one
-Generate factor analysis action and the exact provider or evidence gate. Compilation is a
-quiet acquisition rail: a persistent stage and coverage ledger replaces modal progress or
-decorative cards, exact blockers remain readable after refresh, and the normalized-CSV form
-recedes into an Advanced external evidence disclosure. Risk remains the separate
-`proxy_covariance_v1` surface and does not inherit factor-risk claims.
+Generate factor analysis action and the exact source or evidence gate. Compilation is a quiet
+acquisition rail: a persistent stage ledger and factor-specific direct, returns-based,
+provided, and unavailable coverage rails replace modal progress or decorative cards. Partial
+scores say `Covered holdings only`, omit policy-band state, and retain exact missing weight.
+Scoped Analysis, Rebalance, and Run notices remain readable after refresh, while normalized
+CSV recedes into an Advanced external evidence disclosure. Model boundary rows expose source
+version, evidence-through date, and retrieval time; compilation counts say `Holdings with any
+score`, not `Resolved holdings`. Risk remains the separate `proxy_covariance_v1` surface and
+does not inherit factor-risk claims.
 
 Rebalance Lab keeps risk targets and Factor guardrails as two explicit modes. Factor
 guardrails presents illustrative least-change and long-run presets, editable caps, core and
@@ -70,9 +74,9 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   completed run that no longer owns the attached model is labeled `Ready run · superseded`,
   and stopped preflight work says `Formula not acquired` rather than displaying a placeholder
   as provider lineage.
-- Analysis readiness and rebalance readiness are separate labels. A complete current-holding
-  model may unlock the analytical workspace while the Factor guardrails scenario remains
-  unavailable for lack of governed completion sleeves.
+- Analysis readiness and rebalance readiness are separate labels. Positive per-factor
+  generated coverage may unlock covered-only analytical orientation; bands and Factor
+  guardrails remain unavailable until evidence is complete and completion sleeves exist.
 - Fidelity account setup defaults to the recommended manual workflow: paste the response-only
   BalanceHistory JSON first, then upload positions and raw Activity & Orders or reviewed
   cash-flow CSVs. Raw activity is normalized locally and every ambiguous candidate receives
@@ -92,8 +96,8 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   status; selection reveals the largest positive and negative holding contributions.
 - The advanced factor evidence disclosure keeps the file picker with its required source,
   date, benchmark, and score-convention metadata and remains reachable after generation or
-  attachment. Stale or incomplete generated or uploaded coverage keeps the prior valid model
-  intact and presents the rejection rather than partial scores.
+  attachment. Incomplete reviewed uploads remain rejected; generated per-factor gaps become
+  explicit unavailable coverage without inventing a normalized value.
 - Sector, economic-theme, and country summaries stay visually and verbally distinct. They are
   supplied security-level classifications, not fund look-through, standardized style factors,
   or factor-risk contributions.
@@ -110,9 +114,9 @@ Motion is removed when the user requests reduced motion.
 - Proxy and unavailable states are visible adjacent to the affected metric.
 - Factor surfaces always retain model ID, source, exposure date, benchmark, score convention,
   coverage, and the statement that covariance and security-specific risk are absent.
-- Compilation status never presents provider progress as analytical coverage. Stage counts,
-  issue text, and analysis/rebalance readiness are named separately, and an EOD-only source
-  never appears as a complete ten-factor model.
+- Compilation status never presents acquisition progress as analytical coverage. Stage counts,
+  factor evidence rails, scoped notices, and analysis/rebalance readiness are named separately;
+  price characteristics never appear as complete ten-factor fundamentals.
 - The advanced CSV path remains keyboard reachable and visibly secondary; synthetic template
   data is labeled illustrative at the point of access.
 - Factor-band severity is never communicated by color alone; signed scores and text status

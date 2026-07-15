@@ -59,6 +59,9 @@ an advanced reviewed-evidence path.
 - [x] Add a snapshot-bound automated factor-compilation lifecycle, governed-provider seam,
   canonical instrument kinds, atomic prior-model preservation, generation-first UI, and
   advanced CSV fallback under `factor-automation.md`.
+- [x] Add tiered Tiingo characteristics, eligible public return-loading fallbacks, explicit
+  unavailable weight, covered-only score semantics, and complete-evidence rebalance gates
+  under `tiered-factor-evidence.md`.
 
 ## Acceptance criteria
 
@@ -75,9 +78,10 @@ an advanced reviewed-evidence path.
 - Comparative rolling windows use observation-count labels, the benchmark never looks
   forward, Modified Dietz disclosures remain adjacent, and target-, trade-, exposure-,
   Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent Performance outputs stay gated.
-- Factor scores require fresh profiles covering 100% of positive portfolio value and remain
-  labeled as weighted, unlicensed style-factor proxy exposures rather than official z-scores,
-  factor returns, expected returns, or factor-risk shares.
+- Reviewed factor scores require fresh profiles covering 100% of positive value. Generated
+  factors may show covered-holdings-only scores with exact missing weight and no band state.
+  Both remain unlicensed proxy exposures rather than official z-scores, factor returns,
+  expected returns, or factor-risk shares.
 - Factor guardrail targets are long-only, normalized, satisfy all submitted caps, bands, core,
   and turnover constraints, and contain no plausible target when the solve fails.
 - Automated factor compilation is an explicit snapshot-bound mutation; dashboard reads remain
@@ -203,6 +207,10 @@ an advanced reviewed-evidence path.
   canonical instrument routing, atomic attachment, readiness separation, generation-first
   Factors workflow, and advanced evidence disclosure. The unconfigured and Tiingo-EOD-only
   states block explicitly instead of manufacturing a partial ten-factor profile.
+- 2026-07-14: Continued automation under `tiered-factor-evidence.md`: Tiingo now supplies
+  directly supportable price characteristics, FF5 plus momentum supplies eligible fallback
+  loadings, and growth/leverage or source gaps remain explicit. Partial scores cannot inherit
+  policy bands or enable rebalancing.
 
 ## Validation commands
 
@@ -217,11 +225,10 @@ make dev
 - A real or anonymized current Fidelity positions CSV for parser validation
 - One or more anonymized Fidelity monthly statement PDFs
 - The five referenced Joint WROS Excel workbooks and validation-report image
-- A governed production compiler with entitled point-in-time fundamentals, a versioned
-  external normalization universe, fund look-through or qualified returns-proxy coverage, and
-  completion sleeves; the current demo and committed fixtures remain synthetic
-- A sourced risk-free series and separately governed factor-return source; weighted exposure
-  profiles do not satisfy either contract
+- Governed point-in-time fundamentals, an external normalization universe, direct fund
+  look-through, and completion sleeves; the public compiler remains portfolio-relative
+- A sourced risk-free series for performance analytics; the public factor regression's RF is
+  scoped only to its loading calculation
 - Factor covariance and security-specific risk forecasts before factor-risk attribution
 - Tiingo and downstream factor-data licensing and redistribution review before any public
   hosting or redistribution

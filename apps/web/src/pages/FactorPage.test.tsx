@@ -35,6 +35,11 @@ function blockedCompilation(overrides: Partial<FactorCompilation> = {}): FactorC
       completed_holdings: 0,
       covered_holdings: 0,
       coverage: 0,
+      direct_estimates: 0,
+      returns_based_estimates: 0,
+      provided_estimates: 0,
+      unavailable_estimates: 0,
+      factor_coverage: [],
     },
     issues: [{
       code: "factor_provider_not_configured",
@@ -42,6 +47,7 @@ function blockedCompilation(overrides: Partial<FactorCompilation> = {}): FactorC
       stage: "provider_preflight",
       retryable: false,
       symbol: null,
+      scope: "analysis",
     }],
     analysis_ready: false,
     rebalance_ready: false,
@@ -74,6 +80,133 @@ describe("FactorPage", () => {
     expect(screen.getByRole("heading", { name: "Value" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refresh factor analysis" })).toBeInTheDocument();
     expect(screen.getByText(/Advanced · Attach external factor evidence/)).toBeInTheDocument();
+  });
+
+  it("surfaces versioned source lineage and each source effective date", () => {
+    render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
+
+    expect(screen.getByRole("region", { name: "Factor source lineage" })).toBeInTheDocument();
+    expect(screen.getByText("Synthetic direct characteristics")).toBeInTheDocument();
+    expect(screen.getByText(/direct-fixture-v1 · Evidence through Jul 10, 2026/)).toBeInTheDocument();
+    expect(screen.getByText("Synthetic return loadings")).toBeInTheDocument();
+    expect(screen.getByText(/returns-fixture-v1 · Evidence through Jun 30, 2026/)).toBeInTheDocument();
+  });
+
+  it("shows factor-specific direct and returns-based coverage with driver evidence labels", () => {
+    render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
+
+    expect(screen.getByRole("region", { name: /Growth evidence: Direct characteristic 60%/ })).toBeInTheDocument();
+    expect(screen.getByText("Direct characteristic")).toBeInTheDocument();
+    expect(screen.getByText("Returns-based estimate")).toBeInTheDocument();
+    expect(screen.getByText("60% · 1 holding")).toBeInTheDocument();
+    expect(screen.getByText("40% · 1 holding")).toBeInTheDocument();
+    expect(screen.getByText("60% weight · Direct")).toBeInTheDocument();
+    expect(screen.getByText("40% weight · Returns-based")).toBeInTheDocument();
+  });
+
+  it("labels a partial score as covered-holdings-only and omits a policy-band state", () => {
+    const data = dashboardFixture();
+    const growth = data.factor_analysis.exposures[0];
+    data.factor_analysis = {
+      ...data.factor_analysis,
+      available: true,
+      gate: "partial_coverage",
+      exposures: [{
+        ...growth,
+        available: true,
+        gate: "partial_coverage",
+        score: 0.51,
+        score_scope: "covered_holdings_only",
+        status: null,
+        coverage: {
+          covered_weight: 0.85,
+          direct_weight: 0.6,
+          returns_based_weight: 0.25,
+          provided_weight: 0,
+          unavailable_weight: 0.15,
+          direct_holdings: 1,
+          returns_based_holdings: 1,
+          provided_holdings: 0,
+          unavailable_holdings: 1,
+        },
+      }],
+    };
+
+    render(<FactorPage data={data} onData={vi.fn()} />);
+
+    const row = screen.getByRole("button", { name: /Growth.*Covered holdings only/ });
+    expect(row).toHaveClass("factor-row--partial");
+    expect(row).not.toHaveTextContent("Above band");
+    expect(screen.getByText(/This score describes the 85% of positive portfolio value/)).toBeInTheDocument();
+    expect(screen.getByText("15% · 1 holding")).toBeInTheDocument();
+  });
+
+  it("keeps an unavailable factor visible without inventing a score", () => {
+    const data = dashboardFixture();
+    const growth = data.factor_analysis.exposures[0];
+    data.factor_analysis = {
+      ...data.factor_analysis,
+      available: true,
+      gate: "partial_coverage",
+      exposures: [{
+        ...growth,
+        available: false,
+        gate: "missing_evidence",
+        score: null,
+        score_scope: "unavailable",
+        status: null,
+        coverage: {
+          covered_weight: 0,
+          direct_weight: 0,
+          returns_based_weight: 0,
+          provided_weight: 0,
+          unavailable_weight: 1,
+          direct_holdings: 0,
+          returns_based_holdings: 0,
+          provided_holdings: 0,
+          unavailable_holdings: 2,
+        },
+        positive_drivers: [],
+        negative_drivers: [],
+      }],
+    };
+
+    render(<FactorPage data={data} onData={vi.fn()} />);
+
+    const row = screen.getByRole("button", { name: /Growth.*Unavailable/ });
+    expect(row).toHaveClass("factor-row--unavailable");
+    expect(row).toHaveTextContent("—");
+    expect(screen.getByText(/No score is shown because 100% of positive portfolio value lacks supported growth evidence/)).toBeInTheDocument();
+  });
+
+  it("labels legacy attached evidence as a provided model without asserting its method", () => {
+    const data = dashboardFixture();
+    const growth = data.factor_analysis.exposures[0];
+    data.factor_analysis.exposures = [{
+      ...growth,
+      coverage: {
+        covered_weight: 1,
+        direct_weight: 0,
+        returns_based_weight: 0,
+        provided_weight: 1,
+        unavailable_weight: 0,
+        direct_holdings: 0,
+        returns_based_holdings: 0,
+        provided_holdings: 2,
+        unavailable_holdings: 0,
+      },
+      positive_drivers: growth.positive_drivers.map((driver) => ({
+        ...driver,
+        evidence_kind: "provided_model",
+      })),
+      negative_drivers: [],
+    }];
+
+    render(<FactorPage data={data} onData={vi.fn()} />);
+
+    expect(screen.getAllByText("Provided model").length).toBeGreaterThan(0);
+    expect(screen.getByText(/does not assert whether its inputs are direct characteristics or returns-based estimates/)).toBeInTheDocument();
+    expect(screen.queryByText("Direct characteristic")).not.toBeInTheDocument();
   });
 
   it("makes automated generation primary and keeps current model gaps in advanced evidence", () => {
@@ -122,6 +255,48 @@ describe("FactorPage", () => {
     expect(screen.queryByText("pending_provider_formula")).not.toBeInTheDocument();
   });
 
+  it("keeps factor-specific run coverage visible when a compilation cannot attach a model", () => {
+    const data = dashboardFixture();
+    data.factor_analysis = { ...data.factor_analysis, available: false, gate: "missing_evidence", exposures: [] };
+    data.factor_compilation = blockedCompilation({
+      progress: {
+        total_holdings: 3,
+        completed_holdings: 3,
+        covered_holdings: 2,
+        coverage: 0.65,
+        direct_estimates: 1,
+        returns_based_estimates: 1,
+        provided_estimates: 0,
+        unavailable_estimates: 1,
+        factor_coverage: [{
+          key: "value",
+          available: true,
+          gate: "partial_coverage",
+          coverage: {
+            covered_weight: 0.65,
+            direct_weight: 0.4,
+            returns_based_weight: 0.25,
+            provided_weight: 0,
+            unavailable_weight: 0.35,
+            direct_holdings: 1,
+            returns_based_holdings: 1,
+            provided_holdings: 0,
+            unavailable_holdings: 1,
+          },
+        }],
+      },
+    });
+
+    render(<FactorPage data={data} onData={vi.fn()} />);
+
+    expect(screen.getByRole("region", { name: "Run evidence coverage by factor" })).toBeInTheDocument();
+    expect(screen.getByText("Run evidence by factor")).toBeInTheDocument();
+    expect(screen.getByText("Holdings with any score")).toBeInTheDocument();
+    expect(screen.queryByText("Resolved holdings")).not.toBeInTheDocument();
+    expect(screen.getByText("65% resolved")).toBeInTheDocument();
+    expect(screen.getByText("40% direct · 25% returns-based · 35% unavailable")).toBeInTheDocument();
+  });
+
   it("does not invent completed stages when a recovered failed job has no failure-stage detail", () => {
     const data = dashboardFixture();
     data.factor_compilation = blockedCompilation({
@@ -133,6 +308,7 @@ describe("FactorPage", () => {
         stage: "complete",
         retryable: true,
         symbol: null,
+        scope: "run",
       }],
     });
 
@@ -173,6 +349,67 @@ describe("FactorPage", () => {
 
     expect(screen.getByText("Exposure analysis is ready.")).toBeInTheDocument();
     expect(screen.getByText(/Factor guardrail rebalancing needs at least one governed completion-sleeve profile/)).toBeInTheDocument();
+  });
+
+  it("keeps a completion-sleeve gap under rebalance blockers while analysis stays ready", () => {
+    const data = dashboardFixture();
+    data.factor_compilation = blockedCompilation({
+      status: "ready",
+      stage: "complete",
+      formula_version: "factor_formula_v1",
+      analysis_ready: true,
+      rebalance_ready: false,
+      current_model: true,
+      issues: [{
+        code: "completion_sleeves_unavailable",
+        message: "Expanded factor rebalancing needs at least one governed destination profile.",
+        stage: "complete",
+        retryable: false,
+        symbol: null,
+        scope: "rebalance",
+      }],
+    });
+
+    render(<FactorPage data={data} onData={vi.fn()} />);
+
+    expect(screen.getByRole("heading", { name: "Analysis ready" })).toBeInTheDocument();
+    expect(screen.getByText("Rebalance blockers")).toBeInTheDocument();
+    expect(screen.queryByText("Analysis blockers")).not.toBeInTheDocument();
+    expect(screen.getByText(/Rebalance capability required/)).toBeInTheDocument();
+    expect(screen.getByText("Current factor posture")).toBeInTheDocument();
+  });
+
+  it("labels unresolved evidence as a gap after analysis is ready", () => {
+    const data = dashboardFixture();
+    data.factor_compilation = blockedCompilation({
+      status: "ready",
+      stage: "complete",
+      formula_version: "factor_formula_v1",
+      analysis_ready: true,
+      current_model: true,
+      issues: [{
+        code: "growth_unavailable",
+        message: "Growth evidence is unavailable for 100% of positive portfolio value.",
+        stage: "complete",
+        retryable: false,
+        symbol: null,
+        scope: "analysis",
+      }],
+    });
+
+    render(<FactorPage data={data} onData={vi.fn()} />);
+
+    expect(screen.getByText("Analysis gaps")).toBeInTheDocument();
+    expect(screen.getByText(/Current evidence gap/)).toBeInTheDocument();
+    expect(screen.queryByText("Analysis blockers")).not.toBeInTheDocument();
+  });
+
+  it("states the public-source and normalized-provider privacy boundaries", () => {
+    render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
+
+    expect(screen.getByText(/Tiingo only a symbol and requested date range/)).toBeInTheDocument();
+    expect(screen.getByText(/French factor library receives no portfolio data/)).toBeInTheDocument();
+    expect(screen.getByText(/Position values, weights, quantities, and cost basis stay local/)).toBeInTheDocument();
   });
 
   it("labels a ready compilation as superseded when it is no longer the current model", () => {
@@ -297,7 +534,17 @@ describe("FactorPage", () => {
       stage: "complete",
       formula_version: "factor_formula_v1",
       completed_at: "2026-07-14T18:31:00Z",
-      progress: { total_holdings: 77, completed_holdings: 77, covered_holdings: 77, coverage: 1 },
+      progress: {
+        total_holdings: 77,
+        completed_holdings: 77,
+        covered_holdings: 77,
+        coverage: 1,
+        direct_estimates: 650,
+        returns_based_estimates: 120,
+        provided_estimates: 0,
+        unavailable_estimates: 0,
+        factor_coverage: [],
+      },
       issues: [],
       analysis_ready: true,
       rebalance_ready: true,

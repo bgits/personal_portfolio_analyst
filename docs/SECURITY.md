@@ -11,12 +11,13 @@ V1 is local-first and intended for private beta use.
   pass, SQLite may atomically replace its normalized model lineage, security classifications,
   style-exposure vectors, and governed completion-sleeve profiles because they are required
   for later dashboard reads and scenarios. Rejected evidence never replaces a valid model.
-- A factor compilation sends only normalized symbol, display name, current brokerage security
-  type, and requested as-of date to the configured provider, plus non-financial protocol
-  metadata. It never sends quantity, weight, value, cost basis, account identity, returns,
-  transactions, filenames, private paths, or completion-sleeve allocation amounts. The
-  minimized request still discloses the set of held securities and therefore requires a
-  reviewed provider data-processing and retention boundary before release.
+- A remote normalized factor provider receives only symbol, display name, brokerage security
+  type, requested as-of date, and non-financial protocol metadata. The in-process public-source
+  compiler sends Tiingo one normalized symbol and date interval per request; the French factor-
+  return archive and Tiingo universe requests contain no portfolio data. No upstream receives
+  quantity, weight, value, cost basis, account identity, returns, transactions, filenames,
+  private paths, or sleeve allocations. Tiingo and a remote provider can still learn the held
+  symbol set, so processing and retention terms require review before hosted release.
 - A completed import may store normalized account values, daily return points, and
   methodology, but not pasted Fidelity responses, activity descriptions, or account
   identifiers.
@@ -42,8 +43,9 @@ V1 is local-first and intended for private beta use.
 - `TIINGO_API_KEY` is a backend-only secret in the ignored repository-root `.env` file,
   which must remain mode `0600`. It is sent in an authorization header and must never use a
   `VITE_` prefix, enter browser code, appear in URLs, or be logged or returned.
-- Raw Tiingo responses are discarded after validation. SQLite may store normalized public
-  benchmark dates and adjusted closes, but never the API key or upstream response bodies.
+- Raw Tiingo price and universe responses and French ZIP/CSV archives are discarded after
+  bounded parsing. SQLite stores normalized benchmark dates and adjusted closes plus validated
+  per-factor estimates and lineage, never API keys or upstream bodies.
 - The advanced factor boundary is a local normalized CSV, not licensed provider evidence.
   User-controlled model lineage cannot label this proxy licensed, official, historical, MSCI,
   or Barra output. Automated compilation adds a configurable remote provider boundary but does
@@ -55,11 +57,12 @@ V1 is local-first and intended for private beta use.
   string, and neither value may use a `VITE_` prefix, enter browser code, or be logged or
   returned.
 - Raw factor-provider responses are discarded after typed validation. Only sanitized
-  compilation metadata and a completely validated normalized model may persist. A separately
-  reviewed retention and license contract is required before any raw-provider retention.
-- Tiingo EOD configuration does not establish fundamentals entitlement or derived-data
-  redistribution rights. Provider and market-data terms must be reviewed for the intended
-  deployment before public release.
+  compilation metadata and a validated complete or explicitly partial normalized model may
+  persist. A separately reviewed retention and license contract is required before raw-source
+  retention.
+- Tiingo EOD configuration supports local direct price characteristics but does not establish
+  fundamentals entitlement, fund look-through, or derived-data redistribution rights. Tiingo,
+  French-library, SEC, and any provider terms must be reviewed for the intended deployment.
 
 ## Deployment boundary
 

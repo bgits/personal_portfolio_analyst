@@ -1,13 +1,18 @@
-import os
 import re
 from datetime import UTC, datetime
 
-from portfolio_analyst.analysis.factors import analyze_factor_model
+from portfolio_analyst.analysis.factors import (
+    analyze_factor_model,
+    factor_rebalance_unknown_instrument_symbols,
+)
 from portfolio_analyst.ingest.factors import validate_factor_evidence
 from portfolio_analyst.types import (
+    FACTOR_KEYS,
+    FactorAnalysis,
     FactorCompilation,
     FactorCompilationIssue,
     FactorCompilationProgress,
+    FactorCoverage,
     FactorModelEvidence,
     Holding,
     PortfolioRecord,
@@ -25,7 +30,7 @@ from app.repo import (
     PortfolioRepository,
 )
 
-AUTOMATED_FACTOR_MODEL_ID = "style_factor_proxy_v2"
+AUTOMATED_FACTOR_MODEL_ID = "style_factor_proxy_v3"
 AUTOMATED_FACTOR_FORMULA_VERSION = "pending_provider_formula"
 
 
@@ -36,83 +41,163 @@ def factor_model_readiness(
 ) -> tuple[bool, bool]:
     analysis = analyze_factor_model(portfolio.snapshot_date, holdings, evidence)
     analysis_ready = analysis.available
-    rebalance_ready = bool(
-        analysis_ready
-        and evidence
-        and any(profile.profile_kind == "completion_sleeve" for profile in evidence.profiles)
-    )
+    rebalance_ready = analysis.rebalance_ready
     return analysis_ready, rebalance_ready
 
 
 def unavailable_provider_issues(
-    holdings: list[Holding],
+    _holdings: list[Holding],
 ) -> tuple[str, list[FactorCompilationIssue]]:
-    if not os.environ.get("TIINGO_API_KEY", "").strip():
-        return (
-            "not_configured",
-            [
-                FactorCompilationIssue(
-                    code="provider_not_configured",
-                    message=(
-                        "Configure a governed factor provider before generating normalized "
-                        "style-factor evidence."
-                    ),
-                    stage="provider_preflight",
-                )
-            ],
-        )
+    return (
+        "not_configured",
+        [
+            FactorCompilationIssue(
+                code="provider_not_configured",
+                message=(
+                    "Configure backend Tiingo market data or a reviewed normalized factor "
+                    "provider before generating factor evidence."
+                ),
+                stage="provider_preflight",
+                scope="run",
+            )
+        ],
+    )
 
-    issues = [
-        FactorCompilationIssue(
-            code="tiingo_eod_only",
-            message=(
-                "TIINGO_API_KEY currently enables end-of-day market data, not the complete "
-                "ten-factor evidence contract."
-            ),
-            stage="provider_preflight",
-        ),
-        FactorCompilationIssue(
-            code="fundamentals_source_unavailable",
-            message=(
-                "A governed fundamentals and classification source is required for size, "
-                "value, growth, quality, and leverage."
-            ),
-            stage="provider_preflight",
-        ),
-        FactorCompilationIssue(
-            code="reference_universe_unavailable",
-            message=(
-                "A versioned reference-universe calibration is required before exposures "
-                "can be benchmark-centered."
-            ),
-            stage="provider_preflight",
-        ),
-        FactorCompilationIssue(
-            code="completion_sleeves_unavailable",
-            message=(
-                "A governed completion-sleeve catalog is required before factor-rebalance "
-                "scenarios can be enabled."
-            ),
-            stage="provider_preflight",
-        ),
-    ]
-    fund_symbols = [
-        holding.symbol
+
+def _compilation_progress(
+    holdings: list[Holding],
+    evidence: FactorModelEvidence,
+    analysis: FactorAnalysis,
+) -> FactorCompilationProgress:
+    holding_profiles = {
+        profile.symbol.upper(): profile
+        for profile in evidence.profiles
+        if profile.profile_kind == "holding"
+    }
+    tier_counts = {
+        "direct_characteristic": 0,
+        "returns_based": 0,
+        "unavailable": 0,
+        "provided_model": 0,
+    }
+    covered_symbols: set[str] = set()
+    for symbol, profile in holding_profiles.items():
+        if profile.factor_estimates:
+            for estimate in profile.factor_estimates:
+                tier_counts[estimate.tier] += 1
+                if estimate.value is not None:
+                    covered_symbols.add(symbol)
+        elif profile.exposures is not None:
+            tier_counts["provided_model"] += len(FACTOR_KEYS)
+            covered_symbols.add(symbol)
+    return FactorCompilationProgress(
+        total_holdings=sum(holding.market_value > 0 for holding in holdings),
+        completed_holdings=sum(holding.market_value > 0 for holding in holdings),
+        covered_holdings=len(covered_symbols),
+        coverage=analysis.coverage,
+        direct_estimates=tier_counts["direct_characteristic"],
+        returns_based_estimates=tier_counts["returns_based"],
+        unavailable_estimates=tier_counts["unavailable"],
+        provided_estimates=tier_counts["provided_model"],
+        factor_coverage=[
+            FactorCoverage(
+                key=exposure.key,
+                available=exposure.available,
+                gate=exposure.gate,
+                coverage=exposure.coverage,
+            )
+            for exposure in analysis.exposures
+        ],
+    )
+
+
+def _ready_issues(
+    analysis: FactorAnalysis,
+    evidence: FactorModelEvidence,
+    holdings: list[Holding],
+) -> list[FactorCompilationIssue]:
+    weights = {
+        holding.symbol.upper(): holding.market_value
         for holding in holdings
         if holding.market_value > 0
-        and holding.security_type.casefold() in {"etf", "mutual fund", "fund"}
-    ]
-    issues.append(
-        FactorCompilationIssue(
-            code="fund_lookthrough_unavailable",
-            message=(
-                "A governed fund look-through or fund-exposure source is required"
-                + (f" for {len(fund_symbols)} fund holdings." if fund_symbols else ".")
-            ),
-            stage="provider_preflight",
+    }
+    issues: list[FactorCompilationIssue] = []
+    profiles = {
+        profile.symbol.upper(): profile
+        for profile in evidence.profiles
+        if profile.profile_kind == "holding"
+    }
+    for exposure in analysis.exposures:
+        if exposure.coverage.unavailable_weight <= 1e-12:
+            continue
+        reasons: dict[str, tuple[str, float]] = {}
+        for symbol, profile in profiles.items():
+            estimate = next(
+                (item for item in profile.factor_estimates if item.key == exposure.key),
+                None,
+            )
+            if estimate is None or estimate.value is not None:
+                continue
+            reason_code = estimate.reason_code or "source_evidence_unavailable"
+            reason = estimate.reason or "No qualifying evidence is available."
+            current_reason, current_value = reasons.get(reason_code, (reason, 0.0))
+            reasons[reason_code] = (current_reason, current_value + weights.get(symbol, 0.0))
+        reason = (
+            max(reasons.values(), key=lambda item: item[1])[0]
+            if reasons
+            else ("No qualifying evidence is available for the missing portfolio weight.")
         )
-    )
-    return "tiingo_eod_only", issues
+        issues.append(
+            FactorCompilationIssue(
+                code=f"factor_{exposure.key}_{exposure.gate}",
+                message=(
+                    f"{exposure.label} covers {exposure.coverage.covered_weight:.1%} of "
+                    f"portfolio value; {exposure.coverage.unavailable_weight:.1%} remains "
+                    f"unavailable. {reason}"
+                )[:500],
+                stage="complete",
+                scope="analysis",
+            )
+        )
+    if analysis.gate != "ready":
+        issues.append(
+            FactorCompilationIssue(
+                code="partial_factor_model",
+                message=(
+                    "Factor rebalancing remains unavailable until every constrained factor "
+                    "has complete current-holding evidence."
+                ),
+                stage="complete",
+                scope="rebalance",
+            )
+        )
+    unknown_instruments = factor_rebalance_unknown_instrument_symbols(holdings, evidence)
+    if unknown_instruments:
+        issues.append(
+            FactorCompilationIssue(
+                code="instrument_kind_unavailable",
+                message=(
+                    f"{len(unknown_instruments)} supported holding"
+                    f"{'s' if len(unknown_instruments) != 1 else ''} lack a governed instrument "
+                    "kind, so factor-rebalance constraints cannot route them safely."
+                ),
+                stage="complete",
+                scope="rebalance",
+            )
+        )
+    if not any(profile.profile_kind == "completion_sleeve" for profile in evidence.profiles):
+        issues.append(
+            FactorCompilationIssue(
+                code="completion_sleeves_unavailable",
+                message=(
+                    "No governed completion-sleeve catalog is attached, so factor-rebalance "
+                    "scenarios remain unavailable."
+                ),
+                stage="complete",
+                scope="rebalance",
+            )
+        )
+    return issues
 
 
 def block_factor_compilation(
@@ -245,7 +330,18 @@ def run_factor_compilation(
                 "provider": provider.provider_name,
             }
         )
-        validate_factor_evidence(evidence, require_instrument_kind=True)
+        complete_factor_values = all(
+            profile.exposures is not None
+            or (
+                profile.factor_estimates
+                and all(estimate.value is not None for estimate in profile.factor_estimates)
+            )
+            for profile in evidence.profiles
+        )
+        validate_factor_evidence(
+            evidence,
+            require_instrument_kind=complete_factor_values,
+        )
         if evidence.as_of_date > portfolio.snapshot_date:
             raise ValueError(
                 "Generated factor evidence cannot be dated after the portfolio snapshot"
@@ -268,14 +364,7 @@ def run_factor_compilation(
             )
 
         analysis = analyze_factor_model(portfolio.snapshot_date, holdings, evidence)
-        excluded_symbols = {item.symbol.upper() for item in analysis.exclusions}
-        covered_holdings = len(expected_symbols - excluded_symbols)
-        progress = FactorCompilationProgress(
-            total_holdings=len(positive),
-            completed_holdings=len(positive),
-            covered_holdings=covered_holdings,
-            coverage=analysis.coverage,
-        )
+        progress = _compilation_progress(holdings, evidence, analysis)
         if not analysis.available:
             raise ValueError(analysis.detail)
 
@@ -318,6 +407,7 @@ def run_factor_compilation(
             evidence,
             progress,
             worker_token=worker_token,
+            issues=_ready_issues(analysis, evidence, holdings),
         )
     except FactorCompilationSnapshotChangedError:
         issue = FactorCompilationIssue(

@@ -11,6 +11,8 @@ from portfolio_analyst.types import (
     FactorBandStatus,
     FactorConstraintCheck,
     FactorDriver,
+    FactorEvidenceCoverage,
+    FactorEvidenceTier,
     FactorExclusion,
     FactorExposure,
     FactorGate,
@@ -83,6 +85,27 @@ def _effective_instrument_kind(
     return "unknown"
 
 
+def factor_rebalance_unknown_instrument_symbols(
+    holdings: list[Holding],
+    evidence: FactorModelEvidence,
+) -> list[str]:
+    """Return editable holdings that cannot be routed through governed constraints."""
+
+    profiles = {
+        profile.symbol.upper(): profile
+        for profile in evidence.profiles
+        if profile.profile_kind == "holding"
+    }
+    return [
+        holding.symbol
+        for holding in holdings
+        if holding.market_value > 0
+        and holding.supported
+        and (profile := profiles.get(holding.symbol.upper())) is not None
+        and _effective_instrument_kind(profile, holding) == "unknown"
+    ]
+
+
 def default_factor_bands() -> list[FactorBand]:
     return [
         FactorBand(
@@ -106,6 +129,22 @@ def _status(score: float, lower: float, upper: float, tolerance: float = 1e-8) -
     if score > upper + tolerance:
         return "above_band"
     return "inside_band"
+
+
+def _profile_factor_value(
+    profile: SecurityFactorProfile,
+    key: FactorKey,
+) -> tuple[float | None, FactorEvidenceTier]:
+    if profile.factor_estimates:
+        estimate = next(item for item in profile.factor_estimates if item.key == key)
+        return estimate.value, estimate.tier
+    if profile.exposures is None:
+        return None, "unavailable"
+    return getattr(profile.exposures, key), "provided_model"
+
+
+def _bounded_weight(value: float) -> float:
+    return min(1.0, max(0.0, value))
 
 
 def _unavailable(
@@ -133,6 +172,7 @@ def _unavailable(
             if evidence
             else 0
         ),
+        source_manifest=evidence.source_manifest if evidence else [],
         exclusions=exclusions or [],
         risk_attribution_available=False,
         risk_attribution_detail=(
@@ -231,7 +271,8 @@ def analyze_factor_model(
             exclusions=exclusions,
             gate="stale_evidence",
         )
-    if exclusions:
+    estimate_backed = any(profile.factor_estimates for profile in profiles.values())
+    if exclusions and not estimate_backed:
         return _unavailable(
             "Weighted factor scores require profiles for 100% of positive portfolio value; "
             "missing holdings remain visible below.",
@@ -243,29 +284,94 @@ def analyze_factor_model(
 
     exposures: list[FactorExposure] = []
     for band in default_factor_bands():
+        covered: list[tuple[Holding, float, float, FactorEvidenceTier]] = []
+        tier_weights: dict[FactorEvidenceTier, float] = {
+            "direct_characteristic": 0.0,
+            "returns_based": 0.0,
+            "unavailable": 0.0,
+            "provided_model": 0.0,
+        }
+        tier_holdings: dict[FactorEvidenceTier, int] = dict.fromkeys(tier_weights, 0)
+        for holding in positive:
+            weight = weights[holding.symbol.upper()]
+            profile = profiles.get(holding.symbol.upper())
+            value, tier = (
+                _profile_factor_value(profile, band.key)
+                if profile is not None
+                else (None, "unavailable")
+            )
+            if value is None or tier == "unavailable":
+                tier_weights["unavailable"] += weight
+                tier_holdings["unavailable"] += 1
+                continue
+            tier_weights[tier] += weight
+            tier_holdings[tier] += 1
+            covered.append((holding, weight, value, tier))
+
+        covered_weight = _bounded_weight(
+            tier_weights["direct_characteristic"]
+            + tier_weights["returns_based"]
+            + tier_weights["provided_model"]
+        )
+        unavailable_weight = _bounded_weight(1.0 - covered_weight)
+        coverage_detail = FactorEvidenceCoverage(
+            covered_weight=covered_weight,
+            direct_weight=_bounded_weight(tier_weights["direct_characteristic"]),
+            returns_based_weight=_bounded_weight(tier_weights["returns_based"]),
+            provided_weight=_bounded_weight(tier_weights["provided_model"]),
+            unavailable_weight=unavailable_weight,
+            direct_holdings=tier_holdings["direct_characteristic"],
+            returns_based_holdings=tier_holdings["returns_based"],
+            provided_holdings=tier_holdings["provided_model"],
+            unavailable_holdings=tier_holdings["unavailable"],
+        )
+        factor_available = covered_weight > 1e-12
+        complete = factor_available and tier_holdings["unavailable"] == 0
+        score = (
+            sum(weight * value for _, weight, value, _ in covered) / covered_weight
+            if factor_available
+            else None
+        )
         drivers = [
             FactorDriver(
                 symbol=holding.symbol,
                 name=holding.name,
-                portfolio_weight=weights[holding.symbol.upper()],
-                security_exposure=getattr(profiles[holding.symbol.upper()].exposures, band.key),
-                contribution=(
-                    weights[holding.symbol.upper()]
-                    * getattr(profiles[holding.symbol.upper()].exposures, band.key)
-                ),
+                portfolio_weight=weight,
+                security_exposure=value,
+                contribution=(weight / covered_weight) * value,
+                evidence_kind=tier,
             )
-            for holding in positive
+            for holding, weight, value, tier in covered
         ]
-        score = sum(driver.contribution for driver in drivers)
         exposures.append(
             FactorExposure(
                 key=band.key,
                 label=band.label,
                 direction=band.direction,
+                available=factor_available,
+                gate=(
+                    "ready"
+                    if complete
+                    else "partial_coverage"
+                    if factor_available
+                    else "missing_evidence"
+                ),
                 score=score,
+                score_scope=(
+                    "full_portfolio"
+                    if complete
+                    else "covered_holdings_only"
+                    if factor_available
+                    else "unavailable"
+                ),
                 lower_bound=band.lower_bound,
                 upper_bound=band.upper_bound,
-                status=_status(score, band.lower_bound, band.upper_bound),
+                status=(
+                    _status(score, band.lower_bound, band.upper_bound)
+                    if complete and score is not None
+                    else None
+                ),
+                coverage=coverage_detail,
                 positive_drivers=sorted(
                     (driver for driver in drivers if driver.contribution > 0),
                     key=lambda driver: driver.contribution,
@@ -278,25 +384,82 @@ def analyze_factor_model(
             )
         )
 
+    available_exposures = [exposure for exposure in exposures if exposure.available]
+    complete_model = bool(available_exposures) and all(
+        exposure.gate == "ready" for exposure in exposures
+    )
+    completion_sleeves = sum(
+        profile.profile_kind == "completion_sleeve" for profile in evidence.profiles
+    )
+    unknown_instruments = factor_rebalance_unknown_instrument_symbols(holdings, evidence)
+    rebalance_ready = complete_model and completion_sleeves > 0 and not unknown_instruments
+    rebalance_detail = (
+        "Every constrained factor has complete current-holding evidence, instrument routing "
+        "is governed, and at least one completion sleeve is available."
+        if rebalance_ready
+        else (
+            "Factor scenarios remain locked because one or more supported holdings lack a "
+            "governed instrument kind."
+            if unknown_instruments
+            else (
+                "Factor scenarios remain locked until at least one governed completion sleeve "
+                "is available."
+                if complete_model and completion_sleeves == 0
+                else (
+                    "Factor scenarios remain locked until every constrained factor has complete "
+                    "current-holding evidence."
+                )
+            )
+        )
+    )
+    factor_coverage = sum(exposure.coverage.covered_weight for exposure in exposures) / len(
+        exposures
+    )
     return FactorAnalysis(
-        available=True,
-        gate="ready",
+        available=bool(available_exposures),
+        gate=(
+            "ready"
+            if complete_model
+            else "partial_coverage"
+            if available_exposures
+            else "missing_evidence"
+        ),
         model_id=evidence.model_id,
-        methodology="Weighted security-level style-factor proxy",
+        methodology=(
+            "Weighted tiered security-level style-factor proxy"
+            if estimate_backed
+            else "Weighted security-level style-factor proxy"
+        ),
         detail=(
-            "Scores are weighted, approximately benchmark-centered exposure units. They are "
-            "not licensed MSCI Barra data, official z-scores, expected returns, or "
-            "factor-risk shares."
+            (
+                "Scores are value-weighted normalized proxy units under the attached centering "
+                "convention. They are not licensed MSCI Barra data, official z-scores, expected "
+                "returns, or factor-risk shares."
+                if estimate_backed
+                else (
+                    "Scores are weighted, approximately benchmark-centered exposure units. "
+                    "They are not licensed MSCI Barra data, official z-scores, expected returns, "
+                    "or factor-risk shares."
+                )
+            )
+            if complete_model
+            else (
+                "Available scores are normalized over each factor's covered holdings only. "
+                "Missing portfolio weight remains explicit, and partial scores have no policy-"
+                "band status. These are not licensed MSCI Barra data, official z-scores, "
+                "expected returns, or factor-risk shares."
+            )
         ),
         source_label=evidence.source_label,
         as_of_date=evidence.as_of_date,
         benchmark=evidence.benchmark,
         centering=evidence.centering,
-        coverage=coverage,
+        coverage=factor_coverage if estimate_backed else coverage,
         profile_count=len(evidence.profiles),
-        completion_sleeves=sum(
-            profile.profile_kind == "completion_sleeve" for profile in evidence.profiles
-        ),
+        completion_sleeves=completion_sleeves,
+        rebalance_ready=rebalance_ready,
+        rebalance_detail=rebalance_detail,
+        source_manifest=evidence.source_manifest,
         exposures=exposures,
         sectors=_group_exposures(positive, weights, profiles, "sector"),
         themes=_group_exposures(positive, weights, profiles, "theme"),
@@ -400,6 +563,24 @@ def optimize_factor_transition(
     total_value = sum(holding.market_value for holding in positive)
     holding_by_symbol = {holding.symbol.upper(): holding for holding in positive}
     profile_by_symbol = {profile.symbol.upper(): profile for profile in evidence.profiles}
+    missing_profiles = [
+        holding.symbol for holding in positive if holding.symbol.upper() not in profile_by_symbol
+    ]
+    if missing_profiles:
+        return _failure(
+            policy,
+            "Factor transition requires a profile for every positive holding: "
+            + ", ".join(missing_profiles),
+            fixed_symbols=unsupported,
+        )
+    unknown_instruments = factor_rebalance_unknown_instrument_symbols(holdings, evidence)
+    if unknown_instruments:
+        return _failure(
+            policy,
+            "Factor transition requires a governed instrument kind for every editable "
+            "positive holding; unresolved " + ", ".join(unknown_instruments),
+            fixed_symbols=unsupported,
+        )
     current_profiles = [profile_by_symbol[holding.symbol.upper()] for holding in positive]
     completion_profiles = [
         profile
@@ -433,6 +614,21 @@ def optimize_factor_transition(
             fixed_symbols=unsupported,
         )
     profiles = current_profiles + completion_profiles
+    unavailable_values = [
+        f"{profile.symbol}:{band.key}"
+        for profile in profiles
+        for band in policy.factor_bands
+        if _profile_factor_value(profile, band.key)[0] is None
+    ]
+    if unavailable_values:
+        preview = ", ".join(unavailable_values[:8])
+        suffix = " …" if len(unavailable_values) > 8 else ""
+        return _failure(
+            policy,
+            "Factor transition requires complete evidence for every constrained factor and "
+            f"destination; unavailable {preview}{suffix}",
+            fixed_symbols=unsupported,
+        )
     count = len(profiles)
     current = np.array(
         [
@@ -500,7 +696,8 @@ def optimize_factor_transition(
 
     for band in policy.factor_bands:
         vector = np.array(
-            [getattr(profile.exposures, band.key) for profile in profiles], dtype=float
+            [float(_profile_factor_value(profile, band.key)[0]) for profile in profiles],
+            dtype=float,
         )
         add_constraint(vector, band.upper_bound)
         add_constraint(-vector, -band.lower_bound)
@@ -587,7 +784,10 @@ def optimize_factor_transition(
     for band in policy.factor_bands:
         score = float(
             target
-            @ np.array([getattr(profile.exposures, band.key) for profile in profiles], dtype=float)
+            @ np.array(
+                [float(_profile_factor_value(profile, band.key)[0]) for profile in profiles],
+                dtype=float,
+            )
         )
         target_scores[band.key] = score
         if _status(score, band.lower_bound, band.upper_bound) != "inside_band":
@@ -732,7 +932,7 @@ def optimize_factor_transition(
             FactorScenarioExposure(
                 key=band.key,
                 label=band.label,
-                current_score=current_exposures[band.key].score,
+                current_score=float(current_exposures[band.key].score),
                 target_score=target_scores[band.key],
                 lower_bound=band.lower_bound,
                 upper_bound=band.upper_bound,

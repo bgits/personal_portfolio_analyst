@@ -101,4 +101,35 @@ describe("RebalancePage factor guardrails", () => {
     expect(screen.getByText(/0% → 25% · Diversified completion sleeve/)).toBeInTheDocument();
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
   });
+
+  it("locks factor scenarios when exposure analysis is useful but rebalance evidence is incomplete", () => {
+    const data = dashboardFixture();
+    data.factor_analysis.gate = "partial_coverage";
+    data.factor_analysis.completion_sleeves = 0;
+    data.factor_analysis.rebalance_ready = false;
+    data.factor_analysis.rebalance_detail = "Factor scenarios remain locked until every constrained factor has complete current-holding evidence.";
+    data.factor_analysis.exposures[0] = {
+      ...data.factor_analysis.exposures[0],
+      gate: "partial_coverage",
+      score_scope: "covered_holdings_only",
+      status: null,
+      coverage: {
+        ...data.factor_analysis.exposures[0].coverage,
+        covered_weight: 0.8,
+        direct_weight: 0.6,
+        returns_based_weight: 0.2,
+        unavailable_weight: 0.2,
+        unavailable_holdings: 1,
+      },
+    };
+
+    render(<RebalancePage data={data} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Factor guardrails" }));
+
+    expect(screen.getByText("Rebalance inputs incomplete")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Exposure analysis is available, but this portfolio is not scenario-ready." })).toBeInTheDocument();
+    expect(screen.getByText(/Complete factor evidence exists for 1 of 2 constrained factors/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run factor scenario" })).not.toBeInTheDocument();
+    expect(runFactorRebalance).not.toHaveBeenCalled();
+  });
 });

@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Severity = Literal["critical", "high", "medium", "low"]
 CashFlowDirection = Literal["deposit", "withdrawal", "unknown"]
@@ -47,6 +47,7 @@ InstrumentKind = Literal[
 FactorBandStatus = Literal["inside_band", "above_band", "below_band"]
 FactorGate = Literal[
     "ready",
+    "partial_coverage",
     "missing_evidence",
     "incomplete_coverage",
     "stale_evidence",
@@ -66,6 +67,14 @@ FACTOR_KEYS: tuple[FactorKey, ...] = (
     "dividend_yield",
 )
 FactorModelOrigin = Literal["manual_upload", "compiled_provider", "synthetic_demo"]
+FactorEvidenceTier = Literal[
+    "direct_characteristic",
+    "returns_based",
+    "unavailable",
+    "provided_model",
+]
+FactorScoreScope = Literal["full_portfolio", "covered_holdings_only", "unavailable"]
+FactorCompilationIssueScope = Literal["analysis", "rebalance", "run"]
 FactorCompilationStatus = Literal["queued", "running", "ready", "blocked", "failed"]
 FactorCompilationStage = Literal[
     "queued",
@@ -203,6 +212,62 @@ class FactorExposureVector(BaseModel):
     dividend_yield: float = Field(ge=-5, le=5)
 
 
+class FactorEstimate(BaseModel):
+    """One factor estimate plus enough lineage to audit how it was obtained."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    key: FactorKey
+    value: float | None = Field(default=None, ge=-5, le=5)
+    tier: FactorEvidenceTier
+    source_label: str = Field(min_length=1, max_length=200)
+    source_version: str = Field(min_length=1, max_length=100)
+    as_of_date: date | None = None
+    observation_start_date: date | None = None
+    observation_end_date: date | None = None
+    observation_count: int = Field(default=0, ge=0, le=100_000)
+    formula_version: str = Field(min_length=1, max_length=100)
+    reason_code: str | None = Field(default=None, min_length=1, max_length=100)
+    reason: str | None = Field(default=None, min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_tier_lineage(self) -> "FactorEstimate":
+        if self.tier == "unavailable":
+            if self.value is not None:
+                raise ValueError("Unavailable factor estimates cannot contain a value")
+            if self.reason_code is None or self.reason is None:
+                raise ValueError("Unavailable factor estimates require a reason code and reason")
+            return self
+
+        if self.value is None:
+            raise ValueError("Available factor estimates require a value")
+        if self.as_of_date is None:
+            raise ValueError("Available factor estimates require an as-of date")
+        if self.observation_count < 1:
+            raise ValueError("Available factor estimates require at least one observation")
+        if (self.observation_start_date is None) != (self.observation_end_date is None):
+            raise ValueError("Factor-estimate observation dates must be supplied together")
+        if self.observation_start_date is not None and self.observation_end_date is not None:
+            if self.observation_end_date < self.observation_start_date:
+                raise ValueError("Factor-estimate observation dates are inverted")
+            if self.observation_end_date > self.as_of_date:
+                raise ValueError("Factor-estimate observations cannot extend beyond the as-of date")
+        if self.tier == "returns_based" and (
+            self.observation_start_date is None or self.observation_end_date is None
+        ):
+            raise ValueError("Returns-based estimates require an observation date range")
+        return self
+
+
+class FactorSourceReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_label: str = Field(min_length=1, max_length=200)
+    source_version: str = Field(min_length=1, max_length=100)
+    as_of_date: date | None = None
+    retrieved_at: datetime | None = None
+
+
 class SecurityFactorProfile(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -213,7 +278,40 @@ class SecurityFactorProfile(BaseModel):
     sector: str
     theme: str
     country: str
-    exposures: FactorExposureVector
+    exposures: FactorExposureVector | None = None
+    factor_estimates: list[FactorEstimate] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_factor_values(self) -> "SecurityFactorProfile":
+        if self.exposures is None and not self.factor_estimates:
+            raise ValueError("Factor profiles require exposures or factor estimates")
+        if not self.factor_estimates:
+            return self
+
+        keys = [estimate.key for estimate in self.factor_estimates]
+        if len(set(keys)) != len(keys):
+            raise ValueError("Factor profiles cannot contain duplicate factor estimates")
+        missing = [key for key in FACTOR_KEYS if key not in set(keys)]
+        if missing:
+            raise ValueError(
+                "Estimate-backed factor profiles require every factor key; missing "
+                + ", ".join(missing)
+            )
+        if self.exposures is not None:
+            unavailable = [
+                estimate.key for estimate in self.factor_estimates if estimate.value is None
+            ]
+            if unavailable:
+                raise ValueError(
+                    "A complete exposure vector cannot accompany unavailable estimates"
+                )
+            for estimate in self.factor_estimates:
+                if abs(getattr(self.exposures, estimate.key) - float(estimate.value)) > 1e-10:
+                    raise ValueError(
+                        f"Factor estimate {estimate.key} does not match the complete "
+                        "exposure vector"
+                    )
+        return self
 
 
 class FactorModelEvidence(BaseModel):
@@ -230,6 +328,40 @@ class FactorModelEvidence(BaseModel):
     formula_version: str | None = None
     generated_at: datetime | None = None
     provider: str | None = None
+    schema_version: int = Field(default=1, ge=1, le=100)
+    source_manifest: list[FactorSourceReference] = Field(default_factory=list)
+
+
+class FactorEvidenceCoverage(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    covered_weight: float = Field(default=0.0, ge=0, le=1)
+    direct_weight: float = Field(default=0.0, ge=0, le=1)
+    returns_based_weight: float = Field(default=0.0, ge=0, le=1)
+    provided_weight: float = Field(default=0.0, ge=0, le=1)
+    unavailable_weight: float = Field(default=1.0, ge=0, le=1)
+    direct_holdings: int = Field(default=0, ge=0, le=250)
+    returns_based_holdings: int = Field(default=0, ge=0, le=250)
+    provided_holdings: int = Field(default=0, ge=0, le=250)
+    unavailable_holdings: int = Field(default=0, ge=0, le=250)
+
+    @model_validator(mode="after")
+    def validate_weight_partition(self) -> "FactorEvidenceCoverage":
+        available = self.direct_weight + self.returns_based_weight + self.provided_weight
+        if abs(self.covered_weight - available) > 1e-8:
+            raise ValueError("Covered factor weight must equal the available tier weights")
+        if abs(self.covered_weight + self.unavailable_weight - 1.0) > 1e-8:
+            raise ValueError(
+                "Available and unavailable factor weights must partition the portfolio"
+            )
+        return self
+
+
+class FactorCoverage(BaseModel):
+    key: FactorKey
+    available: bool = False
+    gate: FactorGate = "missing_evidence"
+    coverage: FactorEvidenceCoverage = Field(default_factory=FactorEvidenceCoverage)
 
 
 class FactorCompilationProgress(BaseModel):
@@ -237,6 +369,11 @@ class FactorCompilationProgress(BaseModel):
     completed_holdings: int = Field(default=0, ge=0, le=250)
     covered_holdings: int = Field(default=0, ge=0, le=250)
     coverage: float = Field(default=0.0, ge=0, le=1)
+    direct_estimates: int = Field(default=0, ge=0, le=2_500)
+    returns_based_estimates: int = Field(default=0, ge=0, le=2_500)
+    unavailable_estimates: int = Field(default=0, ge=0, le=2_500)
+    provided_estimates: int = Field(default=0, ge=0, le=2_500)
+    factor_coverage: list[FactorCoverage] = Field(default_factory=list)
 
 
 class FactorCompilationIssue(BaseModel):
@@ -245,6 +382,7 @@ class FactorCompilationIssue(BaseModel):
     stage: FactorCompilationStage
     retryable: bool = False
     symbol: str | None = Field(default=None, max_length=32)
+    scope: FactorCompilationIssueScope = "run"
 
 
 class FactorCompilation(BaseModel):
@@ -281,16 +419,21 @@ class FactorDriver(BaseModel):
     portfolio_weight: float
     security_exposure: float
     contribution: float
+    evidence_kind: FactorEvidenceTier = "provided_model"
 
 
 class FactorExposure(BaseModel):
     key: FactorKey
     label: str
     direction: str
-    score: float
+    available: bool = True
+    gate: FactorGate = "ready"
+    score: float | None
+    score_scope: FactorScoreScope = "full_portfolio"
     lower_bound: float
     upper_bound: float
-    status: FactorBandStatus
+    status: FactorBandStatus | None
+    coverage: FactorEvidenceCoverage = Field(default_factory=FactorEvidenceCoverage)
     positive_drivers: list[FactorDriver] = Field(default_factory=list)
     negative_drivers: list[FactorDriver] = Field(default_factory=list)
 
@@ -331,6 +474,12 @@ class FactorAnalysis(BaseModel):
     coverage: float
     profile_count: int = 0
     completion_sleeves: int = 0
+    rebalance_ready: bool = False
+    rebalance_detail: str = (
+        "Factor rebalancing requires complete current-holding evidence, governed instrument "
+        "types, and at least one completion sleeve."
+    )
+    source_manifest: list[FactorSourceReference] = Field(default_factory=list)
     exposures: list[FactorExposure] = Field(default_factory=list)
     sectors: list[FactorGroupExposure] = Field(default_factory=list)
     themes: list[FactorGroupExposure] = Field(default_factory=list)

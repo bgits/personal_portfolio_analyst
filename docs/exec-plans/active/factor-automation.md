@@ -1,27 +1,27 @@
 # Automated style-factor evidence compilation
 
-Status: Implemented vertical slice; governed production provider data remains release-gated
+Status: Implemented lifecycle; public-source evidence continued in `tiered-factor-evidence.md`
 Started: 2026-07-14
 
 ## Outcome
 
 Make generated style-factor analysis the default Factors experience. A user starts one
 compilation from the portfolio already stored in the application, follows a durable staged
-status, and either receives a fresh, completely validated factor model or an exact blocking
-reason. The existing normalized CSV remains an advanced evidence path for reviewed external
-models; it is no longer the primary setup experience.
+status, and receives a fresh typed model, an exact partial-evidence ledger, or a run-level
+blocking reason. The existing normalized CSV remains an advanced complete-evidence path.
 
-The compilation layer resolves canonical instrument kinds, acquires governed provider
-evidence through a backend-only adapter, validates a complete versioned model at the existing
-typed boundary, and atomically attaches it to the exact holdings snapshot that requested it.
-Failure never removes or partially replaces a previously valid model. Analysis readiness and
-rebalance readiness are reported separately: current-holding profiles can support weighted
-exposures, while a factor-guardrail scenario also needs governed completion sleeves.
+The compilation layer can acquire a complete normalized provider model or tiered public-source
+evidence through backend-only adapters, validates it at the existing typed boundary, and
+atomically attaches it to the exact holdings snapshot that requested it. Run-level failure
+never removes a prior model. Analysis readiness and rebalance readiness are separate: partial
+current-holding factors may support covered-only orientation, while policy bands and the
+factor solver require complete evidence and governed completion sleeves.
 
-This vertical slice supplies the lifecycle, privacy boundary, provider contract, validation,
-and interface needed for automation. It does not manufacture production exposures from the
-currently configured Tiingo end-of-day feed. A governed provider implementation and its
-licensing, entitlement, reference-universe, and fund-coverage inputs remain release gates.
+This plan owns the durable lifecycle, privacy boundary, remote-provider contract, snapshot
+binding, and atomic replacement. `tiered-factor-evidence.md` supersedes its original
+Tiingo-EOD-only blocker with direct Tiingo characteristics, public return-loading fallbacks,
+per-factor missing weight, and strictly gated partial analysis. Direct fundamentals, fund
+look-through, external-universe centering, and redistribution approval remain release gates.
 
 ## Non-goals
 
@@ -29,7 +29,7 @@ licensing, entitlement, reference-universe, and fund-coverage inputs remain rele
   results, expected returns, factor returns, factor premia, or factor-risk attribution
 - Deriving all ten style characteristics from prices alone or filling missing factors with
   synthetic defaults, zeroes, model guesses, or a large-language-model response
-- Persisting, presenting, or optimizing a partially covered provider result
+- Assigning policy-band state or optimizing a partially covered generated factor
 - Inferring ETF or mutual-fund holdings, classifications, or look-through exposures from a
   fund name
 - Calling a provider during dashboard reads or allowing provider latency to block the rest
@@ -75,17 +75,16 @@ licensing, entitlement, reference-universe, and fund-coverage inputs remain rele
 - Every request is bound to a deterministic fingerprint of the normalized holdings snapshot.
   Before model attachment, the service recomputes the fingerprint. A changed portfolio makes
   the result stale and prevents it from being attached to a different snapshot.
-- Provider output enters through the existing `FactorModelEvidence` validation contract.
-  Generated holding profiles require a canonical instrument kind so stock-only sector and
-  theme caps do not rely on raw brokerage labels such as `Margin`. Completion sleeves remain
-  separately governed scenario destinations.
-- All required holding profiles and ten factor values must pass schema, finiteness, range,
-  lineage, freshness, long-only, and 100%-of-positive-value coverage gates before one short
-  SQLite transaction persists the model. Any provider, payload, fingerprint, coverage, or
-  persistence failure leaves the previous valid model unchanged.
-- `analysis_ready` means a fresh, complete model exists for current positive-value holdings.
-  `rebalance_ready` additionally requires at least one governed completion sleeve and all
-  existing scenario gates. The interface must not conflate the two states.
+- Output enters through the existing `FactorModelEvidence` boundary. Reviewed vectors remain
+  complete. Generated profiles may instead carry all ten per-factor direct, returns-based, or
+  unavailable estimates with a non-empty source manifest. Canonical instrument kind is
+  mandatory before stock-only constraint routing, never inferred from `Margin`.
+- Every positive holding, lineage field, date, formula, long-only rule, and fingerprint must
+  pass before one short SQLite transaction persists the model. A tiered model also needs at
+  least one usable factor; absent estimates remain explicit rather than defaulting to zero.
+- `analysis_ready` means at least one valid current-holding factor score exists.
+  `rebalance_ready` additionally requires complete values for all factors, canonical routing,
+  at least one governed completion sleeve, and all existing scenario gates.
 
 ### Provider and privacy boundary
 
@@ -104,9 +103,9 @@ licensing, entitlement, reference-universe, and fund-coverage inputs remain rele
   sanitized issue codes, and discards the raw response after validation. Its end-to-end
   wall-clock deadline is separate from HTTP connect/read inactivity limits, so a slow-drip
   response cannot keep a compilation active indefinitely.
-- A missing provider configuration is a visible blocked state, not an application error. If
-  `TIINGO_API_KEY` is present without a factor provider, the state explains that the existing
-  EOD benchmark adapter cannot supply the complete ten-factor contract.
+- Missing both normalized-provider and Tiingo configuration is a visible blocked state, not
+  an application error. When Tiingo is configured and no remote provider is selected, the
+  in-process public-source compiler is the default.
 
 ### Production evidence boundary
 
@@ -114,10 +113,10 @@ licensing, entitlement, reference-universe, and fund-coverage inputs remain rele
   residual volatility, liquidity proxies, and dividend evidence, subject to observation and
   benchmark gates. They do not by themselves supply complete point-in-time size, value,
   growth, quality, or leverage evidence.
-- A production compiler therefore needs entitled, point-in-time fundamentals plus a
-  versioned external reference universe for normalization. The reference population,
-  winsorization, centering, scaling, missing-data policy, formula version, and as-of rules must
-  be deterministic and reviewable.
+- The implemented local compiler robustly normalizes comparable signals across the current
+  portfolio and labels them portfolio-relative. Describing scores as market- or benchmark-
+  centered still requires a governed external reference universe. Direct size, value, growth,
+  quality, and leverage require point-in-time fundamentals.
 - Fund profiles require a separately governed look-through source or an explicitly labeled
   returns-based proxy with sufficient history and coverage. Tiingo's fund descriptions and
   fees are not holdings evidence.
@@ -146,6 +145,8 @@ licensing, entitlement, reference-universe, and fund-coverage inputs remain rele
   success, stale fingerprints, atomic replacement, canonical constraint routing, polling,
   prior-model preservation, manual-versus-automated replacement serialization, superseded-run
   projection, and advanced CSV access.
+- [x] Continue the lifecycle with tiered direct, returns-based, unavailable, and provided
+  evidence under `tiered-factor-evidence.md` without weakening action gates.
 - [ ] Qualify and configure a production provider using entitled point-in-time fundamentals,
   a versioned external normalization universe, and governed fund coverage.
 - [ ] Review Tiingo and any derived-data redistribution terms for the intended deployment.
@@ -164,19 +165,18 @@ licensing, entitlement, reference-universe, and fund-coverage inputs remain rele
 - Status output identifies the current stage, progress counts, provider and formula lineage,
   readiness, and sanitized issues without exposing portfolio values, raw provider bodies,
   credentials, or filesystem paths.
-- Missing provider configuration and an EOD-only Tiingo environment terminate as blocked
-  with actionable evidence gaps. They do not emit a partial model or relabel price proxies as
-  a complete ten-factor result.
-- A provider response is attached only when it is fresh, covers every positive-value
-  holding, passes all ten-factor and classification gates, contains canonical instrument
-  kinds, and still matches the requesting snapshot fingerprint.
+- Missing all source configuration terminates as blocked. Tiingo configuration may attach a
+  tiered partial model, but price characteristics never masquerade as complete fundamentals.
+- A generated response is attached only when it is fresh, includes every positive holding and
+  all ten factor keys, has usable evidence for at least one factor, passes typed lineage and
+  long-only gates, and still matches the requesting snapshot fingerprint.
 - A malformed response, timeout, authorization error, quota response, stale fingerprint,
   incomplete coverage, or SQLite error never replaces a previously valid model.
 - Manual evidence cannot attach while a compilation is active. If manual evidence replaces a
   ready automated model afterward, the prior run remains durable but is explicitly marked as
   no longer current in both status APIs and the Factors ledger.
-- An available model can be analysis-ready while visibly rebalance-unavailable when no
-  governed completion sleeve exists. The factor scenario remains blocked in that state.
+- A partial model can be analysis-ready while visibly rebalance-unavailable because of missing
+  factor weight, canonical routing, or completion sleeves. The factor scenario remains blocked.
 - Dashboard GET requests are cache-only and make no network calls. Provider work occurs only
   through the explicit compilation mutation.
 - The raw provider response and raw advanced CSV are discarded. Only validated normalized
@@ -199,17 +199,17 @@ licensing, entitlement, reference-universe, and fund-coverage inputs remain rele
   for page reloads.
 - 2026-07-14: Bind compilation output to an exact holdings fingerprint and reject stale work.
   Symbol equality alone cannot prove that the analyzed portfolio is still the requested one.
-- 2026-07-14: Require complete atomic evidence and preserve the previous valid model on any
-  failure. Product convenience does not weaken the existing coverage or freshness gates.
+- 2026-07-14: Require atomic evidence replacement and preserve the prior model on run-level
+  failure. Later tiered compilation permits explicit partial analysis but not policy action.
 - 2026-07-14: Serialize manual and automated model replacement in SQLite. Preserve completed
   run history while projecting whether each run still owns the current model.
 - 2026-07-14: Add canonical instrument kind to generated profiles. Brokerage labels are source
   evidence, not a reliable constraint-routing taxonomy.
 - 2026-07-14: Separate analysis readiness from rebalance readiness because completion sleeves
   are destinations, not prerequisites for understanding current holdings.
-- 2026-07-14: Treat the existing Tiingo key as EOD benchmark evidence only. Do not infer a
-  production factor entitlement, reference universe, fund look-through, or redistribution
-  license from that configuration.
+- 2026-07-14: Initially treated Tiingo as benchmark-only. `tiered-factor-evidence.md` later
+  enabled deterministic EOD characteristics while retaining the fundamentals, external-
+  universe, fund-look-through, and redistribution limitations.
 
 ## Progress log
 
@@ -228,6 +228,8 @@ licensing, entitlement, reference-universe, and fund-coverage inputs remain rele
 - 2026-07-14: Added synthetic provider, API, persistence, analysis, and frontend regressions.
 - 2026-07-14: Closed the manual-versus-automated replacement race, added current-model
   supersession state, and withheld formula lineage until validated provider output exists.
+- 2026-07-14: Superseded the EOD-only setup blocker with the tiered public-source compiler and
+  kept this plan as the lifecycle and remote-provider source of truth.
 
 ## Validation commands
 
@@ -244,18 +246,16 @@ Browser acceptance at desktop and narrow mobile widths:
 1. Open a portfolio with no valid factor model and visit Factors.
 2. Confirm generation is primary, the privacy boundary is adjacent, and advanced CSV is
    collapsed but keyboard-accessible.
-3. Start compilation against the unconfigured or EOD-only environment. Confirm the durable
-   status ends blocked with exact production evidence gaps and no invented scores.
-4. Use a synthetic governed-provider test double. Confirm staged progress reaches ready, the
-   dashboard refreshes, factor analysis appears, and rebalance readiness remains independently
-   gated by completion sleeves.
+3. Start compilation without any source configuration and confirm a durable blocked state.
+4. Start it with Tiingo configured. Confirm staged progress reaches ready, partial evidence
+   shows exact missing weight without band state, and rebalancing remains independently gated.
 5. Change the holdings snapshot during a delayed test compilation. Confirm stale output is
    rejected and the prior valid model, if any, remains visible.
 6. Confirm the browser console is clean and the page has no horizontal document overflow.
 
 ## Remaining external inputs
 
-- A reviewed production factor-provider implementation or source contract
+- A reviewed hosted normalized-provider contract if the local compiler is not used
 - Entitled point-in-time fundamentals with deterministic restatement and release-date rules
 - A versioned external reference universe with documented normalization and missing-data rules
 - Governed ETF and mutual-fund look-through evidence or a separately labeled and validated
@@ -265,6 +265,7 @@ Browser acceptance at desktop and narrow mobile widths:
   hosted product
 - Factor covariance and security-specific risk forecasts before factor-risk or specific-risk
   attribution is enabled
-- A separately governed factor-return source and aligned sourced risk-free series
+- An aligned sourced risk-free series for performance analytics; the French regression's RF
+  input is scoped only to its factor-loading calculation
 - Authentication, tenant isolation, encryption, retention, audit, and rate-limit controls
   before public multi-user deployment

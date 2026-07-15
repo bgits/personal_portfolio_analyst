@@ -49,6 +49,14 @@ class FactorCompilationSnapshotChangedError(RuntimeError):
 FACTOR_COMPILATION_LEASE_SECONDS = 120
 ACTIVE_FACTOR_COMPILATION_STATUSES = ("queued", "running")
 TERMINAL_FACTOR_COMPILATION_STATUSES = ("ready", "blocked", "failed")
+LEGACY_ANALYSIS_FACTOR_ISSUE_CODES = {
+    "provider_not_configured",
+    "tiingo_eod_only",
+    "fundamentals_source_unavailable",
+    "reference_universe_unavailable",
+    "fund_lookthrough_unavailable",
+}
+LEGACY_REBALANCE_FACTOR_ISSUE_CODES = {"completion_sleeves_unavailable"}
 
 
 class PortfolioRepository:
@@ -185,7 +193,9 @@ class PortfolioRepository:
                     compilation_id TEXT,
                     formula_version TEXT,
                     generated_at TEXT,
-                    provider TEXT
+                    provider TEXT,
+                    schema_version INTEGER NOT NULL DEFAULT 1,
+                    source_manifest_json TEXT NOT NULL DEFAULT '[]'
                 );
                 CREATE TABLE IF NOT EXISTS factor_profiles (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -198,6 +208,7 @@ class PortfolioRepository:
                     theme TEXT NOT NULL,
                     country TEXT NOT NULL,
                     exposures_json TEXT NOT NULL,
+                    factor_estimates_json TEXT NOT NULL DEFAULT '[]',
                     UNIQUE(portfolio_id, symbol)
                 );
                 CREATE INDEX IF NOT EXISTS factor_profiles_portfolio_idx
@@ -210,12 +221,20 @@ class PortfolioRepository:
                 "instrument_kind",
                 "TEXT NOT NULL DEFAULT 'unknown'",
             )
+            self._ensure_column(
+                connection,
+                "factor_profiles",
+                "factor_estimates_json",
+                "TEXT NOT NULL DEFAULT '[]'",
+            )
             for column, declaration in (
                 ("origin", "TEXT NOT NULL DEFAULT 'manual_upload'"),
                 ("compilation_id", "TEXT"),
                 ("formula_version", "TEXT"),
                 ("generated_at", "TEXT"),
                 ("provider", "TEXT"),
+                ("schema_version", "INTEGER NOT NULL DEFAULT 1"),
+                ("source_manifest_json", "TEXT NOT NULL DEFAULT '[]'"),
             ):
                 self._ensure_column(connection, "factor_models", column, declaration)
             for column in ("lease_expires_at", "worker_token"):
@@ -408,8 +427,9 @@ class PortfolioRepository:
             """
             INSERT INTO factor_models (
                 portfolio_id, model_id, source_label, as_of_date, benchmark, centering,
-                origin, compilation_id, formula_version, generated_at, provider
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                origin, compilation_id, formula_version, generated_at, provider,
+                schema_version, source_manifest_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 portfolio_id,
@@ -423,14 +443,19 @@ class PortfolioRepository:
                 evidence.formula_version,
                 evidence.generated_at.isoformat() if evidence.generated_at else None,
                 evidence.provider,
+                evidence.schema_version,
+                json.dumps(
+                    [reference.model_dump(mode="json") for reference in evidence.source_manifest],
+                    sort_keys=True,
+                ),
             ),
         )
         connection.executemany(
             """
             INSERT INTO factor_profiles (
                 portfolio_id, symbol, name, profile_kind, instrument_kind, sector, theme,
-                country, exposures_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                country, exposures_json, factor_estimates_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -442,7 +467,14 @@ class PortfolioRepository:
                     profile.sector,
                     profile.theme,
                     profile.country,
-                    json.dumps(profile.exposures.model_dump(), sort_keys=True),
+                    json.dumps(
+                        profile.exposures.model_dump() if profile.exposures is not None else {},
+                        sort_keys=True,
+                    ),
+                    json.dumps(
+                        [estimate.model_dump(mode="json") for estimate in profile.factor_estimates],
+                        sort_keys=True,
+                    ),
                 )
                 for profile in evidence.profiles
             ],
@@ -475,6 +507,8 @@ class PortfolioRepository:
                 datetime.fromisoformat(model["generated_at"]) if model["generated_at"] else None
             ),
             provider=model["provider"],
+            schema_version=model["schema_version"],
+            source_manifest=json.loads(model["source_manifest_json"]),
             profiles=[
                 SecurityFactorProfile(
                     symbol=row["symbol"],
@@ -484,7 +518,12 @@ class PortfolioRepository:
                     sector=row["sector"],
                     theme=row["theme"],
                     country=row["country"],
-                    exposures=FactorExposureVector(**json.loads(row["exposures_json"])),
+                    exposures=(
+                        FactorExposureVector(**values)
+                        if (values := json.loads(row["exposures_json"]))
+                        else None
+                    ),
+                    factor_estimates=json.loads(row["factor_estimates_json"]),
                 )
                 for row in profiles
             ],
@@ -736,6 +775,7 @@ class PortfolioRepository:
         progress: FactorCompilationProgress,
         *,
         worker_token: str,
+        issues: list[FactorCompilationIssue] | None = None,
     ) -> FactorCompilation:
         now = datetime.now(UTC)
         with self._connect() as connection:
@@ -779,11 +819,19 @@ class PortfolioRepository:
                     "The portfolio changed before factor evidence could be committed"
                 )
             self._replace_factor_model(connection, portfolio_id, evidence)
+            complete_factor_values = all(
+                profile.exposures is not None
+                or (
+                    profile.factor_estimates
+                    and all(estimate.value is not None for estimate in profile.factor_estimates)
+                )
+                for profile in evidence.profiles
+            )
             cursor = connection.execute(
                 """
                 UPDATE factor_compilations SET
                     status = 'ready', stage = 'complete', completed_at = ?,
-                    progress_json = ?, issues_json = '[]', analysis_ready = 1,
+                    progress_json = ?, issues_json = ?, analysis_ready = 1,
                     rebalance_ready = ?, previous_model_preserved = 0,
                     formula_version = ?, lease_expires_at = NULL, worker_token = NULL
                 WHERE id = ? AND status = 'running' AND stage = 'persistence'
@@ -793,8 +841,13 @@ class PortfolioRepository:
                 (
                     now.isoformat(),
                     progress.model_dump_json(),
+                    json.dumps(
+                        [issue.model_dump(mode="json") for issue in (issues or [])],
+                        sort_keys=True,
+                    ),
                     int(
-                        any(
+                        complete_factor_values
+                        and any(
                             profile.profile_kind == "completion_sleeve"
                             for profile in evidence.profiles
                         )
@@ -1205,6 +1258,14 @@ class PortfolioRepository:
 
     @staticmethod
     def _factor_compilation(row: sqlite3.Row) -> FactorCompilation:
+        issues = json.loads(row["issues_json"])
+        for issue in issues:
+            if "scope" in issue:
+                continue
+            if issue.get("code") in LEGACY_ANALYSIS_FACTOR_ISSUE_CODES:
+                issue["scope"] = "analysis"
+            elif issue.get("code") in LEGACY_REBALANCE_FACTOR_ISSUE_CODES:
+                issue["scope"] = "rebalance"
         return FactorCompilation(
             id=row["id"],
             portfolio_id=row["portfolio_id"],
@@ -1220,10 +1281,7 @@ class PortfolioRepository:
                 datetime.fromisoformat(row["completed_at"]) if row["completed_at"] else None
             ),
             progress=FactorCompilationProgress.model_validate_json(row["progress_json"]),
-            issues=[
-                FactorCompilationIssue.model_validate(item)
-                for item in json.loads(row["issues_json"])
-            ],
+            issues=[FactorCompilationIssue.model_validate(item) for item in issues],
             analysis_ready=bool(row["analysis_ready"]),
             rebalance_ready=bool(row["rebalance_ready"]),
             previous_model_preserved=bool(row["previous_model_preserved"]),

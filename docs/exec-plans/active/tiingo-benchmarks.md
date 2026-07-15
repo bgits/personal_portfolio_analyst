@@ -140,5 +140,6 @@ make dev
 
 - A user decision if `SPY` is not the intended primary benchmark for this account
 - An aligned sourced risk-free series to replace the fixed 4.00% assumption
-- A separately governed factor-return source and factor-analysis contract
+- A governed factor-return history contract for attribution; tiered loading analysis is owned
+  by `tiered-factor-evidence.md`
 - Market-data licensing review before any public hosting or redistribution

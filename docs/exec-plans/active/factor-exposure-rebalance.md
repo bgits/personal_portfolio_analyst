@@ -1,6 +1,6 @@
 # Style-factor exposure and rebalance guardrails
 
-Status: Implemented; intake superseded by `factor-automation.md`; production source pending
+Status: Implemented; manual model and complete-evidence solver boundary
 Started: 2026-07-14
 
 ## Outcome
@@ -13,9 +13,9 @@ guardrails. The dedicated Factors view owns evidence, exposure, classification,
 and methodology; Rebalance Lab owns the editable Factor guardrails scenario.
 
 The manual attachment designed here remains the advanced reviewed-evidence boundary. The
-primary acquisition workflow and generated-profile requirements are now owned by
-`factor-automation.md`; both routes converge on this plan's deterministic evidence,
-coverage, freshness, exposure, and scenario contracts.
+compilation lifecycle is owned by `factor-automation.md`; direct, returns-based, and
+unavailable generated evidence is owned by `tiered-factor-evidence.md`. Both routes converge
+on this plan's deterministic complete-evidence solver boundary.
 
 This capability reports weighted characteristics only. It does not attribute
 portfolio variance to factors or specific risk because the implemented evidence
@@ -50,7 +50,7 @@ forecasts.
   -5 and +5. Profile kinds and every required text classification are validated at the typed
   ingestion boundary. V1 accepts at most 250 holding profiles and 25 completion sleeves;
   completion sleeves must use the governed `Diversified core` sector and theme classification.
-- Weighted factor scores require matched profiles for 100% of positive portfolio value and
+- Reviewed provided-model weighted scores require matched profiles for 100% of positive value and
   evidence no more than 31 calendar days from the holdings snapshot. Missing holdings remain
   visible in rejected-import detail, and stale or incomplete evidence emits no weighted score
   or normalized replacement. Any negative-value position blocks the long-only factor
@@ -96,8 +96,9 @@ forecasts.
 
 - Invalid schemas, duplicate symbols, invalid profile kinds, ungoverned sleeves, excess rows,
   missing lineage, non-finite or out-of-range scores, and misleading model lineage are rejected.
-- No weighted factor exposure appears unless 100% of positive portfolio value is covered and
-  the evidence date is within 31 calendar days of the holdings snapshot.
+- No reviewed provided-model exposure appears unless 100% of positive value is covered and the
+  evidence date is within 31 calendar days. Generated partial analysis follows the separate
+  tiered plan and cannot enter this plan's solver.
 - Available factor output displays model ID, source, exposure date, benchmark, score
   convention, coverage, factor directions, drivers, and classification summaries.
 - Every factor surface states that the scores are unlicensed style-factor proxy exposures,
@@ -136,8 +137,8 @@ forecasts.
   separate `proxy_covariance_v1` model. Put action-oriented policy editing in the Rebalance
   Lab's Factor guardrails mode.
 - 2026-07-14: Retain this CSV contract as the advanced external-evidence path. Make automated,
-  snapshot-bound compilation primary under `factor-automation.md` without weakening this
-  plan's complete-coverage, freshness, atomic-replacement, or solver gates.
+  snapshot-bound compilation primary while preserving complete coverage as a solver gate;
+  `tiered-factor-evidence.md` may show partial analysis without policy-band status.
 
 ## Progress log
 
@@ -168,12 +169,13 @@ make dev
 
 ## Remaining external inputs
 
-- A governed production compiler with entitled point-in-time fundamentals, a versioned
-  normalization universe, fund evidence, completion-sleeve profiles, and approved
-  redistribution terms, as tracked by `factor-automation.md`
+- Governed point-in-time fundamentals, an external normalization universe, direct fund
+  evidence, completion-sleeve profiles, and approved redistribution terms, as tracked by
+  `tiered-factor-evidence.md`
 - A factor covariance matrix and security-specific risk forecasts before factor-risk or
   specific-risk attribution is enabled
-- A separately governed factor-return source and an aligned sourced risk-free series
+- A governed factor-return history contract for attribution and an aligned sourced risk-free
+  series; the French regression fallback supplies loadings, not factor-performance reporting
 - Lot-level cost basis, holding periods, transaction costs, and liquidity evidence before any
   tax-aware transition claim
 - Market-data and factor-model licensing review before public hosting or redistribution

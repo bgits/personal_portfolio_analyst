@@ -35,38 +35,50 @@
   model ID must use `style_factor_proxy_vN`; source and score-convention metadata cannot call
   the output licensed, official, historical, MSCI, or Barra data. V1 allows at most 250 holding
   rows and 25 governed `Diversified core` completion sleeves.
-- Weighted factor scores require matching holding profiles for 100% of positive portfolio
-  value and an exposure date no more than 31 calendar days from the holdings snapshot. Any
-  missing holding or stale profile rejects replacement before persistence and blocks every
-  weighted score while preserving the exact coverage and exclusion detail. Any negative-value
-  holding blocks the long-only factor capability rather than disappearing from the denominator.
+- Reviewed provided-model scores require matching holding profiles for 100% of positive
+  portfolio value and an exposure date no more than 31 calendar days from the holdings
+  snapshot. Generated tiered evidence instead reports coverage independently for every factor.
+  A partial score divides the covered holdings' weighted contribution by covered value, is
+  labeled covered-holdings-only, and receives no policy-band state. Any negative-value holding
+  blocks the long-only factor capability rather than disappearing from the denominator.
 - A factor guardrail scenario requires available weighted exposure evidence and at least one
   covered completion sleeve. Missing or stale evidence and incomplete positive-value coverage
   block the scenario before the solver runs.
-- Automated factor compilation requires an explicit user mutation, a deterministic fingerprint
-  of the requesting holdings snapshot, one configured governed provider, and a complete
-  response that passes the same model, freshness, long-only, classification, and 100%-coverage
-  gates as advanced evidence. A provider result is rejected if the fingerprint changes before
-  attachment.
-- Generated holding profiles require a canonical instrument kind. Raw brokerage security types
-  remain source evidence and do not determine stock-only sector/theme constraint routing.
-- Provider transport, authorization, quota, payload, entitlement, reference-universe, fund-
-  coverage, and fingerprint problems terminate as blocked or failed compilations with sanitized
-  issue codes. They never produce partial factor scores or clear a prior valid model.
-- Analysis readiness requires only a complete valid current-holding model. Rebalance readiness
-  separately requires at least one governed completion sleeve and the existing scenario gates.
-  The absence of sleeves cannot disable otherwise valid current-holding analysis.
+- Automated factor compilation requires an explicit user mutation, deterministic holdings
+  fingerprint, and either backend Tiingo configuration or a configured normalized provider.
+  Every positive holding receives all ten typed factor keys; missing source evidence is a
+  reasoned `unavailable` estimate, never zero. A result is rejected if the fingerprint changes.
+- Generated profiles require canonical instrument kinds only before constraint routing. Raw
+  brokerage types remain source evidence; an ambiguous kind may support partial analysis but
+  cannot determine stock-only sector/theme constraints.
+- Returns-based estimates require at least 252 identical intervals, a full-rank design, and a
+  latest aligned interval no more than 62 calendar days before the holdings snapshot. The
+  source manifest uses the latest source observation eligible for that snapshot, not the tail
+  of a newer downloaded archive.
+- Authentication, quota, terminal transport, malformed payload, no-usable-factor, and
+  fingerprint problems terminate as blocked or failed runs without clearing a prior model.
+  Symbol-specific history, regression, and mapping gaps remain visible as unavailable factor
+  weight in an otherwise valid partial analysis.
+- Analysis readiness requires at least one valid current-holding factor score. Rebalance
+  readiness requires 100% coverage for every constrained factor, canonical routing, at least
+  one governed completion sleeve, and the existing scenario gates. This separate readiness
+  value is returned to the interface; the solver independently repeats the routing gate before
+  constructing constraints.
 
 ## Model labels
 
 - The current covariance model is `proxy_covariance_v1`.
 - Risk contribution and optimization results are modeled, not historical.
-- The current style-factor exposure model is `style_factor_proxy_v1`. Its ten supported
-  characteristics are beta, size, momentum, residual volatility, liquidity, value, growth,
-  quality, leverage, and dividend yield.
-- Style-factor scores are holding-weighted, approximately benchmark-centered exposure units.
-  They are not licensed MSCI Barra data, official z-scores, historical factor returns,
-  expected returns, factor premia, or factor-risk shares.
+- Reviewed style-factor evidence begins at `style_factor_proxy_v1`; generated tiered public-
+  source evidence is `style_factor_proxy_v3`. Both use beta, size, momentum, residual
+  volatility, liquidity, value, growth, quality, leverage, and dividend yield keys.
+- Generated scores are holding-weighted, portfolio-relative robust normalized units within
+  comparable covered holdings. Reviewed model centering follows its supplied lineage. Neither
+  is licensed MSCI Barra data, official z-scores, historical factor results, expected returns,
+  factor premia, or factor-risk shares.
+- Tiingo direct formulas require fresh validated observations and factor-specific minimums.
+  FF5-plus-momentum loadings require at least 252 identical daily intervals and a full-rank
+  design. CMA is not growth and returns do not establish leverage.
 - Factor directions and default bands are explicit. Zero is a reference point, not the
   optimization objective; a modest intentional tilt may remain inside a policy band.
 - Sector, theme, and country summaries are current capital weights using supplied
@@ -166,14 +178,14 @@
   boundary. Manual evidence receives HTTP 409 while a job is queued or running, and status
   projections compare compilation ID with the attached model so a later manual replacement
   marks the prior ready run superseded instead of presenting stale lineage as current.
-- Provider requests have both HTTP operation timeouts and an end-to-end wall-clock deadline,
-  are size-bounded, do not follow redirects, and discard raw responses after validation.
-  Complete provider evidence is attached only in one short SQLite transaction after the
-  holdings fingerprint is rechecked.
-- A missing factor-provider configuration, or an environment with only the Tiingo EOD
-  benchmark adapter, is an expected blocked state. Price history alone is not substituted for
-  complete point-in-time fundamentals, a versioned normalization universe, fund evidence, or
-  completion sleeves.
+- Provider and public-source requests have HTTP operation timeouts and an end-to-end deadline,
+  are size-bounded, do not follow redirects, and discard raw responses after validation. A
+  usable complete or tiered partial model is attached only in one short SQLite transaction
+  after the holdings fingerprint is rechecked.
+- Missing both normalized-provider and Tiingo configuration is an expected blocked state.
+  Tiingo configuration enables direct price characteristics plus eligible public return-
+  loading fallbacks; it does not manufacture complete fundamentals, fund look-through,
+  external-universe centering, or completion sleeves.
 - Tiingo refresh runs at startup, after reviewed imports, or through an explicit mutation.
   Dashboard GET requests never call the provider. Provider, credential, quota, payload, and
   coverage failures leave the benchmark unavailable without blocking the dashboard.

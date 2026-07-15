@@ -61,6 +61,7 @@ from app.factor_data.provider import (
     FactorProviderError,
     factor_provider_from_env,
 )
+from app.factor_data.public_sources import public_source_factor_provider_from_env
 from app.market_data.benchmarks import (
     BenchmarkConfig,
     BenchmarkSyncResult,
@@ -228,7 +229,11 @@ def create_factor_compilation(
     provider: FactorEvidenceProvider | None
     configuration_issues: list[FactorCompilationIssue] = []
     try:
-        provider = factor_evidence_provider or factor_provider_from_env()
+        provider = (
+            factor_evidence_provider
+            or factor_provider_from_env()
+            or public_source_factor_provider_from_env()
+        )
     except FactorProviderError as exc:
         provider = None
         provider_name = "invalid_configuration"

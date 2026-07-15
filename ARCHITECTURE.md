@@ -21,7 +21,11 @@ flowchart LR
     FLOWS --> INGEST
     FACTORCSV["Normalized style-factor CSV plus lineage"] --> FACTORINGEST["Typed factor-profile boundary"]
     USER["Explicit generate action"] --> FACTORJOB["Durable factor compilation"]
-    FACTORJOB --> PROVIDERFACTOR["Configured governed factor provider"]
+    FACTORJOB --> PROVIDERFACTOR["Configured normalized factor provider"]
+    FACTORJOB --> PUBLICCOMPILER["Public-source compiler"]
+    TIINGOFACTOR["Tiingo EOD characteristics"] --> PUBLICCOMPILER
+    FRENCH["French FF5 plus momentum"] --> PUBLICCOMPILER
+    PUBLICCOMPILER --> FACTORINGEST
     PROVIDERFACTOR --> FACTORINGEST
     FACTORJOB --> FACTORSTATUS["Persisted stage, progress, and issues"]
     FACTORINGEST --> QUALITY
@@ -69,13 +73,18 @@ The structural rule is checked by `scripts/check_architecture.py`.
   atomically replaces the normalized model ID, source, date, benchmark, score convention,
   classifications, and security or completion-sleeve vectors in SQLite. The source CSV is
   discarded.
-- Automated factor compilations persist only their lifecycle, sanitized issues, provider and
-  formula lineage, readiness, progress, and a one-way holdings-snapshot fingerprint. Provider
-  requests contain symbol, display name, current brokerage security type, and snapshot date;
-  quantities, weights, values, cost basis, account identity, and transactions stay local. Raw
-  provider responses are discarded after validation.
-- Generated evidence requires a canonical instrument kind for every holding profile. A failed,
-  incomplete, stale, or mismatched compilation never partially replaces a prior valid model.
+- Automated factor compilations persist their lifecycle, scoped sanitized issues, per-factor
+  evidence coverage, source/formula lineage, readiness, progress, and a one-way holdings-
+  snapshot fingerprint. Tiingo receives one symbol and date interval; the public factor-return
+  source receives no portfolio data. Remote normalized-provider requests contain symbol,
+  display name, brokerage security type, and snapshot date. Quantities, weights, values, cost
+  basis, account identity, and transactions stay local. Raw source responses are discarded.
+- Generated evidence stores one typed direct, returns-based, or unavailable estimate per
+  holding and factor. Partial evidence may replace the current generated analysis atomically
+  only when at least one factor is usable; failed or mismatched runs preserve the prior model.
+  Unknown instrument kinds remain analysis-only and cannot route rebalance constraints. The
+  dashboard projection includes the persisted source manifest so source versions and effective
+  dates remain visible without another upstream read.
 - Manual and automated factor-model replacements share a serialized SQLite mutation boundary.
   Status responses derive whether a completed compilation still owns the attached model, so a
   later advanced-evidence replacement is visible as superseding rather than rewriting history.
@@ -91,8 +100,9 @@ Every dashboard metric belongs to a capability tier:
 
 - Snapshot: allocation, valuation, and concentration
 - Proxy risk: modeled covariance, risk contribution, and risk-first transitions
-- Weighted factor exposure: current capital weights applied to a fresh, complete,
-  versioned security-level style-factor profile
+- Weighted factor exposure: current capital weights applied to a fresh versioned security-
+  level profile; generated partial factors normalize only across covered value and expose the
+  omitted weight
 - Factor guardrail transition: a post-validated least-change target over covered current
   holdings and supplied completion sleeves
 - Factor-risk attribution: reserved for a future factor covariance matrix and
@@ -108,16 +118,17 @@ Every dashboard metric belongs to a capability tier:
 The UI renders unavailable capabilities as unavailable. It does not manufacture
 fallback numbers.
 
-The style-factor contract is deliberately separate from the Tiingo benchmark contract and
-from any future governed factor-return source. It provides cross-sectional exposure inputs,
-not historical factor returns, expected returns, or a provider risk model. A service-layer
-compiler may acquire normalized evidence, but analytics receives only typed factor evidence
-and policy inputs and remains independent of CSV, HTTP, FastAPI, and SQLite concerns.
+The style-factor contract is deliberately separate from the Tiingo benchmark-return contract.
+The public-source service adapter parses Tiingo characteristic fields and Kenneth R. French
+factor-return archives; deterministic analytics receives only typed daily observations and
+produces portfolio-relative proxy estimates. Returns-based loadings are historical co-movement
+evidence, not historical factor results, expected returns, or a provider risk model. Analytics
+remains independent of CSV, ZIP, HTTP, FastAPI, and SQLite concerns.
 
 Factor acquisition is an explicit mutation, never a dashboard-read side effect. The service
 persists `queued`, `running`, `ready`, `blocked`, or `failed` state and binds each run to the
-requesting holdings fingerprint. Analysis readiness requires a valid current-holding model;
-rebalance readiness additionally requires a governed completion sleeve.
+requesting holdings fingerprint. Analysis readiness requires at least one valid factor score;
+rebalance readiness requires full evidence for every factor plus a governed completion sleeve.
 
 Active compilation rows use expiring leases and conditional legal transitions. This permits
 multiple local API processes to share SQLite without treating another process's live work as
@@ -137,4 +148,6 @@ abandoned, and prevents a late provider response from reviving a terminal job.
 - Factor guardrail scenario: `POST /api/portfolios/{portfolio_id}/factor-rebalance`
 - Governed provider configuration: backend-only `PORTFOLIO_FACTOR_PROVIDER_URL` and
   `PORTFOLIO_FACTOR_PROVIDER_TOKEN`; HTTPS is required except for loopback development.
+- Public-source factor configuration: backend-only `TIINGO_API_KEY`; the French factor-return
+  archives and Tiingo supported-ticker list are fetched without portfolio values or identity.
 - API contract: FastAPI OpenAPI document at `/docs` in development.
