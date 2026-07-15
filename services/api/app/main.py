@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,29 +19,78 @@ from portfolio_analyst import (
     cash_flow_candidate_id,
     parse_cash_flow_evidence_files,
     parse_daily_account_values,
+    parse_factor_profiles,
     parse_fidelity_balance_history,
     parse_fidelity_position_files,
     parse_fidelity_positions,
     parse_monthly_history,
 )
+from portfolio_analyst.analysis.factors import analyze_factor_model, optimize_factor_transition
 from portfolio_analyst.ingest.fidelity_activity import CashFlowResolution
 from portfolio_analyst.types import (
     BenchmarkSeries,
     DailyReturnSeries,
     DashboardData,
+    FactorCompilation,
+    FactorCompilationIssue,
+    FactorCompilationProgress,
+    FactorPolicy,
+    FactorTransitionResult,
+    PassiveReplicaCatalogItem,
+    PassiveReplicaCompilation,
+    PassiveReplicaCompilationIssue,
     PortfolioRecord,
+    RiskMatrix,
 )
 from pydantic import BaseModel
 
-from app.demo import demo_daily_returns, demo_history, demo_holdings, demo_issues
+from app.demo import (
+    demo_daily_returns,
+    demo_factor_model,
+    demo_history,
+    demo_holdings,
+    demo_issues,
+)
+from app.factor_data.orchestration import (
+    AUTOMATED_FACTOR_FORMULA_VERSION,
+    AUTOMATED_FACTOR_MODEL_ID,
+    block_factor_compilation,
+    factor_model_readiness,
+    holdings_fingerprint,
+    run_factor_compilation,
+    unavailable_provider_issues,
+)
+from app.factor_data.provider import (
+    FactorEvidenceProvider,
+    FactorProviderError,
+    factor_provider_from_env,
+)
+from app.factor_data.public_sources import public_source_factor_provider_from_env
 from app.market_data.benchmarks import (
     BenchmarkConfig,
     BenchmarkSyncResult,
     load_cached_benchmark,
     sync_benchmark_cache,
+    tiingo_provider_from_env,
 )
-from app.market_data.tiingo import BenchmarkPriceProvider
-from app.repo import PortfolioRepository
+from app.market_data.security_history import (
+    SecurityHistoryConfig,
+    SecurityHistorySyncResult,
+    load_cached_security_history,
+    sync_security_history_cache,
+)
+from app.market_data.tiingo import AdjustedCloseProvider, BenchmarkPriceProvider
+from app.passive_replica.catalog import (
+    PASSIVE_REPLICA_CATALOG,
+    PASSIVE_REPLICA_CATALOG_VERSION,
+)
+from app.passive_replica.fingerprint import passive_replica_input_fingerprint
+from app.passive_replica.orchestration import (
+    ReplicaFactorSource,
+    block_passive_replica_compilation,
+    run_passive_replica_compilation,
+)
+from app.repo import ActiveFactorCompilationError, PortfolioRepository
 
 ROOT = Path(__file__).resolve().parents[3]
 WEB_DIST = ROOT / "apps/web/dist"
@@ -50,6 +99,10 @@ MAX_EVIDENCE_FILES = 20
 MAX_EVIDENCE_TOTAL_BYTES = 50 * 1024 * 1024
 repository = PortfolioRepository()
 benchmark_provider: BenchmarkPriceProvider | None = None
+security_history_provider: AdjustedCloseProvider | None = None
+factor_evidence_provider: FactorEvidenceProvider | None = None
+passive_replica_price_provider: BenchmarkPriceProvider | None = None
+passive_replica_factor_source: ReplicaFactorSource | None = None
 
 
 class CashFlowReviewCandidate(BaseModel):
@@ -71,8 +124,10 @@ class CashFlowReviewPreview(BaseModel):
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     repository.ensure_schema()
+    repository.recover_stale_factor_compilations()
+    repository.recover_stale_passive_replica_compilations()
     if not repository.list_portfolios():
-        repository.create_portfolio(
+        record = repository.create_portfolio(
             "Illustrative growth portfolio",
             "Synthetic demo",
             date(2026, 7, 10),
@@ -82,7 +137,15 @@ async def lifespan(_: FastAPI):
             daily_returns=demo_daily_returns(),
             is_demo=True,
         )
+        repository.replace_factor_model(record.id, demo_factor_model())
+    else:
+        for portfolio in repository.list_portfolios():
+            if portfolio.is_demo and repository.get_factor_model(portfolio.id) is None:
+                repository.replace_factor_model(portfolio.id, demo_factor_model())
     await asyncio.to_thread(_sync_benchmark, False)
+    portfolios = repository.list_portfolios()
+    if portfolios:
+        await asyncio.to_thread(_sync_security_history, portfolios[0].id, False)
     yield
 
 
@@ -145,19 +208,80 @@ def _load_benchmark(daily_returns: DailyReturnSeries) -> BenchmarkSeries:
     return load_cached_benchmark(repository, config, daily_returns)
 
 
-def _dashboard(portfolio_id: str) -> DashboardData:
+def _sync_security_history(
+    portfolio_id: str,
+    force: bool,
+    retry_failures: bool = False,
+) -> SecurityHistorySyncResult:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        return SecurityHistorySyncResult(
+            status="failed",
+            provider="tiingo",
+            detail="Portfolio not found.",
+            issue_code="portfolio_not_found",
+        )
+    try:
+        config = SecurityHistoryConfig.from_env()
+    except ValueError as exc:
+        return SecurityHistorySyncResult(
+            status="failed",
+            provider="tiingo",
+            detail=str(exc),
+            issue_code="security_history_config_invalid",
+        )
+    return sync_security_history_cache(
+        repository,
+        config,
+        repository.get_holdings(portfolio_id),
+        portfolio.snapshot_date,
+        provider=security_history_provider,
+        force=force,
+        retry_failures=retry_failures,
+    )
+
+
+def _dashboard(
+    portfolio_id: str,
+    *,
+    include_full_risk_matrix: bool = False,
+) -> DashboardData:
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
     daily_returns = repository.get_daily_returns(portfolio_id)
     benchmark = _load_benchmark(daily_returns) if daily_returns else None
-    return build_dashboard(
+    holdings = repository.get_holdings(portfolio_id)
+    try:
+        security_config = SecurityHistoryConfig.from_env()
+        security_prices = load_cached_security_history(
+            repository,
+            security_config,
+            holdings,
+            portfolio.snapshot_date,
+        )
+    except ValueError:
+        security_prices = []
+    result = build_dashboard(
         portfolio,
-        repository.get_holdings(portfolio_id),
+        holdings,
         repository.get_history(portfolio_id),
         repository.get_issues(portfolio_id),
         daily_returns,
         benchmark,
+        security_prices=security_prices,
+        include_full_risk_matrix=include_full_risk_matrix,
+        factor_model=repository.get_factor_model(portfolio_id),
+        passive_replica=repository.get_passive_replica(portfolio_id),
+    )
+    return result.model_copy(
+        update={
+            "factor_compilation": repository.get_latest_factor_compilation(portfolio_id),
+            "passive_replica_compilation": (
+                repository.get_latest_passive_replica_compilation(portfolio_id)
+            ),
+            "passive_replica_catalog": list(PASSIVE_REPLICA_CATALOG),
+        }
     )
 
 
@@ -166,9 +290,265 @@ def dashboard(portfolio_id: str) -> DashboardData:
     return _dashboard(portfolio_id)
 
 
+@app.get("/api/portfolios/{portfolio_id}/risk-matrix", response_model=RiskMatrix)
+def full_risk_matrix(portfolio_id: str) -> RiskMatrix:
+    matrix = _dashboard(portfolio_id, include_full_risk_matrix=True).risk.matrix
+    if matrix is None:
+        raise HTTPException(status_code=409, detail="Risk matrix is unavailable for this portfolio")
+    return matrix
+
+
 @app.post("/api/benchmarks/refresh", response_model=BenchmarkSyncResult)
 async def refresh_benchmark() -> BenchmarkSyncResult:
     return await asyncio.to_thread(_sync_benchmark, True)
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/security-history/refresh",
+    response_model=SecurityHistorySyncResult,
+)
+async def refresh_security_history(portfolio_id: str) -> SecurityHistorySyncResult:
+    return await asyncio.to_thread(_sync_security_history, portfolio_id, False, True)
+
+
+@app.get(
+    "/api/passive-replica-catalog",
+    response_model=list[PassiveReplicaCatalogItem],
+)
+def passive_replica_catalog() -> list[PassiveReplicaCatalogItem]:
+    return list(PASSIVE_REPLICA_CATALOG)
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/passive-replica-compilations",
+    response_model=PassiveReplicaCompilation,
+    status_code=202,
+)
+def create_passive_replica_compilation(
+    portfolio_id: str,
+    background_tasks: BackgroundTasks,
+) -> PassiveReplicaCompilation:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    series = repository.get_daily_returns(portfolio_id) or DailyReturnSeries(
+        available=False,
+        evidence_status="unavailable",
+        methodology="Unavailable",
+        detail="No reviewed daily return history is attached.",
+    )
+    provider = passive_replica_price_provider or tiingo_provider_from_env()
+    compilation, created = repository.create_or_get_passive_replica_compilation(
+        portfolio_id,
+        provider=provider.provider_name if provider else "not_configured",
+        catalog_version=PASSIVE_REPLICA_CATALOG_VERSION,
+        input_fingerprint=passive_replica_input_fingerprint(
+            series,
+            PASSIVE_REPLICA_CATALOG_VERSION,
+        ),
+    )
+    if not created:
+        return compilation
+    if not series.available:
+        block_passive_replica_compilation(
+            repository,
+            compilation.id,
+            PassiveReplicaCompilationIssue(
+                code="daily_returns_unavailable",
+                message="A complete cash-flow-reviewed daily return series is required.",
+                stage="market_data",
+            ),
+        )
+        return repository.get_passive_replica_compilation(compilation.id) or compilation
+    if provider is None:
+        block_passive_replica_compilation(
+            repository,
+            compilation.id,
+            PassiveReplicaCompilationIssue(
+                code="provider_not_configured",
+                message="Configure backend Tiingo adjusted-close data before building a replica.",
+                stage="market_data",
+            ),
+        )
+        return repository.get_passive_replica_compilation(compilation.id) or compilation
+    background_tasks.add_task(
+        run_passive_replica_compilation,
+        repository,
+        compilation.id,
+        provider,
+        passive_replica_factor_source,
+    )
+    return compilation
+
+
+@app.get(
+    "/api/portfolios/{portfolio_id}/passive-replica-compilations/latest",
+    response_model=PassiveReplicaCompilation | None,
+)
+def latest_passive_replica_compilation(
+    portfolio_id: str,
+) -> PassiveReplicaCompilation | None:
+    if repository.get_portfolio(portfolio_id) is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    return repository.get_latest_passive_replica_compilation(portfolio_id)
+
+
+@app.get(
+    "/api/passive-replica-compilations/{compilation_id}",
+    response_model=PassiveReplicaCompilation,
+)
+def passive_replica_compilation(compilation_id: str) -> PassiveReplicaCompilation:
+    compilation = repository.get_passive_replica_compilation(compilation_id)
+    if compilation is None:
+        raise HTTPException(status_code=404, detail="Passive-replica compilation not found")
+    return compilation
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/factor-compilations",
+    response_model=FactorCompilation,
+    status_code=202,
+)
+def create_factor_compilation(
+    portfolio_id: str,
+    background_tasks: BackgroundTasks,
+) -> FactorCompilation:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+
+    holdings = repository.get_holdings(portfolio_id)
+    existing_evidence = repository.get_factor_model(portfolio_id)
+    analysis_ready, rebalance_ready = factor_model_readiness(portfolio, holdings, existing_evidence)
+    provider: FactorEvidenceProvider | None
+    configuration_issues: list[FactorCompilationIssue] = []
+    try:
+        provider = (
+            factor_evidence_provider
+            or factor_provider_from_env()
+            or public_source_factor_provider_from_env()
+        )
+    except FactorProviderError as exc:
+        provider = None
+        provider_name = "invalid_configuration"
+        configuration_issues = [
+            FactorCompilationIssue(
+                code=exc.code,
+                message=exc.message,
+                stage="provider_preflight",
+                retryable=exc.retryable,
+            )
+        ]
+    else:
+        if provider is None:
+            provider_name, configuration_issues = unavailable_provider_issues(holdings)
+        else:
+            provider_name = provider.provider_name
+
+    positive_count = sum(holding.market_value > 0 for holding in holdings)
+    compilation, created = repository.create_or_get_factor_compilation(
+        portfolio_id,
+        provider=provider_name,
+        model_id=AUTOMATED_FACTOR_MODEL_ID,
+        formula_version=AUTOMATED_FACTOR_FORMULA_VERSION,
+        snapshot_fingerprint=holdings_fingerprint(portfolio, holdings),
+        progress=FactorCompilationProgress(total_holdings=positive_count),
+        analysis_ready=analysis_ready,
+        rebalance_ready=rebalance_ready,
+    )
+    if not created:
+        return compilation
+    if provider is None:
+        return block_factor_compilation(repository, compilation, configuration_issues)
+    background_tasks.add_task(
+        run_factor_compilation,
+        repository,
+        compilation.id,
+        provider,
+    )
+    return compilation
+
+
+@app.get(
+    "/api/portfolios/{portfolio_id}/factor-compilations/latest",
+    response_model=FactorCompilation | None,
+)
+def latest_factor_compilation(portfolio_id: str) -> FactorCompilation | None:
+    if repository.get_portfolio(portfolio_id) is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    return repository.get_latest_factor_compilation(portfolio_id)
+
+
+@app.get(
+    "/api/factor-compilations/{compilation_id}",
+    response_model=FactorCompilation,
+)
+def get_factor_compilation(compilation_id: str) -> FactorCompilation:
+    compilation = repository.get_factor_compilation(compilation_id)
+    if compilation is None:
+        raise HTTPException(status_code=404, detail="Factor compilation not found")
+    return compilation
+
+
+@app.post("/api/portfolios/{portfolio_id}/factor-model", response_model=DashboardData)
+async def import_factor_model(
+    portfolio_id: str,
+    profile_file: Annotated[UploadFile, File()],
+    source_label: Annotated[str, Form(min_length=1, max_length=200)],
+    as_of_date: Annotated[date, Form()],
+    benchmark: Annotated[str, Form(min_length=1, max_length=200)],
+    centering: Annotated[str, Form(min_length=1, max_length=300)],
+    model_id: Annotated[str, Form(min_length=1, max_length=100)] = "style_factor_proxy_v1",
+) -> DashboardData:
+    if repository.get_portfolio(portfolio_id) is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    content = await _read_csv(profile_file, "Factor profile")
+    try:
+        evidence = parse_factor_profiles(
+            content,
+            model_id=model_id,
+            source_label=source_label,
+            as_of_date=as_of_date,
+            benchmark=benchmark,
+            centering=centering,
+        )
+        portfolio = repository.get_portfolio(portfolio_id)
+        if portfolio is None:
+            raise HTTPException(status_code=404, detail="Portfolio not found")
+        validation = analyze_factor_model(
+            portfolio.snapshot_date,
+            repository.get_holdings(portfolio_id),
+            evidence,
+        )
+        if not validation.available:
+            missing = ", ".join(item.symbol for item in validation.exclusions)
+            suffix = f" Missing profiles: {missing}." if missing else ""
+            raise HTTPException(status_code=422, detail=validation.detail + suffix)
+        repository.replace_factor_model(portfolio_id, evidence)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ActiveFactorCompilationError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "factor_compilation_active", "message": str(exc)},
+        ) from exc
+    return _dashboard(portfolio_id)
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/factor-rebalance",
+    response_model=FactorTransitionResult,
+)
+def factor_rebalance(portfolio_id: str, policy: FactorPolicy) -> FactorTransitionResult:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    return optimize_factor_transition(
+        portfolio.snapshot_date,
+        repository.get_holdings(portfolio_id),
+        repository.get_factor_model(portfolio_id),
+        policy,
+    )
 
 
 @app.post("/api/portfolios/import", response_model=DashboardData)
@@ -211,6 +591,7 @@ async def import_portfolio(
         history=history,
         issues=issues,
     )
+    await asyncio.to_thread(_sync_security_history, record.id, False)
     return _dashboard(record.id)
 
 
@@ -408,6 +789,7 @@ async def _import_reviewed_fidelity_evidence(
         daily_returns=daily_returns,
     )
     await asyncio.to_thread(_sync_benchmark, False)
+    await asyncio.to_thread(_sync_security_history, record.id, False)
     return _dashboard(record.id)
 
 
@@ -487,8 +869,20 @@ def export_holdings(portfolio_id: str) -> StreamingResponse:
 @app.get("/api/methodology")
 def methodology() -> dict[str, object]:
     return {
-        "risk_model": "proxy_covariance_v1",
-        "risk_detail": "Type-based volatility priors with regularized constant correlations.",
+        "risk_model": "historical_shrinkage_v1 with proxy_covariance_v1 fallback",
+        "risk_detail": (
+            "Up to five calendar years of Tiingo adjusted closes, exact shared-date simple "
+            "daily returns, Ledoit-Wolf covariance, and 252-period annualization."
+        ),
+        "risk_matrix": (
+            "The exact historical or proxy correlation and annual decimal-return covariance "
+            "inputs used by Risk and every optimizer, with a 20-asset default display and "
+            "an on-demand complete-universe inspector that do not change calculations."
+        ),
+        "risk_stress_scenarios": (
+            "Deterministic instantaneous current-snapshot shocks; not forecasts, "
+            "probabilities, or trade instructions."
+        ),
         "performance": "Modified Dietz estimate when validated monthly history is supplied.",
         "daily_performance": (
             "Cash-flow-reviewed daily valuation returns with date-level Modified Dietz "
@@ -497,6 +891,10 @@ def methodology() -> dict[str, object]:
         "benchmark": (
             "Configured Tiingo adjusted-close ETF proxy, aligned backward to reviewed "
             "portfolio valuation dates from a normalized local cache."
+        ),
+        "factor_model": (
+            "Versioned security-level style-factor proxy exposures. Weighted scores are not "
+            "licensed MSCI Barra output, official z-scores, expected returns, or risk attribution."
         ),
         "excluded": ["maximum Sharpe", "trade execution", "tax-lot optimization", "verified TWR"],
     }

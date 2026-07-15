@@ -2,7 +2,13 @@ import type {
   CashFlowResolution,
   CashFlowReviewPreview,
   DashboardData,
+  FactorCompilation,
+  FactorPolicy,
+  FactorTransitionResult,
+  PassiveReplicaCompilation,
   PortfolioRecord,
+  RiskMatrix,
+  SecurityHistorySyncResult,
 } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -10,9 +16,21 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 async function json<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({ detail: "Request failed" }))) as {
-      detail?: string | { message?: string; issue_counts?: Record<string, number> };
+      detail?:
+        | string
+        | { message?: string; issue_counts?: Record<string, number> }
+        | { msg?: string; loc?: Array<string | number> }[];
     };
     if (typeof payload.detail === "string") throw new Error(payload.detail);
+    if (Array.isArray(payload.detail)) {
+      const details = payload.detail
+        .map((issue) => {
+          const field = issue.loc?.filter((item) => item !== "body").join(".");
+          return `${field ? `${field}: ` : ""}${issue.msg ?? "Invalid value"}`;
+        })
+        .join("; ");
+      throw new Error(details || `Request failed with ${response.status}`);
+    }
     if (payload.detail?.message) {
       const issueCodes = Object.keys(payload.detail.issue_counts ?? {});
       const suffix = issueCodes.length ? ` (${issueCodes.join(", ")})` : "";
@@ -27,8 +45,116 @@ export async function fetchPortfolios(): Promise<PortfolioRecord[]> {
   return json(await fetch(`${API_BASE}/api/portfolios`));
 }
 
-export async function fetchDashboard(portfolioId: string): Promise<DashboardData> {
-  return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/dashboard`));
+export async function fetchDashboard(
+  portfolioId: string,
+  signal?: AbortSignal,
+): Promise<DashboardData> {
+  return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/dashboard`, { signal }));
+}
+
+export async function startFactorCompilation(
+  portfolioId: string,
+  signal?: AbortSignal,
+): Promise<FactorCompilation> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/factor-compilations`, {
+      method: "POST",
+      signal,
+    }),
+  );
+}
+
+export async function fetchLatestFactorCompilation(
+  portfolioId: string,
+  signal?: AbortSignal,
+): Promise<FactorCompilation | null> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/factor-compilations/latest`, {
+      signal,
+    }),
+  );
+}
+
+export async function fetchFactorCompilation(
+  compilationId: string,
+  signal?: AbortSignal,
+): Promise<FactorCompilation> {
+  return json(
+    await fetch(`${API_BASE}/api/factor-compilations/${compilationId}`, { signal }),
+  );
+}
+
+export async function startPassiveReplicaCompilation(
+  portfolioId: string,
+  signal?: AbortSignal,
+): Promise<PassiveReplicaCompilation> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/passive-replica-compilations`, {
+      method: "POST",
+      signal,
+    }),
+  );
+}
+
+export async function fetchPassiveReplicaCompilation(
+  compilationId: string,
+  signal?: AbortSignal,
+): Promise<PassiveReplicaCompilation> {
+  return json(
+    await fetch(`${API_BASE}/api/passive-replica-compilations/${compilationId}`, { signal }),
+  );
+}
+
+export async function importFactorModel(
+  portfolioId: string,
+  profile: File,
+  metadata: {
+    sourceLabel: string;
+    asOfDate: string;
+    benchmark: string;
+    centering: string;
+  },
+): Promise<DashboardData> {
+  const body = new FormData();
+  body.append("profile_file", profile);
+  body.append("model_id", "style_factor_proxy_v1");
+  body.append("source_label", metadata.sourceLabel);
+  body.append("as_of_date", metadata.asOfDate);
+  body.append("benchmark", metadata.benchmark);
+  body.append("centering", metadata.centering);
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/factor-model`, {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
+export async function runFactorRebalance(
+  portfolioId: string,
+  policy: FactorPolicy,
+): Promise<FactorTransitionResult> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/factor-rebalance`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(policy),
+    }),
+  );
+}
+
+export async function fetchFullRiskMatrix(portfolioId: string): Promise<RiskMatrix> {
+  return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/risk-matrix`));
+}
+
+export async function refreshSecurityHistory(
+  portfolioId: string,
+): Promise<SecurityHistorySyncResult> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/security-history/refresh`, {
+      method: "POST",
+    }),
+  );
 }
 
 export async function importFidelityEvidence(

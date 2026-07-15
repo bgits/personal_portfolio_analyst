@@ -398,7 +398,7 @@ def _rolling_sharpe(values: list[float], observations: int) -> float | None:
     return fmean(excess) / volatility * sqrt(TRADING_PERIODS_PER_YEAR)
 
 
-def _volatility_match_scale(
+def volatility_match_scale(
     strategy_values: list[float], benchmark_values: list[float]
 ) -> float | None:
     if len(strategy_values) < MINIMUM_VOLATILITY_OBSERVATIONS or len(strategy_values) != len(
@@ -439,7 +439,7 @@ def daily_points(
     )
     strategy_values = [value for _, value in dated_returns]
     volatility_scale = (
-        _volatility_match_scale(strategy_values, benchmark_values) if comparison_available else None
+        volatility_match_scale(strategy_values, benchmark_values) if comparison_available else None
     )
     rows = [
         TearSheetDailyPoint(

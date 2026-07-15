@@ -1,0 +1,380 @@
+import type { ReactNode } from "react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { dashboardFixture } from "../test/dashboardFixture";
+import { RiskPage } from "./RiskPage";
+
+vi.mock("recharts", () => {
+  const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
+  const Empty = () => null;
+  return {
+    Area: Empty,
+    AreaChart: Container,
+    Bar: Container,
+    BarChart: Container,
+    CartesianGrid: Empty,
+    Cell: Empty,
+    Legend: Empty,
+    Line: Empty,
+    LineChart: Container,
+    Pie: Container,
+    PieChart: Container,
+    ReferenceArea: Empty,
+    ReferenceLine: Empty,
+    ResponsiveContainer: Container,
+    Tooltip: Empty,
+    XAxis: Empty,
+    YAxis: Empty,
+  };
+});
+
+afterEach(cleanup);
+
+test("compares modeled capital with modeled risk and supports keyboard drill-down", () => {
+  const data = dashboardFixture();
+  const onSelect = vi.fn();
+
+  render(<RiskPage data={data} onSelect={onSelect} />);
+
+  const summary = screen.getByRole("region", { name: "Modeled risk summary" });
+  expect(within(summary).getByText("18%")).toBeInTheDocument();
+  expect(within(summary).getByText("1.7")).toBeInTheDocument();
+  expect(within(summary).getByText("2 modeled positions")).toBeInTheDocument();
+  expect(within(summary).getByText("AAA · 78%")).toBeInTheDocument();
+  expect(within(summary).getByText("90%")).toBeInTheDocument();
+  expect(within(summary).getByRole("button", { name: "Explain Modeled annual volatility" }))
+    .toHaveAccessibleDescription(/expressed as a yearly rate. Higher means larger swings/);
+  expect(within(summary).getByRole("button", { name: "Explain Effective risk contributors" }))
+    .toHaveAccessibleDescription(/equally important risk contributors would produce the same concentration/);
+  expect(within(summary).getByRole("button", { name: "Explain Largest contributor" }))
+    .toHaveAccessibleDescription(/largest share of the portfolio's modeled risk/);
+  expect(within(summary).getByRole("button", { name: "Explain Modeled value coverage" }))
+    .toHaveAccessibleDescription(/Unsupported holdings are left out rather than estimated/);
+  expect(screen.getByText(/primarily a concentration signal, not company-specific measured risk/i)).toBeInTheDocument();
+
+  const table = screen.getByRole("table", { name: "Modeled capital and risk contribution by position" });
+  expect(within(table).getByText("Weighted average correlation")).toBeInTheDocument();
+  expect(within(table).getByRole("columnheader", { name: "Modeled capital" })).toBeInTheDocument();
+  const capitalHelp = within(table).getByRole("button", { name: "Explain Modeled capital" });
+  expect(capitalHelp).toHaveAccessibleDescription(
+    "The share of the model-covered portfolio invested in this position.",
+  );
+  expect(within(table).getByRole("button", { name: "Explain Modeled risk" }))
+    .toHaveAccessibleDescription("The share of the portfolio's modeled risk coming from this position.");
+  expect(within(table).getByRole("button", { name: "Explain Risk − capital" }))
+    .toHaveAccessibleDescription(/Positive means its share of risk is larger than its share of capital/);
+  expect(within(table).getByRole("button", { name: "Explain Annualized volatility" }))
+    .toHaveAccessibleDescription(/Higher means larger swings/);
+  expect(within(table).getByRole("button", { name: "Explain Weighted average correlation" }))
+    .toHaveAccessibleDescription(/giving more weight to larger holdings/);
+  expect(screen.getAllByRole("tooltip")).toHaveLength(10);
+  const capitalTooltip = document.getElementById(capitalHelp.getAttribute("aria-describedby")!);
+  fireEvent.focus(capitalHelp);
+  expect(capitalTooltip).toHaveClass("is-visible");
+  fireEvent.blur(capitalHelp);
+  expect(capitalTooltip).not.toHaveClass("is-visible");
+  const aaaRow = within(table).getByRole("row", { name: /AAA Alpha Industries/i });
+  expect(within(aaaRow).getByText("66.7%")).toBeInTheDocument();
+  expect(within(aaaRow).getByText("78%")).toBeInTheDocument();
+  expect(within(aaaRow).getByText("+11.3 pp")).toBeInTheDocument();
+  expect(within(aaaRow).queryByText("60%")).not.toBeInTheDocument();
+
+  fireEvent.click(within(aaaRow).getByRole("button", { name: /AAA Alpha Industries/i }));
+  expect(onSelect).toHaveBeenLastCalledWith(data.holdings[0]);
+  const bbbRow = within(table).getByRole("row", { name: /BBB Balanced Beta ETF/i });
+  fireEvent.click(within(bbbRow).getByRole("button", { name: /BBB Balanced Beta ETF/i }));
+  expect(onSelect).toHaveBeenLastCalledWith(data.holdings[1]);
+  expect(screen.getByRole("region", { name: "Scrollable modeled position comparison" })).toHaveAttribute("tabindex", "0");
+
+  expect(screen.getByRole("heading", { name: "1 excluded position" })).toBeInTheDocument();
+  expect(screen.getByText("Private holdings do not have V1 proxy-risk coverage.")).toBeInTheDocument();
+});
+
+test("switches among backend stress scenarios and keeps the non-forecast boundary adjacent", () => {
+  const data = dashboardFixture();
+  render(<RiskPage data={data} onSelect={vi.fn()} />);
+
+  expect(screen.getByRole("button", { name: /Largest modeled non-cash position down 30%/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("-$18,000")).toBeInTheDocument();
+  expect(screen.getByText("$82,000")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /All modeled non-cash positions down 15%/i }));
+
+  expect(screen.getByText("-$13,500")).toBeInTheDocument();
+  expect(screen.getByText("$86,500")).toBeInTheDocument();
+  expect(screen.getByText(/Risk-model coverage is 90% of total positive value/i)).toBeInTheDocument();
+  expect(screen.getByText(/Cash and unsupported holdings remain unchanged in all current scenarios/i)).toBeInTheDocument();
+  expect(screen.getByText(/not a forecast, probability estimate, or trade instruction/i)).toBeInTheDocument();
+});
+
+test("inspects proxy correlation by default and switches to exact annual covariance", () => {
+  const data = dashboardFixture();
+  render(<RiskPage data={data} onSelect={vi.fn()} />);
+
+  expect(screen.getByRole("heading", { name: "Proxy correlation & covariance matrix" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Correlation" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Covariance" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("table", { name: "Proxy correlation by modeled asset" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "AAA and BBB: correlation 25%" })).toHaveTextContent("25%");
+  expect(screen.getByText("Top 2 of 2 modeled assets")).toBeInTheDocument();
+  expect(screen.getByText("100% of modeled capital represented here. All 2 remain in calculations.")).toBeInTheDocument();
+  expect(screen.getByText(/0 historical security-return observations/i)).toBeInTheDocument();
+  expect(screen.getByRole("scrollbar", { name: "Compact matrix horizontal scrollbar" }))
+    .toHaveAttribute("aria-orientation", "horizontal");
+  expect(screen.getByRole("scrollbar", { name: "Compact matrix vertical scrollbar" }))
+    .toHaveAttribute("aria-orientation", "vertical");
+
+  const diagonal = screen.getByRole("cell", { name: "AAA with itself: correlation 100%" });
+  fireEvent.keyDown(diagonal, { key: "ArrowRight" });
+  expect(screen.getByText("AAA × BBB")).toBeInTheDocument();
+  expect(screen.getByText("Correlation · 25%")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Covariance" }));
+
+  expect(screen.getByRole("button", { name: "Covariance" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("table", { name: "Proxy covariance by modeled asset" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "AAA and BBB: annual decimal-return covariance 0.0220" })).toHaveAttribute("tabindex", "0");
+  expect(screen.getByText("Annual decimal-return covariance · 0.0220")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Scrollable covariance matrix" })).not.toHaveAttribute("tabindex");
+});
+
+test("discloses matrix truncation without implying omitted positions leave the model", () => {
+  const { data, fullMatrix } = expandedMatrixFixture();
+  const onLoadFullRiskMatrix = vi.fn().mockResolvedValue(fullMatrix);
+  render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onLoadFullRiskMatrix={onLoadFullRiskMatrix}
+    />,
+  );
+
+  expect(screen.getByText("Top 2 of 24 modeled assets")).toBeInTheDocument();
+  expect(screen.getByText("82% of modeled capital represented here. All 24 remain in calculations.")).toBeInTheDocument();
+  expect(screen.getByText(/22 smaller modeled positions are omitted from this view but remain included in risk and optimizer calculations/i)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Show all 24" })).toBeInTheDocument();
+});
+
+test("opens, searches, switches, and closes the virtualized full matrix", async () => {
+  const { data, fullMatrix } = expandedMatrixFixture();
+  const onLoadFullRiskMatrix = vi.fn().mockResolvedValue(fullMatrix);
+  render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onLoadFullRiskMatrix={onLoadFullRiskMatrix}
+    />,
+  );
+
+  const trigger = screen.getByRole("button", { name: "Show all 24" });
+  trigger.focus();
+  fireEvent.click(trigger);
+
+  expect(onLoadFullRiskMatrix).toHaveBeenCalledOnce();
+  const dialog = await screen.findByRole("dialog", { name: "Proxy correlation & covariance" });
+  expect(dialog).toHaveAttribute("aria-modal", "true");
+  expect(within(dialog).getByText("24 modeled assets · 576 pair relationships")).toBeInTheDocument();
+  expect(within(dialog).queryByText(/virtualized/i)).not.toBeInTheDocument();
+  const grid = within(dialog).getByRole("grid", { name: "Complete proxy correlation matrix" });
+  expect(grid).toHaveAttribute("aria-rowcount", "25");
+  expect(grid).toHaveAttribute("aria-colcount", "25");
+  expect(within(grid).getAllByRole("gridcell").length).toBeLessThan(24 * 24);
+  expect(within(dialog).getByRole("scrollbar", { name: "Complete matrix horizontal scrollbar" }))
+    .toHaveAttribute("aria-controls", grid.id);
+  expect(within(dialog).getByRole("scrollbar", { name: "Complete matrix vertical scrollbar" }))
+    .toHaveAttribute("aria-controls", grid.id);
+
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Find ticker" }), {
+    target: { value: "ASSET-24" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Go" }));
+  expect(within(dialog).getByText("ASSET-24 × ASSET-24")).toBeInTheDocument();
+  expect(within(grid).getByRole("gridcell", { name: "ASSET-24 with itself: correlation 100%" })).toBeInTheDocument();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Covariance" }));
+  expect(within(dialog).getByRole("grid", { name: "Complete proxy covariance matrix" })).toBeInTheDocument();
+  expect(within(dialog).getByText("Annual decimal-return covariance · 0.1600")).toBeInTheDocument();
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Proxy correlation & covariance" })).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+});
+
+test("keeps the compact matrix available when the full-matrix request fails", async () => {
+  const { data } = expandedMatrixFixture();
+  const onLoadFullRiskMatrix = vi.fn().mockRejectedValue(new Error("Full matrix unavailable"));
+  render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onLoadFullRiskMatrix={onLoadFullRiskMatrix}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Show all 24" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Full matrix unavailable");
+  expect(screen.getByRole("table", { name: "Proxy correlation by modeled asset" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Show all 24" })).not.toBeDisabled();
+});
+
+test("renders evidence, low confidence, assumptions, limitations, and modest diversification context", () => {
+  render(<RiskPage data={dashboardFixture()} onSelect={vi.fn()} />);
+
+  expect(screen.getAllByText("Low confidence").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("proxy_covariance_v1").length).toBeGreaterThan(0);
+  expect(screen.getByText("Jul 10, 2026")).toBeInTheDocument();
+  expect(screen.getByText("Security return observations")).toBeInTheDocument();
+  expect(screen.getByText(/Annual volatility priors: stocks and other holdings 40%/)).toBeInTheDocument();
+  expect(screen.getByText(/Constant correlations: same non-cash type 35%/)).toBeInTheDocument();
+  expect(screen.getByText("No security-level return history")).toBeInTheDocument();
+  expect(screen.getByText("12%")).toBeInTheDocument();
+  expect(screen.getByText(/reduction versus perfect co-movement using the same asset volatilities/i)).toBeInTheDocument();
+});
+
+function expandedMatrixFixture() {
+  const data = dashboardFixture();
+  const symbols = ["AAA", "BBB", ...Array.from(
+    { length: 22 },
+    (_, index) => `ASSET-${String(index + 3).padStart(2, "0")}`,
+  )];
+  const fullMatrix = {
+    symbols,
+    correlation: symbols.map((_, row) => symbols.map((__, column) => row === column ? 1 : 0.25)),
+    covariance: symbols.map((_, row) => symbols.map((__, column) => row === column ? 0.16 : 0.04)),
+    total_modeled_assets: symbols.length,
+    default_display_asset_count: 2,
+    default_displayed_modeled_value_share: 0.82,
+  };
+  data.risk.matrix = {
+    ...fullMatrix,
+    symbols: symbols.slice(0, 2),
+    correlation: fullMatrix.correlation.slice(0, 2).map((row) => row.slice(0, 2)),
+    covariance: fullMatrix.covariance.slice(0, 2).map((row) => row.slice(0, 2)),
+  };
+  return { data, fullMatrix };
+}
+
+test("labels and explains a historical shrinkage matrix", () => {
+  const data = dashboardFixture();
+  data.risk.model = "historical_shrinkage_v1";
+  data.risk.detail = "Synthetic historical risk fixture.";
+  data.risk.evidence = {
+    status: "historical_adjusted_returns",
+    confidence: "medium",
+    security_return_observations: 1_259,
+    provider: "tiingo",
+    estimator: "Ledoit-Wolf shrinkage",
+    start_date: "2021-07-13",
+    end_date: "2026-07-10",
+    annualization_periods: 252,
+    shrinkage: 0.18,
+    observed_inputs: ["Tiingo adjusted daily closes"],
+    assumed_inputs: ["Simple daily returns"],
+    limitations: ["Security returns are not account returns."],
+    exclusions: [{ symbol: "CASH", reason: "Cash has no governed EOD return series." }],
+  };
+
+  render(<RiskPage data={data} onSelect={vi.fn()} />);
+
+  expect(screen.getByText("Historical adjusted-return covariance.")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Historical correlation & covariance matrix" })).toBeInTheDocument();
+  expect(screen.getByRole("table", { name: "Historical correlation by modeled asset" })).toBeInTheDocument();
+  expect(screen.getByText(/1,259 exact shared observations/i)).toBeInTheDocument();
+  expect(screen.getAllByText("Ledoit-Wolf shrinkage").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("18%").length).toBeGreaterThan(0);
+  expect(screen.getByText(/CASH — Cash has no governed EOD return series/i)).toBeInTheDocument();
+});
+
+test("resumes missing security history and reports the aggregate outcome", () => {
+  const data = dashboardFixture();
+  const onRefreshHistory = vi.fn();
+  data.risk.evidence.exclusions = [
+    {
+      symbol: "UNSUPPORTED",
+      reason: "No cached Tiingo adjusted-close history is available.",
+    },
+  ];
+  const { rerender } = render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onRefreshHistory={onRefreshHistory}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Fetch missing history" }));
+  expect(onRefreshHistory).toHaveBeenCalledOnce();
+
+  rerender(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onRefreshHistory={onRefreshHistory}
+      historyRefreshBusy
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Fetching history…" })).toBeDisabled();
+
+  data.risk.evidence.exclusions = [];
+  rerender(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onRefreshHistory={onRefreshHistory}
+      historyRefreshResult={{
+        status: "refreshed",
+        provider: "tiingo",
+        requested_assets: 77,
+        refreshed_assets: 32,
+        cached_assets: 45,
+        failed_assets: 0,
+        deferred_assets: 0,
+        detail: "Synthetic completion.",
+        issue_code: null,
+      }}
+    />,
+  );
+
+  expect(screen.queryByRole("button", { name: "Fetch missing history" })).not.toBeInTheDocument();
+  const status = screen.getByRole("status");
+  expect(status).toHaveTextContent("Security history refresh complete");
+  expect(status).toHaveTextContent("32 fetched · 45 reused · 0 failed · 0 deferred");
+});
+
+test("shows an explicit unavailable state without leaking modeled figures or stresses", () => {
+  const data = dashboardFixture();
+  data.risk.available = false;
+  data.risk.model = "Unavailable";
+  data.risk.detail = "At least two supported positive-value holdings are required.";
+  data.risk.evidence.status = "unavailable";
+  data.risk.evidence.confidence = null;
+  data.risk.evidence.observed_inputs = [];
+  data.risk.evidence.assumed_inputs = [];
+  data.risk.evidence.limitations = [data.risk.detail];
+  data.risk.modeled_volatility = null;
+  data.risk.effective_risk_contributors = null;
+  data.risk.largest_contributor_symbol = null;
+  data.risk.largest_contributor_share = null;
+  data.risk.largest_contributor_delta = null;
+  data.risk.diversification_benefit = null;
+  data.risk.matrix = null;
+  data.risk.stress_scenarios = [];
+
+  render(<RiskPage data={data} onSelect={vi.fn()} />);
+
+  const unavailableHeading = screen.getByRole("heading", { name: "Risk analysis is unavailable for this snapshot" });
+  const unavailableSection = unavailableHeading.closest("section");
+  expect(unavailableSection).not.toBeNull();
+  expect(within(unavailableSection!).getByText("At least two supported positive-value holdings are required.")).toBeInTheDocument();
+  const excludedItem = screen.getByText("UNSUPPORTED").closest("li");
+  expect(excludedItem).toHaveTextContent("Private holdings do not have V1 proxy-risk coverage.");
+  expect(screen.queryByRole("region", { name: "Modeled risk summary" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: "Modeled capital and risk contribution by position" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "See what a fixed shock would change" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Proxy correlation & covariance matrix" })).not.toBeInTheDocument();
+  expect(screen.queryByText("12%")).not.toBeInTheDocument();
+  expect(screen.getByText("Confidence unavailable")).toBeInTheDocument();
+  expect(screen.getAllByText("Unavailable", { selector: "dd" })).toHaveLength(2);
+});

@@ -1,8 +1,21 @@
 from dataclasses import dataclass
+from datetime import date
 
 import numpy as np
+from sklearn.covariance import LedoitWolf
 
-from portfolio_analyst.types import Holding
+from portfolio_analyst.types import (
+    Holding,
+    RiskAssetExclusion,
+    RiskMatrix,
+    RiskStressScenario,
+    SecurityPriceSeries,
+)
+
+RISK_MATRIX_DEFAULT_DISPLAY_LIMIT = 20
+HISTORICAL_MIN_PRICE_OBSERVATIONS = 253
+HISTORICAL_ANNUALIZATION_PERIODS = 252
+HISTORICAL_MAX_ASOF_GAP_DAYS = 7
 
 
 @dataclass(frozen=True)
@@ -10,13 +23,30 @@ class RiskModel:
     symbols: list[str]
     weights: np.ndarray
     volatility: np.ndarray
+    correlation: np.ndarray
     covariance: np.ndarray
     risk_contribution: np.ndarray
+    weighted_average_correlation: np.ndarray
     portfolio_volatility: float
 
 
+@dataclass(frozen=True)
+class HistoricalRiskResult:
+    model: RiskModel | None
+    observations: int
+    start_date: date | None
+    end_date: date | None
+    shrinkage: float | None
+    exclusions: list[RiskAssetExclusion]
+    failure_reason: str | None = None
+
+
+def normalized_security_type(holding: Holding) -> str:
+    return holding.security_type.strip().casefold()
+
+
 def volatility_prior(holding: Holding) -> float:
-    security_type = holding.security_type.lower()
+    security_type = normalized_security_type(holding)
     if security_type == "cash":
         return 0.01
     if security_type == "bond":
@@ -32,31 +62,270 @@ def build_proxy_risk_model(holdings: list[Holding]) -> RiskModel:
     modeled = [item for item in holdings if item.supported and item.market_value > 0]
     if len(modeled) < 2:
         raise ValueError("At least two supported positive-value holdings are required")
-    values = np.array([item.market_value for item in modeled], dtype=float)
-    weights = values / values.sum()
     volatility = np.array([volatility_prior(item) for item in modeled], dtype=float)
+    security_types = [normalized_security_type(item) for item in modeled]
 
     correlation = np.full((len(modeled), len(modeled)), 0.25, dtype=float)
-    for left, left_holding in enumerate(modeled):
-        for right, right_holding in enumerate(modeled):
+    for left, left_security_type in enumerate(security_types):
+        for right, right_security_type in enumerate(security_types):
             if left == right:
                 correlation[left, right] = 1.0
-            elif "cash" in {
-                left_holding.security_type.lower(),
-                right_holding.security_type.lower(),
-            }:
+            elif "cash" in {left_security_type, right_security_type}:
                 correlation[left, right] = 0.0
-            elif left_holding.security_type == right_holding.security_type:
+            elif left_security_type == right_security_type:
                 correlation[left, right] = 0.35
     covariance = np.outer(volatility, volatility) * correlation
+    return _build_risk_model(modeled, covariance)
+
+
+def _build_risk_model(modeled: list[Holding], covariance: np.ndarray) -> RiskModel:
+    values = np.array([item.market_value for item in modeled], dtype=float)
+    weights = values / values.sum()
+    covariance = np.asarray(covariance, dtype=float)
+    if covariance.shape != (len(modeled), len(modeled)):
+        raise ValueError("Covariance dimensions must match the modeled holdings")
+    if not np.isfinite(covariance).all():
+        raise ValueError("Covariance must contain only finite values")
+    covariance = (covariance + covariance.T) / 2.0
+    volatility = np.sqrt(np.clip(np.diag(covariance), 0.0, None))
+    denominator = np.outer(volatility, volatility)
+    correlation = np.divide(
+        covariance,
+        denominator,
+        out=np.zeros_like(covariance),
+        where=denominator > 0,
+    )
+    correlation = np.clip(correlation, -1.0, 1.0)
+    np.fill_diagonal(correlation, 1.0)
     variance = float(weights @ covariance @ weights)
     marginal = covariance @ weights
     risk_contribution = weights * marginal / variance if variance > 0 else np.zeros_like(weights)
+    weighted_average_correlation = np.zeros_like(weights)
+    for index, weight in enumerate(weights):
+        other_weight = 1.0 - float(weight)
+        if other_weight <= 0:
+            continue
+        weighted_average_correlation[index] = float(
+            (correlation[index] @ weights - weight) / other_weight
+        )
     return RiskModel(
         symbols=[item.symbol for item in modeled],
         weights=weights,
         volatility=volatility,
+        correlation=correlation,
         covariance=covariance,
         risk_contribution=risk_contribution,
+        weighted_average_correlation=weighted_average_correlation,
         portfolio_volatility=float(np.sqrt(max(variance, 0.0))),
     )
+
+
+def build_historical_risk_model(
+    holdings: list[Holding],
+    price_series: list[SecurityPriceSeries],
+    as_of: date,
+    *,
+    min_price_observations: int = HISTORICAL_MIN_PRICE_OBSERVATIONS,
+    max_asof_gap_days: int = HISTORICAL_MAX_ASOF_GAP_DAYS,
+) -> HistoricalRiskResult:
+    if min_price_observations < 3:
+        raise ValueError("Historical risk requires at least three price observations")
+    series_by_symbol = {series.symbol: series for series in price_series}
+    candidates = sorted(
+        (
+            item
+            for item in holdings
+            if item.supported and item.market_value > 0 and normalized_security_type(item) != "cash"
+        ),
+        key=lambda item: item.market_value,
+        reverse=True,
+    )
+    exclusions = [
+        RiskAssetExclusion(
+            symbol=item.symbol,
+            reason="Cash has no governed Tiingo EOD return-series contract.",
+        )
+        for item in holdings
+        if item.supported and item.market_value > 0 and normalized_security_type(item) == "cash"
+    ]
+    eligible: list[tuple[Holding, dict[date, float]]] = []
+    for holding in candidates:
+        series = series_by_symbol.get(holding.symbol)
+        if series is None or not series.points:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=holding.symbol,
+                    reason="No cached Tiingo adjusted-close history is available.",
+                )
+            )
+            continue
+        prices = {
+            point.price_date: point.adjusted_close
+            for point in series.points
+            if point.price_date <= as_of
+        }
+        if len(prices) < min_price_observations:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=holding.symbol,
+                    reason=(
+                        f"Only {len(prices)} adjusted closes are available; "
+                        f"{min_price_observations} are required."
+                    ),
+                )
+            )
+            continue
+        latest = max(prices)
+        if (as_of - latest).days > max_asof_gap_days:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=holding.symbol,
+                    reason=(
+                        f"Latest adjusted close is {(as_of - latest).days} calendar days "
+                        f"before the snapshot; at most {max_asof_gap_days} are allowed."
+                    ),
+                )
+            )
+            continue
+        eligible.append((holding, prices))
+
+    selected: list[tuple[Holding, dict[date, float]]] = []
+    common_dates: set[date] = set()
+    for holding, prices in eligible:
+        proposed_dates = set(prices) if not selected else common_dates.intersection(prices)
+        if len(proposed_dates) < min_price_observations:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=holding.symbol,
+                    reason=(
+                        "Adding this asset would leave fewer than "
+                        f"{min_price_observations} exact shared price dates."
+                    ),
+                )
+            )
+            continue
+        selected.append((holding, prices))
+        common_dates = proposed_dates
+
+    if len(selected) < 2:
+        return HistoricalRiskResult(
+            model=None,
+            observations=0,
+            start_date=None,
+            end_date=None,
+            shrinkage=None,
+            exclusions=exclusions,
+            failure_reason=(
+                "At least two non-cash assets with 253 exact shared adjusted-close dates "
+                "are required for historical covariance."
+            ),
+        )
+
+    ordered_dates = sorted(common_dates)
+    prices = np.asarray(
+        [[price_map[price_date] for _, price_map in selected] for price_date in ordered_dates],
+        dtype=float,
+    )
+    returns = prices[1:] / prices[:-1] - 1.0
+    if not np.isfinite(returns).all():
+        raise ValueError("Historical adjusted-close returns must be finite")
+    estimator = LedoitWolf(store_precision=False).fit(returns)
+    covariance = np.asarray(estimator.covariance_, dtype=float)
+    covariance *= HISTORICAL_ANNUALIZATION_PERIODS
+    model = _build_risk_model([holding for holding, _ in selected], covariance)
+    return HistoricalRiskResult(
+        model=model,
+        observations=len(returns),
+        start_date=ordered_dates[1],
+        end_date=ordered_dates[-1],
+        shrinkage=float(estimator.shrinkage_),
+        exclusions=exclusions,
+    )
+
+
+def project_risk_matrix(
+    model: RiskModel,
+    asset_limit: int = RISK_MATRIX_DEFAULT_DISPLAY_LIMIT,
+    *,
+    include_all: bool = False,
+) -> RiskMatrix:
+    if asset_limit < 1:
+        raise ValueError("Risk matrix asset limit must be positive")
+    ordered_indices = np.argsort(-model.weights, kind="stable")
+    default_display_indices = ordered_indices[:asset_limit]
+    projected_indices = ordered_indices if include_all else default_display_indices
+    ordered_correlation = model.correlation[np.ix_(projected_indices, projected_indices)]
+    ordered_covariance = model.covariance[np.ix_(projected_indices, projected_indices)]
+    return RiskMatrix(
+        symbols=[model.symbols[index] for index in projected_indices],
+        correlation=ordered_correlation.astype(float).tolist(),
+        covariance=ordered_covariance.astype(float).tolist(),
+        total_modeled_assets=len(model.symbols),
+        default_display_asset_count=len(default_display_indices),
+        default_displayed_modeled_value_share=float(model.weights[default_display_indices].sum()),
+    )
+
+
+def build_stress_scenarios(holdings: list[Holding], total_value: float) -> list[RiskStressScenario]:
+    if total_value <= 0:
+        return []
+    modeled_non_cash = sorted(
+        (
+            item
+            for item in holdings
+            if item.supported and item.market_value > 0 and normalized_security_type(item) != "cash"
+        ),
+        key=lambda item: item.market_value,
+        reverse=True,
+    )
+    if not modeled_non_cash:
+        return []
+
+    top_group = modeled_non_cash[:3]
+    top_group_label = (
+        "Top modeled non-cash position down 20%"
+        if len(top_group) == 1
+        else f"Top {len(top_group)} modeled non-cash positions down 20%"
+    )
+    scenario_inputs = [
+        (
+            "largest_position_down_30",
+            "Largest modeled non-cash position down 30%",
+            -0.30,
+            modeled_non_cash[:1],
+        ),
+        (
+            "top_three_down_20",
+            top_group_label,
+            -0.20,
+            top_group,
+        ),
+        (
+            "modeled_non_cash_down_15",
+            "All modeled non-cash positions down 15%",
+            -0.15,
+            modeled_non_cash,
+        ),
+    ]
+    detail = (
+        "Instantaneous current-snapshot assumption; not a forecast, probability, "
+        "or trade instruction."
+    )
+    scenarios: list[RiskStressScenario] = []
+    for key, label, shock, affected in scenario_inputs:
+        affected_value = sum(item.market_value for item in affected)
+        value_impact = affected_value * shock
+        scenarios.append(
+            RiskStressScenario(
+                key=key,
+                label=label,
+                shock=shock,
+                affected_symbols=[item.symbol for item in affected],
+                affected_weight=affected_value / total_value,
+                portfolio_impact=value_impact / total_value,
+                value_impact=value_impact,
+                ending_value=total_value + value_impact,
+                detail=detail,
+            )
+        )
+    return scenarios

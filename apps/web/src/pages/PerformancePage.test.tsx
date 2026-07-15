@@ -63,6 +63,100 @@ function mockMatchMedia(matches: boolean) {
   };
 }
 
+test("renders a held-out passive replica without calling residual return alpha", () => {
+  const data = dashboardFixture();
+  data.passive_replica = {
+    ...data.passive_replica,
+    available: true,
+    gate: "ready",
+    compilation_id: "replica-1",
+    generated_at: "2026-07-15T14:00:00Z",
+    as_of_date: "2026-07-10",
+    evidence_status: "cash_flow_reviewed",
+    factor_source_version: "ff5_momentum_fixture_v1",
+    training_start_date: "2024-01-02",
+    training_end_date: "2024-12-31",
+    training_observations: 252,
+    holdout_start_date: "2025-01-02",
+    holdout_end_date: "2025-04-02",
+    holdout_observations: 63,
+    full_start_date: "2024-01-02",
+    full_end_date: "2025-04-02",
+    full_observations: 315,
+    weights: [
+      { symbol: "SPY", name: "SPY", category: "U.S. large-cap broad market", weight: 0.65, official_url: "https://example.com/spy" },
+      { symbol: "IWM", name: "IWM", category: "U.S. small-cap broad market", weight: 0.35, official_url: "https://example.com/iwm" },
+    ],
+    factor_loadings: [
+      { key: "market", label: "Market", portfolio_loading: 1.1, replica_loading: 1.02, difference: 0.08 },
+      { key: "size", label: "Size", portfolio_loading: 0.25, replica_loading: 0.2, difference: 0.05 },
+      { key: "investment", label: "Investment", portfolio_loading: -0.1, replica_loading: -0.08, difference: -0.02 },
+    ],
+    diagnostics: {
+      training_tracking_error: 0.08,
+      holdout_tracking_error: 0.09,
+      holdout_correlation: 0.91,
+      holdout_r_squared: 0.83,
+      holdout_portfolio_return: 0.12,
+      holdout_replica_return: 0.1,
+      holdout_residual_return: 0.018,
+      factor_loading_rmse: 0.06,
+    },
+    comparison_metrics: [
+      { key: "cumulative_return", label: "Cumulative return", format: "percent", benchmark_value: 0.08, replica_value: 0.1, portfolio_value: 0.12, detail: "Identical holdout interval." },
+      { key: "annualized_volatility", label: "Annualized volatility", format: "percent", benchmark_value: 0.11, replica_value: 0.14, portfolio_value: 0.16, detail: "Identical holdout interval." },
+      { key: "maximum_drawdown", label: "Maximum drawdown", format: "percent", benchmark_value: -0.04, replica_value: -0.06, portfolio_value: -0.08, detail: "Identical holdout interval." },
+      { key: "correlation_to_portfolio", label: "Correlation to portfolio", format: "ratio", benchmark_value: 0.78, replica_value: 0.91, portfolio_value: 1, detail: "Identical holdout interval." },
+    ],
+    points: [
+      { observation_date: "2025-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0, portfolio_volatility_matched_to_replica_cumulative_return: 0 },
+      { observation_date: "2025-04-02", portfolio_cumulative_return: 0.12, replica_cumulative_return: 0.1, benchmark_cumulative_return: 0.08, portfolio_volatility_matched_to_replica_cumulative_return: 0.1 },
+    ],
+    full_period_metrics: [
+      { key: "cumulative_return", label: "Cumulative return", group: "return", value: 0.28, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "annualized_volatility", label: "Annualized volatility", group: "risk", value: 0.14, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "max_drawdown", label: "Maximum drawdown", group: "drawdown", value: -0.06, format: "percent", status: "available", detail: "Complete comparable path." },
+    ],
+    full_period_portfolio_metrics: [
+      { key: "cumulative_return", label: "Cumulative return", group: "return", value: 0.32, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "annualized_volatility", label: "Annualized volatility", group: "risk", value: 0.16, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "max_drawdown", label: "Maximum drawdown", group: "drawdown", value: -0.08, format: "percent", status: "available", detail: "Complete comparable path." },
+    ],
+    full_period_benchmark_metrics: [
+      { key: "cumulative_return", label: "Cumulative return", group: "return", value: 0.21, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "annualized_volatility", label: "Annualized volatility", group: "risk", value: 0.11, format: "percent", status: "available", detail: "Complete comparable path." },
+      { key: "max_drawdown", label: "Maximum drawdown", group: "drawdown", value: -0.04, format: "percent", status: "available", detail: "Complete comparable path." },
+    ],
+    full_points: [
+      { observation_date: "2024-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0, portfolio_volatility_matched_to_replica_cumulative_return: 0 },
+      { observation_date: "2025-01-02", portfolio_cumulative_return: 0.18, replica_cumulative_return: 0.16, benchmark_cumulative_return: 0.12, portfolio_volatility_matched_to_replica_cumulative_return: 0.17 },
+      { observation_date: "2025-04-02", portfolio_cumulative_return: 0.32, replica_cumulative_return: 0.28, benchmark_cumulative_return: 0.21, portfolio_volatility_matched_to_replica_cumulative_return: 0.29 },
+    ],
+  };
+
+  render(<PerformancePage data={data} onUpload={vi.fn()} />);
+
+  expect(screen.getByRole("link", { name: "Passive replica" })).toHaveAttribute("href", "#tear-sheet-replica");
+  expect(screen.getByRole("heading", { name: /How much of the portfolio could a small passive mix reproduce/i })).toBeInTheDocument();
+  expect(screen.getByText("Validated holdout")).toBeInTheDocument();
+  expect(screen.getByText("Investment")).toBeInTheDocument();
+  expect(screen.getByText("ff5_momentum_fixture_v1")).toBeInTheDocument();
+  expect(screen.getByText("65%")).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Full history" }).length).toBeGreaterThan(0);
+  const fullPeriodTable = screen.getByRole("table", { name: /Full-period key performance metrics comparing .* passive replica/i });
+  expect(within(fullPeriodTable).getByText("Passive replica")).toBeInTheDocument();
+  expect(within(fullPeriodTable).getByText("28%")).toBeInTheDocument();
+  expect(screen.getByText(/passive replica is an in-sample backcast before Jan 2, 2025/i)).toBeInTheDocument();
+  expect(screen.getAllByText(/Residual return/i).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("heading", { name: /alpha/i })).not.toBeInTheDocument();
+  const heldOutTable = screen.getByRole("table", {
+    name: "Held-out key statistics comparing SPY, passive replica, and Illustrative strategy",
+  });
+  expect(within(heldOutTable).getByText("Passive replica")).toBeInTheDocument();
+  expect(within(heldOutTable).getByText("12%")).toBeInTheDocument();
+  expect(screen.getByText(/These values are intentionally separate from the full-period statistics above/)).toBeInTheDocument();
+});
+
 test("keeps the monthly Modified Dietz caveat compact instead of rendering an information box", () => {
   const data = dashboardFixture();
   data.daily_returns.available = false;
