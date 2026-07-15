@@ -1,19 +1,39 @@
+import json
 import os
 import sqlite3
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TypedDict
 from uuid import uuid4
 
+from portfolio_analyst.analysis.passive_replica import (
+    passive_replica_comparison_metrics,
+    passive_replica_with_derived_volatility_match,
+)
 from portfolio_analyst.types import (
     BenchmarkPricePoint,
     DailyReturnPoint,
     DailyReturnSeries,
+    FactorCompilation,
+    FactorCompilationIssue,
+    FactorCompilationProgress,
+    FactorCompilationStage,
+    FactorCompilationStatus,
+    FactorExposureVector,
+    FactorModelEvidence,
     HistoryPeriod,
     Holding,
+    PassiveReplicaAnalysis,
+    PassiveReplicaCompilation,
+    PassiveReplicaCompilationIssue,
+    PassiveReplicaCompilationStage,
     PortfolioRecord,
+    SecurityFactorProfile,
+    SecurityPriceSeries,
     ValidationIssue,
 )
+
+from app.factor_data.fingerprint import holdings_fingerprint
 
 
 class BenchmarkCacheMetadata(TypedDict):
@@ -21,6 +41,47 @@ class BenchmarkCacheMetadata(TypedDict):
     start_date: date
     end_date: date
     fetched_at: datetime
+
+
+class SecurityPriceSyncMetadata(TypedDict):
+    requested_start: date
+    requested_end: date
+    status: str
+    issue_code: str | None
+    fetched_at: datetime
+
+
+MarketPriceCacheMetadata = BenchmarkCacheMetadata
+
+
+class ActiveFactorCompilationError(RuntimeError):
+    """Manual evidence cannot race an active automated replacement."""
+
+
+class FactorCompilationTransitionError(RuntimeError):
+    """A factor job changed state or ownership before an attempted transition."""
+
+
+class FactorCompilationSnapshotChangedError(RuntimeError):
+    """The persisted portfolio no longer matches the job's immutable input snapshot."""
+
+
+class PassiveReplicaCompilationTransitionError(RuntimeError):
+    """A passive-replica run changed state or ownership before a transition."""
+
+
+FACTOR_COMPILATION_LEASE_SECONDS = 120
+PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS = 180
+ACTIVE_FACTOR_COMPILATION_STATUSES = ("queued", "running")
+TERMINAL_FACTOR_COMPILATION_STATUSES = ("ready", "blocked", "failed")
+LEGACY_ANALYSIS_FACTOR_ISSUE_CODES = {
+    "provider_not_configured",
+    "tiingo_eod_only",
+    "fundamentals_source_unavailable",
+    "reference_universe_unavailable",
+    "fund_lookthrough_unavailable",
+}
+LEGACY_REBALANCE_FACTOR_ISSUE_CODES = {"completion_sleeves_unavailable"}
 
 
 class PortfolioRepository:
@@ -121,8 +182,151 @@ class PortfolioRepository:
                 );
                 CREATE INDEX IF NOT EXISTS benchmark_prices_range_idx
                     ON benchmark_prices(symbol, provider, price_date);
+                CREATE TABLE IF NOT EXISTS security_prices (
+                    symbol TEXT NOT NULL,
+                    provider_symbol TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    price_date TEXT NOT NULL,
+                    adjusted_close REAL NOT NULL CHECK(adjusted_close > 0),
+                    fetched_at TEXT NOT NULL,
+                    PRIMARY KEY(symbol, provider, price_date)
+                );
+                CREATE INDEX IF NOT EXISTS security_prices_range_idx
+                    ON security_prices(symbol, provider, price_date);
+                CREATE TABLE IF NOT EXISTS security_price_syncs (
+                    symbol TEXT NOT NULL,
+                    provider_symbol TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    requested_start TEXT NOT NULL,
+                    requested_end TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    issue_code TEXT,
+                    fetched_at TEXT NOT NULL,
+                    PRIMARY KEY(symbol, provider)
+                );
+                CREATE TABLE IF NOT EXISTS factor_compilations (
+                    id TEXT PRIMARY KEY,
+                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                    status TEXT NOT NULL,
+                    stage TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    formula_version TEXT NOT NULL,
+                    snapshot_fingerprint TEXT NOT NULL,
+                    requested_at TEXT NOT NULL,
+                    started_at TEXT,
+                    completed_at TEXT,
+                    progress_json TEXT NOT NULL,
+                    issues_json TEXT NOT NULL,
+                    analysis_ready INTEGER NOT NULL DEFAULT 0,
+                    rebalance_ready INTEGER NOT NULL DEFAULT 0,
+                    previous_model_preserved INTEGER NOT NULL DEFAULT 0,
+                    lease_expires_at TEXT,
+                    worker_token TEXT
+                );
+                CREATE INDEX IF NOT EXISTS factor_compilations_portfolio_idx
+                    ON factor_compilations(portfolio_id, requested_at DESC);
+                CREATE UNIQUE INDEX IF NOT EXISTS factor_compilations_active_idx
+                    ON factor_compilations(portfolio_id)
+                    WHERE status IN ('queued', 'running');
+                CREATE TABLE IF NOT EXISTS factor_models (
+                    portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
+                    model_id TEXT NOT NULL,
+                    source_label TEXT NOT NULL,
+                    as_of_date TEXT NOT NULL,
+                    benchmark TEXT NOT NULL,
+                    centering TEXT NOT NULL,
+                    origin TEXT NOT NULL DEFAULT 'manual_upload',
+                    compilation_id TEXT,
+                    formula_version TEXT,
+                    generated_at TEXT,
+                    provider TEXT,
+                    schema_version INTEGER NOT NULL DEFAULT 1,
+                    source_manifest_json TEXT NOT NULL DEFAULT '[]'
+                );
+                CREATE TABLE IF NOT EXISTS factor_profiles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                    symbol TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    profile_kind TEXT NOT NULL,
+                    instrument_kind TEXT NOT NULL DEFAULT 'unknown',
+                    sector TEXT NOT NULL,
+                    theme TEXT NOT NULL,
+                    country TEXT NOT NULL,
+                    exposures_json TEXT NOT NULL,
+                    factor_estimates_json TEXT NOT NULL DEFAULT '[]',
+                    UNIQUE(portfolio_id, symbol)
+                );
+                CREATE INDEX IF NOT EXISTS factor_profiles_portfolio_idx
+                    ON factor_profiles(portfolio_id, profile_kind);
+                CREATE TABLE IF NOT EXISTS passive_replica_compilations (
+                    id TEXT PRIMARY KEY,
+                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                    status TEXT NOT NULL,
+                    stage TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    catalog_version TEXT NOT NULL,
+                    input_fingerprint TEXT NOT NULL,
+                    requested_at TEXT NOT NULL,
+                    started_at TEXT,
+                    completed_at TEXT,
+                    issue_json TEXT,
+                    prior_result_preserved INTEGER NOT NULL DEFAULT 0,
+                    lease_expires_at TEXT,
+                    worker_token TEXT
+                );
+                CREATE INDEX IF NOT EXISTS passive_replica_compilations_portfolio_idx
+                    ON passive_replica_compilations(portfolio_id, requested_at DESC);
+                CREATE UNIQUE INDEX IF NOT EXISTS passive_replica_compilations_active_idx
+                    ON passive_replica_compilations(portfolio_id)
+                    WHERE status IN ('queued', 'running');
+                CREATE TABLE IF NOT EXISTS passive_replicas (
+                    portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
+                    compilation_id TEXT NOT NULL
+                        REFERENCES passive_replica_compilations(id) ON DELETE CASCADE,
+                    payload_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
+            self._ensure_column(
+                connection,
+                "factor_profiles",
+                "instrument_kind",
+                "TEXT NOT NULL DEFAULT 'unknown'",
+            )
+            self._ensure_column(
+                connection,
+                "factor_profiles",
+                "factor_estimates_json",
+                "TEXT NOT NULL DEFAULT '[]'",
+            )
+            for column, declaration in (
+                ("origin", "TEXT NOT NULL DEFAULT 'manual_upload'"),
+                ("compilation_id", "TEXT"),
+                ("formula_version", "TEXT"),
+                ("generated_at", "TEXT"),
+                ("provider", "TEXT"),
+                ("schema_version", "INTEGER NOT NULL DEFAULT 1"),
+                ("source_manifest_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ):
+                self._ensure_column(connection, "factor_models", column, declaration)
+            for column in ("lease_expires_at", "worker_token"):
+                self._ensure_column(connection, "factor_compilations", column, "TEXT")
+
+    @staticmethod
+    def _ensure_column(
+        connection: sqlite3.Connection,
+        table: str,
+        column: str,
+        declaration: str,
+    ) -> None:
+        columns = {
+            row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+        if column not in columns:
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
 
     def create_portfolio(
         self,
@@ -259,6 +463,665 @@ class PortfolioRepository:
                 )
         return record
 
+    def replace_factor_model(self, portfolio_id: str, evidence: FactorModelEvidence) -> None:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            exists = connection.execute(
+                "SELECT 1 FROM portfolios WHERE id = ?", (portfolio_id,)
+            ).fetchone()
+            if exists is None:
+                raise KeyError("Portfolio not found")
+            self._recover_expired_factor_compilations(
+                connection,
+                datetime.now(UTC),
+                portfolio_id=portfolio_id,
+            )
+            active = connection.execute(
+                """
+                SELECT 1 FROM factor_compilations
+                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            if active is not None:
+                raise ActiveFactorCompilationError(
+                    "Wait for the active factor compilation to finish before attaching "
+                    "manual evidence."
+                )
+            self._replace_factor_model(connection, portfolio_id, evidence)
+
+    @staticmethod
+    def _replace_factor_model(
+        connection: sqlite3.Connection,
+        portfolio_id: str,
+        evidence: FactorModelEvidence,
+    ) -> None:
+        connection.execute("DELETE FROM factor_profiles WHERE portfolio_id = ?", (portfolio_id,))
+        connection.execute("DELETE FROM factor_models WHERE portfolio_id = ?", (portfolio_id,))
+        connection.execute(
+            """
+            INSERT INTO factor_models (
+                portfolio_id, model_id, source_label, as_of_date, benchmark, centering,
+                origin, compilation_id, formula_version, generated_at, provider,
+                schema_version, source_manifest_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                portfolio_id,
+                evidence.model_id,
+                evidence.source_label,
+                evidence.as_of_date.isoformat(),
+                evidence.benchmark,
+                evidence.centering,
+                evidence.origin,
+                evidence.compilation_id,
+                evidence.formula_version,
+                evidence.generated_at.isoformat() if evidence.generated_at else None,
+                evidence.provider,
+                evidence.schema_version,
+                json.dumps(
+                    [reference.model_dump(mode="json") for reference in evidence.source_manifest],
+                    sort_keys=True,
+                ),
+            ),
+        )
+        connection.executemany(
+            """
+            INSERT INTO factor_profiles (
+                portfolio_id, symbol, name, profile_kind, instrument_kind, sector, theme,
+                country, exposures_json, factor_estimates_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    portfolio_id,
+                    profile.symbol,
+                    profile.name,
+                    profile.profile_kind,
+                    profile.instrument_kind,
+                    profile.sector,
+                    profile.theme,
+                    profile.country,
+                    json.dumps(
+                        profile.exposures.model_dump() if profile.exposures is not None else {},
+                        sort_keys=True,
+                    ),
+                    json.dumps(
+                        [estimate.model_dump(mode="json") for estimate in profile.factor_estimates],
+                        sort_keys=True,
+                    ),
+                )
+                for profile in evidence.profiles
+            ],
+        )
+
+    def get_factor_model(self, portfolio_id: str) -> FactorModelEvidence | None:
+        with self._connect() as connection:
+            model = connection.execute(
+                "SELECT * FROM factor_models WHERE portfolio_id = ?", (portfolio_id,)
+            ).fetchone()
+            if model is None:
+                return None
+            profiles = connection.execute(
+                """
+                SELECT * FROM factor_profiles
+                WHERE portfolio_id = ? ORDER BY profile_kind, symbol
+                """,
+                (portfolio_id,),
+            ).fetchall()
+        return FactorModelEvidence(
+            model_id=model["model_id"],
+            source_label=model["source_label"],
+            as_of_date=date.fromisoformat(model["as_of_date"]),
+            benchmark=model["benchmark"],
+            centering=model["centering"],
+            origin=model["origin"],
+            compilation_id=model["compilation_id"],
+            formula_version=model["formula_version"],
+            generated_at=(
+                datetime.fromisoformat(model["generated_at"]) if model["generated_at"] else None
+            ),
+            provider=model["provider"],
+            schema_version=model["schema_version"],
+            source_manifest=json.loads(model["source_manifest_json"]),
+            profiles=[
+                SecurityFactorProfile(
+                    symbol=row["symbol"],
+                    name=row["name"],
+                    profile_kind=row["profile_kind"],
+                    instrument_kind=row["instrument_kind"],
+                    sector=row["sector"],
+                    theme=row["theme"],
+                    country=row["country"],
+                    exposures=(
+                        FactorExposureVector(**values)
+                        if (values := json.loads(row["exposures_json"]))
+                        else None
+                    ),
+                    factor_estimates=json.loads(row["factor_estimates_json"]),
+                )
+                for row in profiles
+            ],
+        )
+
+    def create_factor_compilation(
+        self,
+        portfolio_id: str,
+        *,
+        provider: str,
+        model_id: str,
+        formula_version: str,
+        snapshot_fingerprint: str,
+        progress: FactorCompilationProgress,
+        analysis_ready: bool,
+        rebalance_ready: bool,
+    ) -> FactorCompilation:
+        compilation, _ = self.create_or_get_factor_compilation(
+            portfolio_id,
+            provider=provider,
+            model_id=model_id,
+            formula_version=formula_version,
+            snapshot_fingerprint=snapshot_fingerprint,
+            progress=progress,
+            analysis_ready=analysis_ready,
+            rebalance_ready=rebalance_ready,
+        )
+        return compilation
+
+    def create_or_get_factor_compilation(
+        self,
+        portfolio_id: str,
+        *,
+        provider: str,
+        model_id: str,
+        formula_version: str,
+        snapshot_fingerprint: str,
+        progress: FactorCompilationProgress,
+        analysis_ready: bool,
+        rebalance_ready: bool,
+    ) -> tuple[FactorCompilation, bool]:
+        """Atomically reap an expired lease, or return the still-live active job."""
+
+        compilation_id = str(uuid4())
+        requested_at = datetime.now(UTC)
+        lease_expires_at = requested_at + timedelta(seconds=FACTOR_COMPILATION_LEASE_SECONDS)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._recover_expired_factor_compilations(
+                connection,
+                requested_at,
+                portfolio_id=portfolio_id,
+            )
+            active = connection.execute(
+                """
+                SELECT * FROM factor_compilations
+                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            if active is not None:
+                return self._factor_compilation(active), False
+            connection.execute(
+                """
+                INSERT INTO factor_compilations (
+                    id, portfolio_id, status, stage, provider, model_id, formula_version,
+                    snapshot_fingerprint, requested_at, started_at, completed_at,
+                    progress_json, issues_json, analysis_ready, rebalance_ready,
+                    previous_model_preserved, lease_expires_at, worker_token
+                ) VALUES (
+                    ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, NULL, NULL, ?, '[]', ?, ?, 0,
+                    ?, NULL
+                )
+                """,
+                (
+                    compilation_id,
+                    portfolio_id,
+                    provider,
+                    model_id,
+                    formula_version,
+                    snapshot_fingerprint,
+                    requested_at.isoformat(),
+                    progress.model_dump_json(),
+                    int(analysis_ready),
+                    int(rebalance_ready),
+                    lease_expires_at.isoformat(),
+                ),
+            )
+        result = self.get_factor_compilation(compilation_id)
+        if result is None:
+            raise RuntimeError("Factor compilation was not persisted")
+        return result, True
+
+    def set_factor_compilation_state(
+        self,
+        compilation_id: str,
+        *,
+        status: FactorCompilationStatus,
+        stage: FactorCompilationStage,
+        progress: FactorCompilationProgress | None = None,
+        issues: list[FactorCompilationIssue] | None = None,
+        analysis_ready: bool | None = None,
+        rebalance_ready: bool | None = None,
+        previous_model_preserved: bool | None = None,
+        worker_token: str | None = None,
+    ) -> FactorCompilation:
+        now = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM factor_compilations WHERE id = ?", (compilation_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError("Factor compilation not found")
+            current = self._factor_compilation(row)
+            current_status = current.status
+            if current_status in TERMINAL_FACTOR_COMPILATION_STATUSES:
+                raise FactorCompilationTransitionError(
+                    "Terminal factor compilations cannot transition"
+                )
+            if status == "ready":
+                raise FactorCompilationTransitionError(
+                    "Ready transitions must use atomic factor-model completion"
+                )
+            if current_status == "queued":
+                if status not in {"blocked", "failed"} or worker_token is not None:
+                    raise FactorCompilationTransitionError(
+                        "Queued factor compilations must be claimed before running"
+                    )
+            elif current_status == "running":
+                if status not in {"running", "blocked", "failed"}:
+                    raise FactorCompilationTransitionError("Illegal running-job transition")
+                if not worker_token or row["worker_token"] != worker_token:
+                    raise FactorCompilationTransitionError(
+                        "Factor compilation worker ownership changed"
+                    )
+            else:
+                raise FactorCompilationTransitionError("Unknown factor compilation state")
+
+            lease_expires_at = (
+                datetime.fromisoformat(row["lease_expires_at"]) if row["lease_expires_at"] else None
+            )
+            if lease_expires_at is None or lease_expires_at <= now:
+                raise FactorCompilationTransitionError("Factor compilation lease expired")
+
+            stage_order = {
+                "queued": 0,
+                "provider_preflight": 1,
+                "provider_request": 2,
+                "validation": 3,
+                "persistence": 4,
+                "complete": 5,
+            }
+            if stage_order[stage] < stage_order[current.stage]:
+                raise FactorCompilationTransitionError(
+                    "Factor compilation stages cannot move backwards"
+                )
+            if status != "running" and stage == "complete":
+                raise FactorCompilationTransitionError(
+                    "Only a successful atomic completion may use the complete stage"
+                )
+
+            started_at = current.started_at
+            if status == "running" and started_at is None:
+                started_at = now
+            completed_at = now if status in {"blocked", "failed"} else None
+            next_lease = (
+                now + timedelta(seconds=FACTOR_COMPILATION_LEASE_SECONDS)
+                if status == "running"
+                else None
+            )
+            next_worker_token = worker_token if status == "running" else None
+            cursor = connection.execute(
+                """
+                UPDATE factor_compilations SET
+                    status = ?, stage = ?, started_at = ?, completed_at = ?,
+                    progress_json = ?, issues_json = ?, analysis_ready = ?,
+                    rebalance_ready = ?, previous_model_preserved = ?,
+                    lease_expires_at = ?, worker_token = ?
+                WHERE id = ? AND status = ?
+                    AND COALESCE(worker_token, '') = COALESCE(?, '')
+                """,
+                (
+                    status,
+                    stage,
+                    started_at.isoformat() if started_at else None,
+                    completed_at.isoformat() if completed_at else None,
+                    (current.progress if progress is None else progress).model_dump_json(),
+                    json.dumps(
+                        [
+                            item.model_dump(mode="json")
+                            for item in (current.issues if issues is None else issues)
+                        ],
+                        sort_keys=True,
+                    ),
+                    int(current.analysis_ready if analysis_ready is None else analysis_ready),
+                    int(current.rebalance_ready if rebalance_ready is None else rebalance_ready),
+                    int(
+                        current.previous_model_preserved
+                        if previous_model_preserved is None
+                        else previous_model_preserved
+                    ),
+                    next_lease.isoformat() if next_lease else None,
+                    next_worker_token,
+                    compilation_id,
+                    current_status,
+                    row["worker_token"],
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise FactorCompilationTransitionError(
+                    "Factor compilation changed before the transition committed"
+                )
+        result = self.get_factor_compilation(compilation_id)
+        if result is None:
+            raise RuntimeError("Factor compilation disappeared after update")
+        return result
+
+    def claim_factor_compilation(self, compilation_id: str) -> str | None:
+        """Atomically claim a queued job so duplicate background tasks cannot fan out."""
+
+        now = datetime.now(UTC)
+        worker_token = str(uuid4())
+        lease_expires_at = now + timedelta(seconds=FACTOR_COMPILATION_LEASE_SECONDS)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE factor_compilations SET status = 'running', started_at = ?,
+                    worker_token = ?, lease_expires_at = ?
+                WHERE id = ? AND status = 'queued' AND worker_token IS NULL
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
+                """,
+                (
+                    now.isoformat(),
+                    worker_token,
+                    lease_expires_at.isoformat(),
+                    compilation_id,
+                    now.isoformat(),
+                ),
+            )
+        return worker_token if cursor.rowcount == 1 else None
+
+    def complete_factor_compilation(
+        self,
+        compilation_id: str,
+        evidence: FactorModelEvidence,
+        progress: FactorCompilationProgress,
+        *,
+        worker_token: str,
+        issues: list[FactorCompilationIssue] | None = None,
+    ) -> FactorCompilation:
+        now = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM factor_compilations WHERE id = ?", (compilation_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError("Factor compilation not found")
+            if (
+                row["status"] != "running"
+                or row["stage"] != "persistence"
+                or row["worker_token"] != worker_token
+            ):
+                raise FactorCompilationTransitionError(
+                    "Factor compilation is not persistence-ready for this worker"
+                )
+            lease_expires_at = (
+                datetime.fromisoformat(row["lease_expires_at"]) if row["lease_expires_at"] else None
+            )
+            if lease_expires_at is None or lease_expires_at <= now:
+                raise FactorCompilationTransitionError("Factor compilation lease expired")
+            portfolio_id = row["portfolio_id"]
+            portfolio_row = connection.execute(
+                "SELECT * FROM portfolios WHERE id = ?",
+                (portfolio_id,),
+            ).fetchone()
+            holding_rows = connection.execute(
+                "SELECT * FROM holdings WHERE portfolio_id = ? ORDER BY market_value DESC",
+                (portfolio_id,),
+            ).fetchall()
+            if (
+                portfolio_row is None
+                or holdings_fingerprint(
+                    self._portfolio(portfolio_row),
+                    [self._holding(holding_row) for holding_row in holding_rows],
+                )
+                != row["snapshot_fingerprint"]
+            ):
+                raise FactorCompilationSnapshotChangedError(
+                    "The portfolio changed before factor evidence could be committed"
+                )
+            self._replace_factor_model(connection, portfolio_id, evidence)
+            complete_factor_values = all(
+                profile.exposures is not None
+                or (
+                    profile.factor_estimates
+                    and all(estimate.value is not None for estimate in profile.factor_estimates)
+                )
+                for profile in evidence.profiles
+            )
+            cursor = connection.execute(
+                """
+                UPDATE factor_compilations SET
+                    status = 'ready', stage = 'complete', completed_at = ?,
+                    progress_json = ?, issues_json = ?, analysis_ready = 1,
+                    rebalance_ready = ?, previous_model_preserved = 0,
+                    formula_version = ?, lease_expires_at = NULL, worker_token = NULL
+                WHERE id = ? AND status = 'running' AND stage = 'persistence'
+                    AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
+                """,
+                (
+                    now.isoformat(),
+                    progress.model_dump_json(),
+                    json.dumps(
+                        [issue.model_dump(mode="json") for issue in (issues or [])],
+                        sort_keys=True,
+                    ),
+                    int(
+                        complete_factor_values
+                        and any(
+                            profile.profile_kind == "completion_sleeve"
+                            for profile in evidence.profiles
+                        )
+                    ),
+                    evidence.formula_version,
+                    compilation_id,
+                    worker_token,
+                    now.isoformat(),
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise FactorCompilationTransitionError(
+                    "Factor compilation changed before completion committed"
+                )
+        result = self.get_factor_compilation(compilation_id)
+        if result is None:
+            raise RuntimeError("Factor compilation disappeared after completion")
+        return result
+
+    def get_factor_compilation(self, compilation_id: str) -> FactorCompilation | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM factor_compilations WHERE id = ?", (compilation_id,)
+            ).fetchone()
+            now = datetime.now(UTC)
+            if self._expired_active_factor_compilation(row, now):
+                connection.execute("BEGIN IMMEDIATE")
+                self._recover_expired_factor_compilations(
+                    connection,
+                    now,
+                    portfolio_id=row["portfolio_id"],
+                )
+                row = connection.execute(
+                    "SELECT * FROM factor_compilations WHERE id = ?", (compilation_id,)
+                ).fetchone()
+            current = (
+                connection.execute(
+                    "SELECT 1 FROM factor_models WHERE compilation_id = ?", (compilation_id,)
+                ).fetchone()
+                if row
+                else None
+            )
+        return (
+            self._factor_compilation(row).model_copy(update={"current_model": current is not None})
+            if row
+            else None
+        )
+
+    def get_latest_factor_compilation(self, portfolio_id: str) -> FactorCompilation | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM factor_compilations
+                WHERE portfolio_id = ? ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            now = datetime.now(UTC)
+            if self._expired_active_factor_compilation(row, now):
+                connection.execute("BEGIN IMMEDIATE")
+                self._recover_expired_factor_compilations(
+                    connection,
+                    now,
+                    portfolio_id=portfolio_id,
+                )
+                row = connection.execute(
+                    """
+                    SELECT * FROM factor_compilations
+                    WHERE portfolio_id = ? ORDER BY requested_at DESC LIMIT 1
+                    """,
+                    (portfolio_id,),
+                ).fetchone()
+            current = (
+                connection.execute(
+                    "SELECT 1 FROM factor_models WHERE compilation_id = ?", (row["id"],)
+                ).fetchone()
+                if row
+                else None
+            )
+        return (
+            self._factor_compilation(row).model_copy(update={"current_model": current is not None})
+            if row
+            else None
+        )
+
+    def get_active_factor_compilation(self, portfolio_id: str) -> FactorCompilation | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM factor_compilations
+                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            now = datetime.now(UTC)
+            if self._expired_active_factor_compilation(row, now):
+                connection.execute("BEGIN IMMEDIATE")
+                self._recover_expired_factor_compilations(
+                    connection,
+                    now,
+                    portfolio_id=portfolio_id,
+                )
+                row = connection.execute(
+                    """
+                    SELECT * FROM factor_compilations
+                    WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                    ORDER BY requested_at DESC LIMIT 1
+                    """,
+                    (portfolio_id,),
+                ).fetchone()
+            current = (
+                connection.execute(
+                    "SELECT 1 FROM factor_models WHERE compilation_id = ?", (row["id"],)
+                ).fetchone()
+                if row
+                else None
+            )
+        return (
+            self._factor_compilation(row).model_copy(update={"current_model": current is not None})
+            if row
+            else None
+        )
+
+    def recover_stale_factor_compilations(self) -> int:
+        """Fail only abandoned jobs whose lease is absent or has expired."""
+
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            return self._recover_expired_factor_compilations(
+                connection,
+                datetime.now(UTC),
+            )
+
+    @staticmethod
+    def _expired_active_factor_compilation(
+        row: sqlite3.Row | None,
+        now: datetime,
+    ) -> bool:
+        if row is None or row["status"] not in ACTIVE_FACTOR_COMPILATION_STATUSES:
+            return False
+        lease_expires_at = row["lease_expires_at"]
+        return lease_expires_at is None or datetime.fromisoformat(lease_expires_at) <= now
+
+    @staticmethod
+    def _recover_expired_factor_compilations(
+        connection: sqlite3.Connection,
+        now: datetime,
+        *,
+        portfolio_id: str | None = None,
+    ) -> int:
+        parameters: list[str] = [now.isoformat()]
+        portfolio_clause = ""
+        if portfolio_id is not None:
+            portfolio_clause = " AND portfolio_id = ?"
+            parameters.append(portfolio_id)
+        rows = connection.execute(
+            f"""
+            SELECT * FROM factor_compilations
+            WHERE status IN ('queued', 'running')
+                AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+                {portfolio_clause}
+            """,
+            parameters,
+        ).fetchall()
+        recovered = 0
+        for row in rows:
+            existing_model = connection.execute(
+                "SELECT 1 FROM factor_models WHERE portfolio_id = ?",
+                (row["portfolio_id"],),
+            ).fetchone()
+            issue = FactorCompilationIssue(
+                code="worker_lease_expired",
+                message=(
+                    "The factor-compilation worker lease expired before completion; "
+                    "retry generation."
+                ),
+                stage=row["stage"],
+                retryable=True,
+            )
+            cursor = connection.execute(
+                """
+                UPDATE factor_compilations SET status = 'failed',
+                    completed_at = ?, issues_json = ?, previous_model_preserved = ?,
+                    lease_expires_at = NULL, worker_token = NULL
+                WHERE id = ? AND status IN ('queued', 'running')
+                    AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+                """,
+                (
+                    now.isoformat(),
+                    json.dumps([issue.model_dump(mode="json")], sort_keys=True),
+                    int(existing_model is not None),
+                    row["id"],
+                    now.isoformat(),
+                ),
+            )
+            recovered += cursor.rowcount
+        return recovered
+
     def list_portfolios(self) -> list[PortfolioRecord]:
         with self._connect() as connection:
             rows = connection.execute(
@@ -279,21 +1142,7 @@ class PortfolioRepository:
                 "SELECT * FROM holdings WHERE portfolio_id = ? ORDER BY market_value DESC",
                 (portfolio_id,),
             ).fetchall()
-        return [
-            Holding(
-                symbol=row["symbol"],
-                name=row["name"],
-                quantity=row["quantity"],
-                price=row["price"],
-                market_value=row["market_value"],
-                cost_basis=row["cost_basis"],
-                security_type=row["security_type"],
-                price_as_of=date.fromisoformat(row["price_as_of"]) if row["price_as_of"] else None,
-                supported=bool(row["supported"]),
-                exclusion_reason=row["exclusion_reason"],
-            )
-            for row in rows
-        ]
+        return [self._holding(row) for row in rows]
 
     def get_history(self, portfolio_id: str) -> list[HistoryPeriod]:
         with self._connect() as connection:
@@ -380,7 +1229,7 @@ class PortfolioRepository:
             return None
         return date.fromisoformat(row["start_date"]), date.fromisoformat(row["end_date"])
 
-    def upsert_benchmark_prices(
+    def upsert_market_prices(
         self,
         symbol: str,
         provider: str,
@@ -409,7 +1258,15 @@ class PortfolioRepository:
                 ],
             )
 
-    def get_benchmark_prices(
+    def upsert_benchmark_prices(
+        self,
+        symbol: str,
+        provider: str,
+        points: list[BenchmarkPricePoint],
+    ) -> None:
+        self.upsert_market_prices(symbol, provider, points)
+
+    def get_market_prices(
         self,
         symbol: str,
         provider: str,
@@ -433,7 +1290,16 @@ class PortfolioRepository:
             for row in rows
         ]
 
-    def get_benchmark_cache_metadata(
+    def get_benchmark_prices(
+        self,
+        symbol: str,
+        provider: str,
+        start_date: date,
+        end_date: date,
+    ) -> list[BenchmarkPricePoint]:
+        return self.get_market_prices(symbol, provider, start_date, end_date)
+
+    def get_market_price_cache_metadata(
         self,
         symbol: str,
         provider: str,
@@ -456,6 +1322,513 @@ class PortfolioRepository:
             fetched_at=datetime.fromisoformat(row["fetched_at"]),
         )
 
+    def upsert_security_prices(
+        self,
+        symbol: str,
+        provider_symbol: str,
+        provider: str,
+        points: list[BenchmarkPricePoint],
+    ) -> None:
+        fetched_at = datetime.now(UTC).isoformat()
+        with self._connect() as connection:
+            connection.executemany(
+                """
+                INSERT INTO security_prices (
+                    symbol, provider_symbol, provider, price_date, adjusted_close, fetched_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, provider, price_date) DO UPDATE SET
+                    provider_symbol = excluded.provider_symbol,
+                    adjusted_close = excluded.adjusted_close,
+                    fetched_at = excluded.fetched_at
+                """,
+                [
+                    (
+                        symbol,
+                        provider_symbol,
+                        provider,
+                        point.price_date.isoformat(),
+                        point.adjusted_close,
+                        fetched_at,
+                    )
+                    for point in points
+                ],
+            )
+
+    def record_security_price_sync(
+        self,
+        symbol: str,
+        provider_symbol: str,
+        provider: str,
+        requested_start: date,
+        requested_end: date,
+        status: str,
+        issue_code: str | None = None,
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO security_price_syncs (
+                    symbol, provider_symbol, provider, requested_start, requested_end,
+                    status, issue_code, fetched_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, provider) DO UPDATE SET
+                    provider_symbol = excluded.provider_symbol,
+                    requested_start = excluded.requested_start,
+                    requested_end = excluded.requested_end,
+                    status = excluded.status,
+                    issue_code = excluded.issue_code,
+                    fetched_at = excluded.fetched_at
+                """,
+                (
+                    symbol,
+                    provider_symbol,
+                    provider,
+                    requested_start.isoformat(),
+                    requested_end.isoformat(),
+                    status,
+                    issue_code,
+                    datetime.now(UTC).isoformat(),
+                ),
+            )
+
+    def get_security_price_sync_metadata(
+        self,
+        symbol: str,
+        provider: str,
+    ) -> SecurityPriceSyncMetadata | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT requested_start, requested_end, status, issue_code, fetched_at
+                FROM security_price_syncs WHERE symbol = ? AND provider = ?
+                """,
+                (symbol, provider),
+            ).fetchone()
+        if row is None:
+            return None
+        return SecurityPriceSyncMetadata(
+            requested_start=date.fromisoformat(row["requested_start"]),
+            requested_end=date.fromisoformat(row["requested_end"]),
+            status=row["status"],
+            issue_code=row["issue_code"],
+            fetched_at=datetime.fromisoformat(row["fetched_at"]),
+        )
+
+    def get_security_price_series(
+        self,
+        symbols: list[str],
+        provider: str,
+        start_date: date,
+        end_date: date,
+    ) -> list[SecurityPriceSeries]:
+        series: list[SecurityPriceSeries] = []
+        with self._connect() as connection:
+            for symbol in symbols:
+                rows = connection.execute(
+                    """
+                    SELECT provider_symbol, price_date, adjusted_close
+                    FROM security_prices
+                    WHERE symbol = ? AND provider = ? AND price_date BETWEEN ? AND ?
+                    ORDER BY price_date
+                    """,
+                    (symbol, provider, start_date.isoformat(), end_date.isoformat()),
+                ).fetchall()
+                if not rows:
+                    continue
+                series.append(
+                    SecurityPriceSeries(
+                        symbol=symbol,
+                        provider_symbol=rows[0]["provider_symbol"],
+                        provider=provider,
+                        points=[
+                            BenchmarkPricePoint(
+                                price_date=date.fromisoformat(row["price_date"]),
+                                adjusted_close=row["adjusted_close"],
+                            )
+                            for row in rows
+                        ],
+                    )
+                )
+        return series
+
+    def get_benchmark_cache_metadata(
+        self,
+        symbol: str,
+        provider: str,
+    ) -> BenchmarkCacheMetadata | None:
+        return self.get_market_price_cache_metadata(symbol, provider)
+
+    def get_passive_replica(self, portfolio_id: str) -> PassiveReplicaAnalysis | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT payload_json FROM passive_replicas WHERE portfolio_id = ?",
+                (portfolio_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        analysis = PassiveReplicaAnalysis.model_validate_json(row["payload_json"])
+        if analysis.available and not analysis.comparison_metrics:
+            analysis = analysis.model_copy(
+                update={"comparison_metrics": passive_replica_comparison_metrics(analysis.points)}
+            )
+        return passive_replica_with_derived_volatility_match(analysis)
+
+    def create_or_get_passive_replica_compilation(
+        self,
+        portfolio_id: str,
+        *,
+        provider: str,
+        catalog_version: str,
+        input_fingerprint: str,
+    ) -> tuple[PassiveReplicaCompilation, bool]:
+        compilation_id = str(uuid4())
+        requested_at = datetime.now(UTC)
+        lease_expires_at = requested_at + timedelta(
+            seconds=PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS
+        )
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._recover_expired_passive_replica_compilations(
+                connection,
+                requested_at,
+                portfolio_id=portfolio_id,
+            )
+            active = connection.execute(
+                """
+                SELECT * FROM passive_replica_compilations
+                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            if active is not None:
+                return self._passive_replica_compilation(connection, active), False
+            connection.execute(
+                """
+                INSERT INTO passive_replica_compilations (
+                    id, portfolio_id, status, stage, provider, catalog_version,
+                    input_fingerprint, requested_at, started_at, completed_at, issue_json,
+                    prior_result_preserved, lease_expires_at, worker_token
+                ) VALUES (?, ?, 'queued', 'queued', ?, ?, ?, ?, NULL, NULL, NULL, 0, ?, NULL)
+                """,
+                (
+                    compilation_id,
+                    portfolio_id,
+                    provider,
+                    catalog_version,
+                    input_fingerprint,
+                    requested_at.isoformat(),
+                    lease_expires_at.isoformat(),
+                ),
+            )
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Passive-replica compilation was not persisted")
+            return self._passive_replica_compilation(connection, row), True
+
+    def claim_passive_replica_compilation(self, compilation_id: str) -> str | None:
+        now = datetime.now(UTC)
+        worker_token = str(uuid4())
+        lease_expires_at = now + timedelta(seconds=PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE passive_replica_compilations SET status = 'running', started_at = ?,
+                    worker_token = ?, lease_expires_at = ?
+                WHERE id = ? AND status = 'queued' AND worker_token IS NULL
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
+                """,
+                (
+                    now.isoformat(),
+                    worker_token,
+                    lease_expires_at.isoformat(),
+                    compilation_id,
+                    now.isoformat(),
+                ),
+            )
+        return worker_token if cursor.rowcount == 1 else None
+
+    def set_passive_replica_compilation_stage(
+        self,
+        compilation_id: str,
+        stage: PassiveReplicaCompilationStage,
+        *,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation:
+        if stage in {"queued", "complete"}:
+            raise PassiveReplicaCompilationTransitionError(
+                "Running passive-replica work cannot transition to queued or complete directly"
+            )
+        now = datetime.now(UTC)
+        lease_expires_at = now + timedelta(seconds=PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS)
+        stage_order = {
+            "queued": 0,
+            "market_data": 1,
+            "factor_alignment": 2,
+            "replica_fit": 3,
+            "holdout_validation": 4,
+            "persistence": 5,
+            "complete": 6,
+        }
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Passive-replica compilation not found")
+            if row["status"] != "running" or row["worker_token"] != worker_token:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica compilation is not owned by this worker"
+                )
+            if stage_order[stage] < stage_order[row["stage"]]:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica compilation stages cannot move backwards"
+                )
+            cursor = connection.execute(
+                """
+                UPDATE passive_replica_compilations SET stage = ?, lease_expires_at = ?
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                """,
+                (stage, lease_expires_at.isoformat(), compilation_id, worker_token),
+            )
+            if cursor.rowcount != 1:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica stage changed before the transition committed"
+                )
+            updated = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if updated is None:
+                raise RuntimeError("Passive-replica compilation disappeared")
+            return self._passive_replica_compilation(connection, updated)
+
+    def fail_passive_replica_compilation(
+        self,
+        compilation_id: str,
+        issue: PassiveReplicaCompilationIssue,
+        *,
+        blocked: bool,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation:
+        now = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            prior = connection.execute(
+                "SELECT 1 FROM passive_replicas WHERE portfolio_id = "
+                "(SELECT portfolio_id FROM passive_replica_compilations WHERE id = ?)",
+                (compilation_id,),
+            ).fetchone()
+            cursor = connection.execute(
+                """
+                UPDATE passive_replica_compilations SET status = ?, stage = ?, completed_at = ?,
+                    issue_json = ?, prior_result_preserved = ?, lease_expires_at = NULL,
+                    worker_token = NULL
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                """,
+                (
+                    "blocked" if blocked else "failed",
+                    issue.stage,
+                    now.isoformat(),
+                    issue.model_dump_json(),
+                    int(prior is not None),
+                    compilation_id,
+                    worker_token,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica compilation changed before failure committed"
+                )
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Passive-replica compilation disappeared")
+            return self._passive_replica_compilation(connection, row)
+
+    def complete_passive_replica_compilation(
+        self,
+        compilation_id: str,
+        analysis: PassiveReplicaAnalysis,
+        *,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation:
+        if not analysis.available or analysis.compilation_id != compilation_id:
+            raise ValueError("Only the matching ready passive replica can complete a run")
+        now = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if (
+                row is None
+                or row["status"] != "running"
+                or row["stage"] != "persistence"
+                or row["worker_token"] != worker_token
+            ):
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica compilation is not persistence-ready for this worker"
+                )
+            connection.execute(
+                """
+                INSERT INTO passive_replicas (
+                    portfolio_id, compilation_id, payload_json, updated_at
+                ) VALUES (?, ?, ?, ?)
+                ON CONFLICT(portfolio_id) DO UPDATE SET
+                    compilation_id = excluded.compilation_id,
+                    payload_json = excluded.payload_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    row["portfolio_id"],
+                    compilation_id,
+                    analysis.model_dump_json(),
+                    now.isoformat(),
+                ),
+            )
+            cursor = connection.execute(
+                """
+                UPDATE passive_replica_compilations SET status = 'ready', stage = 'complete',
+                    completed_at = ?, issue_json = NULL, prior_result_preserved = 0,
+                    lease_expires_at = NULL, worker_token = NULL
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                """,
+                (now.isoformat(), compilation_id, worker_token),
+            )
+            if cursor.rowcount != 1:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica completion changed before it committed"
+                )
+            updated = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if updated is None:
+                raise RuntimeError("Passive-replica compilation disappeared")
+            return self._passive_replica_compilation(connection, updated)
+
+    def get_passive_replica_compilation(
+        self,
+        compilation_id: str,
+    ) -> PassiveReplicaCompilation | None:
+        with self._connect() as connection:
+            self._recover_expired_passive_replica_compilations(connection, datetime.now(UTC))
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            return self._passive_replica_compilation(connection, row) if row else None
+
+    def get_latest_passive_replica_compilation(
+        self,
+        portfolio_id: str,
+    ) -> PassiveReplicaCompilation | None:
+        with self._connect() as connection:
+            self._recover_expired_passive_replica_compilations(
+                connection,
+                datetime.now(UTC),
+                portfolio_id=portfolio_id,
+            )
+            row = connection.execute(
+                """
+                SELECT * FROM passive_replica_compilations
+                WHERE portfolio_id = ? ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            return self._passive_replica_compilation(connection, row) if row else None
+
+    def recover_stale_passive_replica_compilations(self) -> None:
+        with self._connect() as connection:
+            self._recover_expired_passive_replica_compilations(connection, datetime.now(UTC))
+
+    def _recover_expired_passive_replica_compilations(
+        self,
+        connection: sqlite3.Connection,
+        now: datetime,
+        *,
+        portfolio_id: str | None = None,
+    ) -> None:
+        query = (
+            "SELECT * FROM passive_replica_compilations "
+            "WHERE status IN ('queued', 'running') AND lease_expires_at <= ?"
+        )
+        parameters: list[str] = [now.isoformat()]
+        if portfolio_id is not None:
+            query += " AND portfolio_id = ?"
+            parameters.append(portfolio_id)
+        rows = connection.execute(query, parameters).fetchall()
+        for row in rows:
+            stage = row["stage"]
+            issue = PassiveReplicaCompilationIssue(
+                code="worker_lease_expired",
+                message=(
+                    "Passive-replica generation stopped before completion; retry the explicit "
+                    "generation action."
+                ),
+                stage=stage,
+                retryable=True,
+            )
+            prior = connection.execute(
+                "SELECT 1 FROM passive_replicas WHERE portfolio_id = ?",
+                (row["portfolio_id"],),
+            ).fetchone()
+            connection.execute(
+                """
+                UPDATE passive_replica_compilations SET status = 'failed', completed_at = ?,
+                    issue_json = ?, prior_result_preserved = ?, lease_expires_at = NULL,
+                    worker_token = NULL WHERE id = ? AND status IN ('queued', 'running')
+                """,
+                (
+                    now.isoformat(),
+                    issue.model_dump_json(),
+                    int(prior is not None),
+                    row["id"],
+                ),
+            )
+
+    @staticmethod
+    def _passive_replica_compilation(
+        connection: sqlite3.Connection,
+        row: sqlite3.Row,
+    ) -> PassiveReplicaCompilation:
+        issue = (
+            PassiveReplicaCompilationIssue.model_validate_json(row["issue_json"])
+            if row["issue_json"]
+            else None
+        )
+        current = connection.execute(
+            "SELECT 1 FROM passive_replicas WHERE portfolio_id = ? AND compilation_id = ?",
+            (row["portfolio_id"], row["id"]),
+        ).fetchone()
+        return PassiveReplicaCompilation(
+            id=row["id"],
+            portfolio_id=row["portfolio_id"],
+            status=row["status"],
+            stage=row["stage"],
+            provider=row["provider"],
+            catalog_version=row["catalog_version"],
+            input_fingerprint=row["input_fingerprint"],
+            requested_at=datetime.fromisoformat(row["requested_at"]),
+            started_at=(datetime.fromisoformat(row["started_at"]) if row["started_at"] else None),
+            completed_at=(
+                datetime.fromisoformat(row["completed_at"]) if row["completed_at"] else None
+            ),
+            issue=issue,
+            prior_result_preserved=bool(row["prior_result_preserved"]),
+            current_result=current is not None,
+        )
+
     @staticmethod
     def _portfolio(row: sqlite3.Row) -> PortfolioRecord:
         return PortfolioRecord(
@@ -465,4 +1838,50 @@ class PortfolioRepository:
             snapshot_date=date.fromisoformat(row["snapshot_date"]),
             created_at=datetime.fromisoformat(row["created_at"]),
             is_demo=bool(row["is_demo"]),
+        )
+
+    @staticmethod
+    def _holding(row: sqlite3.Row) -> Holding:
+        return Holding(
+            symbol=row["symbol"],
+            name=row["name"],
+            quantity=row["quantity"],
+            price=row["price"],
+            market_value=row["market_value"],
+            cost_basis=row["cost_basis"],
+            security_type=row["security_type"],
+            price_as_of=date.fromisoformat(row["price_as_of"]) if row["price_as_of"] else None,
+            supported=bool(row["supported"]),
+            exclusion_reason=row["exclusion_reason"],
+        )
+
+    @staticmethod
+    def _factor_compilation(row: sqlite3.Row) -> FactorCompilation:
+        issues = json.loads(row["issues_json"])
+        for issue in issues:
+            if "scope" in issue:
+                continue
+            if issue.get("code") in LEGACY_ANALYSIS_FACTOR_ISSUE_CODES:
+                issue["scope"] = "analysis"
+            elif issue.get("code") in LEGACY_REBALANCE_FACTOR_ISSUE_CODES:
+                issue["scope"] = "rebalance"
+        return FactorCompilation(
+            id=row["id"],
+            portfolio_id=row["portfolio_id"],
+            status=row["status"],
+            stage=row["stage"],
+            provider=row["provider"],
+            model_id=row["model_id"],
+            formula_version=row["formula_version"],
+            snapshot_fingerprint=row["snapshot_fingerprint"],
+            requested_at=datetime.fromisoformat(row["requested_at"]),
+            started_at=datetime.fromisoformat(row["started_at"]) if row["started_at"] else None,
+            completed_at=(
+                datetime.fromisoformat(row["completed_at"]) if row["completed_at"] else None
+            ),
+            progress=FactorCompilationProgress.model_validate_json(row["progress_json"]),
+            issues=[FactorCompilationIssue.model_validate(item) for item in issues],
+            analysis_ready=bool(row["analysis_ready"]),
+            rebalance_ready=bool(row["rebalance_ready"]),
+            previous_model_preserved=bool(row["previous_model_preserved"]),
         )

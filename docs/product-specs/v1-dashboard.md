@@ -6,7 +6,17 @@ A user can either ask Codex to collect and validate Fidelity evidence or manuall
 a Fidelity BalanceHistory response and upload the other two reviewed evidence files, then reach a trustworthy, visually clear
 portfolio overview with cash-flow-reviewed daily returns. A legacy positions/monthly-history
 API remains available for snapshot-only integrations, but it is not the dashboard's primary
-manual setup path.
+manual setup path. A user-triggered compilation can acquire a versioned style-factor profile
+for the portfolio already in the application; a normalized CSV remains an advanced reviewed-
+evidence path. Either path can enable weighted factor exposure, and governed completion
+sleeves can additionally enable constrained rebalance guardrails, without changing the
+portfolio's return evidence status.
+
+When a reviewed daily return series has sufficient history, the user can also build a
+historical factor-loading passive replica from a small governed catalog of standard U.S.
+equity ETF proxies. This is a held-out research comparison for the active-versus-passive
+decision, not a custom index, current-holdings reconstruction, product recommendation, or
+trade workflow.
 
 The product's broader decision goal is to help a self-directed investor determine whether
 active stock picking has outperformed a comparable passive benchmark on a risk-adjusted
@@ -105,6 +115,157 @@ Provider refresh happens at application startup, after a successful reviewed imp
 through the explicit refresh harness/API. Dashboard reads use only the normalized cache and
 remain available when Tiingo is unavailable.
 
+### Automated style-factor compilation
+
+The Factors view leads with a Generate factor analysis action. The mutation creates a durable
+compilation for the current normalized holdings snapshot, and the interface follows its
+`queued`, `running`, `ready`, `blocked`, or `failed` state across `queued`,
+`provider_preflight`, `provider_request`, `validation`, `persistence`, and `complete` stages.
+Dashboard reads expose only persisted status and never start provider work. A compilation is
+bound to a deterministic holdings fingerprint so a result cannot be attached after the
+portfolio changes.
+
+The no-body `POST /api/portfolios/{portfolio_id}/factor-compilations` returns HTTP 202 with
+the persisted record. The portfolio-scoped latest-status boundary returns that record or
+`null`, and the compilation-ID boundary supports polling. Only ready results reach the
+`complete` stage; blocked and failed results retain the stage that could not finish. Active
+records carry expiring leases. Startup, status reads, and new compilation requests close only expired work as
+retryable `worker_lease_expired` failures, and conditional transitions prevent a late worker from
+resurrecting a terminal record or attaching its evidence.
+
+Only one factor-model replacement path may be active for a portfolio. A normalized CSV attach
+returns HTTP 409 while an automated compilation is queued or running. After a ready run, a later
+manual attachment is allowed, but the completed run projects `current_model: false` and is
+shown as superseded rather than implying that its model is still attached. Formula lineage is
+shown only after validated provider output; preflight blockers explicitly say it was not
+acquired.
+
+The backend prefers a configured normalized factor-provider endpoint and otherwise uses the
+in-process public-source compiler when backend `TIINGO_API_KEY` is present. A remote provider
+uses backend-only `PORTFOLIO_FACTOR_PROVIDER_URL` and `PORTFOLIO_FACTOR_PROVIDER_TOKEN` values.
+The URL requires HTTPS except for loopback development and cannot contain credentials, a
+fragment, or a query string. A token is required outside loopback. Its outbound payload
+contains only normalized symbol, display name, current brokerage security type, and requested
+as-of date, plus non-financial protocol metadata. It never sends quantities, weights, values,
+cost basis, account identity, returns, transactions, filenames, or private paths. Provider
+credentials remain backend-only. Redirects are disabled, transport and response-size limits
+are enforced, a separate end-to-end deadline stops slow-drip responses, and raw responses are
+discarded after typed validation.
+
+Generated profiles enter a versioned per-factor evidence contract and add a canonical
+instrument kind where the Tiingo universe or an unambiguous brokerage type supports it. Each
+estimate is `direct_characteristic`, `returns_based`, or `unavailable` and carries source,
+date, observation, formula, and reason lineage. The service validates the model, recomputes
+the holdings fingerprint, and atomically replaces normalized evidence. Timeouts, malformed
+payloads, a changed snapshot, or a run with no usable factor leave the prior model unchanged.
+
+The public-source compiler uses Tiingo adjusted closes, raw closes, volume, distributions,
+and split factors for beta, 12-minus-1 momentum, residual volatility, dollar-volume
+liquidity, and trailing dividend yield. When a direct characteristic is unavailable, a
+versioned Kenneth R. French FF5-plus-momentum regression may provide beta, size, value,
+quality, momentum, or residual-volatility loadings after identical-interval, observation,
+full-rank, and 62-calendar-day freshness gates. CMA is not relabeled growth, leverage is not
+inferred from returns, and growth or leverage remains unavailable without governed direct
+evidence. Scores are robust z-scores relative to comparable covered holdings in the current
+portfolio, not a market or benchmark universe. Factors also shows the source manifest's
+version, eligible effective date, and retrieval time for each acquired source.
+
+Compilation reports analysis readiness and strict full-model rebalance readiness separately. A factor with
+positive evidence coverage may show a covered-holdings-only score with exact direct,
+returns-based, and unavailable portfolio weight. Partial scores receive no policy-band state.
+The dashboard also projects scoped-scenario configurability. A scoped transition requires
+100% evidence for every factor the user enables and a compatible destination explicitly
+approved by the user. Eligible destinations are current supported fund or cash holdings or
+reviewed completion profiles. Strict `rebalance_ready` retains the full-ten-factor and reviewed-
+sleeve meaning. Neither readiness state implies factor covariance, specific risk, factor
+returns, or factor-risk attribution.
+
+### Historical factor-loading passive replica
+
+Factors contains an explicit `Build passive replica` action. It creates a separate durable
+run bound to the exact reviewed daily-return series and catalog version. The action does not
+use the current portfolio-relative factor z-scores as ETF targets. Instead, the analytics
+layer compounds portfolio and proxy returns to identical public-factor observation dates,
+estimates Market, Size, Value, Profitability, Investment, and Momentum loadings over an early
+training interval, selects a long-only mix of at most five governed proxies, and freezes the
+weights before evaluating later observations. Factor dates define the fit and freeze boundary;
+after that boundary, selected-proxy prices and reviewed portfolio returns can extend the
+holdout through the portfolio end date without later factor observations.
+
+Catalog `us_equity_index_proxies_v1` contains SPY, IWM, IVE, IVW, QUAL, MTUM, USMV, and VYM.
+Catalog identity, sponsor, exposure-purpose text, and official product URL are versioned code;
+the application does not store or imply live fee, yield, rating, liquidity, or suitability
+claims. Candidate prices reuse the normalized adjusted-close cache. A fresh complete range
+causes no Tiingo request, and symbols refresh sequentially when stale or incomplete.
+
+At least 252 common public-factor intervals are required. The earliest 75% form training and
+the latest 25% form a holdout of at least 63 observations. Selected weights are long-only,
+sum to one, have a 5% minimum positive weight, and are capped at five instruments. Performance
+shows proxy weights, factor-loading differences, holdout tracking error, correlation,
+R-squared, geometric residual return, and cumulative portfolio/replica/SPY paths. The default
+path spans the complete comparable history. A labeled freeze boundary changes the replica from
+a muted dashed in-sample backcast to a solid out-of-sample holdout; a holdout-only control shows
+the validation path rebased to zero. The synthetic mix is constant-weight and daily rebalanced.
+Performance Key Statistics adds the passive replica beside SPY and the portfolio over the same
+complete comparable dates and explicitly labels the replica's mixed backcast/holdout scope. A
+separately dated table retains holdout-only comparison metrics. Residual return is not alpha or
+an expected-return estimate. Failed acquisition, alignment, or solving preserves the prior
+validated replica and exposes the sanitized problem state.
+
+The no-body `POST /api/portfolios/{portfolio_id}/passive-replica-compilations` is the only
+generation trigger. Portfolio-scoped latest status and compilation-ID polling endpoints are
+read-only. Dashboard reads use stored results and never contact Tiingo or the public-factor
+source. Stored replicas created before the holdout table derive those statistics from their
+persisted cumulative paths on read, without provider access. Stored full-path replicas that
+predate replica-volatility matching likewise derive the matched account path in memory, so the
+SPY/Replica index selector does not require a refit or mutate the stored model.
+
+### Versioned style-factor profile
+
+As an advanced evidence path, the Factors view accepts one normalized CSV prepared by Codex,
+an analyst, or a governed provider. Each current-security row uses
+`profile_kind=holding`; optional scenario destinations use
+`profile_kind=completion_sleeve`. Required columns are:
+
+`symbol, name, profile_kind, sector, theme, country, beta, size, momentum,`
+`residual_volatility, liquidity, value, growth, quality, leverage, dividend_yield`
+
+An optional `instrument_kind` column may supply `equity`, `fund`, `cash`, `fixed_income`,
+`derivative`, or `unknown`. A complete generated model requires a non-unknown canonical kind
+before rebalancing; a partial analysis may retain `unknown` rather than infer from an ambiguous
+brokerage label. The advanced disclosure links a visibly synthetic CSV template with the exact
+import schema.
+
+The attachment also requires a model ID, source label, exposure date, centering benchmark,
+and score convention. Model IDs use `style_factor_proxy_vN`; source and score-convention text
+cannot label the proxy licensed, official, historical, MSCI, or Barra output. Symbols must be
+unique, text classifications must be present, and factor values must be finite between -5 and
++5. V1 accepts up to 250 holding rows and 25 completion sleeves. Completion sleeves use
+`Diversified core` for both sector and theme so a concentrated candidate cannot evade caps.
+
+Reviewed provided-model scores are enabled only when the evidence date is no more than 31
+calendar days from the holdings snapshot and matching profiles cover 100% of positive value.
+Generated evidence emits one profile for every positive holding and reports coverage per
+factor. Its partial score divides the covered holdings' weighted contribution by that factor's
+covered portfolio weight, remains visibly scoped to covered holdings, and has no band state.
+Any negative-value position blocks this long-only capability. Sector, theme, and country
+summaries are case-normalized security-level classifications, not fund look-through.
+Factor-risk and specific-risk attribution remain unavailable because this contract contains
+neither a factor covariance matrix nor security-specific risk forecasts.
+
+The raw CSV is parsed in memory and discarded. After portfolio-specific coverage and freshness
+validation, the API atomically replaces normalized model lineage and normalized profiles so
+subsequent dashboard reads and factor scenarios remain deterministic. A factor scenario
+additionally requires at least one approved destination with evidence for every enabled factor.
+Current funds and cash are eligible but are not approved automatically; unapproved current
+funds cannot receive increased weights. Reviewed `completion_sleeve` profiles may be preselected
+because attaching them is already an explicit governed action. The solver minimizes one-way
+turnover subject to editable long-only direct-security, fund/sleeve, approved-destination,
+turnover, and enabled factor-band constraints. Direct-sector and direct-theme caps are
+independent switches and are unavailable when an editable equity has a placeholder
+classification. It emits no target portfolio when the solver fails or post-solve validation
+finds a violation.
+
 ### Benchmark-comparison tear sheet
 
 When the configured benchmark passes the complete alignment gate, Dashboard opens with the
@@ -186,12 +347,24 @@ with lower, equal, unavailable, or contradicted risk-adjusted evidence is labele
 uses a neutral treatment. A negative edge does not favor the active case. This is a summary
 of observed performance evidence, not a measurement of effort or personalized advice.
 
+When a complete passive replica is attached, cumulative wealth and true log wealth add one
+continuous clay `Replica index` series across the full comparable interval; phase styling
+remains in the dedicated replica workspace. Volatility-matched growth adds the same unchanged
+replica path and a compact selector. SPY is the default target, and the user may instead scale
+portfolio returns to replica-index realized volatility. SPY and the replica index remain
+unscaled reference paths in either mode.
+
 ## Capability gates
 
 | Capability | Required evidence |
 |---|---|
 | Allocation and concentration | Valid positions and positive total value |
-| Proxy risk and transitions | Supported positive-value holdings |
+| Historical risk and transitions | At least two non-cash holdings with 253 exact shared adjusted-close dates; otherwise proxy fallback |
+| Deterministic current-snapshot shocks | Available proxy risk and at least one modeled non-cash holding |
+| Automated factor compilation | Explicit user mutation, exact holdings fingerprint, backend Tiingo or configured normalized provider, typed source evidence, and atomic validation |
+| Weighted style-factor exposure | Fresh reviewed complete profiles, or generated per-factor evidence with positive coverage and exact missing weight |
+| Factor guardrail transition | Complete evidence for every user-enabled factor, canonical routing, at least one compatible user-approved current fund/cash or reviewed completion profile, valid available classification switches, and a post-validated feasible solve |
+| Factor-risk attribution | Not implemented; requires factor covariance and security-specific risk forecasts |
 | Performance estimate | Valid contiguous monthly history |
 | Daily return history | Valid daily values, completed flow review, and no blocking issues |
 | Strategy tear sheet | Complete reviewed daily return history |
@@ -199,10 +372,53 @@ of observed performance evidence, not a measurement of effort or personalized ad
 | Verified performance | Not implemented; requires provider return or exact valuation evidence |
 | Tax-aware transition | Not implemented; requires lot-level cost basis |
 
+### Risk interpretation and deterministic shocks
+
+Risk compares each position's `modeled_capital_share`, renormalized within the modeled
+universe, with its share of modeled portfolio variance. Positive-value portfolio share
+remains separately visible so unsupported value and partial coverage are not hidden. The
+view also exposes modeled annual volatility, effective risk contributors, largest modeled
+contributor, modeled-value coverage, modeled diversification benefit, per-position
+volatility priors, risk-share gaps, weighted average correlations, and typed observed-input,
+assumed-input, limitation, and per-asset exclusion evidence. When data gates pass, it labels
+`historical_shrinkage_v1` as medium-confidence historical adjusted-return evidence: up to
+five calendar years of Tiingo `adjClose`, exact shared dates, simple daily returns,
+Ledoit-Wolf shrinkage, and 252-return-period annualization. These are market-price returns,
+not broker-verified account returns. If fewer than two assets pass, the complete
+`proxy_covariance_v1` model remains a low-confidence fallback.
+
+Risk also projects the exact selected-model correlation and annual decimal-return covariance
+arrays that feed portfolio risk and the optimizers. The interface defaults to correlation and can
+switch to covariance without recalculation. To keep portfolios of up to 250 positions
+legible, the primary matrix includes at most the 20 largest modeled positions by modeled
+capital share and discloses the total modeled-asset count and represented capital share.
+`Show all` requests the complete ordered matrix on demand and opens a searchable,
+two-dimensionally virtualized inspector. Omitted default-display positions remain in all
+portfolio-risk, stress, and optimizer calculations; unsupported and historically ineligible
+holdings never appear as invented zero-valued rows.
+The matrix retains the selected model's provider, estimator, date window, observation count,
+coverage, exclusions, or explicit low-confidence proxy fallback beside the values.
+
+When exclusions identify missing or failed security history, Risk exposes one
+portfolio-scoped `Fetch missing history` action beside the exclusion count. It resumes the
+sequential cache fill, reuses successful entries, retries failures, reports aggregate
+fetched/reused/failed/deferred counts, and reloads the dashboard projection. A normal browser
+refresh never re-downloads successful assets; full re-fetch is an explicit operator-only
+action.
+
+The view also supports three fixed current-snapshot shocks: the largest modeled non-cash
+holding at -30%, the largest up to three modeled non-cash holdings at -20%, and all modeled
+non-cash holdings at -15%. Impacts use total positive portfolio value as the denominator.
+Unsupported holdings remain unshocked and stay in that denominator. Shocks are attached
+only when proxy risk is available and at least one modeled non-cash holding exists; otherwise
+the scenario list is empty. These are instantaneous deterministic assumptions, not
+forecasts, probabilities, VaR, worst-case bounds, advice, or trade instructions.
+
 ## Views
 
 - Dashboard
 - Risk
+- Factors
 - Rebalance Lab
 - Strategy Tear Sheet
 - Data & Methodology
@@ -213,6 +429,7 @@ of observed performance evidence, not a measurement of effort or personalized ad
 - Trading or order generation
 - Maximum-Sharpe optimization
 - Licensed Barra claims
+- Factor-risk attribution without factor covariance and security-specific risk
 - Public multi-tenant hosting
 - Tax advice or personalized investment advice
 
@@ -221,6 +438,17 @@ of observed performance evidence, not a measurement of effort or personalized ad
 - Standard synthetic Fidelity exports import without manual mapping.
 - Displayed market values reconcile to the normalized holdings sum.
 - Data and model limitations are adjacent to affected results.
+- Risk places modeled-universe capital share beside modeled risk share, keeps positive-value
+  portfolio share separate, exposes the evidence behind each modeled position, and labels
+  the model as low-confidence proxy evidence.
+- Risk exposes aligned historical-or-proxy correlation and annual covariance matrices with
+  exact numeric cells, defaults to correlation, reports default-display truncation,
+  represented capital share, window, estimator, observation count, and exclusions, exposes
+  a searchable full-universe inspector, and never labels type-level fallback assumptions as
+  historical asset co-movement.
+- Deterministic shocks reconcile to current normalized market values, keep unsupported
+  positive-value holdings unshocked but in the denominator, and never use forecast,
+  probability, VaR, or trade-instruction labels.
 - The full strategy tear sheet appears only for complete reviewed daily returns. Sharpe-
   family metrics visibly disclose the fixed 4.00% annual effective risk-free assumption;
   paired metric rails and comparative charts appear only with completely aligned Tiingo
@@ -248,4 +476,19 @@ of observed performance evidence, not a measurement of effort or personalized ad
   never fill a benchmark value from a future provider observation.
 - Risk targets are long-only and sum to one within numerical tolerance.
 - Historical performance never appears when history validation fails.
+- Automated compilation is durable, user-triggered, and snapshot-bound; terminal source,
+  payload, and fingerprint failures preserve the prior valid model. Source-specific gaps are
+  stored as unavailable estimates rather than invented defaults. Dashboard reads never call
+  an upstream source.
+- Reviewed models still require complete positive-value coverage. Generated partial factors
+  show covered-holdings-only scores, exact missing weight, no policy status, and unlicensed
+  portfolio-relative proxy labels rather than historical returns, expected returns, official
+  z-scores, or factor-risk shares.
+- The Factors interface distinguishes analysis-ready from rebalance-ready and keeps the
+  normalized CSV available as a secondary advanced path.
+- A partial generated model may expose a scoped scenario only when every enabled factor has
+  complete current-holding evidence and every approved destination has those same factors.
+  Omitted factors and unavailable classification caps remain explicit.
+- Factor guardrail targets are long-only, sum to one, satisfy every submitted cap, core
+  minimum, turnover limit, and factor band, and disappear entirely when the solver fails.
 - The complete repository passes `make check`.

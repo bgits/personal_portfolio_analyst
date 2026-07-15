@@ -4,6 +4,7 @@ import {
   ChartNoAxesCombined,
   Database,
   Gauge,
+  Layers3,
   Menu,
   Printer,
   RefreshCcw,
@@ -18,6 +19,7 @@ import { shortDate } from "../lib/format";
 const NAVIGATION: { key: PageKey; label: string; icon: typeof Gauge }[] = [
   { key: "overview", label: "Dashboard", icon: Gauge },
   { key: "risk", label: "Portfolio", icon: Activity },
+  { key: "factors", label: "Factors", icon: Layers3 },
   { key: "performance", label: "Strategy Tear Sheet", icon: BarChart3 },
   { key: "rebalance", label: "Rebalance", icon: Scale },
   { key: "data", label: "Data", icon: Database },
@@ -51,7 +53,10 @@ function PrimaryNavigation({
             key={item.key}
             className={page === item.key ? "nav-item nav-item--active" : "nav-item"}
             aria-current={page === item.key ? "page" : undefined}
-            onClick={() => onPageChange(item.key)}
+            onClick={() => {
+              onPageChange(item.key);
+              window.scrollTo({ top: 0, behavior: "auto" });
+            }}
           >
             <Icon size={19} strokeWidth={1.8} />
             {item.label}

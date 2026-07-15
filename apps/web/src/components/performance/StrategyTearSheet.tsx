@@ -3,7 +3,8 @@ import { CheckCircle2, CircleAlert } from "lucide-react";
 import { shortDate, shortDateTime } from "../../lib/format";
 import type { DashboardData } from "../../types";
 import { MonthlyActiveReturnHeatmap, MonthlyReturnHeatmap } from "./MonthlyReturnHeatmap";
-import { PerformanceMetricCatalog } from "./PerformanceMetricCatalog";
+import { PassiveReplicaMetricComparison, PerformanceMetricCatalog } from "./PerformanceMetricCatalog";
+import { PassiveReplicaComparison } from "./PassiveReplicaComparison";
 import {
   ActiveReturnChart,
   AnnualComparisonChart,
@@ -31,6 +32,7 @@ import {
 
 const SECTION_LINKS = [
   ["tear-sheet-summary", "Summary"],
+  ["tear-sheet-replica", "Passive replica"],
   ["tear-sheet-growth", "Growth"],
   ["tear-sheet-calendar", "Calendar"],
   ["tear-sheet-diagnostics", "Rolling"],
@@ -72,18 +74,31 @@ function RailHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
 
 function MetricRailSection({
   report,
+  replica,
   strategyLabel,
   benchmarkLabel,
   comparisonAvailable,
   selectionStore,
 }: {
   report: DashboardData["tear_sheet"];
+  replica: DashboardData["passive_replica"];
   strategyLabel: string;
   benchmarkLabel: string;
   comparisonAvailable: boolean;
   selectionStore: { current: string[] };
 }) {
   const [selectedMetricKeys, setSelectedMetricKeys] = useState<string[]>(() => selectionStore.current);
+  const metrics = replica.full_period_portfolio_metrics.length > 0
+    ? replica.full_period_portfolio_metrics
+    : report.metrics;
+  const benchmarkMetrics = replica.full_period_benchmark_metrics.length > 0
+    ? replica.full_period_benchmark_metrics
+    : comparisonAvailable ? report.benchmark_metrics : [];
+  const passiveScope = replica.full_start_date && replica.full_end_date && replica.holdout_start_date
+    ? `${shortDate(replica.full_start_date)} – ${shortDate(replica.full_end_date)} · ${replica.full_observations} identical return observations · passive replica is an in-sample backcast before ${shortDate(replica.holdout_start_date)} and held out afterward.`
+    : undefined;
+  const metricComparisonAvailable = comparisonAvailable
+    || (replica.available && replica.full_period_benchmark_metrics.length > 0);
 
   function updateSelectedMetricKeys(keys: string[]) {
     selectionStore.current = keys;
@@ -94,15 +109,22 @@ function MetricRailSection({
     <section className="comparison-rail-section comparison-rail-section--metrics">
       <RailHeading eyebrow="Key statistics" title="Performance metrics" />
       <PerformanceMetricCatalog
-        metrics={report.metrics}
-        benchmarkMetrics={comparisonAvailable ? report.benchmark_metrics : []}
+        metrics={metrics}
+        benchmarkMetrics={benchmarkMetrics}
+        passiveMetrics={replica.available ? replica.full_period_metrics : []}
+        passiveScope={passiveScope}
         strategyLabel={strategyLabel}
         benchmarkLabel={benchmarkLabel}
-        comparisonAvailable={comparisonAvailable}
+        comparisonAvailable={metricComparisonAvailable}
         comparisonDetail={report.comparison_detail}
         variant="rail"
         selectedMetricKeys={selectedMetricKeys}
         onSelectedMetricKeysChange={updateSelectedMetricKeys}
+      />
+      <PassiveReplicaMetricComparison
+        replica={replica}
+        strategyLabel={strategyLabel}
+        benchmarkLabel={benchmarkLabel}
       />
     </section>
   );
@@ -129,10 +151,16 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
   const report = data.tear_sheet;
   const comparisonAvailable = report.comparison_available;
   const strategyLabel = data.portfolio.name;
-  const benchmarkShortLabel = comparisonAvailable ? data.benchmark.symbol : "Unavailable";
+  const benchmarkShortLabel = comparisonAvailable || data.passive_replica.full_period_benchmark_metrics.length > 0
+    ? data.benchmark.symbol
+    : "Unavailable";
   const benchmarkLabel = comparisonAvailable
     ? `${data.benchmark.name} (${data.benchmark.symbol})`
     : "Benchmark unavailable";
+  const replicaPoints = data.passive_replica.available && data.passive_replica.full_points.length > 0
+    ? data.passive_replica.full_points
+    : undefined;
+  const replicaComparisonAvailable = Boolean(replicaPoints);
   const unavailableGates = report.gates.filter((gate) => !gate.available);
   const metricLabels = new Map(report.metrics.map((metric) => [metric.key, metric.label]));
   const affectedMetricLabel = (key: string) => metricLabels.get(key)
@@ -140,6 +168,7 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
   const metricRailSection = (
     <MetricRailSection
       report={report}
+      replica={data.passive_replica}
       strategyLabel={strategyLabel}
       benchmarkLabel={benchmarkShortLabel}
       comparisonAvailable={comparisonAvailable}
@@ -160,22 +189,30 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
         {SECTION_LINKS.map(([id, label]) => <a href={`#${id}`} key={id}>{label}</a>)}
       </nav>
 
+      <PassiveReplicaComparison data={data} />
       <div className="tear-sheet-report-grid">
         <div className="tear-sheet-chart-rail">
           <section className="tear-sheet-report-section" id="tear-sheet-growth" aria-labelledby="tear-sheet-growth-heading">
             <div className="section-heading tear-sheet-section-heading">
-              <div><span>Growth</span><h2 id="tear-sheet-growth-heading">Return paths on comparable scales</h2><p>Each panel uses the same reviewed portfolio intervals; comparison panels appear only after full benchmark alignment.</p></div>
+              <div><span>Growth</span><h2 id="tear-sheet-growth-heading">Return paths on comparable scales</h2><p>{replicaComparisonAvailable ? "Joint, SPY, and the continuous Replica index use the same complete comparison interval." : "Each panel uses the same reviewed portfolio intervals; comparison panels appear only after full benchmark alignment."}</p></div>
             </div>
             <ReportChartBlock eyebrow="Cumulative" title={comparisonAvailable ? "Cumulative returns vs benchmark" : "Cumulative strategy return"}>
-              <CumulativeReturnChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} />
+              <CumulativeReturnChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} replicaPoints={replicaPoints} />
             </ReportChartBlock>
             {interleaveMetrics && metricRailSection}
             <ReportChartBlock eyebrow="Log wealth" title={comparisonAvailable ? "Cumulative returns vs benchmark · log scaled" : "Cumulative strategy return · log scaled"} detail="A true log axis is applied to wealth, not directly to signed return percentages.">
-              <LogWealthChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} />
+              <LogWealthChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} replicaPoints={replicaPoints} />
             </ReportChartBlock>
             {comparisonAvailable && (
-              <ReportChartBlock eyebrow="Matched risk" title="Cumulative returns vs benchmark · volatility matched" detail="The strategy is rescaled to the benchmark's realized volatility before compounding.">
-                <VolatilityMatchedReturnChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={benchmarkLabel} />
+              <ReportChartBlock eyebrow="Matched risk" title="Cumulative returns vs benchmark · volatility matched" detail={replicaComparisonAvailable ? "Choose whether to match the portfolio to SPY or Replica index realized volatility." : "The strategy is rescaled to the benchmark's realized volatility before compounding."}>
+                <VolatilityMatchedReturnChart
+                  points={report.daily_points}
+                  methodology={report.methodology}
+                  strategyLabel={strategyLabel}
+                  benchmarkLabel={benchmarkLabel}
+                  benchmarkTargetLabel={data.benchmark.symbol === "SPY" ? "S&P 500 (SPY)" : data.benchmark.symbol}
+                  replicaPoints={replicaPoints}
+                />
               </ReportChartBlock>
             )}
           </section>

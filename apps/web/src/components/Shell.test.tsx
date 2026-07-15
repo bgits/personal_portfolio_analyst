@@ -4,7 +4,10 @@ import { useState } from "react";
 import type { PageKey } from "../types";
 import { Shell } from "./Shell";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const portfolios = [
   { id: "one", name: "Long-term account", source_label: "test", snapshot_date: "2026-07-14", created_at: "2026-07-14T12:00:00Z", is_demo: false },
@@ -13,6 +16,7 @@ const portfolios = [
 
 test("keeps reference-aligned navigation prominent and contains focus in the mobile dialog", async () => {
   const onPortfolioChange = vi.fn();
+  vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
 
   function Harness() {
     const [page, setPage] = useState<PageKey>("overview");
@@ -40,6 +44,7 @@ test("keeps reference-aligned navigation prominent and contains focus in the mob
   expect(within(desktopNavigation).getAllByRole("button").map((button) => button.textContent)).toEqual([
     "Dashboard",
     "Portfolio",
+    "Factors",
     "Strategy Tear Sheet",
     "Rebalance",
     "Data",
@@ -64,4 +69,30 @@ test("keeps reference-aligned navigation prominent and contains focus in the mob
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.queryByRole("dialog", { name: "Mobile navigation" })).not.toBeInTheDocument();
   await waitFor(() => expect(menuButton).toHaveFocus());
+});
+
+test("returns to the top when navigating between analysis pages", () => {
+  const onPageChange = vi.fn();
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+
+  render(
+    <Shell
+      page="overview"
+      onPageChange={onPageChange}
+      portfolios={portfolios}
+      selectedId="one"
+      onPortfolioChange={vi.fn()}
+      onUpload={vi.fn()}
+      onRefresh={vi.fn()}
+      mobileOpen={false}
+      onMobileOpen={vi.fn()}
+    >
+      <div>Analysis content</div>
+    </Shell>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Factors" }));
+
+  expect(onPageChange).toHaveBeenCalledWith("factors");
+  expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
 });

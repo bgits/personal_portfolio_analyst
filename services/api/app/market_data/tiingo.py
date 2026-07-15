@@ -7,7 +7,7 @@ import httpx
 from portfolio_analyst.types import BenchmarkPricePoint
 
 
-class BenchmarkPriceProvider(Protocol):
+class AdjustedCloseProvider(Protocol):
     provider_name: str
 
     def fetch_adjusted_closes(
@@ -18,14 +18,14 @@ class BenchmarkPriceProvider(Protocol):
     ) -> list[BenchmarkPricePoint]: ...
 
 
-class BenchmarkProviderError(RuntimeError):
+class MarketDataProviderError(RuntimeError):
     def __init__(self, code: str, detail: str) -> None:
         super().__init__(detail)
         self.code = code
         self.detail = detail
 
 
-class TiingoBenchmarkProvider:
+class TiingoAdjustedCloseProvider:
     provider_name = "tiingo"
 
     def __init__(
@@ -50,7 +50,7 @@ class TiingoBenchmarkProvider:
         end_date: date,
     ) -> list[BenchmarkPricePoint]:
         if end_date < start_date:
-            raise ValueError("Benchmark end date must not precede the start date")
+            raise ValueError("Price-history end date must not precede the start date")
         path = f"/tiingo/daily/{quote(symbol, safe='')}/prices"
         request = {
             "method": "GET",
@@ -74,80 +74,80 @@ class TiingoBenchmarkProvider:
             else:
                 response = self._client.request(**request)
         except httpx.TimeoutException as exc:
-            raise BenchmarkProviderError(
+            raise MarketDataProviderError(
                 "provider_timeout",
-                "Tiingo did not respond before the benchmark request timeout.",
+                "Tiingo did not respond before the price-history request timeout.",
             ) from exc
         except httpx.HTTPError as exc:
-            raise BenchmarkProviderError(
+            raise MarketDataProviderError(
                 "provider_transport_failed",
-                "Tiingo benchmark transport failed.",
+                "Tiingo price-history transport failed.",
             ) from exc
 
         if response.status_code in {401, 403}:
-            raise BenchmarkProviderError(
+            raise MarketDataProviderError(
                 "provider_auth_failed",
                 "Tiingo rejected the configured API credentials.",
             )
         if response.status_code == 404:
-            raise BenchmarkProviderError(
-                "benchmark_symbol_not_found",
-                "Tiingo does not provide the configured benchmark symbol.",
+            raise MarketDataProviderError(
+                "market_symbol_not_found",
+                "Tiingo does not provide the requested market symbol.",
             )
         if response.status_code == 429:
-            raise BenchmarkProviderError(
+            raise MarketDataProviderError(
                 "provider_rate_limited",
-                "Tiingo rate-limited the benchmark refresh.",
+                "Tiingo rate-limited the price-history refresh.",
             )
         if response.status_code >= 400:
-            raise BenchmarkProviderError(
+            raise MarketDataProviderError(
                 "provider_http_failed",
-                f"Tiingo benchmark refresh failed with HTTP {response.status_code}.",
+                f"Tiingo price-history refresh failed with HTTP {response.status_code}.",
             )
 
         try:
             payload = response.json()
         except ValueError as exc:
-            raise BenchmarkProviderError(
+            raise MarketDataProviderError(
                 "provider_payload_invalid",
-                "Tiingo returned malformed benchmark JSON.",
+                "Tiingo returned malformed price-history JSON.",
             ) from exc
         return self._parse_prices(payload)
 
     @staticmethod
     def _parse_prices(payload: object) -> list[BenchmarkPricePoint]:
         if not isinstance(payload, list) or not payload:
-            raise BenchmarkProviderError(
+            raise MarketDataProviderError(
                 "provider_payload_empty",
-                "Tiingo returned no benchmark price observations.",
+                "Tiingo returned no adjusted-close observations.",
             )
 
         points: list[BenchmarkPricePoint] = []
         for row in payload:
             if not isinstance(row, dict):
-                raise BenchmarkProviderError(
+                raise MarketDataProviderError(
                     "provider_payload_invalid",
-                    "Tiingo returned an invalid benchmark observation.",
+                    "Tiingo returned an invalid price observation.",
                 )
             raw_date = row.get("date")
             raw_close = row.get("adjClose")
             if not isinstance(raw_date, str) or isinstance(raw_close, bool):
-                raise BenchmarkProviderError(
+                raise MarketDataProviderError(
                     "provider_payload_invalid",
-                    "Tiingo benchmark observations require date and adjClose fields.",
+                    "Tiingo observations require date and adjClose fields.",
                 )
             try:
                 price_date = date.fromisoformat(raw_date[:10])
                 adjusted_close = float(raw_close)
             except (TypeError, ValueError) as exc:
-                raise BenchmarkProviderError(
+                raise MarketDataProviderError(
                     "provider_payload_invalid",
-                    "Tiingo returned an invalid benchmark date or adjusted close.",
+                    "Tiingo returned an invalid price date or adjusted close.",
                 ) from exc
             if not isfinite(adjusted_close) or adjusted_close <= 0:
-                raise BenchmarkProviderError(
+                raise MarketDataProviderError(
                     "provider_payload_invalid",
-                    "Tiingo returned a non-positive benchmark adjusted close.",
+                    "Tiingo returned a non-positive adjusted close.",
                 )
             points.append(
                 BenchmarkPricePoint(
@@ -158,8 +158,15 @@ class TiingoBenchmarkProvider:
 
         points.sort(key=lambda point: point.price_date)
         if len({point.price_date for point in points}) != len(points):
-            raise BenchmarkProviderError(
+            raise MarketDataProviderError(
                 "provider_payload_invalid",
-                "Tiingo returned duplicate benchmark price dates.",
+                "Tiingo returned duplicate price dates.",
             )
         return points
+
+
+# Backward-compatible benchmark names while the provider now serves both benchmark and
+# per-security adjusted-close histories.
+BenchmarkPriceProvider = AdjustedCloseProvider
+BenchmarkProviderError = MarketDataProviderError
+TiingoBenchmarkProvider = TiingoAdjustedCloseProvider

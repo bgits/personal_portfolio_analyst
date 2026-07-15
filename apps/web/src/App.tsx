@@ -1,15 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
-import { fetchDashboard, fetchPortfolios, importFidelityEvidence, previewFidelityCashFlows } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  fetchDashboard,
+  fetchFullRiskMatrix,
+  fetchPortfolios,
+  importFidelityEvidence,
+  previewFidelityCashFlows,
+  refreshSecurityHistory,
+} from "./api";
 import { CapabilityStrip } from "./components/CapabilityStrip";
 import { PositionInspector } from "./components/PositionInspector";
 import { Shell } from "./components/Shell";
 import { UploadDialog } from "./components/UploadDialog";
 import { DataPage } from "./pages/DataPage";
+import { FactorPage } from "./pages/FactorPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PerformancePage } from "./pages/PerformancePage";
 import { RebalancePage } from "./pages/RebalancePage";
 import { RiskPage } from "./pages/RiskPage";
-import type { CashFlowResolution, DashboardData, HoldingMetric, PageKey, PortfolioRecord } from "./types";
+import type {
+  CashFlowResolution,
+  DashboardData,
+  HoldingMetric,
+  PageKey,
+  PortfolioRecord,
+  SecurityHistorySyncResult,
+} from "./types";
 
 export default function App() {
   const [portfolios, setPortfolios] = useState<PortfolioRecord[]>([]);
@@ -22,15 +37,44 @@ export default function App() {
   const [selectedHolding, setSelectedHolding] = useState<HoldingMetric | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loadingError, setLoadingError] = useState<string | null>(null);
+  const [historyRefreshBusy, setHistoryRefreshBusy] = useState(false);
+  const [historyRefreshResult, setHistoryRefreshResult] =
+    useState<SecurityHistorySyncResult | null>(null);
+  const [historyRefreshError, setHistoryRefreshError] = useState<string | null>(null);
+  const dashboardRequest = useRef(0);
+  const selectedIdRef = useRef("");
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
 
   const loadDashboard = useCallback(async (id: string) => {
+    const request = ++dashboardRequest.current;
+    setDashboard(undefined);
     setLoadingError(null);
     try {
-      setDashboard(await fetchDashboard(id));
+      const next = await fetchDashboard(id);
+      if (request === dashboardRequest.current && next.portfolio.id === selectedIdRef.current) {
+        setDashboard(next);
+      }
     } catch (error) {
-      setLoadingError(error instanceof Error ? error.message : "Could not load portfolio");
+      if (request === dashboardRequest.current) {
+        setLoadingError(error instanceof Error ? error.message : "Could not load portfolio");
+      }
     }
   }, []);
+
+  const acceptDashboard = useCallback((next: DashboardData) => {
+    if (next.portfolio.id === selectedIdRef.current) setDashboard(next);
+  }, []);
+
+  function handlePortfolioChange(id: string) {
+    dashboardRequest.current += 1;
+    selectedIdRef.current = id;
+    setDashboard(undefined);
+    setSelectedHolding(null);
+    setSelectedId(id);
+  }
 
   useEffect(() => {
     void fetchPortfolios()
@@ -42,8 +86,28 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    setHistoryRefreshResult(null);
+    setHistoryRefreshError(null);
     if (selectedId) void loadDashboard(selectedId);
   }, [loadDashboard, selectedId]);
+
+  async function handleHistoryRefresh() {
+    if (!selectedId || historyRefreshBusy) return;
+    setHistoryRefreshBusy(true);
+    setHistoryRefreshResult(null);
+    setHistoryRefreshError(null);
+    try {
+      const result = await refreshSecurityHistory(selectedId);
+      setHistoryRefreshResult(result);
+      await loadDashboard(selectedId);
+    } catch (error) {
+      setHistoryRefreshError(
+        error instanceof Error ? error.message : "Could not refresh security history",
+      );
+    } finally {
+      setHistoryRefreshBusy(false);
+    }
+  }
 
   async function handleImport(
     name: string,
@@ -63,6 +127,8 @@ export default function App() {
         cashFlowResolutions,
       );
       const items = await fetchPortfolios();
+      dashboardRequest.current += 1;
+      selectedIdRef.current = imported.portfolio.id;
       setPortfolios(items);
       setSelectedId(imported.portfolio.id);
       setDashboard(imported);
@@ -81,7 +147,7 @@ export default function App() {
       onPageChange={setPage}
       portfolios={portfolios}
       selectedId={selectedId}
-      onPortfolioChange={setSelectedId}
+      onPortfolioChange={handlePortfolioChange}
       onUpload={() => setUploadOpen(true)}
       onRefresh={() => selectedId && loadDashboard(selectedId)}
       mobileOpen={mobileOpen}
@@ -93,14 +159,25 @@ export default function App() {
         <>
           {page !== "performance" && page !== "overview" && <CapabilityStrip capabilities={dashboard.capabilities} />}
           {page === "overview" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} />}
-          {page === "risk" && <RiskPage data={dashboard} />}
+          {page === "risk" && (
+            <RiskPage
+              data={dashboard}
+              onSelect={setSelectedHolding}
+              onRefreshHistory={handleHistoryRefresh}
+              onLoadFullRiskMatrix={() => fetchFullRiskMatrix(dashboard.portfolio.id)}
+              historyRefreshBusy={historyRefreshBusy}
+              historyRefreshResult={historyRefreshResult}
+              historyRefreshError={historyRefreshError}
+            />
+          )}
+          {page === "factors" && <FactorPage data={dashboard} onData={acceptDashboard} />}
           {page === "rebalance" && <RebalancePage data={dashboard} />}
           {page === "performance" && <PerformancePage data={dashboard} onUpload={() => setUploadOpen(true)} />}
           {page === "data" && <DataPage data={dashboard} />}
         </>
       )}
       <UploadDialog open={uploadOpen} busy={uploadBusy} error={uploadError} onClose={() => setUploadOpen(false)} onPreviewCashFlows={previewFidelityCashFlows} onImport={handleImport} />
-      <PositionInspector holding={selectedHolding} onClose={() => setSelectedHolding(null)} />
+      <PositionInspector holding={selectedHolding} onClose={() => setSelectedHolding(null)} risk={dashboard?.risk} />
     </Shell>
   );
 }

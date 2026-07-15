@@ -1,13 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Activity, BarChart3, GripVertical, Plus, Search, ShieldCheck, TrendingDown, TrendingUp, X } from "lucide-react";
-import { formatTearSheetValue } from "../../lib/format";
+import { formatTearSheetValue, shortDate } from "../../lib/format";
 import {
   isCoreDecisionMetric,
   orderTearSheetMetrics,
   tearSheetStatusLabel,
 } from "../../lib/tearSheet";
-import type { TearSheetMetric } from "../../types";
+import type { PassiveReplicaAnalysis, TearSheetMetric } from "../../types";
 
 const KEY_STAT_PRESENTATION: Record<string, { label: string; detail: string }> = {
   active_return: {
@@ -233,6 +233,8 @@ export function PerformanceMetricCatalog({
   variant = "catalog",
   selectedMetricKeys,
   onSelectedMetricKeysChange,
+  passiveMetrics = [],
+  passiveScope,
 }: {
   metrics: TearSheetMetric[];
   benchmarkMetrics: TearSheetMetric[];
@@ -244,6 +246,8 @@ export function PerformanceMetricCatalog({
   variant?: "catalog" | "rail";
   selectedMetricKeys?: string[];
   onSelectedMetricKeysChange?: (keys: string[]) => void;
+  passiveMetrics?: TearSheetMetric[];
+  passiveScope?: string;
 }) {
   const searchInputId = useId();
   const searchHelpId = useId();
@@ -329,6 +333,8 @@ export function PerformanceMetricCatalog({
     return <div className="section-empty">Detailed performance metrics are unavailable.</div>;
   }
   const benchmarkByKey = new Map(benchmarkMetrics.map((metric) => [metric.key, metric]));
+  const passiveByKey = new Map(passiveMetrics.map((metric) => [metric.key, metric]));
+  const hasPassive = passiveMetrics.length > 0;
   // benchmark_return is retained in the analytics contract for compatibility, but
   // benchmark cumulative_return already supplies the like-for-like comparison value.
   const displayedMetrics = orderTearSheetMetrics(metrics.filter(
@@ -638,11 +644,14 @@ export function PerformanceMetricCatalog({
       const core = isCoreDecisionMetric(metric.key);
       const displayedMetric = gateRelativeMetric(metric, comparisonAvailable);
       const pairedMetric = comparisonAvailable ? benchmarkByKey.get(metric.key) : undefined;
+      const passiveMetric = hasPassive ? passiveByKey.get(metric.key) : undefined;
       const relationResult = comparisonAvailable && isRelativeResultMetric(metric);
       const sharedAssumption = comparisonAvailable && SHARED_ASSUMPTION_KEYS.has(metric.key);
-      const unavailable = relationResult || sharedAssumption || !comparisonAvailable
+      const unavailable = ((relationResult || sharedAssumption) && !hasPassive) || !comparisonAvailable
         ? displayedMetric.status !== "available"
-        : displayedMetric.status !== "available" && (!pairedMetric || pairedMetric.status !== "available");
+        : displayedMetric.status !== "available"
+          && (!pairedMetric || pairedMetric.status !== "available")
+          && (!passiveMetric || passiveMetric.status !== "available");
       const classNames = [
         "metric-comparison-row",
         core ? "metric-comparison-row--core" : "",
@@ -679,7 +688,7 @@ export function PerformanceMetricCatalog({
           </th>
           {!comparisonAvailable ? (
             <td data-label={strategyLabel}><MetricValue metric={displayedMetric} /></td>
-          ) : relationResult || sharedAssumption ? (
+          ) : (relationResult || sharedAssumption) && !hasPassive ? (
             <td
               className="metric-comparison-context-value"
               colSpan={2}
@@ -693,6 +702,7 @@ export function PerformanceMetricCatalog({
           ) : (
             <>
               <td data-label={benchmarkLabel}><MetricValue metric={pairedMetric} /></td>
+              {hasPassive && <td data-label="Passive replica"><MetricValue metric={passiveMetric} /></td>}
               <td data-label={strategyLabel}><MetricValue metric={displayedMetric} /></td>
             </>
           )}
@@ -715,19 +725,19 @@ export function PerformanceMetricCatalog({
         tabIndex={variant === "rail" ? undefined : 0}
         aria-label={variant === "rail" ? undefined : `Scrollable ${ariaLabel.toLowerCase()}`}
       >
-        <table ref={variant === "rail" ? metricTableRef : undefined} className={variant === "rail" ? `metric-comparison-table metric-comparison-table--rail${comparisonAvailable ? "" : " metric-comparison-table--strategy-only"}${draggedRowMetricKey ? " metric-comparison-table--row-dragging" : ""}` : "metric-comparison-table"} aria-label={ariaLabel}>
+        <table ref={variant === "rail" ? metricTableRef : undefined} className={variant === "rail" ? `metric-comparison-table metric-comparison-table--rail${comparisonAvailable ? "" : " metric-comparison-table--strategy-only"}${hasPassive ? " metric-comparison-table--four-column" : ""}${draggedRowMetricKey ? " metric-comparison-table--row-dragging" : ""}` : `metric-comparison-table${hasPassive ? " metric-comparison-table--four-column" : ""}`} aria-label={ariaLabel}>
           <caption className="sr-only">{caption}</caption>
-          <colgroup>{comparisonAvailable ? <><col /><col /><col /></> : <><col /><col /></>}</colgroup>
+          <colgroup>{comparisonAvailable ? <><col /><col />{hasPassive && <col />}<col /></> : <><col /><col /></>}</colgroup>
           <thead>
-            <tr><th scope="col">Metric</th>{comparisonAvailable && <th scope="col">Benchmark</th>}<th scope="col">Strategy</th></tr>
-            <tr className="metric-comparison-labels"><th aria-hidden="true" />{comparisonAvailable && <th scope="col">{benchmarkLabel}</th>}<th scope="col">{strategyLabel}</th></tr>
+            <tr><th scope="col">Metric</th>{comparisonAvailable && <th scope="col">Benchmark</th>}{hasPassive && <th scope="col">Passive comparison</th>}<th scope="col">Strategy</th></tr>
+            <tr className="metric-comparison-labels"><th aria-hidden="true" />{comparisonAvailable && <th scope="col">{benchmarkLabel}</th>}{hasPassive && <th scope="col">Passive replica</th>}<th scope="col">{strategyLabel}</th></tr>
           </thead>
           <tbody className={core ? "metric-comparison-group metric-comparison-group--core" : "metric-comparison-group"}>
             {metricRows(items, reorderRows)}
           </tbody>
           {supportingItems.length > 0 && (
             <tbody className="metric-comparison-group metric-comparison-group--supporting">
-              <tr className="metric-comparison-group-heading"><th colSpan={comparisonAvailable ? 3 : 2} scope="rowgroup">Supporting diagnostics</th></tr>
+              <tr className="metric-comparison-group-heading"><th colSpan={comparisonAvailable ? (hasPassive ? 4 : 3) : 2} scope="rowgroup">Supporting diagnostics</th></tr>
               {metricRows(supportingItems)}
             </tbody>
           )}
@@ -744,11 +754,13 @@ export function PerformanceMetricCatalog({
     const overlayMetric = rowDragOverlay ? displayedMetricByKey.get(rowDragOverlay.key) : undefined;
     const displayedOverlayMetric = overlayMetric ? gateRelativeMetric(overlayMetric, comparisonAvailable) : undefined;
     const overlayPairedMetric = overlayMetric && comparisonAvailable ? benchmarkByKey.get(overlayMetric.key) : undefined;
+    const overlayPassiveMetric = overlayMetric && hasPassive ? passiveByKey.get(overlayMetric.key) : undefined;
     const overlayIsRelativeResult = Boolean(overlayMetric && comparisonAvailable && isRelativeResultMetric(overlayMetric));
     const overlayIsSharedAssumption = Boolean(overlayMetric && comparisonAvailable && SHARED_ASSUMPTION_KEYS.has(overlayMetric.key));
     return (
       <>
       <div className="performance-metric-rail">
+        {hasPassive && passiveScope && <p className="full-metric-comparison__scope">{passiveScope}</p>}
         {comparisonAvailable ? (
           <p className="metric-priority-note">Core decision metrics lead; every supported diagnostic follows in the same benchmark-to-strategy view.</p>
         ) : (
@@ -882,7 +894,9 @@ export function PerformanceMetricCatalog({
           activeSelectedKeys.length ? filteredMetrics : coreMetrics,
           true,
           comparisonAvailable
-            ? `All performance metrics comparing ${benchmarkLabel} and ${strategyLabel}`
+            ? hasPassive
+              ? `Full-period key performance metrics comparing ${benchmarkLabel}, passive replica, and ${strategyLabel}`
+              : `All performance metrics comparing ${benchmarkLabel} and ${strategyLabel}`
             : `All strategy performance metrics for ${strategyLabel}`,
           activeSelectedKeys.length
             ? "Selected performance metrics shown in the order set by the pinned metric chips."
@@ -896,7 +910,7 @@ export function PerformanceMetricCatalog({
       {rowDragOverlay && overlayMetric && displayedOverlayMetric && createPortal(
         <div
           aria-hidden="true"
-          className={`metric-row-drag-overlay${comparisonAvailable ? "" : " metric-row-drag-overlay--strategy-only"}`}
+          className={`metric-row-drag-overlay${comparisonAvailable ? "" : " metric-row-drag-overlay--strategy-only"}${hasPassive ? " metric-row-drag-overlay--four-column" : ""}`}
           data-testid="metric-row-drag-overlay"
           ref={rowDragOverlayRef}
           style={{
@@ -913,7 +927,7 @@ export function PerformanceMetricCatalog({
             </div>
             {!comparisonAvailable ? (
               <div className="metric-row-drag-value"><MetricValue metric={displayedOverlayMetric} /></div>
-            ) : overlayIsRelativeResult || overlayIsSharedAssumption ? (
+            ) : (overlayIsRelativeResult || overlayIsSharedAssumption) && !hasPassive ? (
               <div className="metric-row-drag-value metric-row-drag-value--context">
                 <small>{overlayIsRelativeResult ? `Strategy vs ${benchmarkLabel}` : "Shared assumption"}</small>
                 <MetricValue metric={displayedOverlayMetric} />
@@ -921,6 +935,7 @@ export function PerformanceMetricCatalog({
             ) : (
               <>
                 <div className="metric-row-drag-value"><small>{benchmarkLabel}</small><MetricValue metric={overlayPairedMetric} /></div>
+                {hasPassive && <div className="metric-row-drag-value"><small>Passive replica</small><MetricValue metric={overlayPassiveMetric} /></div>}
                 <div className="metric-row-drag-value"><small>{strategyLabel}</small><MetricValue metric={displayedOverlayMetric} /></div>
               </>
             )}
@@ -934,11 +949,14 @@ export function PerformanceMetricCatalog({
 
   return (
     <>
+      {hasPassive && passiveScope && <p className="full-metric-comparison__scope">{passiveScope}</p>}
       {showCore && <p className="metric-priority-note">Start with relative edge, then compare risk-adjusted efficiency, drawdown, volatility, consistency, and benchmark sensitivity.</p>}
       {showCore && coreMetrics.length > 0 && metricTable(
         coreMetrics,
         true,
-        `Key performance metrics comparing ${benchmarkLabel} and ${strategyLabel}`,
+        hasPassive
+          ? `Full-period key performance metrics comparing ${benchmarkLabel}, passive replica, and ${strategyLabel}`
+          : `Key performance metrics comparing ${benchmarkLabel} and ${strategyLabel}`,
         "Core performance metrics ordered by their relevance to deciding whether active management beat the passive benchmark.",
       )}
       {supportingMetrics.length > 0 && (
@@ -947,11 +965,62 @@ export function PerformanceMetricCatalog({
           {metricTable(
             supportingMetrics,
             false,
-            `Supporting performance diagnostics comparing ${benchmarkLabel} and ${strategyLabel}`,
+            hasPassive
+              ? `Supporting performance diagnostics comparing ${benchmarkLabel}, passive replica, and ${strategyLabel}`
+              : `Supporting performance diagnostics comparing ${benchmarkLabel} and ${strategyLabel}`,
             "Supporting risk, relationship, distribution, period-behavior, assumption, and unavailable metrics.",
           )}
         </details>
       )}
     </>
+  );
+}
+
+export function PassiveReplicaMetricComparison({
+  replica,
+  strategyLabel,
+  benchmarkLabel,
+}: {
+  replica: PassiveReplicaAnalysis;
+  strategyLabel: string;
+  benchmarkLabel: string;
+}) {
+  if (!replica.available || replica.comparison_metrics.length === 0) return null;
+  const interval = replica.holdout_start_date && replica.holdout_end_date
+    ? `${shortDate(replica.holdout_start_date)} – ${shortDate(replica.holdout_end_date)}`
+    : "Held-out interval";
+
+  return (
+    <section className="passive-key-statistics" aria-labelledby="passive-key-statistics-heading">
+      <div className="passive-key-statistics__heading">
+        <span>Second benchmark</span>
+        <h4 id="passive-key-statistics-heading">Held-out passive comparison</h4>
+        <p>{interval} · {replica.holdout_observations} observations</p>
+      </div>
+      <div className="metric-comparison-scroll" tabIndex={0} aria-label="Scrollable held-out passive benchmark comparison">
+        <table
+          className="metric-comparison-table metric-comparison-table--four-column"
+          aria-label={`Held-out key statistics comparing ${benchmarkLabel}, passive replica, and ${strategyLabel}`}
+        >
+          <caption className="sr-only">All three series use the same observations after the passive-replica weights were frozen.</caption>
+          <colgroup><col /><col /><col /><col /></colgroup>
+          <thead>
+            <tr><th scope="col">Metric</th><th scope="col">Benchmark</th><th scope="col">Second benchmark</th><th scope="col">Strategy</th></tr>
+            <tr className="metric-comparison-labels"><th aria-hidden="true" /><th scope="col">{benchmarkLabel}</th><th scope="col">Passive replica</th><th scope="col">{strategyLabel}</th></tr>
+          </thead>
+          <tbody>
+            {replica.comparison_metrics.map((metric) => (
+              <tr className="metric-comparison-row" key={metric.key}>
+                <th scope="row" title={metric.detail}>{metric.label}<span>{metric.detail}</span></th>
+                <td>{metric.benchmark_value === null ? <span className="metric-comparison-empty">—</span> : <strong>{formatTearSheetValue(metric.benchmark_value, metric.format)}</strong>}</td>
+                <td>{metric.replica_value === null ? <span className="metric-comparison-empty">—</span> : <strong>{formatTearSheetValue(metric.replica_value, metric.format)}</strong>}</td>
+                <td>{metric.portfolio_value === null ? <span className="metric-comparison-empty">—</span> : <strong>{formatTearSheetValue(metric.portfolio_value, metric.format)}</strong>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="passive-key-statistics__note">Identical held-out dates only. These values are intentionally separate from the full-period statistics above.</p>
+    </section>
   );
 }

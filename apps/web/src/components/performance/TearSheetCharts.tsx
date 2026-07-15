@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -24,6 +24,7 @@ import type {
   TearSheetDailyPoint,
   TearSheetDrawdown,
   TearSheetHistogramBin,
+  PassiveReplicaPoint,
 } from "../../types";
 
 const STRATEGY = chartTheme.strategy;
@@ -95,25 +96,29 @@ export function CumulativeReturnChart({
   methodology,
   strategyLabel,
   benchmarkLabel,
+  replicaPoints,
 }: {
   points: TearSheetDailyPoint[];
   methodology: string;
   strategyLabel: string;
   benchmarkLabel?: string;
+  replicaPoints?: PassiveReplicaPoint[];
 }) {
   if (!points.length) return <EmptyChart message="Cumulative return history is unavailable." />;
+  const replicaByDate = new Map(replicaPoints?.map((point) => [point.observation_date, point]));
   const rows = points.map((point) => ({
     date: dateValue(point.valuation_date),
     strategy: point.cumulative_return,
     benchmark: point.benchmark_cumulative_return,
+    replica: replicaByDate.get(point.valuation_date)?.replica_cumulative_return ?? null,
   }));
   const start = rows[0].date;
   const end = rows.at(-1)?.date ?? start;
   const latest = rows.at(-1);
   const hasBenchmark = Boolean(benchmarkLabel && rows.some((row) => row.benchmark != null));
-  const description = hasBenchmark && latest?.benchmark != null
-    ? `${strategyLabel} ended at ${signedPercent.format(latest.strategy)} and ${benchmarkLabel} ended at ${signedPercent.format(latest.benchmark)} from ${shortDate(points[0].valuation_date)} through ${shortDate(points.at(-1)?.valuation_date ?? points[0].valuation_date)}.`
-    : `${strategyLabel} cumulative return ended at ${signedPercent.format(latest?.strategy ?? 0)}.`;
+  const hasReplica = rows.some((row) => row.replica != null);
+  const latestReplica = [...rows].reverse().find((row) => row.replica != null)?.replica;
+  const description = `${strategyLabel} ended at ${signedPercent.format(latest?.strategy ?? 0)}${hasBenchmark && latest?.benchmark != null ? `, ${benchmarkLabel} ended at ${signedPercent.format(latest.benchmark)}` : ""}${hasReplica && latestReplica != null ? `, and Replica index ended at ${signedPercent.format(latestReplica)}` : ""} from ${shortDate(points[0].valuation_date)} through ${shortDate(points.at(-1)?.valuation_date ?? points[0].valuation_date)}.`;
 
   return (
     <ChartFigure id="cumulative-return-chart" title="Cumulative returns" description={description} disclosure={methodology}>
@@ -124,8 +129,9 @@ export function CumulativeReturnChart({
           <YAxis tickFormatter={(value) => percent.format(Number(value))} axisLine={false} tickLine={false} width={54} />
           <Tooltip labelFormatter={(value) => exactChartDate(Number(value))} formatter={(value, name) => [percent.format(Number(value)), String(name)]} />
           <ReferenceLine y={0} stroke={ZERO} strokeDasharray="4 4" />
-          {hasBenchmark && <ComparisonLegend />}
+          {(hasBenchmark || hasReplica) && <ComparisonLegend />}
           {hasBenchmark && <Line type="linear" dataKey="benchmark" name={benchmarkLabel} stroke={BENCHMARK} strokeWidth={2} strokeDasharray="7 4" dot={false} />}
+          {hasReplica && <Line type="linear" dataKey="replica" name="Replica index" stroke={CLAY} strokeWidth={2.2} dot={false} />}
           <Line type="linear" dataKey="strategy" name={strategyLabel} stroke={STRATEGY} strokeWidth={2.6} dot={false} />
         </LineChart>
       </ResponsiveContainer>
@@ -138,24 +144,31 @@ export function LogWealthChart({
   methodology,
   strategyLabel,
   benchmarkLabel,
+  replicaPoints,
 }: {
   points: TearSheetDailyPoint[];
   methodology: string;
   strategyLabel: string;
   benchmarkLabel?: string;
+  replicaPoints?: PassiveReplicaPoint[];
 }) {
   if (!points.length) return <EmptyChart message="Log wealth history is unavailable." />;
+  const replicaByDate = new Map(replicaPoints?.map((point) => [point.observation_date, point]));
   const rows = points.map((point) => ({
     date: dateValue(point.valuation_date),
     strategy: 1 + point.cumulative_return,
     benchmark: point.benchmark_cumulative_return == null ? null : 1 + point.benchmark_cumulative_return,
+    replica: replicaByDate.has(point.valuation_date)
+      ? 1 + (replicaByDate.get(point.valuation_date)?.replica_cumulative_return ?? 0)
+      : null,
   }));
   const start = rows[0].date;
   const end = rows.at(-1)?.date ?? start;
   const hasBenchmark = Boolean(benchmarkLabel && rows.some((row) => row.benchmark != null));
+  const hasReplica = rows.some((row) => row.replica != null);
 
   return (
-    <ChartFigure id="log-wealth-chart" title="Cumulative log wealth" description="Growth of one unit of capital on a true logarithmic wealth scale." disclosure={`${methodology} The logarithmic axis is applied to wealth, equal to one plus cumulative return.`}>
+    <ChartFigure id="log-wealth-chart" title="Cumulative log wealth" description={`Growth of one unit of capital on a true logarithmic wealth scale${hasReplica ? ", including the continuous Replica index path" : ""}.`} disclosure={`${methodology} The logarithmic axis is applied to wealth, equal to one plus cumulative return.`}>
       <ResponsiveContainer width="100%" height={290}>
         <LineChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -163,8 +176,9 @@ export function LogWealthChart({
           <YAxis scale="log" domain={["auto", "auto"]} tickFormatter={(value) => percent.format(Number(value) - 1)} axisLine={false} tickLine={false} width={54} />
           <Tooltip labelFormatter={(value) => exactChartDate(Number(value))} formatter={(value, name) => [percent.format(Number(value) - 1), String(name)]} />
           <ReferenceLine y={1} stroke={ZERO} strokeDasharray="4 4" />
-          {hasBenchmark && <ComparisonLegend />}
+          {(hasBenchmark || hasReplica) && <ComparisonLegend />}
           {hasBenchmark && <Line type="linear" dataKey="benchmark" name={benchmarkLabel} stroke={BENCHMARK} strokeWidth={2} strokeDasharray="7 4" dot={false} />}
+          {hasReplica && <Line type="linear" dataKey="replica" name="Replica index" stroke={CLAY} strokeWidth={2.2} dot={false} />}
           <Line type="linear" dataKey="strategy" name={strategyLabel} stroke={STRATEGY} strokeWidth={2.4} dot={false} />
         </LineChart>
       </ResponsiveContainer>
@@ -177,38 +191,65 @@ export function VolatilityMatchedReturnChart({
   methodology,
   strategyLabel,
   benchmarkLabel,
+  benchmarkTargetLabel,
+  replicaPoints,
 }: {
   points: TearSheetDailyPoint[];
   methodology: string;
   strategyLabel: string;
   benchmarkLabel: string;
+  benchmarkTargetLabel: string;
+  replicaPoints?: PassiveReplicaPoint[];
 }) {
+  const [reference, setReference] = useState<"benchmark" | "replica">("benchmark");
+  const replicaByDate = new Map(replicaPoints?.map((point) => [point.observation_date, point]));
+  const replicaReferenceAvailable = Boolean(replicaPoints?.some(
+    (point) => point.portfolio_volatility_matched_to_replica_cumulative_return != null,
+  ));
+  const selectedReference = reference === "replica" && replicaReferenceAvailable ? "replica" : "benchmark";
   const rows = points.map((point) => ({
     date: dateValue(point.valuation_date),
-    strategy: point.volatility_matched_cumulative_return,
+    strategy: selectedReference === "replica"
+      ? replicaByDate.get(point.valuation_date)?.portfolio_volatility_matched_to_replica_cumulative_return ?? null
+      : point.volatility_matched_cumulative_return,
     benchmark: point.benchmark_cumulative_return,
+    replica: replicaByDate.get(point.valuation_date)?.replica_cumulative_return ?? null,
   }));
   if (!rows.some((row) => row.strategy != null && row.benchmark != null)) {
     return <EmptyChart message="Volatility-matched comparison requires a completely aligned benchmark and sufficient non-zero volatility." />;
   }
   const start = rows[0].date;
   const end = rows.at(-1)?.date ?? start;
+  const selectedReferenceLabel = selectedReference === "replica" ? "Replica index" : benchmarkLabel;
+  const selectedReferenceShortLabel = selectedReference === "replica" ? "Replica index" : benchmarkTargetLabel;
 
   return (
-    <ChartFigure id="volatility-matched-chart" title="Volatility-matched cumulative returns" description={`${strategyLabel} returns scaled to ${benchmarkLabel} realized volatility and compounded beside the unchanged benchmark.`} disclosure={`${methodology} Strategy return intervals are scaled to the benchmark's realized sample volatility before compounding.`}>
-      <ResponsiveContainer width="100%" height={290}>
-        <LineChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
-          <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="date" type="number" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={(value) => timeTick(Number(value), start, end)} minTickGap={44} axisLine={false} tickLine={false} />
-          <YAxis tickFormatter={(value) => percent.format(Number(value))} axisLine={false} tickLine={false} width={54} />
-          <Tooltip labelFormatter={(value) => exactChartDate(Number(value))} formatter={(value, name) => [percent.format(Number(value)), String(name)]} />
-          <ReferenceLine y={0} stroke={ZERO} strokeDasharray="4 4" />
-          <ComparisonLegend />
-          <Line type="linear" dataKey="benchmark" name={benchmarkLabel} stroke={BENCHMARK} strokeWidth={2} strokeDasharray="7 4" dot={false} />
-          <Line type="linear" dataKey="strategy" name={`${strategyLabel} · volatility matched`} stroke={STRATEGY} strokeWidth={2.4} dot={false} />
-        </LineChart>
-      </ResponsiveContainer>
-    </ChartFigure>
+    <>
+      {replicaReferenceAvailable && (
+        <div className="volatility-reference-control">
+          <span>Match portfolio volatility to</span>
+          <div role="group" aria-label="Volatility match reference">
+            <button type="button" aria-pressed={selectedReference === "benchmark"} onClick={() => setReference("benchmark")}>{benchmarkTargetLabel}</button>
+            <button type="button" aria-pressed={selectedReference === "replica"} onClick={() => setReference("replica")}>Replica index</button>
+          </div>
+        </div>
+      )}
+      <ChartFigure id="volatility-matched-chart" title="Volatility-matched cumulative returns" description={`${strategyLabel} returns scaled to ${selectedReferenceLabel} realized volatility and compounded beside unchanged ${benchmarkLabel} and Replica index paths.`} disclosure={`${methodology} Portfolio return intervals are scaled to ${selectedReferenceShortLabel} realized sample volatility before compounding; both reference paths remain unchanged.`}>
+        <ResponsiveContainer width="100%" height={290}>
+          <LineChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
+            <CartesianGrid vertical={false} stroke={GRID} />
+            <XAxis dataKey="date" type="number" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={(value) => timeTick(Number(value), start, end)} minTickGap={44} axisLine={false} tickLine={false} />
+            <YAxis tickFormatter={(value) => percent.format(Number(value))} axisLine={false} tickLine={false} width={54} />
+            <Tooltip labelFormatter={(value) => exactChartDate(Number(value))} formatter={(value, name) => [percent.format(Number(value)), String(name)]} />
+            <ReferenceLine y={0} stroke={ZERO} strokeDasharray="4 4" />
+            <ComparisonLegend />
+            <Line type="linear" dataKey="benchmark" name={benchmarkLabel} stroke={BENCHMARK} strokeWidth={2} strokeDasharray="7 4" dot={false} />
+            {replicaReferenceAvailable && <Line type="linear" dataKey="replica" name="Replica index" stroke={CLAY} strokeWidth={2.2} dot={false} />}
+            <Line type="linear" dataKey="strategy" name={`${strategyLabel} · matched to ${selectedReferenceShortLabel}`} stroke={STRATEGY} strokeWidth={2.4} dot={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </ChartFigure>
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import { CheckCircle2, CircleAlert, Download, ShieldCheck } from "lucide-react";
 import { holdingsExportUrl } from "../api";
-import { shortDate } from "../lib/format";
+import { percent, shortDate } from "../lib/format";
 import type { DashboardData } from "../types";
 
 export function DataPage({ data }: { data: DashboardData }) {
@@ -26,6 +26,10 @@ export function DataPage({ data }: { data: DashboardData }) {
             <div><dt>Snapshot</dt><dd>{shortDate(data.portfolio.snapshot_date)}</dd></div>
             <div><dt>Generated</dt><dd>{new Date(data.generated_at).toLocaleString()}</dd></div>
             <div><dt>Risk model</dt><dd>{data.risk.model}</dd></div>
+            <div><dt>Risk evidence</dt><dd>{data.risk.evidence.status === "historical_adjusted_returns" ? "Historical adjusted returns" : data.risk.evidence.status === "assumption_based_proxy" ? "Assumption-based proxy" : "Unavailable"}{data.risk.evidence.confidence ? ` · ${data.risk.evidence.confidence} confidence` : ""}</dd></div>
+            <div><dt>Security return history</dt><dd>{data.risk.evidence.security_return_observations.toLocaleString()} observations</dd></div>
+            <div><dt>Risk matrix display</dt><dd>{data.risk.matrix ? `Top ${data.risk.matrix.default_display_asset_count} of ${data.risk.matrix.total_modeled_assets} modeled assets · ${percent.format(data.risk.matrix.default_displayed_modeled_value_share)} of modeled capital represented` : "Unavailable"}</dd></div>
+            <div><dt>Snapshot stresses</dt><dd>{data.risk.stress_scenarios.length} deterministic scenarios</dd></div>
             <div><dt>Daily returns</dt><dd>{data.daily_returns.available ? data.daily_returns.methodology : "Not attached"}</dd></div>
             {data.daily_returns.available && <div><dt>Daily coverage</dt><dd>{data.daily_returns.start_date} to {data.daily_returns.end_date}</dd></div>}
             <div><dt>Benchmark</dt><dd>{data.benchmark.available ? `${data.benchmark.name} (${data.benchmark.symbol}) · ${data.benchmark.provider}` : "Not aligned"}</dd></div>
@@ -45,7 +49,7 @@ export function DataPage({ data }: { data: DashboardData }) {
       </section>
       <section className="methodology-footer">
         <strong>Methodology boundary</strong>
-        <p>Risk is modeled from type-level volatility priors and regularized correlations. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a Tiingo adjusted-close ETF total-return proxy and does not change portfolio evidence status. Sharpe-family, alpha, and Treynor metrics use a fixed 4% annual effective risk-free assumption, not sourced market data. Maximum-Sharpe optimization, verified TWR, tax-lot optimization, and trade execution are outside V1.</p>
+        <p>Risk uses up to five calendar years of cached Tiingo adjusted closes when at least two non-cash assets pass exact shared-calendar gates. It calculates simple daily returns, estimates Ledoit-Wolf covariance, annualizes by 252 return periods, and derives correlation from that same matrix. Ineligible assets are excluded and disclosed; if the historical gate fails, the complete type-level proxy model is shown instead. Security returns are not broker-verified account returns. Snapshot shocks remain deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a separate Tiingo adjusted-close ETF total-return proxy and does not change portfolio evidence status.</p>
       </section>
     </div>
   );

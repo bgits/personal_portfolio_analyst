@@ -20,6 +20,11 @@ the result without overstating the evidence.
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
 - Consumer-investor reskin plan: `docs/exec-plans/active/consumer-investor-reskin.md`
+- Style-factor exposure and guardrail plan: `docs/exec-plans/active/factor-exposure-rebalance.md`
+- Automated factor-evidence plan: `docs/exec-plans/active/factor-automation.md`
+- Tiered public-source factor plan: `docs/exec-plans/active/tiered-factor-evidence.md`
+- Scoped factor-guardrail plan: `docs/exec-plans/active/scoped-factor-guardrails.md`
+- Historical passive-replica plan: `docs/exec-plans/active/passive-factor-replica.md`
 - Codex-led Fidelity import plan: `docs/exec-plans/active/codex-fidelity-import.md`
 - Current quality assessment: `docs/QUALITY_SCORE.md`
 - Harness-engineering mapping: `docs/references/harness-engineering.md`
@@ -62,6 +67,9 @@ commands. If a command is missing, add it to the harness.
 - Never collect brokerage passwords, MFA codes, or execute trades.
 - Raw uploads are parsed in memory and are not persisted by default.
 - Sample data must be synthetic and visibly labeled as illustrative.
+- Exclude infrastructure and implementation jargon from UI and presentation layers. Use
+  plain language that helps investors make decisions; retain precise financial-modeling
+  terminology when it is necessary for analytical accuracy and transparency.
 
 ## Change discipline
 
