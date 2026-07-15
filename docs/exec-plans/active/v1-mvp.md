@@ -42,6 +42,9 @@ strategy-only report with isolated relative metrics.
   `proxy_covariance_v1` assumptions.
 - [x] Expose the exact proxy correlation and covariance inputs through the accessible,
   evidence-labeled Risk matrix defined in [`risk-matrix.md`](risk-matrix.md).
+- [x] Upgrade eligible portfolios to the governed five-year Tiingo adjusted-return
+  Ledoit-Wolf model defined in [`historical-security-risk.md`](historical-security-risk.md),
+  retaining the explicit proxy fallback when common-history gates fail.
 - [x] Implement upload-first API and capability projection.
 - [x] Implement responsive summary-to-detail dashboard and print mode.
 - [x] Add unit, integration, frontend, documentation, and architecture checks.
@@ -176,6 +179,13 @@ strategy-only report with isolated relative metrics.
   frontend tests; browser validation at 1440 px, 390 px, and print media covered internal
   scrolling, exact correlation/covariance values, the view switch, arrow-key inspection,
   zero document overflow, and a clean console.
+- 2026-07-14: Completed `historical-security-risk.md`. Eligible non-cash assets now use up
+  to five calendar years of cached Tiingo adjusted closes, exact shared-date simple returns,
+  Ledoit-Wolf covariance, and 252-period annualization across Risk and every optimizer. The
+  complete proxy model remains the labeled fallback. `make check` passed with 81 Python and
+  25 frontend tests; live refresh correctly stopped on a provider rate limit and deferred
+  the remaining requests without hiding the proxy state. The final harness passed with 81
+  Python and 26 frontend tests.
 - 2026-07-14: Completed the atomic paired analytics contract and report rails. `make check`
   passed with 68 Python and 16 frontend tests; synthetic browser checks at 1440 px and 390 px
   plus print-media inspection passed with no document overflow or console diagnostics.
@@ -195,5 +205,7 @@ make dev
 - The five referenced Joint WROS Excel workbooks and validation-report image
 - A sourced risk-free series and separately governed factor-return source
 - Market-data licensing review before any public hosting or redistribution
+- Available Tiingo request quota to populate the newly implemented per-security cache for
+  the current local portfolio
 - A provider-calculated return for the identical account and period before any
   provider-verified label is used; Balance-chart growth is not a return comparator

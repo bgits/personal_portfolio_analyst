@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -10,7 +10,13 @@ from portfolio_analyst.analysis.optimization import (
     transition_path,
 )
 from portfolio_analyst.analysis.performance import calculate_performance
-from portfolio_analyst.types import HistoryPeriod, Holding, PortfolioRecord
+from portfolio_analyst.types import (
+    BenchmarkPricePoint,
+    HistoryPeriod,
+    Holding,
+    PortfolioRecord,
+    SecurityPriceSeries,
+)
 
 
 def holdings() -> list[Holding]:
@@ -67,6 +73,54 @@ def test_dashboard_without_history_exposes_snapshot_but_not_performance() -> Non
     )
     assert all(result.turnover <= 0.270001 for result in dashboard.optimizations)
     assert all(result.solver_success for result in dashboard.optimizations)
+
+
+def test_dashboard_uses_historical_covariance_for_risk_and_optimizers() -> None:
+    dates = [record().snapshot_date - timedelta(days=269 - index) for index in range(270)]
+
+    def prices(symbol: str, phase: float) -> SecurityPriceSeries:
+        value = 100.0
+        points = []
+        for index, price_date in enumerate(dates):
+            value *= 1 + 0.0004 + 0.002 * np.sin(index / 9 + phase)
+            points.append(BenchmarkPricePoint(price_date=price_date, adjusted_close=value))
+        return SecurityPriceSeries(
+            symbol=symbol,
+            provider_symbol=symbol,
+            provider="tiingo",
+            points=points,
+        )
+
+    dashboard = build_dashboard(
+        record(),
+        [
+            *holdings(),
+            Holding(
+                symbol="CASH",
+                name="Cash",
+                quantity=1,
+                market_value=10,
+                security_type="Cash",
+            ),
+        ],
+        [],
+        [],
+        security_prices=[prices("ONE", 0), prices("TWO", 1.7)],
+    )
+
+    assert dashboard.risk.model == "historical_shrinkage_v1"
+    assert dashboard.risk.evidence.status == "historical_adjusted_returns"
+    assert dashboard.risk.evidence.provider == "tiingo"
+    assert dashboard.risk.evidence.estimator == "Ledoit-Wolf shrinkage"
+    assert dashboard.risk.evidence.security_return_observations == 269
+    assert dashboard.risk.evidence.shrinkage is not None
+    assert dashboard.risk.coverage == pytest.approx(100 / 110)
+    assert dashboard.risk.matrix is not None
+    assert dashboard.risk.matrix.symbols == ["ONE", "TWO"]
+    assert all(len(result.target_weights) == 2 for result in dashboard.optimizations)
+    cash = next(item for item in dashboard.holdings if item.symbol == "CASH")
+    assert cash.risk_contribution is None
+    assert any(item.symbol == "CASH" for item in dashboard.risk.evidence.exclusions)
 
 
 def test_risk_interpretation_uses_modeled_capital_share_with_partial_coverage() -> None:

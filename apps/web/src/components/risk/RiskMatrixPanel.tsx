@@ -20,6 +20,7 @@ export function RiskMatrixPanel({ risk }: { risk: RiskSummary }) {
   const activeValue = values[activeCell.row]?.[activeCell.column] ?? 0;
   const maxAbsoluteValue = maxAbsolute(values);
   const isTruncated = matrix.symbols.length < matrix.total_modeled_assets;
+  const isHistorical = risk.evidence.status === "historical_adjusted_returns";
 
   function moveActiveCell(
     event: ReactKeyboardEvent<HTMLTableCellElement>,
@@ -49,8 +50,8 @@ export function RiskMatrixPanel({ risk }: { risk: RiskSummary }) {
         <div className="section-heading risk-section-heading">
           <div>
             <span>Asset relationships</span>
-            <h2 id="risk-matrix-heading">Proxy correlation & covariance matrix</h2>
-            <p>Inspect the pair assumptions that feed modeled risk and every optimizer result.</p>
+            <h2 id="risk-matrix-heading">{isHistorical ? "Historical" : "Proxy"} correlation & covariance matrix</h2>
+            <p>Inspect the pair inputs that feed modeled risk and every optimizer result.</p>
           </div>
         </div>
         <div className="matrix-view-toggle" role="group" aria-label="Matrix measure">
@@ -92,13 +93,13 @@ export function RiskMatrixPanel({ risk }: { risk: RiskSummary }) {
       >
         <table
           className="risk-matrix-table"
-          aria-label={`Proxy ${measure} by modeled asset`}
+          aria-label={`${isHistorical ? "Historical" : "Proxy"} ${measure} by modeled asset`}
           aria-describedby="risk-matrix-context risk-matrix-evidence"
         >
           <caption className="sr-only">
             {measure === "correlation"
-              ? "Assumption-based correlation percentages for each pair of modeled assets."
-              : "Assumption-based annual decimal-return covariance for each pair of modeled assets."}
+              ? `${isHistorical ? "Historical adjusted-return" : "Assumption-based"} correlation percentages for each pair of modeled assets.`
+              : `${isHistorical ? "Historical adjusted-return" : "Assumption-based"} annual decimal-return covariance for each pair of modeled assets.`}
           </caption>
           <thead>
             <tr>
@@ -139,10 +140,15 @@ export function RiskMatrixPanel({ risk }: { risk: RiskSummary }) {
       </div>
 
       <div className="risk-matrix-evidence" id="risk-matrix-evidence">
-        <strong>Proxy assumptions · {risk.evidence.security_return_observations.toLocaleString()} historical security-return observations</strong>
+        <strong>
+          {isHistorical
+            ? `Tiingo adjusted daily returns · ${risk.evidence.security_return_observations.toLocaleString()} exact shared observations`
+            : `Proxy assumptions · ${risk.evidence.security_return_observations.toLocaleString()} historical security-return observations`}
+        </strong>
         <p>
-          Values use the model's type-level volatility priors and constant-correlation rules,
-          not measured company-specific co-movement.
+          {isHistorical
+            ? `Ledoit-Wolf shrinkage${risk.evidence.shrinkage == null ? "" : ` (${percent.format(risk.evidence.shrinkage)})`} over ${risk.evidence.start_date ?? "the available window"} to ${risk.evidence.end_date ?? "the snapshot"}; covariance is annualized by ${risk.evidence.annualization_periods ?? 252} return periods.`
+            : "Values use the model's type-level volatility priors and constant-correlation rules, not measured company-specific co-movement."}
           {isTruncated
             ? ` ${matrix.total_modeled_assets - matrix.symbols.length} smaller modeled positions are omitted from this view but remain included in risk and optimizer calculations.`
             : " All modeled positions are included in this view."}

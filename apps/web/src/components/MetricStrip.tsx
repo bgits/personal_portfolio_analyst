@@ -9,7 +9,7 @@ export function MetricStrip({ data }: { data: DashboardData }) {
     {
       label: "Modeled volatility",
       value: data.risk.modeled_volatility == null ? "—" : percent.format(data.risk.modeled_volatility),
-      note: data.risk.available ? "Proxy covariance" : "Unavailable",
+      note: data.risk.available ? (data.risk.evidence.status === "historical_adjusted_returns" ? "Historical covariance" : "Proxy covariance") : "Unavailable",
     },
     {
       label: "Risk contributors",

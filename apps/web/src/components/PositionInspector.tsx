@@ -1,9 +1,9 @@
 import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { currency, currencyPrecise, percent, shortDate } from "../lib/format";
-import type { HoldingMetric } from "../types";
+import type { HoldingMetric, RiskSummary } from "../types";
 
-export function PositionInspector({ holding, onClose }: { holding: HoldingMetric | null; onClose: () => void }) {
+export function PositionInspector({ holding, onClose, risk }: { holding: HoldingMetric | null; onClose: () => void; risk?: RiskSummary }) {
   const headingId = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -36,7 +36,11 @@ export function PositionInspector({ holding, onClose }: { holding: HoldingMetric
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [holding, onClose]);
 
-  const explanation = holding ? riskExplanation(holding) : null;
+  const isHistorical = risk?.evidence.status === "historical_adjusted_returns";
+  const historicalExclusion = holding
+    ? risk?.evidence.exclusions.find(({ symbol }) => symbol === holding.symbol)?.reason
+    : undefined;
+  const explanation = holding ? riskExplanation(holding, isHistorical) : null;
   const isModeled = Boolean(
     holding && holding.modeled_capital_share != null && holding.risk_contribution != null,
   );
@@ -71,7 +75,7 @@ export function PositionInspector({ holding, onClose }: { holding: HoldingMetric
               <small>{percent.format(holding.weight)} of total positive portfolio value</small>
             </div>
             {explanation && (
-              <section className="inspector-explanation" aria-label="Proxy risk explanation">
+              <section className="inspector-explanation" aria-label="Risk explanation">
                 <span>Why it ranks here</span>
                 <p>{explanation}</p>
               </section>
@@ -84,14 +88,16 @@ export function PositionInspector({ holding, onClose }: { holding: HoldingMetric
               <div><dt>Modeled capital share</dt><dd>{holding.modeled_capital_share == null ? "—" : percent.format(holding.modeled_capital_share)}</dd></div>
               <div><dt>Modeled risk share</dt><dd>{holding.risk_contribution == null ? "—" : percent.format(holding.risk_contribution)}</dd></div>
               <div><dt>Risk − capital gap</dt><dd>{holding.risk_share_delta == null ? "—" : formatPercentagePointGap(holding.risk_share_delta)}</dd></div>
-              <div><dt>Annual volatility prior</dt><dd>{holding.volatility == null ? "—" : percent.format(holding.volatility)}</dd></div>
-              <div><dt>Average assumed correlation</dt><dd>{holding.weighted_average_correlation == null ? "—" : percent.format(holding.weighted_average_correlation)}</dd></div>
+              <div><dt>{isHistorical ? "Annualized volatility" : "Annual volatility prior"}</dt><dd>{holding.volatility == null ? "—" : percent.format(holding.volatility)}</dd></div>
+              <div><dt>{isHistorical ? "Average historical correlation" : "Average assumed correlation"}</dt><dd>{holding.weighted_average_correlation == null ? "—" : percent.format(holding.weighted_average_correlation)}</dd></div>
               <div><dt>Price date</dt><dd>{holding.price_as_of ? shortDate(holding.price_as_of) : "Not supplied"}</dd></div>
             </dl>
             <div className="method-note">
-              <strong>{isModeled ? "Assumption-based proxy" : "Excluded from model"}</strong>
-              <p>{holding.exclusion_reason ?? (isModeled
-                ? "Volatility and correlation are type-level assumptions. They are not measured from this security's return history."
+              <strong>{isModeled ? (isHistorical ? "Historical adjusted returns" : "Assumption-based proxy") : "Excluded from model"}</strong>
+              <p>{holding.exclusion_reason ?? historicalExclusion ?? (isModeled
+                ? isHistorical
+                  ? "Volatility and correlation come from the shared Tiingo adjusted-return matrix shown on Risk."
+                  : "Volatility and correlation are type-level assumptions. They are not measured from this security's return history."
                 : "This position is not part of the modeled positive-value holdings set.")}</p>
             </div>
           </>
@@ -101,7 +107,7 @@ export function PositionInspector({ holding, onClose }: { holding: HoldingMetric
   );
 }
 
-function riskExplanation(holding: HoldingMetric): string | null {
+function riskExplanation(holding: HoldingMetric, isHistorical = false): string | null {
   if (
     !holding.supported ||
     holding.risk_contribution == null ||
@@ -111,11 +117,11 @@ function riskExplanation(holding: HoldingMetric): string | null {
 
   const correlation = holding.weighted_average_correlation == null
     ? ""
-    : ` and ${percent.format(holding.weighted_average_correlation)} weighted average assumed correlation with the rest`;
+    : ` and ${percent.format(holding.weighted_average_correlation)} weighted average ${isHistorical ? "historical" : "assumed"} correlation with the rest`;
   const gap = holding.risk_share_delta == null
     ? ""
     : ` Its modeled risk share is ${formatPercentagePointGapWords(holding.risk_share_delta)} its modeled capital share.`;
-  return `Within this proxy, ${holding.symbol} contributes ${percent.format(holding.risk_contribution)} of modeled variance. It represents ${percent.format(holding.modeled_capital_share)} of modeled capital (${percent.format(holding.weight)} of total positive portfolio value) and uses a ${percent.format(holding.volatility)} annual volatility prior${correlation}.${gap}`;
+  return `Within this ${isHistorical ? "historical model" : "proxy"}, ${holding.symbol} contributes ${percent.format(holding.risk_contribution)} of modeled variance. It represents ${percent.format(holding.modeled_capital_share)} of modeled capital (${percent.format(holding.weight)} of total positive portfolio value) and uses ${percent.format(holding.volatility)} ${isHistorical ? "annualized volatility" : "annual volatility prior"}${correlation}.${gap}`;
 }
 
 function formatPercentagePointGap(value: number): string {

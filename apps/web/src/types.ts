@@ -63,12 +63,19 @@ export interface HoldingMetric {
 }
 
 export interface RiskEvidence {
-  status: "unavailable" | "assumption_based_proxy";
+  status: "unavailable" | "assumption_based_proxy" | "historical_adjusted_returns";
   confidence: "low" | "medium" | "high" | null;
   security_return_observations: number;
+  provider: string | null;
+  estimator: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  annualization_periods: number | null;
+  shrinkage: number | null;
   observed_inputs: string[];
   assumed_inputs: string[];
   limitations: string[];
+  exclusions: Array<{ symbol: string; reason: string }>;
 }
 
 export interface RiskStressScenario {

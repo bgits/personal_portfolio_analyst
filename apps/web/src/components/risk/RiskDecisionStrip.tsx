@@ -15,7 +15,7 @@ export function RiskDecisionStrip({ data }: { data: DashboardData }) {
     {
       label: "Modeled annual volatility",
       value: risk.modeled_volatility == null ? "—" : percent.format(risk.modeled_volatility),
-      note: "Proxy covariance",
+      note: risk.evidence.status === "historical_adjusted_returns" ? "Historical covariance" : "Proxy covariance",
     },
     {
       label: "Effective risk contributors",

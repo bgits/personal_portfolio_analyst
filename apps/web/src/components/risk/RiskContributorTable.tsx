@@ -1,14 +1,19 @@
 import { ChevronRight } from "lucide-react";
 import { percent } from "../../lib/format";
-import type { HoldingMetric } from "../../types";
+import type { HoldingMetric, RiskSummary } from "../../types";
 
 export function RiskContributorTable({
   holdings,
   onSelect,
+  risk,
 }: {
   holdings: HoldingMetric[];
   onSelect: (holding: HoldingMetric) => void;
+  risk: RiskSummary;
 }) {
+  const historicalExclusions = new Map(
+    risk.evidence.exclusions.map(({ symbol, reason }) => [symbol, reason]),
+  );
   const modeled = holdings
     .filter(
       (holding) =>
@@ -36,8 +41,8 @@ export function RiskContributorTable({
               <th className="number-cell">Modeled capital</th>
               <th className="number-cell">Modeled risk</th>
               <th className="number-cell">Risk − capital</th>
-              <th className="number-cell">Volatility prior</th>
-              <th className="number-cell">Weighted assumed correlation</th>
+              <th className="number-cell">Annualized volatility</th>
+              <th className="number-cell">Weighted average correlation</th>
               <th aria-label="Open explanation" />
             </tr>
           </thead>
@@ -87,7 +92,7 @@ export function RiskContributorTable({
             {excluded.map((holding) => (
               <button type="button" key={holding.symbol} onClick={() => onSelect(holding)}>
                 <span><strong>{holding.symbol}</strong>{holding.name}</span>
-                <small>{holding.exclusion_reason ?? "This position is not eligible for the current proxy model."}</small>
+                <small>{holding.exclusion_reason ?? historicalExclusions.get(holding.symbol) ?? "This position is not eligible for the current risk model."}</small>
                 <ChevronRight size={15} />
               </button>
             ))}

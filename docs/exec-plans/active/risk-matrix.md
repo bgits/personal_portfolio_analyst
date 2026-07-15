@@ -6,6 +6,11 @@ Completed: 2026-07-14
 
 ## Outcome
 
+This plan records the proxy-matrix foundation. Eligible portfolios now supersede its proxy
+data source through [`historical-security-risk.md`](historical-security-risk.md); the same
+accessible projection and interaction contract remains in use, and the proxy state remains
+the governed fallback.
+
 Add an accessible asset-relationship matrix to the Risk view so an investor can inspect
 the correlation assumptions and annual covariance values that already drive
 `proxy_covariance_v1`.

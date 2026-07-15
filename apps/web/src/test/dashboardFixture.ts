@@ -33,6 +33,12 @@ export function dashboardFixture(): DashboardData {
         status: "assumption_based_proxy",
         confidence: "low",
         security_return_observations: 0,
+        provider: null,
+        estimator: "proxy_covariance_v1",
+        start_date: null,
+        end_date: null,
+        annualization_periods: null,
+        shrinkage: null,
         observed_inputs: ["Current snapshot market values", "Normalized security-type classifications", "Supported-holding flags"],
         assumed_inputs: [
           "Annual volatility priors: stocks and other holdings 40%, ETFs 22%, mutual funds 18%, bonds 8%, and cash 1%.",
@@ -44,6 +50,7 @@ export function dashboardFixture(): DashboardData {
           "No tail-risk probability model",
           "Unsupported holdings, if present, are excluded from modeled variance and left unshocked in scenarios.",
         ],
+        exclusions: [],
       },
       matrix: {
         symbols: ["AAA", "BBB"],

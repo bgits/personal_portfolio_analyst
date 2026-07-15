@@ -30,35 +30,18 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert metrics["probabilistic_sharpe"]["status"] == "available"
     assert metrics["rolling_sharpe"]["status"] == "available"
     assert gates["risk_free"]["available"] is True
-    assert payload["risk"]["evidence"] == {
-        "status": "assumption_based_proxy",
-        "confidence": "low",
-        "security_return_observations": 0,
-        "observed_inputs": [
-            "Current snapshot market values",
-            "Normalized security-type classifications",
-            "Supported-holding flags",
-        ],
-        "assumed_inputs": [
-            (
-                "Annual volatility priors: stocks and other holdings 40%, ETFs 22%, "
-                "mutual funds 18%, bonds 8%, and cash 1%."
-            ),
-            (
-                "Constant correlations: same non-cash type 35%, different non-cash "
-                "types 25%, and cash 0%."
-            ),
-        ],
-        "limitations": [
-            "No security-level return history",
-            "No issuer, sector, or factor exposures",
-            "No tail-risk probability model",
-            (
-                "Unsupported holdings, if present, are excluded from modeled variance "
-                "and left unshocked in scenarios."
-            ),
-        ],
-    }
+    evidence = payload["risk"]["evidence"]
+    assert evidence["status"] == "assumption_based_proxy"
+    assert evidence["confidence"] == "low"
+    assert evidence["security_return_observations"] == 0
+    assert evidence["estimator"] == "proxy_covariance_v1"
+    assert evidence["provider"] is None
+    assert evidence["start_date"] is None
+    assert evidence["shrinkage"] is None
+    assert len(evidence["exclusions"]) == 9
+    assert any(
+        item["symbol"] == "SPAXX" and "Cash" in item["reason"] for item in evidence["exclusions"]
+    )
     matrix = payload["risk"]["matrix"]
     assert matrix["total_modeled_assets"] == len(matrix["symbols"])
     assert matrix["displayed_modeled_value_share"] == 1.0

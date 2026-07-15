@@ -24,13 +24,14 @@ V1 is local-first and intended for private beta use.
   which must remain mode `0600`. It is sent in an authorization header and must never use a
   `VITE_` prefix, enter browser code, appear in URLs, or be logged or returned.
 - Raw Tiingo responses are discarded after validation. SQLite may store normalized public
-  benchmark dates and adjusted closes, but never the API key or upstream response bodies.
+  benchmark/security symbols, price dates, adjusted closes, request status, and timestamps,
+  but never the API key or upstream response bodies.
 - Risk explanation and deterministic shocks operate only on the normalized in-process
   holdings projection. They add no raw-input storage, scenario persistence, provider call,
   browser secret, or financial-data logging surface.
-- The Risk correlation and covariance matrix is a capped projection of the same normalized
-  in-process proxy model. It adds no source history, provider request, persistence, secret,
-  or financial-data logging surface.
+- The Risk matrix is a capped projection of the normalized historical or proxy model.
+  Per-security Tiingo requests remain backend-only, sequential, quota-bounded, and
+  cache-backed; responses and secrets never enter the API projection or logs.
 
 ## Deployment boundary
 

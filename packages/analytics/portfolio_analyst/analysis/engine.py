@@ -11,6 +11,8 @@ from portfolio_analyst.analysis.optimization import (
 )
 from portfolio_analyst.analysis.performance import calculate_performance
 from portfolio_analyst.analysis.risk import (
+    HISTORICAL_ANNUALIZATION_PERIODS,
+    build_historical_risk_model,
     build_proxy_risk_model,
     build_stress_scenarios,
     project_risk_matrix,
@@ -30,6 +32,7 @@ from portfolio_analyst.types import (
     PortfolioRecord,
     RiskEvidence,
     RiskSummary,
+    SecurityPriceSeries,
     ValidationIssue,
     WeightTarget,
 )
@@ -76,6 +79,7 @@ def build_dashboard(
     issues: list[ValidationIssue],
     daily_returns: DailyReturnSeries | None = None,
     benchmark: BenchmarkSeries | None = None,
+    security_prices: list[SecurityPriceSeries] | None = None,
 ) -> DashboardData:
     positive = [item for item in holdings if item.market_value > 0]
     total_value = sum(item.market_value for item in positive)
@@ -92,10 +96,23 @@ def build_dashboard(
     modeled_capital_by_symbol: dict[str, float] = {}
     risk_delta_by_symbol: dict[str, float] = {}
     average_correlation_by_symbol: dict[str, float] = {}
-    modeled_value = sum(item.market_value for item in positive if item.supported)
-    coverage = modeled_value / total_value
+    historical = build_historical_risk_model(
+        holdings,
+        security_prices or [],
+        portfolio.snapshot_date,
+    )
+    model_name = (
+        "historical_shrinkage_v1" if historical.model is not None else "proxy_covariance_v1"
+    )
+    model = historical.model
     try:
-        model = build_proxy_risk_model(holdings)
+        if model is None:
+            model = build_proxy_risk_model(holdings)
+        modeled_symbols = set(model.symbols)
+        modeled_value = sum(
+            item.market_value for item in positive if item.symbol in modeled_symbols
+        )
+        coverage = modeled_value / total_value
         risk_by_symbol = dict(zip(model.symbols, model.risk_contribution, strict=True))
         volatility_by_symbol = dict(zip(model.symbols, model.volatility, strict=True))
         modeled_capital_by_symbol = dict(zip(model.symbols, model.weights, strict=True))
@@ -112,23 +129,58 @@ def build_dashboard(
             if weighted_input_volatility > 0
             else None
         )
-        risk_summary = RiskSummary(
-            available=True,
-            model="proxy_covariance_v1",
-            modeled_volatility=model.portfolio_volatility,
-            effective_risk_contributors=effective_risk,
-            largest_contributor_symbol=model.symbols[largest_risk_index],
-            largest_contributor_share=float(model.risk_contribution[largest_risk_index]),
-            largest_contributor_delta=float(risk_deltas[largest_risk_index]),
-            diversification_benefit=diversification_benefit,
-            coverage=coverage,
-            detail=(
-                "Regularized proxy using type-based volatility priors and constant correlations."
-            ),
-            evidence=RiskEvidence(
+        if historical.model is not None:
+            evidence = RiskEvidence(
+                status="historical_adjusted_returns",
+                confidence="medium",
+                security_return_observations=historical.observations,
+                provider="tiingo",
+                estimator="Ledoit-Wolf shrinkage",
+                start_date=historical.start_date,
+                end_date=historical.end_date,
+                annualization_periods=HISTORICAL_ANNUALIZATION_PERIODS,
+                shrinkage=historical.shrinkage,
+                observed_inputs=[
+                    "Tiingo split- and dividend-adjusted daily closes",
+                    "Exact shared price dates ending at the portfolio snapshot",
+                    "Current snapshot market values for eligible-universe weights",
+                ],
+                assumed_inputs=[
+                    "Simple adjusted-close returns",
+                    "252 return periods per annualized covariance year",
+                ],
+                limitations=[
+                    "Security price returns are not broker-verified account returns.",
+                    "No issuer, sector, factor, intraday, or tail-risk probability model.",
+                    (
+                        "Historically ineligible holdings are excluded from covariance, "
+                        "optimizer, and modeled-shock calculations rather than assigned "
+                        "proxy rows."
+                    ),
+                ],
+                exclusions=historical.exclusions,
+            )
+            detail = (
+                "Ledoit-Wolf covariance from exact-calendar Tiingo adjusted daily returns, "
+                "annualized over 252 return periods."
+            )
+        else:
+            fallback_limitations = [
+                "No security-level return history passed the historical model gates.",
+                "No issuer, sector, or factor exposures",
+                "No tail-risk probability model",
+                (
+                    "Unsupported holdings, if present, are excluded from modeled "
+                    "variance and left unshocked in scenarios."
+                ),
+            ]
+            if historical.failure_reason:
+                fallback_limitations.insert(0, historical.failure_reason)
+            evidence = RiskEvidence(
                 status="assumption_based_proxy",
                 confidence="low",
                 security_return_observations=0,
+                estimator="proxy_covariance_v1",
                 observed_inputs=[
                     "Current snapshot market values",
                     "Normalized security-type classifications",
@@ -144,18 +196,30 @@ def build_dashboard(
                         "types 25%, and cash 0%."
                     ),
                 ],
-                limitations=[
-                    "No security-level return history",
-                    "No issuer, sector, or factor exposures",
-                    "No tail-risk probability model",
-                    (
-                        "Unsupported holdings, if present, are excluded from modeled "
-                        "variance and left unshocked in scenarios."
-                    ),
-                ],
-            ),
+                limitations=fallback_limitations,
+                exclusions=historical.exclusions,
+            )
+            detail = (
+                "Historical common-return gates were not met; using type-based volatility "
+                "priors and constant proxy correlations."
+            )
+        risk_summary = RiskSummary(
+            available=True,
+            model=model_name,
+            modeled_volatility=model.portfolio_volatility,
+            effective_risk_contributors=effective_risk,
+            largest_contributor_symbol=model.symbols[largest_risk_index],
+            largest_contributor_share=float(model.risk_contribution[largest_risk_index]),
+            largest_contributor_delta=float(risk_deltas[largest_risk_index]),
+            diversification_benefit=diversification_benefit,
+            coverage=coverage,
+            detail=detail,
+            evidence=evidence,
             matrix=project_risk_matrix(model),
-            stress_scenarios=build_stress_scenarios(holdings, total_value),
+            stress_scenarios=build_stress_scenarios(
+                [item for item in holdings if item.symbol in modeled_symbols],
+                total_value,
+            ),
         )
         optimizers = [
             ("gmv", "Minimum variance · 27% path", minimum_variance),
@@ -178,6 +242,8 @@ def build_dashboard(
                 )
             )
     except ValueError as exc:
+        modeled_value = sum(item.market_value for item in positive if item.supported)
+        coverage = modeled_value / total_value
         risk_summary = RiskSummary(
             available=False,
             model="Unavailable",
@@ -244,7 +310,7 @@ def build_dashboard(
         ),
         Capability(
             key="risk",
-            label="Proxy risk",
+            label="Historical risk" if model_name == "historical_shrinkage_v1" else "Proxy risk",
             available=risk_summary.available,
             status="Modeled" if risk_summary.available else "Unavailable",
             detail=risk_summary.detail,

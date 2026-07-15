@@ -127,7 +127,7 @@ gates.
 | Capability | Required evidence |
 |---|---|
 | Allocation and concentration | Valid positions and positive total value |
-| Proxy risk and transitions | Supported positive-value holdings |
+| Historical risk and transitions | At least two non-cash holdings with 253 exact shared adjusted-close dates; otherwise proxy fallback |
 | Deterministic current-snapshot shocks | Available proxy risk and at least one modeled non-cash holding |
 | Performance estimate | Valid contiguous monthly history |
 | Daily return history | Valid daily values, completed flow review, and no blocking issues |
@@ -144,19 +144,22 @@ remains separately visible so unsupported value and partial coverage are not hid
 view also exposes modeled annual volatility, effective risk contributors, largest modeled
 contributor, modeled-value coverage, modeled diversification benefit, per-position
 volatility priors, risk-share gaps, weighted average correlations, and typed observed-input,
-assumed-input, and limitation evidence. It labels `proxy_covariance_v1` as low-confidence
-proxy evidence: the model uses current values and security types, not security-specific
-adjusted returns or historical covariance.
+assumed-input, limitation, and per-asset exclusion evidence. When data gates pass, it labels
+`historical_shrinkage_v1` as medium-confidence historical adjusted-return evidence: up to
+five calendar years of Tiingo `adjClose`, exact shared dates, simple daily returns,
+Ledoit-Wolf shrinkage, and 252-return-period annualization. These are market-price returns,
+not broker-verified account returns. If fewer than two assets pass, the complete
+`proxy_covariance_v1` model remains a low-confidence fallback.
 
-Risk also projects the exact proxy correlation and annual decimal-return covariance arrays
-that feed portfolio risk and the optimizers. The interface defaults to correlation and can
+Risk also projects the exact selected-model correlation and annual decimal-return covariance
+arrays that feed portfolio risk and the optimizers. The interface defaults to correlation and can
 switch to covariance without recalculation. To keep portfolios of up to 250 positions
 legible, the labeled matrix includes at most the 20 largest modeled positions by modeled
 capital share and discloses the total modeled-asset count and displayed modeled-value share.
-Omitted modeled positions remain in all portfolio-risk, stress, and optimizer calculations;
-unsupported holdings never appear as invented zero-valued rows. The matrix retains the same
-low-confidence assumption label and zero security-return-observation count as the rest of
-the proxy model.
+Omitted display positions remain in all portfolio-risk, stress, and optimizer calculations;
+unsupported and historically ineligible holdings never appear as invented zero-valued rows.
+The matrix retains the selected model's provider, estimator, date window, observation count,
+coverage, exclusions, or explicit low-confidence proxy fallback beside the values.
 
 The view also supports three fixed current-snapshot shocks: the largest modeled non-cash
 holding at -30%, the largest up to three modeled non-cash holdings at -20%, and all modeled
@@ -191,9 +194,10 @@ forecasts, probabilities, VaR, worst-case bounds, advice, or trade instructions.
 - Risk places modeled-universe capital share beside modeled risk share, keeps positive-value
   portfolio share separate, exposes the evidence behind each modeled position, and labels
   the model as low-confidence proxy evidence.
-- Risk exposes aligned proxy correlation and annual covariance matrices with exact numeric
-  cells, defaults to correlation, reports any display truncation and modeled-value share,
-  and never labels type-level assumptions as historical asset co-movement.
+- Risk exposes aligned historical-or-proxy correlation and annual covariance matrices with
+  exact numeric cells, defaults to correlation, reports display truncation, modeled-value
+  share, window, estimator, observation count, and exclusions, and never labels type-level
+  fallback assumptions as historical asset co-movement.
 - Deterministic shocks reconcile to current normalized market values, keep unsupported
   positive-value holdings unshocked but in the denominator, and never use forecast,
   probability, VaR, or trade-instruction labels.
