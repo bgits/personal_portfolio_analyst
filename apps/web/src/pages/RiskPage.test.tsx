@@ -92,6 +92,10 @@ test("inspects proxy correlation by default and switches to exact annual covaria
   expect(screen.getByText("Top 2 of 2 modeled assets")).toBeInTheDocument();
   expect(screen.getByText("100% of modeled capital represented here. All 2 remain in calculations.")).toBeInTheDocument();
   expect(screen.getByText(/0 historical security-return observations/i)).toBeInTheDocument();
+  expect(screen.getByRole("scrollbar", { name: "Compact matrix horizontal scrollbar" }))
+    .toHaveAttribute("aria-orientation", "horizontal");
+  expect(screen.getByRole("scrollbar", { name: "Compact matrix vertical scrollbar" }))
+    .toHaveAttribute("aria-orientation", "vertical");
 
   const diagonal = screen.getByRole("cell", { name: "AAA with itself: correlation 100%" });
   fireEvent.keyDown(diagonal, { key: "ArrowRight" });
@@ -146,6 +150,10 @@ test("opens, searches, switches, and closes the virtualized full matrix", async 
   expect(grid).toHaveAttribute("aria-rowcount", "25");
   expect(grid).toHaveAttribute("aria-colcount", "25");
   expect(within(grid).getAllByRole("gridcell").length).toBeLessThan(24 * 24);
+  expect(within(dialog).getByRole("scrollbar", { name: "Complete matrix horizontal scrollbar" }))
+    .toHaveAttribute("aria-controls", grid.id);
+  expect(within(dialog).getByRole("scrollbar", { name: "Complete matrix vertical scrollbar" }))
+    .toHaveAttribute("aria-controls", grid.id);
 
   fireEvent.change(within(dialog).getByRole("combobox", { name: "Find ticker" }), {
     target: { value: "ASSET-24" },

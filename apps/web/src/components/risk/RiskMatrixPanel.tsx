@@ -13,6 +13,7 @@ import {
   measureLabel,
 } from "./riskMatrixUtils";
 import type { ActiveCell, MatrixMeasure } from "./riskMatrixUtils";
+import { MatrixScrollArea } from "./MatrixScrollArea";
 
 export function RiskMatrixPanel({
   risk,
@@ -150,8 +151,10 @@ export function RiskMatrixPanel({
         </div>
       </div>
 
-      <div
+      <MatrixScrollArea
         className="risk-matrix-scroll"
+        shellClassName="risk-matrix-scroll-area"
+        scrollbarLabel="Compact matrix"
         role="region"
         aria-label={`Scrollable ${measure} matrix`}
       >
@@ -201,7 +204,7 @@ export function RiskMatrixPanel({
             ))}
           </tbody>
         </table>
-      </div>
+      </MatrixScrollArea>
 
       <div className="risk-matrix-evidence" id="risk-matrix-evidence">
         <strong>
