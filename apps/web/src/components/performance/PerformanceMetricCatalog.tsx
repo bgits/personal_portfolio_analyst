@@ -560,7 +560,11 @@ export function PerformanceMetricCatalog({
     const placement: MetricDropTarget["placement"] = clientY >= targetRect.top + targetRect.height / 2
       ? "after"
       : "before";
-    setRowDropTarget({ key: targetKey, placement });
+    setRowDropTarget((currentTarget) => (
+      currentTarget?.key === targetKey && currentTarget.placement === placement
+        ? currentTarget
+        : { key: targetKey, placement }
+    ));
     const destinationIndex = dropDestinationIndex(sourceIndex, targetIndex, placement);
     if (destinationIndex !== sourceIndex) {
       rowPositionsBeforeReorderRef.current = captureRowPositions();

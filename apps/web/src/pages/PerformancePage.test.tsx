@@ -4,9 +4,17 @@ import { afterEach, expect, test, vi } from "vitest";
 import { dashboardFixture } from "../test/dashboardFixture";
 import { PerformancePage } from "./PerformancePage";
 
+const { chartRenderSpy } = vi.hoisted(() => ({ chartRenderSpy: vi.fn() }));
+
 vi.mock("recharts", () => {
-  const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
-  const Empty = () => null;
+  const Container = ({ children }: { children?: ReactNode }) => {
+    chartRenderSpy();
+    return <div>{children}</div>;
+  };
+  const Empty = () => {
+    chartRenderSpy();
+    return null;
+  };
   return {
     Area: Empty,
     AreaChart: Container,
@@ -162,6 +170,23 @@ test("preserves pinned metrics when the rail moves between desktop and narrow la
   act(() => media.setMatches(false));
   expect(Array.from(container.querySelectorAll(".tear-sheet-comparison-rail .metric-filter-chip-label")).map((node) => node.textContent))
     .toEqual(["Maximum drawdown", "Sharpe ratio"]);
+});
+
+test("does not rerender the chart tree while customizing the metric view", () => {
+  render(<PerformancePage data={dashboardFixture()} onUpload={vi.fn()} />);
+  chartRenderSpy.mockClear();
+
+  const search = screen.getByRole("combobox", { name: "Find metrics" });
+  fireEvent.change(search, { target: { value: "sharpe" } });
+  fireEvent.click(screen.getByRole("option", { name: /Sharpe ratio/ }));
+  fireEvent.change(search, { target: { value: "maximum drawdown" } });
+  fireEvent.click(screen.getByRole("option", { name: /Maximum drawdown/ }));
+  fireEvent.keyDown(
+    screen.getByRole("button", { name: /Reorder Maximum drawdown, position 2 of 2/ }),
+    { key: "ArrowLeft" },
+  );
+
+  expect(chartRenderSpy).not.toHaveBeenCalled();
 });
 
 test("shows configured Tiingo benchmark lineage when aligned evidence is available", () => {
