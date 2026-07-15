@@ -67,7 +67,9 @@ The structural rule is checked by `scripts/check_architecture.py`.
 Every dashboard metric belongs to a capability tier:
 
 - Snapshot: allocation, valuation, and concentration
-- Proxy risk: modeled covariance, risk contribution, and risk-first transitions
+- Proxy risk: modeled covariance, correlation, risk contribution, and risk-first transitions;
+  the dashboard receives a typed top-capital matrix projection from analytics rather than
+  rebuilding covariance in the service or browser
 - Deterministic stress: instantaneous current-snapshot shocks over normalized modeled
   holdings, with unsupported value retained in the full-portfolio denominator and no
   probability, forecast, VaR, or trade contract

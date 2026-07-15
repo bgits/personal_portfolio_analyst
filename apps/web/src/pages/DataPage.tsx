@@ -1,6 +1,6 @@
 import { CheckCircle2, CircleAlert, Download, ShieldCheck } from "lucide-react";
 import { holdingsExportUrl } from "../api";
-import { shortDate } from "../lib/format";
+import { percent, shortDate } from "../lib/format";
 import type { DashboardData } from "../types";
 
 export function DataPage({ data }: { data: DashboardData }) {
@@ -28,6 +28,7 @@ export function DataPage({ data }: { data: DashboardData }) {
             <div><dt>Risk model</dt><dd>{data.risk.model}</dd></div>
             <div><dt>Risk evidence</dt><dd>{data.risk.evidence.status === "assumption_based_proxy" ? "Assumption-based proxy" : "Unavailable"}{data.risk.evidence.confidence ? ` · ${data.risk.evidence.confidence} confidence` : ""}</dd></div>
             <div><dt>Security return history</dt><dd>{data.risk.evidence.security_return_observations.toLocaleString()} observations</dd></div>
+            <div><dt>Risk matrix</dt><dd>{data.risk.matrix ? `${data.risk.matrix.symbols.length} of ${data.risk.matrix.total_modeled_assets} modeled assets · ${percent.format(data.risk.matrix.displayed_modeled_value_share)} of modeled value` : "Unavailable"}</dd></div>
             <div><dt>Snapshot stresses</dt><dd>{data.risk.stress_scenarios.length} deterministic scenarios</dd></div>
             <div><dt>Daily returns</dt><dd>{data.daily_returns.available ? data.daily_returns.methodology : "Not attached"}</dd></div>
             {data.daily_returns.available && <div><dt>Daily coverage</dt><dd>{data.daily_returns.start_date} to {data.daily_returns.end_date}</dd></div>}
@@ -48,7 +49,7 @@ export function DataPage({ data }: { data: DashboardData }) {
       </section>
       <section className="methodology-footer">
         <strong>Methodology boundary</strong>
-        <p>Risk is modeled from type-level volatility priors and regularized correlations. Holdings of the same type share the same rules, so risk rank is primarily a concentration signal rather than company-specific measured risk. Snapshot shocks are deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a Tiingo adjusted-close ETF total-return proxy and does not change portfolio evidence status. Sharpe-family, alpha, and Treynor metrics use a fixed 4% annual effective risk-free assumption, not sourced market data. Maximum-Sharpe optimization, verified TWR, tax-lot optimization, and trade execution are outside V1.</p>
+        <p>Risk is modeled from type-level volatility priors and regularized correlations. The Risk matrix shows those same proxy correlation and annual decimal-return covariance inputs; it does not show historical company-specific co-movement. Holdings of the same type share the same rules, so risk rank is primarily a concentration signal rather than company-specific measured risk. Snapshot shocks are deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a Tiingo adjusted-close ETF total-return proxy and does not change portfolio evidence status. Sharpe-family, alpha, and Treynor metrics use a fixed 4% annual effective risk-free assumption, not sourced market data. Maximum-Sharpe optimization, verified TWR, tax-lot optimization, and trade execution are outside V1.</p>
       </section>
     </div>
   );

@@ -10,7 +10,11 @@ from portfolio_analyst.analysis.optimization import (
     transition_path,
 )
 from portfolio_analyst.analysis.performance import calculate_performance
-from portfolio_analyst.analysis.risk import build_proxy_risk_model, build_stress_scenarios
+from portfolio_analyst.analysis.risk import (
+    build_proxy_risk_model,
+    build_stress_scenarios,
+    project_risk_matrix,
+)
 from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
 from portfolio_analyst.types import (
     AllocationSlice,
@@ -150,6 +154,7 @@ def build_dashboard(
                     ),
                 ],
             ),
+            matrix=project_risk_matrix(model),
             stress_scenarios=build_stress_scenarios(holdings, total_value),
         )
         optimizers = [
@@ -186,6 +191,7 @@ def build_dashboard(
                 assumed_inputs=[],
                 limitations=[str(exc)],
             ),
+            matrix=None,
             stress_scenarios=[],
         )
 

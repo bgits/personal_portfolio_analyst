@@ -489,6 +489,10 @@ def methodology() -> dict[str, object]:
     return {
         "risk_model": "proxy_covariance_v1",
         "risk_detail": "Type-based volatility priors with regularized constant correlations.",
+        "risk_matrix": (
+            "Exact proxy correlation and annual decimal-return covariance inputs, with a "
+            "20-asset labeled display cap that does not change portfolio calculations."
+        ),
         "risk_stress_scenarios": (
             "Deterministic instantaneous current-snapshot shocks; not forecasts, "
             "probabilities, or trade instructions."

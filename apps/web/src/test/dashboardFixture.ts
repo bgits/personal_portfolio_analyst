@@ -45,6 +45,19 @@ export function dashboardFixture(): DashboardData {
           "Unsupported holdings, if present, are excluded from modeled variance and left unshocked in scenarios.",
         ],
       },
+      matrix: {
+        symbols: ["AAA", "BBB"],
+        correlation: [
+          [1, 0.25],
+          [0.25, 1],
+        ],
+        covariance: [
+          [0.16, 0.022],
+          [0.022, 0.0484],
+        ],
+        total_modeled_assets: 2,
+        displayed_modeled_value_share: 1,
+      },
       stress_scenarios: [
         {
           key: "largest_position_down_30",

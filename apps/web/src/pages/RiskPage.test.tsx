@@ -80,6 +80,44 @@ test("switches among backend stress scenarios and keeps the non-forecast boundar
   expect(screen.getByText(/not a forecast, probability estimate, or trade instruction/i)).toBeInTheDocument();
 });
 
+test("inspects proxy correlation by default and switches to exact annual covariance", () => {
+  const data = dashboardFixture();
+  render(<RiskPage data={data} onSelect={vi.fn()} />);
+
+  expect(screen.getByRole("heading", { name: "Proxy correlation & covariance matrix" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Correlation" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Covariance" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("table", { name: "Proxy correlation by modeled asset" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "AAA and BBB: correlation 25%" })).toHaveTextContent("25%");
+  expect(screen.getByText("2 of 2 modeled assets")).toBeInTheDocument();
+  expect(screen.getByText("100% of modeled value shown.")).toBeInTheDocument();
+  expect(screen.getByText(/0 historical security-return observations/i)).toBeInTheDocument();
+
+  const diagonal = screen.getByRole("cell", { name: "AAA with itself: correlation 100%" });
+  fireEvent.keyDown(diagonal, { key: "ArrowRight" });
+  expect(screen.getByText("AAA × BBB")).toBeInTheDocument();
+  expect(screen.getByText("Correlation · 25%")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Covariance" }));
+
+  expect(screen.getByRole("button", { name: "Covariance" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("table", { name: "Proxy covariance by modeled asset" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "AAA and BBB: annual decimal-return covariance 0.0220" })).toHaveAttribute("tabindex", "0");
+  expect(screen.getByText("Annual decimal-return covariance · 0.0220")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Scrollable covariance matrix" })).not.toHaveAttribute("tabindex");
+});
+
+test("discloses matrix truncation without implying omitted positions leave the model", () => {
+  const data = dashboardFixture();
+  data.risk.matrix!.total_modeled_assets = 24;
+  data.risk.matrix!.displayed_modeled_value_share = 0.82;
+  render(<RiskPage data={data} onSelect={vi.fn()} />);
+
+  expect(screen.getByText("2 of 24 modeled assets")).toBeInTheDocument();
+  expect(screen.getByText("82% of modeled value shown.")).toBeInTheDocument();
+  expect(screen.getByText(/22 smaller modeled positions are omitted from this view but remain included in risk and optimizer calculations/i)).toBeInTheDocument();
+});
+
 test("renders evidence, low confidence, assumptions, limitations, and modest diversification context", () => {
   render(<RiskPage data={dashboardFixture()} onSelect={vi.fn()} />);
 
@@ -110,6 +148,7 @@ test("shows an explicit unavailable state without leaking modeled figures or str
   data.risk.largest_contributor_share = null;
   data.risk.largest_contributor_delta = null;
   data.risk.diversification_benefit = null;
+  data.risk.matrix = null;
   data.risk.stress_scenarios = [];
 
   render(<RiskPage data={data} onSelect={vi.fn()} />);
@@ -123,6 +162,7 @@ test("shows an explicit unavailable state without leaking modeled figures or str
   expect(screen.queryByRole("region", { name: "Modeled risk summary" })).not.toBeInTheDocument();
   expect(screen.queryByRole("table", { name: "Modeled capital and risk contribution by position" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "See what a fixed shock would change" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Proxy correlation & covariance matrix" })).not.toBeInTheDocument();
   expect(screen.queryByText("12%")).not.toBeInTheDocument();
   expect(screen.getByText("Confidence unavailable")).toBeInTheDocument();
   expect(screen.getAllByText("Unavailable", { selector: "dd" })).toHaveLength(2);

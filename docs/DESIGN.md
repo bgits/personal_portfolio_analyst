@@ -28,9 +28,10 @@ state rather than rendering a partial or implied pair.
 Risk is a snapshot model-explanation surface, not a second historical tear sheet. Its
 reading order is evidence and decision metrics; modeled-universe capital share versus
 modeled risk share with positive-value portfolio share separately visible; exact
-per-position explanation; three deterministic current-snapshot shocks; then complete proxy
-evidence and limitations. Unsupported holdings and partial coverage remain visible beside
-the affected chart, table, and shock output.
+per-position explanation; an inspectable proxy correlation and covariance matrix; three
+deterministic current-snapshot shocks; then complete proxy evidence and limitations.
+Unsupported holdings and partial coverage remain visible beside the affected chart, table,
+matrix, and shock output.
 
 Each view has one job. Explanatory copy is limited to scope, freshness,
 methodology, or action.
@@ -48,6 +49,11 @@ methodology, or action.
   and benchmark remain distinguishable by line treatment, text, and color, including in
   print and high-contrast contexts.
 - Holdings and chart marks share hover and selection emphasis.
+- The Risk matrix defaults to correlation, switches locally to annual decimal-return
+  covariance, and uses sticky axes plus one arrow-key-navigable active cell. A pair readout
+  mirrors pointer and keyboard inspection. Wide matrices scroll inside their own boundary;
+  the labeled projection is capped at 20 positions with exact scope and modeled-value-share
+  disclosure.
 - Position detail enters as a right-side inspector so context is not lost.
 - Upload and capability changes are confirmed with visible, persistent status.
 - Fidelity account setup defaults to the recommended manual workflow: paste the response-only
@@ -77,6 +83,9 @@ Motion is removed when the user requests reduced motion.
 - Risk comparisons identify modeled capital share and modeled risk share by text and mark
   treatment, not color alone. Positive-value portfolio share stays separate, and exact
   position values remain available in the table beneath the chart.
+- Risk matrix cells always contain exact numeric values; color is supplementary. Correlation
+  and covariance units, proxy evidence, zero historical security-return observations, and
+  display truncation remain adjacent on screen and in print.
 - Risk shocks always retain their fixed percentage assumption, current-snapshot basis,
   coverage, exclusions, and non-forecast label on screen and in print.
 - Print output preserves hierarchy and includes methodology limitations.

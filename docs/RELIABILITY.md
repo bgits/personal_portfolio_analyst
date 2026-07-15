@@ -35,6 +35,17 @@
 
 - The current covariance model is `proxy_covariance_v1`.
 - Risk contribution and optimization results are modeled, not historical.
+- Risk's correlation and covariance matrix is a presentation projection of the exact
+  `proxy_covariance_v1` arrays used by portfolio-risk and optimizer calculations. Correlation
+  is unitless; covariance is annual decimal-return covariance, and its diagonal is annual
+  variance.
+- The labeled matrix contains at most the 20 largest modeled positions by descending modeled
+  capital share with stable ties. It reports total modeled assets and the displayed share of
+  modeled value. Smaller modeled positions remain in all calculations, while unsupported
+  holdings remain excluded rather than appearing as zero-valued rows.
+- The matrix is assumption-based proxy evidence with zero security-return observations. A
+  heatmap does not upgrade it to historical, observed, realized, or provider-verified
+  co-movement.
 - Risk presents `proxy_covariance_v1` as low-confidence proxy evidence. Coverage is a
   measurable share of positive portfolio value; the confidence label is categorical and is
   not a statistical confidence score.

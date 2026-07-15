@@ -3,6 +3,7 @@ import { CapitalVsRiskChart } from "../components/Charts";
 import { RiskContributorTable } from "../components/risk/RiskContributorTable";
 import { RiskDecisionStrip } from "../components/risk/RiskDecisionStrip";
 import { RiskEvidencePanel } from "../components/risk/RiskEvidencePanel";
+import { RiskMatrixPanel } from "../components/risk/RiskMatrixPanel";
 import { RiskStressPanel } from "../components/risk/RiskStressPanel";
 import { percent } from "../lib/format";
 import type { DashboardData, HoldingMetric } from "../types";
@@ -68,6 +69,7 @@ export function RiskPage({
             <RiskContributorTable holdings={data.holdings} onSelect={onSelect} />
           </section>
 
+          <RiskMatrixPanel risk={data.risk} />
           <RiskStressPanel scenarios={data.risk.stress_scenarios} coverage={data.risk.coverage} />
           <RiskEvidencePanel risk={data.risk} snapshotDate={data.portfolio.snapshot_date} />
         </>
