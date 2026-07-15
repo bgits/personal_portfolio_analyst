@@ -73,6 +73,33 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert "not forecasts" in methodology.json()["risk_stress_scenarios"]
 
 
+def test_security_history_refresh_endpoint_returns_typed_provider_state(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(api_main, "security_history_provider", None)
+    monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+
+    with TestClient(api_main.app) as client:
+        portfolio_id = client.get("/api/portfolios").json()[0]["id"]
+        response = client.post(f"/api/portfolios/{portfolio_id}/security-history/refresh")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "disabled",
+        "provider": "tiingo",
+        "requested_assets": 8,
+        "refreshed_assets": 0,
+        "cached_assets": 0,
+        "failed_assets": 0,
+        "deferred_assets": 0,
+        "detail": "TIINGO_API_KEY is not available to the backend process.",
+        "issue_code": "provider_not_configured",
+    }
+
+
 def test_api_import_journey(tmp_path, monkeypatch) -> None:
     repository = PortfolioRepository(tmp_path / "test.sqlite3")
     monkeypatch.setattr(api_main, "repository", repository)

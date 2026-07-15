@@ -161,6 +161,13 @@ unsupported and historically ineligible holdings never appear as invented zero-v
 The matrix retains the selected model's provider, estimator, date window, observation count,
 coverage, exclusions, or explicit low-confidence proxy fallback beside the values.
 
+When exclusions identify missing or failed security history, Risk exposes one
+portfolio-scoped `Fetch missing history` action beside the exclusion count. It resumes the
+sequential cache fill, reuses successful entries, retries failures, reports aggregate
+fetched/reused/failed/deferred counts, and reloads the dashboard projection. A normal browser
+refresh never re-downloads successful assets; full re-fetch is an explicit operator-only
+action.
+
 The view also supports three fixed current-snapshot shocks: the largest modeled non-cash
 holding at -30%, the largest up to three modeled non-cash holdings at -20%, and all modeled
 non-cash holdings at -15%. Impacts use total positive portfolio value as the denominator.

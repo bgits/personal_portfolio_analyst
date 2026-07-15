@@ -115,6 +115,18 @@ export interface RiskSummary {
   stress_scenarios: RiskStressScenario[];
 }
 
+export interface SecurityHistorySyncResult {
+  status: "refreshed" | "cached" | "partial" | "disabled" | "no_assets" | "failed";
+  provider: string;
+  requested_assets: number;
+  refreshed_assets: number;
+  cached_assets: number;
+  failed_assets: number;
+  deferred_assets: number;
+  detail: string;
+  issue_code: string | null;
+}
+
 export interface AllocationSlice {
   label: string;
   value: number;

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchDashboard, fetchPortfolios, importFidelityEvidence, previewFidelityCashFlows } from "./api";
+import {
+  fetchDashboard,
+  fetchPortfolios,
+  importFidelityEvidence,
+  previewFidelityCashFlows,
+  refreshSecurityHistory,
+} from "./api";
 import { CapabilityStrip } from "./components/CapabilityStrip";
 import { PositionInspector } from "./components/PositionInspector";
 import { Shell } from "./components/Shell";
@@ -9,7 +15,14 @@ import { OverviewPage } from "./pages/OverviewPage";
 import { PerformancePage } from "./pages/PerformancePage";
 import { RebalancePage } from "./pages/RebalancePage";
 import { RiskPage } from "./pages/RiskPage";
-import type { CashFlowResolution, DashboardData, HoldingMetric, PageKey, PortfolioRecord } from "./types";
+import type {
+  CashFlowResolution,
+  DashboardData,
+  HoldingMetric,
+  PageKey,
+  PortfolioRecord,
+  SecurityHistorySyncResult,
+} from "./types";
 
 export default function App() {
   const [portfolios, setPortfolios] = useState<PortfolioRecord[]>([]);
@@ -22,6 +35,10 @@ export default function App() {
   const [selectedHolding, setSelectedHolding] = useState<HoldingMetric | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loadingError, setLoadingError] = useState<string | null>(null);
+  const [historyRefreshBusy, setHistoryRefreshBusy] = useState(false);
+  const [historyRefreshResult, setHistoryRefreshResult] =
+    useState<SecurityHistorySyncResult | null>(null);
+  const [historyRefreshError, setHistoryRefreshError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async (id: string) => {
     setLoadingError(null);
@@ -42,8 +59,28 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    setHistoryRefreshResult(null);
+    setHistoryRefreshError(null);
     if (selectedId) void loadDashboard(selectedId);
   }, [loadDashboard, selectedId]);
+
+  async function handleHistoryRefresh() {
+    if (!selectedId || historyRefreshBusy) return;
+    setHistoryRefreshBusy(true);
+    setHistoryRefreshResult(null);
+    setHistoryRefreshError(null);
+    try {
+      const result = await refreshSecurityHistory(selectedId);
+      setHistoryRefreshResult(result);
+      await loadDashboard(selectedId);
+    } catch (error) {
+      setHistoryRefreshError(
+        error instanceof Error ? error.message : "Could not refresh security history",
+      );
+    } finally {
+      setHistoryRefreshBusy(false);
+    }
+  }
 
   async function handleImport(
     name: string,
@@ -93,7 +130,16 @@ export default function App() {
         <>
           <CapabilityStrip capabilities={dashboard.capabilities} />
           {page === "overview" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} />}
-          {page === "risk" && <RiskPage data={dashboard} onSelect={setSelectedHolding} />}
+          {page === "risk" && (
+            <RiskPage
+              data={dashboard}
+              onSelect={setSelectedHolding}
+              onRefreshHistory={handleHistoryRefresh}
+              historyRefreshBusy={historyRefreshBusy}
+              historyRefreshResult={historyRefreshResult}
+              historyRefreshError={historyRefreshError}
+            />
+          )}
           {page === "rebalance" && <RebalancePage data={dashboard} />}
           {page === "performance" && <PerformancePage data={dashboard} onUpload={() => setUploadOpen(true)} />}
           {page === "data" && <DataPage data={dashboard} />}

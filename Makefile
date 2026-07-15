@@ -51,7 +51,8 @@ benchmark-sync:
 security-history-sync:
 	@test -n "$(PORTFOLIO_ID)" || (echo "PORTFOLIO_ID is required" && exit 2)
 	@set -a; test ! -f .env || . ./.env; set +a; \
-		uv run python scripts/sync_security_history.py "$(PORTFOLIO_ID)"
+		uv run python scripts/sync_security_history.py "$(PORTFOLIO_ID)" \
+		$(if $(filter 1,$(FORCE)),--force,)
 
 test:
 	uv run pytest

@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, RefreshCcw } from "lucide-react";
 import { percent } from "../../lib/format";
 import type { HoldingMetric, RiskSummary } from "../../types";
 
@@ -6,10 +6,14 @@ export function RiskContributorTable({
   holdings,
   onSelect,
   risk,
+  onRefreshHistory,
+  historyRefreshBusy = false,
 }: {
   holdings: HoldingMetric[];
   onSelect: (holding: HoldingMetric) => void;
   risk: RiskSummary;
+  onRefreshHistory?: () => void;
+  historyRefreshBusy?: boolean;
 }) {
   const historicalExclusions = new Map(
     risk.evidence.exclusions.map(({ symbol, reason }) => [symbol, reason]),
@@ -24,6 +28,9 @@ export function RiskContributorTable({
   const excluded = holdings.filter(
     (holding) =>
       holding.modeled_capital_share == null || holding.risk_contribution == null,
+  );
+  const canRefreshHistory = risk.evidence.exclusions.some(
+    ({ reason }) => !reason.startsWith("Cash has no governed"),
   );
 
   return (
@@ -87,6 +94,17 @@ export function RiskContributorTable({
           <div className="risk-exclusions__heading">
             <span>Outside the model</span>
             <h3 id="risk-exclusions-heading">{excluded.length} excluded {excluded.length === 1 ? "position" : "positions"}</h3>
+            {canRefreshHistory && onRefreshHistory && (
+              <button
+                type="button"
+                className={historyRefreshBusy ? "secondary-button risk-history-refresh risk-history-refresh--busy" : "secondary-button risk-history-refresh"}
+                onClick={onRefreshHistory}
+                disabled={historyRefreshBusy}
+              >
+                <RefreshCcw size={15} />
+                {historyRefreshBusy ? "Fetching history…" : "Fetch missing history"}
+              </button>
+            )}
           </div>
           <div className="risk-exclusion-list">
             {excluded.map((holding) => (

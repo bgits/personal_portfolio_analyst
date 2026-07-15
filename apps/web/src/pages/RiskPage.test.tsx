@@ -163,6 +163,62 @@ test("labels and explains a historical shrinkage matrix", () => {
   expect(screen.getByText(/CASH — Cash has no governed EOD return series/i)).toBeInTheDocument();
 });
 
+test("resumes missing security history and reports the aggregate outcome", () => {
+  const data = dashboardFixture();
+  const onRefreshHistory = vi.fn();
+  data.risk.evidence.exclusions = [
+    {
+      symbol: "UNSUPPORTED",
+      reason: "No cached Tiingo adjusted-close history is available.",
+    },
+  ];
+  const { rerender } = render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onRefreshHistory={onRefreshHistory}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Fetch missing history" }));
+  expect(onRefreshHistory).toHaveBeenCalledOnce();
+
+  rerender(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onRefreshHistory={onRefreshHistory}
+      historyRefreshBusy
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Fetching history…" })).toBeDisabled();
+
+  data.risk.evidence.exclusions = [];
+  rerender(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onRefreshHistory={onRefreshHistory}
+      historyRefreshResult={{
+        status: "refreshed",
+        provider: "tiingo",
+        requested_assets: 77,
+        refreshed_assets: 32,
+        cached_assets: 45,
+        failed_assets: 0,
+        deferred_assets: 0,
+        detail: "Synthetic completion.",
+        issue_code: null,
+      }}
+    />,
+  );
+
+  expect(screen.queryByRole("button", { name: "Fetch missing history" })).not.toBeInTheDocument();
+  const status = screen.getByRole("status");
+  expect(status).toHaveTextContent("Security history refresh complete");
+  expect(status).toHaveTextContent("32 fetched · 45 reused · 0 failed · 0 deferred");
+});
+
 test("shows an explicit unavailable state without leaking modeled figures or stresses", () => {
   const data = dashboardFixture();
   data.risk.available = false;

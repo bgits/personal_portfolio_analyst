@@ -105,6 +105,7 @@ def sync_security_history_cache(
     *,
     provider: AdjustedCloseProvider | None = None,
     force: bool = False,
+    retry_failures: bool = False,
 ) -> SecurityHistorySyncResult:
     eligible = _eligible_holdings(holdings)
     if not eligible:
@@ -146,7 +147,13 @@ def sync_security_history_cache(
         if not force and fresh and covers:
             cached += 1
             continue
-        if not force and fresh and metadata and metadata["status"] == "failed":
+        if (
+            not force
+            and not retry_failures
+            and fresh
+            and metadata
+            and metadata["status"] == "failed"
+        ):
             failed += 1
             continue
         if requests >= config.max_requests_per_sync or rate_limited:
