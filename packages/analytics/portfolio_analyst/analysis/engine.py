@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import numpy as np
 
+from portfolio_analyst.analysis.factors import analyze_factor_model
 from portfolio_analyst.analysis.optimization import (
     equal_risk_contribution,
     hierarchical_risk_parity,
@@ -9,6 +10,7 @@ from portfolio_analyst.analysis.optimization import (
     portfolio_volatility,
     transition_path,
 )
+from portfolio_analyst.analysis.passive_replica import unavailable_passive_replica
 from portfolio_analyst.analysis.performance import calculate_performance
 from portfolio_analyst.analysis.risk import (
     HISTORICAL_ANNUALIZATION_PERIODS,
@@ -25,10 +27,12 @@ from portfolio_analyst.types import (
     ConcentrationSummary,
     DailyReturnSeries,
     DashboardData,
+    FactorModelEvidence,
     HistoryPeriod,
     Holding,
     HoldingMetric,
     OptimizationResult,
+    PassiveReplicaAnalysis,
     PortfolioRecord,
     RiskEvidence,
     RiskSummary,
@@ -81,6 +85,8 @@ def build_dashboard(
     benchmark: BenchmarkSeries | None = None,
     security_prices: list[SecurityPriceSeries] | None = None,
     include_full_risk_matrix: bool = False,
+    factor_model: FactorModelEvidence | None = None,
+    passive_replica: PassiveReplicaAnalysis | None = None,
 ) -> DashboardData:
     positive = [item for item in holdings if item.market_value > 0]
     total_value = sum(item.market_value for item in positive)
@@ -301,6 +307,27 @@ def build_dashboard(
         detail="No aligned daily total-return benchmark is attached.",
     )
     tear_sheet = calculate_strategy_tear_sheet(daily_returns, benchmark)
+    passive_replica = passive_replica or unavailable_passive_replica(
+        (
+            "Build a historical factor-loading replica from the reviewed daily return series."
+            if daily_returns.available
+            else "A complete cash-flow-reviewed daily return series is required."
+        ),
+        gate="not_generated" if daily_returns.available else "missing_daily_returns",
+    )
+    factor_analysis = analyze_factor_model(portfolio.snapshot_date, holdings, factor_model)
+    if factor_analysis.available:
+        factor_status = f"{factor_analysis.coverage:.0%} covered"
+    elif factor_analysis.gate == "long_only_scope":
+        factor_status = "Long-only scope"
+    elif factor_analysis.gate == "missing_evidence":
+        factor_status = "Needs factor profile"
+    elif factor_analysis.gate == "incomplete_coverage":
+        factor_status = "Incomplete coverage"
+    elif factor_analysis.gate == "stale_evidence":
+        factor_status = "Evidence stale"
+    else:
+        factor_status = "Unavailable"
     capabilities = [
         Capability(
             key="snapshot",
@@ -315,6 +342,13 @@ def build_dashboard(
             available=risk_summary.available,
             status="Modeled" if risk_summary.available else "Unavailable",
             detail=risk_summary.detail,
+        ),
+        Capability(
+            key="factors",
+            label="Style factors",
+            available=factor_analysis.available,
+            status=factor_status,
+            detail=factor_analysis.detail,
         ),
         Capability(
             key="performance",
@@ -376,9 +410,11 @@ def build_dashboard(
         holdings=sorted(holding_metrics, key=lambda item: item.market_value, reverse=True),
         allocation=allocation,
         optimizations=optimization_results,
+        factor_analysis=factor_analysis,
         performance=performance,
         daily_returns=daily_returns,
         benchmark=benchmark,
+        passive_replica=passive_replica,
         tear_sheet=tear_sheet,
         capabilities=capabilities,
         validation_issues=issues,

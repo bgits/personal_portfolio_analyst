@@ -1,9 +1,13 @@
+import csv
+import io
 import json
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
 from app import main as api_main
+from app.demo import demo_factor_model
 from app.repo import PortfolioRepository
 from fastapi.testclient import TestClient
 from portfolio_analyst.types import Holding
@@ -83,6 +87,38 @@ def test_full_risk_matrix_endpoint_preserves_the_risk_availability_gate(
     assert response.json() == {"detail": "Risk matrix is unavailable for this portfolio"}
 
 
+def factor_profile_csv() -> bytes:
+    evidence = demo_factor_model()
+    factor_keys = list(evidence.profiles[0].exposures.model_dump())
+    output = io.StringIO()
+    writer = csv.DictWriter(
+        output,
+        fieldnames=[
+            "symbol",
+            "name",
+            "profile_kind",
+            "sector",
+            "theme",
+            "country",
+            *factor_keys,
+        ],
+    )
+    writer.writeheader()
+    for profile in evidence.profiles:
+        writer.writerow(
+            {
+                "symbol": profile.symbol,
+                "name": profile.name,
+                "profile_kind": profile.profile_kind,
+                "sector": profile.sector,
+                "theme": profile.theme,
+                "country": profile.country,
+                **profile.exposures.model_dump(),
+            }
+        )
+    return output.getvalue().encode()
+
+
 def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch) -> None:
     repository = PortfolioRepository(tmp_path / "test.sqlite3")
     monkeypatch.setattr(api_main, "repository", repository)
@@ -105,6 +141,9 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert metrics["probabilistic_sharpe"]["status"] == "available"
     assert metrics["rolling_sharpe"]["status"] == "available"
     assert gates["risk_free"]["available"] is True
+    assert payload["factor_analysis"]["available"] is True
+    assert payload["factor_analysis"]["model_id"] == "style_factor_proxy_v1"
+    assert payload["factor_analysis"]["risk_attribution_available"] is False
     evidence = payload["risk"]["evidence"]
     assert evidence["status"] == "assumption_based_proxy"
     assert evidence["confidence"] == "low"
@@ -181,6 +220,88 @@ def test_security_history_refresh_endpoint_returns_typed_provider_state(
         "detail": "TIINGO_API_KEY is not available to the backend process.",
         "issue_code": "provider_not_configured",
     }
+
+
+def test_factor_profile_round_trip_and_rebalance_are_explicitly_gated(
+    tmp_path, monkeypatch
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+
+    with TestClient(api_main.app) as client:
+        positions_content = (ROOT / "fixtures/fidelity_positions_sample.csv").read_bytes()
+        imported = client.post(
+            "/api/portfolios/import",
+            data={"name": "Factor fixture"},
+            files={"positions_file": ("positions.csv", positions_content, "text/csv")},
+        )
+        portfolio_id = imported.json()["portfolio"]["id"]
+        assert imported.json()["factor_analysis"]["available"] is False
+
+        attached = client.post(
+            f"/api/portfolios/{portfolio_id}/factor-model",
+            data={
+                "model_id": "style_factor_proxy_v1",
+                "source_label": "Synthetic normalized profiles",
+                "as_of_date": "2026-07-10",
+                "benchmark": "Synthetic broad equity benchmark",
+                "centering": "Approximately benchmark-centered units",
+            },
+            files={"profile_file": ("factor-profile.csv", factor_profile_csv(), "text/csv")},
+        )
+        assert attached.status_code == 200, attached.text
+        factor_analysis = attached.json()["factor_analysis"]
+        assert factor_analysis["available"] is True
+        assert factor_analysis["coverage"] == 1
+        assert factor_analysis["risk_attribution_available"] is False
+        assert factor_analysis["scenario_configurable"] is True
+
+        reloaded = client.get(f"/api/portfolios/{portfolio_id}/dashboard")
+        assert reloaded.json()["factor_analysis"] == factor_analysis
+
+        incomplete_csv = b"\n".join(
+            line for line in factor_profile_csv().splitlines() if not line.startswith(b"SEZL,")
+        )
+        rejected = client.post(
+            f"/api/portfolios/{portfolio_id}/factor-model",
+            data={
+                "model_id": "style_factor_proxy_v1",
+                "source_label": "Synthetic incomplete profiles",
+                "as_of_date": "2026-07-10",
+                "benchmark": "Synthetic broad equity benchmark",
+                "centering": "Approximately benchmark-centered units",
+            },
+            files={"profile_file": ("factor-profile.csv", incomplete_csv, "text/csv")},
+        )
+        assert rejected.status_code == 422
+        assert "SEZL" in rejected.json()["detail"]
+        after_rejection = client.get(f"/api/portfolios/{portfolio_id}/dashboard")
+        assert after_rejection.json()["factor_analysis"] == factor_analysis
+
+        scoped_policy = factor_analysis["default_policy"]
+        scoped_policy["completion_destination_symbols"] = [
+            candidate["symbol"] for candidate in factor_analysis["completion_candidates"]
+        ]
+        scenario = client.post(
+            f"/api/portfolios/{portfolio_id}/factor-rebalance",
+            json=scoped_policy,
+        )
+        assert scenario.status_code == 200, scenario.text
+        payload = scenario.json()
+        assert payload["solver_success"] is True, payload["solver_message"]
+        assert sum(item["target_weight"] for item in payload["target_weights"]) == pytest.approx(1)
+        assert payload["constraint_checks"]
+        assert all(item["passed"] for item in payload["constraint_checks"])
+        assert payload["gain_estimate_coverage"] == pytest.approx(1)
+        assert payload["remaining_violations"] == []
+
+        invalid_policy = factor_analysis["default_policy"]
+        invalid_policy["factor_bands"][0]["upper_bound"] = "1e309"
+        invalid = client.post(
+            f"/api/portfolios/{portfolio_id}/factor-rebalance",
+            json=invalid_policy,
+        )
+        assert invalid.status_code == 422
 
 
 def test_api_import_journey(tmp_path, monkeypatch) -> None:

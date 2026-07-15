@@ -1,7 +1,7 @@
 import os
 import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Literal
 
 from portfolio_analyst.analysis.benchmark import (
@@ -11,6 +11,7 @@ from portfolio_analyst.analysis.benchmark import (
 from portfolio_analyst.types import BenchmarkSeries, DailyReturnSeries
 from pydantic import BaseModel
 
+from app.market_data.cache import AdjustedCloseCachePolicy, sync_adjusted_close_cache
 from app.market_data.tiingo import (
     BenchmarkPriceProvider,
     BenchmarkProviderError,
@@ -98,26 +99,7 @@ def sync_benchmark_cache(
             detail="No reviewed daily portfolio series requires benchmark coverage.",
         )
     start_date, end_date = required_range
-    metadata = repository.get_benchmark_cache_metadata(config.symbol, config.provider)
-    cache_covers = bool(
-        metadata
-        and metadata["start_date"] <= start_date
-        and metadata["end_date"] >= end_date - timedelta(days=config.max_asof_gap_days)
-    )
-    cache_fresh = bool(
-        metadata
-        and datetime.now(UTC) - metadata["fetched_at"] <= timedelta(hours=config.cache_ttl_hours)
-    )
-    if not force and cache_covers and cache_fresh:
-        return BenchmarkSyncResult(
-            status="cached",
-            symbol=config.symbol,
-            provider=config.provider,
-            observations=metadata["observations"],
-            start_date=metadata["start_date"],
-            end_date=metadata["end_date"],
-            detail="The normalized benchmark cache is complete and fresh.",
-        )
+    metadata = repository.get_market_price_cache_metadata(config.symbol, config.provider)
 
     active_provider = provider or tiingo_provider_from_env()
     if active_provider is None:
@@ -132,14 +114,21 @@ def sync_benchmark_cache(
             issue_code="provider_not_configured",
         )
 
-    fetch_start = start_date - timedelta(days=PRICE_LOOKBACK_DAYS)
     try:
-        points = active_provider.fetch_adjusted_closes(
+        result = sync_adjusted_close_cache(
+            repository,
+            active_provider,
             config.symbol,
-            fetch_start,
+            start_date - timedelta(days=PRICE_LOOKBACK_DAYS),
             end_date,
+            policy=AdjustedCloseCachePolicy(
+                provider=config.provider,
+                ttl_hours=config.cache_ttl_hours,
+                correction_window_days=PRICE_LOOKBACK_DAYS,
+                end_tolerance_days=config.max_asof_gap_days,
+            ),
+            force=force,
         )
-        repository.upsert_benchmark_prices(config.symbol, config.provider, points)
     except BenchmarkProviderError as exc:
         return BenchmarkSyncResult(
             status="failed",
@@ -152,23 +141,18 @@ def sync_benchmark_cache(
             issue_code=exc.code,
         )
 
-    refreshed = repository.get_benchmark_cache_metadata(config.symbol, config.provider)
-    if refreshed is None:
-        return BenchmarkSyncResult(
-            status="failed",
-            symbol=config.symbol,
-            provider=config.provider,
-            detail="Benchmark prices were fetched but not cached.",
-            issue_code="benchmark_cache_failed",
-        )
     return BenchmarkSyncResult(
-        status="refreshed",
+        status=result.status,
         symbol=config.symbol,
         provider=config.provider,
-        observations=refreshed["observations"],
-        start_date=refreshed["start_date"],
-        end_date=refreshed["end_date"],
-        detail="Normalized adjusted-close benchmark prices were refreshed.",
+        observations=result.observations,
+        start_date=result.start_date,
+        end_date=result.end_date,
+        detail=(
+            "The normalized benchmark cache is complete and fresh."
+            if result.status == "cached"
+            else "Normalized adjusted-close benchmark prices were refreshed."
+        ),
     )
 
 
@@ -184,7 +168,7 @@ def load_cached_benchmark(
             config.provider,
             "A complete portfolio date range is required for benchmark alignment.",
         )
-    prices = repository.get_benchmark_prices(
+    prices = repository.get_market_prices(
         config.symbol,
         config.provider,
         portfolio.start_date - timedelta(days=PRICE_LOOKBACK_DAYS),

@@ -1,4 +1,4 @@
-export type PageKey = "overview" | "risk" | "rebalance" | "performance" | "data";
+export type PageKey = "overview" | "risk" | "factors" | "rebalance" | "performance" | "data";
 
 export interface PortfolioRecord {
   id: string;
@@ -150,6 +150,402 @@ export interface OptimizationResult {
   solver_success: boolean;
   solver_message: string;
   target_weights: WeightTarget[];
+}
+
+export type FactorKey =
+  | "beta"
+  | "size"
+  | "momentum"
+  | "residual_volatility"
+  | "liquidity"
+  | "value"
+  | "growth"
+  | "quality"
+  | "leverage"
+  | "dividend_yield";
+
+export type FactorBandStatus = "inside_band" | "above_band" | "below_band";
+
+export type FactorGate =
+  | "ready"
+  | "partial_coverage"
+  | "missing_evidence"
+  | "incomplete_coverage"
+  | "stale_evidence"
+  | "long_only_scope"
+  | "invalid_portfolio";
+
+export type FactorEvidenceKind =
+  | "direct_characteristic"
+  | "returns_based"
+  | "provided_model"
+  | "unavailable";
+
+export interface FactorEvidenceCoverage {
+  covered_weight: number;
+  direct_weight: number;
+  returns_based_weight: number;
+  provided_weight: number;
+  unavailable_weight: number;
+  direct_holdings: number;
+  returns_based_holdings: number;
+  provided_holdings: number;
+  unavailable_holdings: number;
+}
+
+export interface FactorBand {
+  key: FactorKey;
+  label: string;
+  direction: string;
+  lower_bound: number;
+  upper_bound: number;
+}
+
+export interface FactorDriver {
+  symbol: string;
+  name: string;
+  portfolio_weight: number;
+  security_exposure: number;
+  contribution: number;
+  evidence_kind: FactorEvidenceKind;
+}
+
+export interface FactorExposure extends FactorBand {
+  available: boolean;
+  gate: FactorGate;
+  score: number | null;
+  score_scope: "full_portfolio" | "covered_holdings_only" | "unavailable";
+  status: FactorBandStatus | null;
+  coverage: FactorEvidenceCoverage;
+  positive_drivers: FactorDriver[];
+  negative_drivers: FactorDriver[];
+}
+
+export interface FactorGroupExposure {
+  label: string;
+  weight: number;
+}
+
+export interface FactorExclusion {
+  symbol: string;
+  name: string;
+  weight: number;
+  reason: string;
+}
+
+export interface FactorPolicy {
+  label: string;
+  max_position_weight: number;
+  max_sector_weight: number;
+  max_theme_weight: number;
+  min_completion_weight: number;
+  max_completion_sleeve_weight: number;
+  turnover_limit: number;
+  enabled_factor_keys: FactorKey[];
+  completion_destination_symbols: string[];
+  sector_constraint_enabled: boolean;
+  theme_constraint_enabled: boolean;
+  factor_bands: FactorBand[];
+}
+
+export interface FactorCompletionCandidate {
+  symbol: string;
+  name: string;
+  profile_kind: "holding" | "completion_sleeve";
+  instrument_kind: "equity" | "fund" | "cash" | "fixed_income" | "derivative" | "unknown";
+  current_weight: number;
+  approval_kind: "current_holding" | "reviewed_completion_profile";
+  available_factor_keys: FactorKey[];
+}
+
+export interface FactorSourceReference {
+  source_label: string;
+  source_version: string;
+  as_of_date: string | null;
+  retrieved_at: string | null;
+}
+
+export interface FactorAnalysis {
+  available: boolean;
+  gate: FactorGate;
+  model_id: string;
+  methodology: string;
+  detail: string;
+  source_label: string;
+  as_of_date: string | null;
+  benchmark: string;
+  centering: string;
+  coverage: number;
+  profile_count: number;
+  completion_sleeves: number;
+  rebalance_ready: boolean;
+  rebalance_detail: string;
+  scenario_configurable: boolean;
+  scenario_detail: string;
+  sector_constraint_available: boolean;
+  theme_constraint_available: boolean;
+  completion_candidates: FactorCompletionCandidate[];
+  source_manifest: FactorSourceReference[];
+  exposures: FactorExposure[];
+  sectors: FactorGroupExposure[];
+  themes: FactorGroupExposure[];
+  countries: FactorGroupExposure[];
+  exclusions: FactorExclusion[];
+  risk_attribution_available: boolean;
+  risk_attribution_detail: string;
+  default_policy: FactorPolicy;
+}
+
+export type FactorCompilationStatus = "queued" | "running" | "ready" | "blocked" | "failed";
+
+export type FactorCompilationStage =
+  | "queued"
+  | "provider_preflight"
+  | "provider_request"
+  | "validation"
+  | "persistence"
+  | "complete";
+
+export interface FactorCompilationProgress {
+  total_holdings: number;
+  completed_holdings: number;
+  covered_holdings: number;
+  coverage: number;
+  direct_estimates: number;
+  returns_based_estimates: number;
+  provided_estimates: number;
+  unavailable_estimates: number;
+  factor_coverage: FactorCoverage[];
+}
+
+export interface FactorCoverage {
+  key: FactorKey;
+  available: boolean;
+  gate: FactorGate;
+  coverage: FactorEvidenceCoverage;
+}
+
+export interface FactorCompilationIssue {
+  code: string;
+  message: string;
+  stage: FactorCompilationStage;
+  retryable: boolean;
+  symbol: string | null;
+  scope: "analysis" | "rebalance" | "run";
+}
+
+export interface FactorCompilation {
+  id: string;
+  portfolio_id: string;
+  status: FactorCompilationStatus;
+  stage: FactorCompilationStage;
+  provider: string;
+  model_id: string;
+  formula_version: string;
+  snapshot_fingerprint: string;
+  requested_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  progress: FactorCompilationProgress;
+  issues: FactorCompilationIssue[];
+  analysis_ready: boolean;
+  rebalance_ready: boolean;
+  previous_model_preserved: boolean;
+  current_model: boolean;
+}
+
+export type ReplicaFactorKey =
+  | "market"
+  | "size"
+  | "value"
+  | "profitability"
+  | "investment"
+  | "momentum";
+
+export type PassiveReplicaGate =
+  | "not_generated"
+  | "ready"
+  | "missing_daily_returns"
+  | "insufficient_history"
+  | "source_unavailable"
+  | "solver_failed";
+
+export type PassiveReplicaCompilationStatus =
+  | "queued"
+  | "running"
+  | "ready"
+  | "blocked"
+  | "failed";
+
+export type PassiveReplicaCompilationStage =
+  | "queued"
+  | "market_data"
+  | "factor_alignment"
+  | "replica_fit"
+  | "holdout_validation"
+  | "persistence"
+  | "complete";
+
+export interface PassiveReplicaCatalogItem {
+  symbol: string;
+  name: string;
+  category: string;
+  sponsor: string;
+  tracked_exposure: string;
+  official_url: string;
+}
+
+export interface PassiveReplicaWeight {
+  symbol: string;
+  name: string;
+  category: string;
+  weight: number;
+  official_url: string;
+}
+
+export interface PassiveReplicaFactorLoading {
+  key: ReplicaFactorKey;
+  label: string;
+  portfolio_loading: number;
+  replica_loading: number;
+  difference: number;
+}
+
+export interface PassiveReplicaPoint {
+  observation_date: string;
+  portfolio_cumulative_return: number;
+  replica_cumulative_return: number;
+  benchmark_cumulative_return: number | null;
+  portfolio_volatility_matched_to_replica_cumulative_return: number | null;
+}
+
+export interface PassiveReplicaDiagnostics {
+  training_tracking_error: number;
+  holdout_tracking_error: number;
+  holdout_correlation: number;
+  holdout_r_squared: number;
+  holdout_portfolio_return: number;
+  holdout_replica_return: number;
+  holdout_residual_return: number;
+  factor_loading_rmse: number;
+}
+
+export interface PassiveReplicaComparisonMetric {
+  key:
+    | "cumulative_return"
+    | "annualized_volatility"
+    | "maximum_drawdown"
+    | "correlation_to_portfolio";
+  label: string;
+  format: "percent" | "ratio";
+  benchmark_value: number | null;
+  replica_value: number | null;
+  portfolio_value: number | null;
+  detail: string;
+}
+
+export interface PassiveReplicaAnalysis {
+  available: boolean;
+  gate: PassiveReplicaGate;
+  methodology: string;
+  detail: string;
+  model_id: string;
+  formula_version: string;
+  catalog_version: string;
+  compilation_id: string | null;
+  generated_at: string | null;
+  as_of_date: string | null;
+  evidence_status: DailyReturnSeries["evidence_status"];
+  source_label: string;
+  factor_source_version: string | null;
+  training_start_date: string | null;
+  training_end_date: string | null;
+  training_observations: number;
+  holdout_start_date: string | null;
+  holdout_end_date: string | null;
+  holdout_observations: number;
+  full_start_date: string | null;
+  full_end_date: string | null;
+  full_observations: number;
+  return_convention: "constant_weight_daily_rebalanced";
+  weights: PassiveReplicaWeight[];
+  factor_loadings: PassiveReplicaFactorLoading[];
+  diagnostics: PassiveReplicaDiagnostics | null;
+  comparison_metrics: PassiveReplicaComparisonMetric[];
+  points: PassiveReplicaPoint[];
+  full_period_metrics: TearSheetMetric[];
+  full_period_portfolio_metrics: TearSheetMetric[];
+  full_period_benchmark_metrics: TearSheetMetric[];
+  full_points: PassiveReplicaPoint[];
+}
+
+export interface PassiveReplicaCompilationIssue {
+  code: string;
+  message: string;
+  stage: PassiveReplicaCompilationStage;
+  retryable: boolean;
+}
+
+export interface PassiveReplicaCompilation {
+  id: string;
+  portfolio_id: string;
+  status: PassiveReplicaCompilationStatus;
+  stage: PassiveReplicaCompilationStage;
+  provider: string;
+  catalog_version: string;
+  input_fingerprint: string;
+  requested_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  issue: PassiveReplicaCompilationIssue | null;
+  prior_result_preserved: boolean;
+  current_result: boolean;
+}
+
+export interface FactorWeightTarget {
+  symbol: string;
+  name: string;
+  profile_kind: "holding" | "completion_sleeve";
+  current_weight: number;
+  target_weight: number;
+  change_weight: number;
+  change_value: number;
+  estimated_gain: number | null;
+}
+
+export interface FactorScenarioExposure {
+  key: FactorKey;
+  label: string;
+  current_score: number;
+  target_score: number;
+  lower_bound: number;
+  upper_bound: number;
+  status: FactorBandStatus;
+}
+
+export interface FactorConstraintCheck {
+  key: string;
+  label: string;
+  target_value: number;
+  limit: number;
+  relation: "at_most" | "at_least";
+  passed: boolean;
+}
+
+export interface FactorTransitionResult {
+  available: boolean;
+  solver_success: boolean;
+  solver_message: string;
+  policy: FactorPolicy;
+  turnover: number;
+  estimated_sales: number;
+  estimated_gain: number | null;
+  gain_estimate_coverage: number;
+  target_weights: FactorWeightTarget[];
+  exposures: FactorScenarioExposure[];
+  constraint_checks: FactorConstraintCheck[];
+  fixed_symbols: string[];
+  remaining_violations: string[];
 }
 
 export interface PerformancePoint {
@@ -373,6 +769,11 @@ export interface DashboardData {
   holdings: HoldingMetric[];
   allocation: AllocationSlice[];
   optimizations: OptimizationResult[];
+  factor_analysis: FactorAnalysis;
+  factor_compilation: FactorCompilation | null;
+  passive_replica: PassiveReplicaAnalysis;
+  passive_replica_compilation: PassiveReplicaCompilation | null;
+  passive_replica_catalog: PassiveReplicaCatalogItem[];
   performance: {
     available: boolean;
     methodology: string;
