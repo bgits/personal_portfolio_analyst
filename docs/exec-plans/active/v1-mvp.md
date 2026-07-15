@@ -61,6 +61,10 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
   selected table view under `performance-metric-view-filters.md`.
 - [x] Add direct table-row handles with lifted-source and insertion-boundary feedback under
   `performance-metric-view-filters.md`.
+- [x] Refine direct table-row dragging with a pointer-following card, animated displacement,
+  and an inset grip under `performance-metric-view-filters.md`.
+- [x] Make row-drag completion independent of the reordered source handle retaining pointer
+  capture under `performance-metric-view-filters.md`.
 
 ## Acceptance criteria
 
@@ -135,6 +139,9 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
 - 2026-07-15: Keep chip reordering and expose the same order directly on selected table rows.
   Row dragging must communicate both the lifted source and the exact before/after destination;
   print keeps only the resulting order.
+- 2026-07-15: A live drag must remain spatially attached to the pointer. Render the lifted card
+  outside table layout and animate only displaced rows; reduced motion retains every state but
+  removes the displacement transition.
 
 ## Progress log
 
@@ -227,6 +234,17 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
   `make check` passed with 68 Python and 33 frontend tests; synthetic browser checks at 1440 and
   390 px covered the live drag frame, pointer drop, keyboard movement, reduced motion, and print
   with no document overflow or console diagnostics.
+- 2026-07-15: Reopened row-drag polish after live-account testing found that the source-only
+  feedback appeared to teleport and the left grip could cross the table boundary.
+- 2026-07-15: Completed row-drag polish with a viewport-clamped pointer-following card, stable
+  source placeholder, 180 ms FLIP displacement, selection suppression, and a 5 px inset grip.
+  Desktop and 390 px held-frame checks covered release order, reduced motion, print, overflow,
+  and console state; `make check` passed with 68 Python and 33 frontend tests.
+- 2026-07-15: Fixed a live-account row-drag lifecycle failure by handling move, release, and
+  cancellation at the window boundary rather than relying on the source handle after React
+  reorders it. The live `joint` report now settles Alpha when released outside the table, and
+  Escape provides an immediate recovery path. `make check` passed with 68 Python and 33
+  frontend tests.
 
 ## Validation commands
 

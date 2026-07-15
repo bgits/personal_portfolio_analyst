@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Activity, BarChart3, GripVertical, Plus, Search, ShieldCheck, TrendingDown, TrendingUp, X } from "lucide-react";
 import { formatTearSheetValue } from "../../lib/format";
 import {
@@ -57,6 +58,14 @@ const SHARED_ASSUMPTION_KEYS = new Set(["risk_free_rate_assumption"]);
 type MetricDropTarget = {
   key: string;
   placement: "before" | "after";
+};
+
+type RowDragOverlayState = {
+  key: string;
+  height: number;
+  left: number;
+  top: number;
+  width: number;
 };
 
 function normalizeSearchText(value: string): string {
@@ -241,18 +250,80 @@ export function PerformanceMetricCatalog({
   const searchListboxId = useId();
   const reorderHelpId = useId();
   const searchControlRef = useRef<HTMLDivElement>(null);
+  const metricTableRef = useRef<HTMLTableElement>(null);
   const draggedMetricKeyRef = useRef<string | null>(null);
   const draggedRowMetricKeyRef = useRef<string | null>(null);
+  const rowDragPointerIdRef = useRef<number | null>(null);
+  const globalRowPointerMoveRef = useRef<(event: PointerEvent) => void>(() => undefined);
+  const globalRowPointerEndRef = useRef<(event: PointerEvent) => void>(() => undefined);
+  const globalRowDragCancelRef = useRef<() => void>(() => undefined);
+  const rowDragOverlayRef = useRef<HTMLDivElement>(null);
+  const rowDragPointerOffsetRef = useRef({ x: 0, y: 0 });
+  const pendingOverlayPositionRef = useRef<{ left: number; top: number } | null>(null);
+  const overlayAnimationFrameRef = useRef<number | null>(null);
+  const rowPositionsBeforeReorderRef = useRef<Map<string, DOMRect> | null>(null);
   const [internalSelectedMetricKeys, setInternalSelectedMetricKeys] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeSearchIndex, setActiveSearchIndex] = useState(0);
   const [draggedMetricKey, setDraggedMetricKey] = useState<string | null>(null);
   const [draggedRowMetricKey, setDraggedRowMetricKey] = useState<string | null>(null);
+  const [rowDragOverlay, setRowDragOverlay] = useState<RowDragOverlayState | null>(null);
   const [rowDropTarget, setRowDropTarget] = useState<MetricDropTarget | null>(null);
   const [reorderAnnouncement, setReorderAnnouncement] = useState("");
   const selectedKeys = selectedMetricKeys ?? internalSelectedMetricKeys;
   const updateSelectedKeys = onSelectedMetricKeysChange ?? setInternalSelectedMetricKeys;
+  const selectedKeySignature = selectedKeys.join("|");
+
+  useEffect(() => {
+    const handlePointerMove = (event: PointerEvent) => globalRowPointerMoveRef.current(event);
+    const handlePointerEnd = (event: PointerEvent) => globalRowPointerEndRef.current(event);
+    const handleWindowBlur = () => globalRowDragCancelRef.current();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") globalRowDragCancelRef.current();
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) globalRowDragCancelRef.current();
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, true);
+    window.addEventListener("pointerup", handlePointerEnd, true);
+    window.addEventListener("pointercancel", handlePointerEnd, true);
+    window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove, true);
+      window.removeEventListener("pointerup", handlePointerEnd, true);
+      window.removeEventListener("pointercancel", handlePointerEnd, true);
+      window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const previousPositions = rowPositionsBeforeReorderRef.current;
+    rowPositionsBeforeReorderRef.current = null;
+    if (!previousPositions || !metricTableRef.current || !draggedRowMetricKeyRef.current) return;
+    if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    metricTableRef.current.querySelectorAll<HTMLElement>("[data-metric-row-key]").forEach((row) => {
+      const metricKey = row.dataset.metricRowKey;
+      const previousRect = metricKey ? previousPositions.get(metricKey) : undefined;
+      if (!previousRect || typeof row.animate !== "function") return;
+      const nextRect = row.getBoundingClientRect();
+      const verticalDelta = previousRect.top - nextRect.top;
+      if (Math.abs(verticalDelta) < 1) return;
+      row.animate(
+        [
+          { transform: `translate3d(0, ${verticalDelta}px, 0)` },
+          { transform: "translate3d(0, 0, 0)" },
+        ],
+        { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+    });
+  }, [selectedKeySignature]);
 
   if (!metrics.length) {
     return <div className="section-empty">Detailed performance metrics are unavailable.</div>;
@@ -416,33 +487,87 @@ export function PerformanceMetricCatalog({
     metricKey: string,
   ) {
     if (activeSelectedKeys.length < 2) return;
+    const sourceRow = event.currentTarget.closest("tr");
+    if (!sourceRow) return;
+    const sourceRect = sourceRow.getBoundingClientRect();
+    event.preventDefault();
     event.currentTarget.focus();
     event.currentTarget.setPointerCapture?.(event.pointerId);
+    rowDragPointerOffsetRef.current = {
+      x: event.clientX - sourceRect.left,
+      y: event.clientY - sourceRect.top,
+    };
     draggedRowMetricKeyRef.current = metricKey;
+    rowDragPointerIdRef.current = event.pointerId;
     setDraggedRowMetricKey(metricKey);
+    setRowDragOverlay({
+      key: metricKey,
+      height: sourceRect.height,
+      left: sourceRect.left,
+      top: sourceRect.top,
+      width: sourceRect.width,
+    });
     setRowDropTarget(null);
     announceMetricPosition(metricKey, "Picked up");
   }
 
-  function handleRowPointerMove(
-    event: React.PointerEvent<HTMLButtonElement>,
+  function captureRowPositions(): Map<string, DOMRect> {
+    const positions = new Map<string, DOMRect>();
+    metricTableRef.current?.querySelectorAll<HTMLElement>("[data-metric-row-key]").forEach((row) => {
+      const metricKey = row.dataset.metricRowKey;
+      if (metricKey) positions.set(metricKey, row.getBoundingClientRect());
+    });
+    return positions;
+  }
+
+  function moveRowDragOverlay(clientX: number, clientY: number) {
+    pendingOverlayPositionRef.current = {
+      left: clientX - rowDragPointerOffsetRef.current.x,
+      top: clientY - rowDragPointerOffsetRef.current.y,
+    };
+    if (overlayAnimationFrameRef.current != null) return;
+
+    const updateOverlayPosition = () => {
+      overlayAnimationFrameRef.current = null;
+      const nextPosition = pendingOverlayPositionRef.current;
+      if (!nextPosition || !rowDragOverlayRef.current) return;
+      const overlayRect = rowDragOverlayRef.current.getBoundingClientRect();
+      const left = Math.max(8, Math.min(nextPosition.left, window.innerWidth - overlayRect.width - 8));
+      const top = Math.max(8, Math.min(nextPosition.top, window.innerHeight - overlayRect.height - 8));
+      rowDragOverlayRef.current.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+    };
+    if (typeof window.requestAnimationFrame === "function") {
+      overlayAnimationFrameRef.current = window.requestAnimationFrame(updateOverlayPosition);
+    } else {
+      updateOverlayPosition();
+    }
+  }
+
+  function updateRowDrag(
+    clientX: number,
+    clientY: number,
     metricKey: string,
   ) {
     if (draggedRowMetricKeyRef.current !== metricKey) return;
-    const targetRow = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-metric-row-key]");
+    moveRowDragOverlay(clientX, clientY);
+    const targetRow = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("[data-metric-row-key]");
     const targetKey = targetRow?.dataset.metricRowKey;
     if (!targetKey || targetKey === metricKey) return;
     const sourceIndex = activeSelectedKeys.indexOf(metricKey);
     const targetIndex = activeSelectedKeys.indexOf(targetKey);
     if (sourceIndex < 0 || targetIndex < 0) return;
     const targetRect = targetRow.getBoundingClientRect();
-    const placement: MetricDropTarget["placement"] = event.clientY >= targetRect.top + targetRect.height / 2
+    const placement: MetricDropTarget["placement"] = clientY >= targetRect.top + targetRect.height / 2
       ? "after"
       : "before";
     setRowDropTarget({ key: targetKey, placement });
+    const destinationIndex = dropDestinationIndex(sourceIndex, targetIndex, placement);
+    if (destinationIndex !== sourceIndex) {
+      rowPositionsBeforeReorderRef.current = captureRowPositions();
+    }
     const movedTo = reorderMetric(
       metricKey,
-      dropDestinationIndex(sourceIndex, targetIndex, placement),
+      destinationIndex,
     );
     const metric = displayedMetricByKey.get(metricKey);
     if (metric && movedTo != null && movedTo !== sourceIndex) {
@@ -450,19 +575,39 @@ export function PerformanceMetricCatalog({
     }
   }
 
-  function finishRowPointer(
-    event: React.PointerEvent<HTMLButtonElement>,
-    metricKey: string,
-  ) {
+  function finishRowDrag(metricKey: string) {
     if (draggedRowMetricKeyRef.current !== metricKey) return;
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
     draggedRowMetricKeyRef.current = null;
+    rowDragPointerIdRef.current = null;
+    pendingOverlayPositionRef.current = null;
+    if (overlayAnimationFrameRef.current != null) {
+      window.cancelAnimationFrame?.(overlayAnimationFrameRef.current);
+      overlayAnimationFrameRef.current = null;
+    }
     setDraggedRowMetricKey(null);
+    setRowDragOverlay(null);
     setRowDropTarget(null);
     announceMetricPosition(metricKey, "Placed");
   }
+
+  globalRowPointerMoveRef.current = (event) => {
+    const metricKey = draggedRowMetricKeyRef.current;
+    if (!metricKey || rowDragPointerIdRef.current !== event.pointerId) return;
+    if (event.pointerType === "mouse" && event.buttons === 0) {
+      finishRowDrag(metricKey);
+      return;
+    }
+    updateRowDrag(event.clientX, event.clientY, metricKey);
+  };
+  globalRowPointerEndRef.current = (event) => {
+    const metricKey = draggedRowMetricKeyRef.current;
+    if (!metricKey || rowDragPointerIdRef.current !== event.pointerId) return;
+    finishRowDrag(metricKey);
+  };
+  globalRowDragCancelRef.current = () => {
+    const metricKey = draggedRowMetricKeyRef.current;
+    if (metricKey) finishRowDrag(metricKey);
+  };
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
@@ -523,9 +668,6 @@ export function PerformanceMetricCatalog({
                 disabled={items.length < 2}
                 onKeyDown={(event) => handleReorderKeyDown(event, metric.key)}
                 onPointerDown={(event) => handleRowPointerDown(event, metric.key)}
-                onPointerMove={(event) => handleRowPointerMove(event, metric.key)}
-                onPointerUp={(event) => finishRowPointer(event, metric.key)}
-                onPointerCancel={(event) => finishRowPointer(event, metric.key)}
               >
                 <GripVertical size={15} aria-hidden="true" />
               </button>
@@ -569,7 +711,7 @@ export function PerformanceMetricCatalog({
         tabIndex={variant === "rail" ? undefined : 0}
         aria-label={variant === "rail" ? undefined : `Scrollable ${ariaLabel.toLowerCase()}`}
       >
-        <table className={variant === "rail" ? `metric-comparison-table metric-comparison-table--rail${comparisonAvailable ? "" : " metric-comparison-table--strategy-only"}${draggedRowMetricKey ? " metric-comparison-table--row-dragging" : ""}` : "metric-comparison-table"} aria-label={ariaLabel}>
+        <table ref={variant === "rail" ? metricTableRef : undefined} className={variant === "rail" ? `metric-comparison-table metric-comparison-table--rail${comparisonAvailable ? "" : " metric-comparison-table--strategy-only"}${draggedRowMetricKey ? " metric-comparison-table--row-dragging" : ""}` : "metric-comparison-table"} aria-label={ariaLabel}>
           <caption className="sr-only">{caption}</caption>
           <colgroup>{comparisonAvailable ? <><col /><col /><col /></> : <><col /><col /></>}</colgroup>
           <thead>
@@ -595,7 +737,13 @@ export function PerformanceMetricCatalog({
     const activeOptionId = resultsVisible && activeResult
       ? `${searchListboxId}-option-${activeResult.metric.key}`
       : undefined;
+    const overlayMetric = rowDragOverlay ? displayedMetricByKey.get(rowDragOverlay.key) : undefined;
+    const displayedOverlayMetric = overlayMetric ? gateRelativeMetric(overlayMetric, comparisonAvailable) : undefined;
+    const overlayPairedMetric = overlayMetric && comparisonAvailable ? benchmarkByKey.get(overlayMetric.key) : undefined;
+    const overlayIsRelativeResult = Boolean(overlayMetric && comparisonAvailable && isRelativeResultMetric(overlayMetric));
+    const overlayIsSharedAssumption = Boolean(overlayMetric && comparisonAvailable && SHARED_ASSUMPTION_KEYS.has(overlayMetric.key));
     return (
+      <>
       <div className="performance-metric-rail">
         {comparisonAvailable ? (
           <p className="metric-priority-note">Core decision metrics lead; every supported diagnostic follows in the same benchmark-to-strategy view.</p>
@@ -741,6 +889,42 @@ export function PerformanceMetricCatalog({
           activeSelectedKeys.length > 0,
         )}
       </div>
+      {rowDragOverlay && overlayMetric && displayedOverlayMetric && createPortal(
+        <div
+          aria-hidden="true"
+          className={`metric-row-drag-overlay${comparisonAvailable ? "" : " metric-row-drag-overlay--strategy-only"}`}
+          data-testid="metric-row-drag-overlay"
+          ref={rowDragOverlayRef}
+          style={{
+            height: rowDragOverlay.height,
+            transform: `translate3d(${rowDragOverlay.left}px, ${rowDragOverlay.top}px, 0)`,
+            width: rowDragOverlay.width,
+          }}
+        >
+          <div className="metric-row-drag-card">
+            <div className="metric-row-drag-copy">
+              <span className="metric-row-drag-grip"><GripVertical size={16} /></span>
+              <strong>{overlayMetric.label}</strong>
+              <span>{overlayMetric.detail}</span>
+            </div>
+            {!comparisonAvailable ? (
+              <div className="metric-row-drag-value"><MetricValue metric={displayedOverlayMetric} /></div>
+            ) : overlayIsRelativeResult || overlayIsSharedAssumption ? (
+              <div className="metric-row-drag-value metric-row-drag-value--context">
+                <small>{overlayIsRelativeResult ? `Strategy vs ${benchmarkLabel}` : "Shared assumption"}</small>
+                <MetricValue metric={displayedOverlayMetric} />
+              </div>
+            ) : (
+              <>
+                <div className="metric-row-drag-value"><small>{benchmarkLabel}</small><MetricValue metric={overlayPairedMetric} /></div>
+                <div className="metric-row-drag-value"><small>{strategyLabel}</small><MetricValue metric={displayedOverlayMetric} /></div>
+              </>
+            )}
+          </div>
+        </div>,
+        document.body,
+      )}
+      </>
     );
   }
 

@@ -55,6 +55,18 @@ governed catalog in its decision-first order.
 - [x] Give row handles the same Arrow/Home/End keyboard movement and live announcements.
 - [x] Hide row controls in print while preserving the user-authored row order.
 - [x] Add row-drag regressions and repeat browser and complete-harness validation.
+- [x] Attach a faithful lifted-row preview to the pointer throughout a drag.
+- [x] Animate displaced rows into their prospective positions without changing ordering
+  semantics.
+- [x] Inset the table-row grip so its focus and hit area remain inside the table boundary.
+- [x] Browser-validate the live pointer-following frame, displacement animation, narrow layout,
+  reduced motion, print behavior, and final drop order.
+- [x] Keep drag tracking alive when the source row is physically reordered and pointer capture
+  transfers or is lost.
+- [x] Settle the floating row on global pointer release, cancellation, Escape, window blur, or
+  document visibility loss.
+- [x] Reproduce release outside the moved source handle in the live `joint` view and rerun the
+  complete harness.
 
 ## Acceptance criteria
 
@@ -66,7 +78,9 @@ governed catalog in its decision-first order.
 - Every chip exposes a visible drag handle. Pointer or touch dragging reorders chips, and
   Arrow keys plus Home and End provide equivalent movement from the focused handle.
 - Every row in a pinned custom view exposes its own drag handle. Dragging the row provides a
-  lifted source treatment and a visible insertion rule before or after the destination row.
+  lifted card that follows the pointer, a stable source placeholder, a visible insertion rule
+  before or after the destination row, and short displacement transitions as neighboring rows
+  make space.
 - Reordering from the table updates chip order immediately, so the two control surfaces remain
   one shared custom view rather than independent arrangements.
 - Selected table rows follow chip order exactly, including when core and supporting metrics are
@@ -99,6 +113,12 @@ governed catalog in its decision-first order.
   row handles to pinned custom views so the complete default catalog remains governed.
 - 2026-07-15: Treat lift and insertion feedback as functional state, not decoration; reduced
   motion may remove movement but must retain the source and destination indicators.
+- 2026-07-15: Render the lifted row in a pointer-events-free portal so it can track the pointer
+  independently of table layout. Use FLIP-style Web Animations for displaced rows and keep the
+  existing Pointer Events, shared ordering, keyboard, and evidence contracts.
+- 2026-07-15: Do not make drag completion depend on the source handle remaining the pointer-
+  capture owner after React reorders its table row. Track the active pointer at the window
+  boundary and provide blur, visibility, Escape, and zero-button movement fallbacks.
 
 ## Progress log
 
@@ -118,6 +138,30 @@ governed catalog in its decision-first order.
 - 2026-07-15: Browser-validated pointer dragging, keyboard movement, reordered table continuity,
   390 px wrapping, responsive rail movement, reduced motion, and print-media order. Desktop and
   mobile had no document overflow, and the console had no errors or warnings.
+- 2026-07-15: `make check` passed with 68 Python and 33 frontend tests plus lint, type,
+  documentation, architecture, and production-build checks.
+- 2026-07-15: Reopened the drag lifecycle after live `joint` testing showed Alpha could remain
+  as a floating overlay when mouse release occurred after the source row moved.
+- 2026-07-15: Moved active row tracking and completion to window-level Pointer Events keyed to
+  the initiating pointer. Pointer release and cancellation now settle the drag even after the
+  source row moves, with zero-button movement, Escape, blur, and visibility-loss fallbacks.
+- 2026-07-15: In the live `joint` report, moved Alpha from position 2 to 1 and released at the
+  bottom of the viewport outside the metric table. Row and chip order stayed aligned, and the
+  overlay, source placeholder, and insertion marker all cleared. Escape cancellation also
+  cleared every drag state, with no console errors or warnings. `make check` then passed with
+  68 Python and 33 frontend tests plus lint, type, documentation, architecture, and production-
+  build checks.
+- 2026-07-15: Reopened the row-drag interaction after live-account review showed that the
+  source-state-only treatment appeared to teleport between positions and that the left grip
+  could be clipped by the table boundary.
+- 2026-07-15: Added a viewport-clamped portal card that follows the pointer through animation-
+  frame transforms, a stable source placeholder, and 180 ms FLIP displacement animations.
+  Native text selection is suppressed during the drag, and the grip sits 5 px inside the row.
+- 2026-07-15: Browser-validated held drag frames at desktop and 390 px with the pointer inside
+  the overlay, visible insertion feedback, active 180 ms row animations, identical chip and
+  row order after release, no selected text, and no mobile overflow. Reduced motion retained
+  the overlay, placeholder, and insertion state with no running movement; print hid controls
+  and reset the handle gutter while preserving order. The console had no errors or warnings.
 - 2026-07-15: `make check` passed with 68 Python and 33 frontend tests plus lint, type,
   documentation, architecture, and production-build checks.
 - 2026-07-15: Started the direct table-row drag extension after user review. Implementation and
