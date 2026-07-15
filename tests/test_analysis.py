@@ -69,6 +69,146 @@ def test_dashboard_without_history_exposes_snapshot_but_not_performance() -> Non
     assert all(result.solver_success for result in dashboard.optimizations)
 
 
+def test_risk_interpretation_uses_modeled_capital_share_with_partial_coverage() -> None:
+    dashboard = build_dashboard(
+        record(),
+        [
+            Holding(
+                symbol="ONE",
+                name="One",
+                quantity=1,
+                market_value=60,
+                security_type="Stock",
+            ),
+            Holding(
+                symbol="TWO",
+                name="Two",
+                quantity=1,
+                market_value=30,
+                security_type="ETF",
+            ),
+            Holding(
+                symbol="OTHER",
+                name="Unsupported",
+                quantity=1,
+                market_value=10,
+                security_type="Other",
+                supported=False,
+                exclusion_reason="Unsupported fixture",
+            ),
+        ],
+        [],
+        [],
+    )
+    metrics = {holding.symbol: holding for holding in dashboard.holdings}
+
+    assert dashboard.risk.coverage == pytest.approx(0.9)
+    assert dashboard.risk.evidence.status == "assumption_based_proxy"
+    assert dashboard.risk.evidence.confidence == "low"
+    assert dashboard.risk.evidence.security_return_observations == 0
+    assert metrics["ONE"].weight == pytest.approx(0.6)
+    assert metrics["ONE"].modeled_capital_share == pytest.approx(2 / 3)
+    assert metrics["TWO"].weight == pytest.approx(0.3)
+    assert metrics["TWO"].modeled_capital_share == pytest.approx(1 / 3)
+    assert sum(metric.risk_share_delta or 0.0 for metric in metrics.values()) == pytest.approx(0.0)
+    assert metrics["OTHER"].volatility is None
+    assert metrics["OTHER"].risk_contribution is None
+    assert metrics["OTHER"].modeled_capital_share is None
+    assert metrics["OTHER"].risk_share_delta is None
+    assert metrics["OTHER"].weighted_average_correlation is None
+    assert dashboard.risk.largest_contributor_symbol == "ONE"
+    assert dashboard.risk.largest_contributor_share == pytest.approx(
+        metrics["ONE"].risk_contribution
+    )
+    assert dashboard.risk.largest_contributor_delta == pytest.approx(
+        metrics["ONE"].risk_share_delta
+    )
+
+    scenarios = {scenario.key: scenario for scenario in dashboard.risk.stress_scenarios}
+    largest = scenarios["largest_position_down_30"]
+    assert largest.affected_symbols == ["ONE"]
+    assert largest.affected_weight == pytest.approx(0.6)
+    assert largest.portfolio_impact == pytest.approx(-0.18)
+    assert largest.value_impact == pytest.approx(-18)
+    assert largest.ending_value == pytest.approx(82)
+    assert scenarios["top_three_down_20"].label == "Top 2 modeled non-cash positions down 20%"
+    broad = scenarios["modeled_non_cash_down_15"]
+    assert broad.affected_weight == pytest.approx(0.9)
+    assert broad.portfolio_impact == pytest.approx(-0.135)
+    assert broad.value_impact == pytest.approx(-13.5)
+    assert broad.ending_value == pytest.approx(86.5)
+    assert all(scenario.kind == "instantaneous_shock" for scenario in scenarios.values())
+    assert all(
+        "not a forecast, probability, or trade instruction" in scenario.detail
+        for scenario in scenarios.values()
+    )
+
+
+def test_risk_is_explicitly_unavailable_with_only_one_modeled_holding() -> None:
+    dashboard = build_dashboard(
+        record(),
+        [
+            Holding(symbol="ONE", name="One", quantity=1, market_value=70),
+            Holding(
+                symbol="OTHER",
+                name="Unsupported",
+                quantity=1,
+                market_value=30,
+                supported=False,
+                exclusion_reason="Unsupported fixture",
+            ),
+        ],
+        [],
+        [],
+    )
+
+    assert dashboard.risk.available is False
+    assert dashboard.risk.coverage == pytest.approx(0.7)
+    assert dashboard.risk.evidence.status == "unavailable"
+    assert dashboard.risk.evidence.confidence is None
+    assert dashboard.risk.modeled_volatility is None
+    assert dashboard.risk.effective_risk_contributors is None
+    assert dashboard.risk.largest_contributor_symbol is None
+    assert dashboard.risk.largest_contributor_share is None
+    assert dashboard.risk.largest_contributor_delta is None
+    assert dashboard.risk.diversification_benefit is None
+    assert dashboard.risk.stress_scenarios == []
+    assert dashboard.optimizations == []
+    assert all(holding.volatility is None for holding in dashboard.holdings)
+    assert all(holding.risk_contribution is None for holding in dashboard.holdings)
+    assert all(holding.modeled_capital_share is None for holding in dashboard.holdings)
+    assert all(holding.risk_share_delta is None for holding in dashboard.holdings)
+    assert all(holding.weighted_average_correlation is None for holding in dashboard.holdings)
+
+
+def test_cash_only_proxy_exposes_risk_without_non_cash_stress_scenarios() -> None:
+    dashboard = build_dashboard(
+        record(),
+        [
+            Holding(
+                symbol="CASH-A",
+                name="Cash A",
+                quantity=1,
+                market_value=60,
+                security_type="Cash",
+            ),
+            Holding(
+                symbol="CASH-B",
+                name="Cash B",
+                quantity=1,
+                market_value=40,
+                security_type="cash",
+            ),
+        ],
+        [],
+        [],
+    )
+
+    assert dashboard.risk.available is True
+    assert dashboard.risk.coverage == pytest.approx(1.0)
+    assert dashboard.risk.stress_scenarios == []
+
+
 def test_modified_dietz_is_explicitly_an_estimate() -> None:
     periods = [
         HistoryPeriod(

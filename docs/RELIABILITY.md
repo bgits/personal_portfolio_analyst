@@ -35,6 +35,38 @@
 
 - The current covariance model is `proxy_covariance_v1`.
 - Risk contribution and optimization results are modeled, not historical.
+- Risk presents `proxy_covariance_v1` as low-confidence proxy evidence. Coverage is a
+  measurable share of positive portfolio value; the confidence label is categorical and is
+  not a statistical confidence score.
+- Risk evidence projects typed `status`, `confidence`, `security_return_observations`,
+  `observed_inputs`, `assumed_inputs`, and `limitations`. The current model has zero
+  historical security-return observations.
+- Security-type casing and surrounding whitespace are normalized before same-type
+  correlation comparison, so equivalent values such as `Stock` and `stock` receive the same
+  35% assumption.
+- Position risk share is the position's contribution to modeled portfolio variance. Its
+  primary capital comparator is `modeled_capital_share`, renormalized over the modeled
+  universe so both shares use a like-for-like denominator. Positive-value portfolio share
+  remains a separate coverage value; neither comparison is a probability or expected loss.
+- `risk_share_delta` is `risk_contribution - modeled_capital_share`.
+  `weighted_average_correlation` excludes the position's self-correlation and renormalizes
+  the remaining modeled capital weights. Modeled diversification benefit is
+  `1 - modeled portfolio volatility / weighted average volatility prior`; it is an
+  assumption-based comparison with perfect co-movement, not an observed benefit.
+- The current-snapshot scenarios contain exactly three instantaneous assumptions:
+  `largest_position_down_30` applies -30% to the largest modeled positive-value non-cash
+  holding, `top_three_down_20` applies -20% to the largest up to three, and
+  `modeled_non_cash_down_15` applies -15% to all modeled positive-value non-cash holdings.
+- Shock percentage impact is `sum(current market value * assigned shock) / total positive
+  portfolio value`; dollar impact is the numerator. Unsupported positive-value holdings are
+  unshocked but remain in the denominator, and cash is unshocked. Each scenario projects
+  `key`, `label`, `kind`, `shock`, `affected_symbols`, `affected_weight`,
+  `portfolio_impact`, `value_impact`, `ending_value`, and `detail`; `ending_value` is total
+  positive portfolio value plus `value_impact`.
+- Deterministic shocks have no separate availability state. They are attached only when
+  proxy risk is available and at least one modeled non-cash holding exists; otherwise the
+  scenario list is empty. They never imply a forecast, probability, confidence interval,
+  VaR, worst-case bound, or trade instruction.
 - The monthly history engine reports `Modified Dietz estimate`, never TWR.
 - Daily no-flow intervals report `daily valuation`; date-only external-flow intervals
   report `modified_dietz_estimate`, never exact TWR.

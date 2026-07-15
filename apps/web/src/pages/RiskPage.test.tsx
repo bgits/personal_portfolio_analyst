@@ -1,0 +1,129 @@
+import type { ReactNode } from "react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { dashboardFixture } from "../test/dashboardFixture";
+import { RiskPage } from "./RiskPage";
+
+vi.mock("recharts", () => {
+  const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
+  const Empty = () => null;
+  return {
+    Area: Empty,
+    AreaChart: Container,
+    Bar: Container,
+    BarChart: Container,
+    CartesianGrid: Empty,
+    Cell: Empty,
+    Legend: Empty,
+    Line: Empty,
+    LineChart: Container,
+    Pie: Container,
+    PieChart: Container,
+    ReferenceArea: Empty,
+    ReferenceLine: Empty,
+    ResponsiveContainer: Container,
+    Tooltip: Empty,
+    XAxis: Empty,
+    YAxis: Empty,
+  };
+});
+
+afterEach(cleanup);
+
+test("compares modeled capital with modeled risk and supports keyboard drill-down", () => {
+  const data = dashboardFixture();
+  const onSelect = vi.fn();
+
+  render(<RiskPage data={data} onSelect={onSelect} />);
+
+  const summary = screen.getByRole("region", { name: "Modeled risk summary" });
+  expect(within(summary).getByText("18%")).toBeInTheDocument();
+  expect(within(summary).getByText("1.7")).toBeInTheDocument();
+  expect(within(summary).getByText("2 modeled positions")).toBeInTheDocument();
+  expect(within(summary).getByText("AAA · 78%")).toBeInTheDocument();
+  expect(within(summary).getByText("90%")).toBeInTheDocument();
+  expect(screen.getByText(/primarily a concentration signal—not company-specific measured risk/i)).toBeInTheDocument();
+
+  const table = screen.getByRole("table", { name: "Modeled capital and risk contribution by position" });
+  expect(within(table).getByText("Weighted assumed correlation")).toBeInTheDocument();
+  const aaaRow = within(table).getByRole("row", { name: /AAA Alpha Industries/i });
+  expect(within(aaaRow).getByText("66.7%")).toBeInTheDocument();
+  expect(within(aaaRow).getByText("78%")).toBeInTheDocument();
+  expect(within(aaaRow).getByText("+11.3 pp")).toBeInTheDocument();
+  expect(within(aaaRow).queryByText("60%")).not.toBeInTheDocument();
+
+  fireEvent.click(within(aaaRow).getByRole("button", { name: /AAA Alpha Industries/i }));
+  expect(onSelect).toHaveBeenLastCalledWith(data.holdings[0]);
+  const bbbRow = within(table).getByRole("row", { name: /BBB Balanced Beta ETF/i });
+  fireEvent.click(within(bbbRow).getByRole("button", { name: /BBB Balanced Beta ETF/i }));
+  expect(onSelect).toHaveBeenLastCalledWith(data.holdings[1]);
+  expect(screen.getByRole("region", { name: "Scrollable modeled position comparison" })).toHaveAttribute("tabindex", "0");
+
+  expect(screen.getByRole("heading", { name: "1 excluded position" })).toBeInTheDocument();
+  expect(screen.getByText("Private holdings do not have V1 proxy-risk coverage.")).toBeInTheDocument();
+});
+
+test("switches among backend stress scenarios and keeps the non-forecast boundary adjacent", () => {
+  const data = dashboardFixture();
+  render(<RiskPage data={data} onSelect={vi.fn()} />);
+
+  expect(screen.getByRole("button", { name: /Largest modeled non-cash position down 30%/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("-$18,000")).toBeInTheDocument();
+  expect(screen.getByText("$82,000")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /All modeled non-cash positions down 15%/i }));
+
+  expect(screen.getByText("-$13,500")).toBeInTheDocument();
+  expect(screen.getByText("$86,500")).toBeInTheDocument();
+  expect(screen.getByText(/Risk-model coverage is 90% of total positive value/i)).toBeInTheDocument();
+  expect(screen.getByText(/Cash and unsupported holdings remain unchanged in all current scenarios/i)).toBeInTheDocument();
+  expect(screen.getByText(/not a forecast, probability estimate, or trade instruction/i)).toBeInTheDocument();
+});
+
+test("renders evidence, low confidence, assumptions, limitations, and modest diversification context", () => {
+  render(<RiskPage data={dashboardFixture()} onSelect={vi.fn()} />);
+
+  expect(screen.getAllByText("Low confidence").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("proxy_covariance_v1").length).toBeGreaterThan(0);
+  expect(screen.getByText("Jul 10, 2026")).toBeInTheDocument();
+  expect(screen.getByText("Security return observations")).toBeInTheDocument();
+  expect(screen.getByText(/Annual volatility priors: stocks and other holdings 40%/)).toBeInTheDocument();
+  expect(screen.getByText(/Constant correlations: same non-cash type 35%/)).toBeInTheDocument();
+  expect(screen.getByText("No security-level return history")).toBeInTheDocument();
+  expect(screen.getByText("12%")).toBeInTheDocument();
+  expect(screen.getByText(/reduction versus perfect co-movement using the same volatility priors/i)).toBeInTheDocument();
+});
+
+test("shows an explicit unavailable state without leaking modeled figures or stresses", () => {
+  const data = dashboardFixture();
+  data.risk.available = false;
+  data.risk.model = "Unavailable";
+  data.risk.detail = "At least two supported positive-value holdings are required.";
+  data.risk.evidence.status = "unavailable";
+  data.risk.evidence.confidence = null;
+  data.risk.evidence.observed_inputs = [];
+  data.risk.evidence.assumed_inputs = [];
+  data.risk.evidence.limitations = [data.risk.detail];
+  data.risk.modeled_volatility = null;
+  data.risk.effective_risk_contributors = null;
+  data.risk.largest_contributor_symbol = null;
+  data.risk.largest_contributor_share = null;
+  data.risk.largest_contributor_delta = null;
+  data.risk.diversification_benefit = null;
+  data.risk.stress_scenarios = [];
+
+  render(<RiskPage data={data} onSelect={vi.fn()} />);
+
+  const unavailableHeading = screen.getByRole("heading", { name: "Risk analysis is unavailable for this snapshot" });
+  const unavailableSection = unavailableHeading.closest("section");
+  expect(unavailableSection).not.toBeNull();
+  expect(within(unavailableSection!).getByText("At least two supported positive-value holdings are required.")).toBeInTheDocument();
+  const excludedItem = screen.getByText("UNSUPPORTED").closest("li");
+  expect(excludedItem).toHaveTextContent("Private holdings do not have V1 proxy-risk coverage.");
+  expect(screen.queryByRole("region", { name: "Modeled risk summary" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: "Modeled capital and risk contribution by position" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "See what a fixed shock would change" })).not.toBeInTheDocument();
+  expect(screen.queryByText("12%")).not.toBeInTheDocument();
+  expect(screen.getByText("Confidence unavailable")).toBeInTheDocument();
+  expect(screen.getAllByText("Unavailable", { selector: "dd" })).toHaveLength(2);
+});

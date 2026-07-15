@@ -25,6 +25,13 @@ strategy drawdowns and quantiles; a paired metric and EOY evidence rail; and met
 Without valid benchmark alignment, the report keeps an explicit unavailable comparison
 state rather than rendering a partial or implied pair.
 
+Risk is a snapshot model-explanation surface, not a second historical tear sheet. Its
+reading order is evidence and decision metrics; modeled-universe capital share versus
+modeled risk share with positive-value portfolio share separately visible; exact
+per-position explanation; three deterministic current-snapshot shocks; then complete proxy
+evidence and limitations. Unsupported holdings and partial coverage remain visible beside
+the affected chart, table, and shock output.
+
 Each view has one job. Explanatory copy is limited to scope, freshness,
 methodology, or action.
 
@@ -67,6 +74,11 @@ Motion is removed when the user requests reduced motion.
 - Color is never the only carrier of gain/loss or severity.
 - Proxy and unavailable states are visible adjacent to the affected metric.
 - Tables remain the drill-down layer beneath chart-led summaries.
+- Risk comparisons identify modeled capital share and modeled risk share by text and mark
+  treatment, not color alone. Positive-value portfolio share stays separate, and exact
+  position values remain available in the table beneath the chart.
+- Risk shocks always retain their fixed percentage assumption, current-snapshot basis,
+  coverage, exclusions, and non-forecast label on screen and in print.
 - Print output preserves hierarchy and includes methodology limitations.
 - Partial calendar periods, ongoing drawdowns, benchmark proxy lineage or unavailability,
   and the fixed 4.00% annual risk-free assumption remain visible in screen and print output.

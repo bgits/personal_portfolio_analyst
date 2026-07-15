@@ -489,6 +489,10 @@ def methodology() -> dict[str, object]:
     return {
         "risk_model": "proxy_covariance_v1",
         "risk_detail": "Type-based volatility priors with regularized constant correlations.",
+        "risk_stress_scenarios": (
+            "Deterministic instantaneous current-snapshot shocks; not forecasts, "
+            "probabilities, or trade instructions."
+        ),
         "performance": "Modified Dietz estimate when validated monthly history is supplied.",
         "daily_performance": (
             "Cash-flow-reviewed daily valuation returns with date-level Modified Dietz "

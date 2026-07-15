@@ -10,7 +10,7 @@ from portfolio_analyst.analysis.optimization import (
     transition_path,
 )
 from portfolio_analyst.analysis.performance import calculate_performance
-from portfolio_analyst.analysis.risk import build_proxy_risk_model
+from portfolio_analyst.analysis.risk import build_proxy_risk_model, build_stress_scenarios
 from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
 from portfolio_analyst.types import (
     AllocationSlice,
@@ -24,6 +24,7 @@ from portfolio_analyst.types import (
     HoldingMetric,
     OptimizationResult,
     PortfolioRecord,
+    RiskEvidence,
     RiskSummary,
     ValidationIssue,
     WeightTarget,
@@ -84,22 +85,72 @@ def build_dashboard(
     optimization_results: list[OptimizationResult] = []
     risk_by_symbol: dict[str, float] = {}
     volatility_by_symbol: dict[str, float] = {}
+    modeled_capital_by_symbol: dict[str, float] = {}
+    risk_delta_by_symbol: dict[str, float] = {}
+    average_correlation_by_symbol: dict[str, float] = {}
     modeled_value = sum(item.market_value for item in positive if item.supported)
     coverage = modeled_value / total_value
     try:
         model = build_proxy_risk_model(holdings)
         risk_by_symbol = dict(zip(model.symbols, model.risk_contribution, strict=True))
         volatility_by_symbol = dict(zip(model.symbols, model.volatility, strict=True))
+        modeled_capital_by_symbol = dict(zip(model.symbols, model.weights, strict=True))
+        risk_deltas = model.risk_contribution - model.weights
+        risk_delta_by_symbol = dict(zip(model.symbols, risk_deltas, strict=True))
+        average_correlation_by_symbol = dict(
+            zip(model.symbols, model.weighted_average_correlation, strict=True)
+        )
         effective_risk = 1.0 / float(np.square(model.risk_contribution).sum())
+        largest_risk_index = int(np.argmax(model.risk_contribution))
+        weighted_input_volatility = float(model.weights @ model.volatility)
+        diversification_benefit = (
+            1.0 - model.portfolio_volatility / weighted_input_volatility
+            if weighted_input_volatility > 0
+            else None
+        )
         risk_summary = RiskSummary(
             available=True,
             model="proxy_covariance_v1",
             modeled_volatility=model.portfolio_volatility,
             effective_risk_contributors=effective_risk,
+            largest_contributor_symbol=model.symbols[largest_risk_index],
+            largest_contributor_share=float(model.risk_contribution[largest_risk_index]),
+            largest_contributor_delta=float(risk_deltas[largest_risk_index]),
+            diversification_benefit=diversification_benefit,
             coverage=coverage,
             detail=(
                 "Regularized proxy using type-based volatility priors and constant correlations."
             ),
+            evidence=RiskEvidence(
+                status="assumption_based_proxy",
+                confidence="low",
+                security_return_observations=0,
+                observed_inputs=[
+                    "Current snapshot market values",
+                    "Normalized security-type classifications",
+                    "Supported-holding flags",
+                ],
+                assumed_inputs=[
+                    (
+                        "Annual volatility priors: stocks and other holdings 40%, ETFs 22%, "
+                        "mutual funds 18%, bonds 8%, and cash 1%."
+                    ),
+                    (
+                        "Constant correlations: same non-cash type 35%, different non-cash "
+                        "types 25%, and cash 0%."
+                    ),
+                ],
+                limitations=[
+                    "No security-level return history",
+                    "No issuer, sector, or factor exposures",
+                    "No tail-risk probability model",
+                    (
+                        "Unsupported holdings, if present, are excluded from modeled "
+                        "variance and left unshocked in scenarios."
+                    ),
+                ],
+            ),
+            stress_scenarios=build_stress_scenarios(holdings, total_value),
         )
         optimizers = [
             ("gmv", "Minimum variance · 27% path", minimum_variance),
@@ -127,6 +178,15 @@ def build_dashboard(
             model="Unavailable",
             coverage=coverage,
             detail=str(exc),
+            evidence=RiskEvidence(
+                status="unavailable",
+                confidence=None,
+                security_return_observations=0,
+                observed_inputs=[],
+                assumed_inputs=[],
+                limitations=[str(exc)],
+            ),
+            stress_scenarios=[],
         )
 
     holding_metrics = [
@@ -135,6 +195,9 @@ def build_dashboard(
             weight=weights.get(item.symbol, 0.0),
             volatility=volatility_by_symbol.get(item.symbol),
             risk_contribution=risk_by_symbol.get(item.symbol),
+            modeled_capital_share=modeled_capital_by_symbol.get(item.symbol),
+            risk_share_delta=risk_delta_by_symbol.get(item.symbol),
+            weighted_average_correlation=average_correlation_by_symbol.get(item.symbol),
         )
         for item in holdings
     ]

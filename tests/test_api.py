@@ -30,6 +30,55 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert metrics["probabilistic_sharpe"]["status"] == "available"
     assert metrics["rolling_sharpe"]["status"] == "available"
     assert gates["risk_free"]["available"] is True
+    assert payload["risk"]["evidence"] == {
+        "status": "assumption_based_proxy",
+        "confidence": "low",
+        "security_return_observations": 0,
+        "observed_inputs": [
+            "Current snapshot market values",
+            "Normalized security-type classifications",
+            "Supported-holding flags",
+        ],
+        "assumed_inputs": [
+            (
+                "Annual volatility priors: stocks and other holdings 40%, ETFs 22%, "
+                "mutual funds 18%, bonds 8%, and cash 1%."
+            ),
+            (
+                "Constant correlations: same non-cash type 35%, different non-cash "
+                "types 25%, and cash 0%."
+            ),
+        ],
+        "limitations": [
+            "No security-level return history",
+            "No issuer, sector, or factor exposures",
+            "No tail-risk probability model",
+            (
+                "Unsupported holdings, if present, are excluded from modeled variance "
+                "and left unshocked in scenarios."
+            ),
+        ],
+    }
+    assert {scenario["key"] for scenario in payload["risk"]["stress_scenarios"]} == {
+        "largest_position_down_30",
+        "top_three_down_20",
+        "modeled_non_cash_down_15",
+    }
+    assert payload["risk"]["largest_contributor_symbol"]
+    contributor = next(
+        holding
+        for holding in payload["holdings"]
+        if holding["symbol"] == payload["risk"]["largest_contributor_symbol"]
+    )
+    assert contributor["modeled_capital_share"] is not None
+    assert contributor["risk_share_delta"] == payload["risk"]["largest_contributor_delta"]
+    assert contributor["weighted_average_correlation"] is not None
+
+    with TestClient(api_main.app) as client:
+        methodology = client.get("/api/methodology")
+
+    assert methodology.status_code == 200
+    assert "not forecasts" in methodology.json()["risk_stress_scenarios"]
 
 
 def test_api_import_journey(tmp_path, monkeypatch) -> None:

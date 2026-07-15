@@ -57,6 +57,46 @@ export interface HoldingMetric {
   weight: number;
   volatility: number | null;
   risk_contribution: number | null;
+  modeled_capital_share: number | null;
+  risk_share_delta: number | null;
+  weighted_average_correlation: number | null;
+}
+
+export interface RiskEvidence {
+  status: "unavailable" | "assumption_based_proxy";
+  confidence: "low" | "medium" | "high" | null;
+  security_return_observations: number;
+  observed_inputs: string[];
+  assumed_inputs: string[];
+  limitations: string[];
+}
+
+export interface RiskStressScenario {
+  key: string;
+  label: string;
+  kind: "instantaneous_shock";
+  shock: number;
+  affected_symbols: string[];
+  affected_weight: number;
+  portfolio_impact: number;
+  value_impact: number;
+  ending_value: number;
+  detail: string;
+}
+
+export interface RiskSummary {
+  available: boolean;
+  model: string;
+  modeled_volatility: number | null;
+  effective_risk_contributors: number | null;
+  coverage: number;
+  detail: string;
+  largest_contributor_symbol: string | null;
+  largest_contributor_share: number | null;
+  largest_contributor_delta: number | null;
+  diversification_benefit: number | null;
+  evidence: RiskEvidence;
+  stress_scenarios: RiskStressScenario[];
 }
 
 export interface AllocationSlice {
@@ -300,14 +340,7 @@ export interface DashboardData {
     top_five_weight: number;
     effective_holdings: number;
   };
-  risk: {
-    available: boolean;
-    model: string;
-    modeled_volatility: number | null;
-    effective_risk_contributors: number | null;
-    coverage: number;
-    detail: string;
-  };
+  risk: RiskSummary;
   holdings: HoldingMetric[];
   allocation: AllocationSlice[];
   optimizations: OptimizationResult[];
