@@ -1742,6 +1742,264 @@ td span {
   color: var(--ink);
 }
 
+.metric-view-controls {
+  margin: 0 0 18px;
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--line);
+}
+
+.metric-search-control {
+  position: relative;
+}
+
+.metric-search-control > label {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.metric-search-input-shell {
+  position: relative;
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  color: var(--muted);
+}
+
+.metric-search-input-shell > svg {
+  position: absolute;
+  left: 12px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.metric-search-input-shell input {
+  width: 100%;
+  height: 42px;
+  padding: 0 40px 0 37px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  outline: 0;
+  color: var(--ink);
+  background: rgb(255 255 255 / 78%);
+  font: inherit;
+  font-size: 13px;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.metric-search-input-shell input::placeholder {
+  color: var(--muted);
+}
+
+.metric-search-input-shell input:focus {
+  border-color: var(--accent-dark);
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgb(45 212 59 / 14%);
+}
+
+.metric-search-input-shell input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.metric-search-clear {
+  position: absolute;
+  right: 7px;
+  display: grid;
+  width: 29px;
+  height: 29px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.metric-search-clear:hover,
+.metric-search-clear:focus-visible {
+  color: var(--ink);
+  background: var(--surface-strong);
+}
+
+.metric-search-control > p {
+  margin: 6px 1px 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.metric-search-results,
+.metric-search-empty {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 8;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 16px 38px rgb(15 23 42 / 14%);
+  animation: metric-picker-enter 140ms ease-out both;
+}
+
+.metric-search-results {
+  max-height: 328px;
+  overflow-y: auto;
+}
+
+.metric-search-result {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.metric-search-result:last-child {
+  border-bottom: 0;
+}
+
+.metric-search-result:hover,
+.metric-search-result--active {
+  background: var(--surface);
+}
+
+.metric-search-result > span {
+  min-width: 0;
+}
+
+.metric-search-result strong,
+.metric-search-result small {
+  display: block;
+}
+
+.metric-search-result strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.metric-search-result small {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.metric-search-result > svg {
+  color: var(--accent-dark);
+}
+
+.metric-search-empty {
+  padding: 13px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.metric-filter-summary {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 11px;
+}
+
+.metric-filter-summary > span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.metric-filter-summary > button {
+  padding: 4px 0;
+  border: 0;
+  color: var(--accent-dark);
+  background: transparent;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.metric-filter-summary > button:hover,
+.metric-filter-summary > button:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.metric-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.metric-filter-chip {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px 4px 10px;
+  border: 1px solid rgb(34 139 47 / 24%);
+  border-radius: 999px;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+  animation: metric-chip-enter 140ms ease-out both;
+}
+
+.metric-filter-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metric-filter-chip button {
+  display: grid;
+  width: 21px;
+  height: 21px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: rgb(255 255 255 / 58%);
+  cursor: pointer;
+}
+
+.metric-filter-chip button:hover,
+.metric-filter-chip button:focus-visible {
+  background: #ffffff;
+  box-shadow: 0 0 0 2px rgb(34 139 47 / 18%);
+}
+
+@keyframes metric-picker-enter {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes metric-chip-enter {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 .metric-comparison-table--rail col:first-child {
   width: 48%;
 }
@@ -4191,6 +4449,7 @@ td span {
   .topbar,
   .capability-strip,
   .tear-sheet-nav,
+  .metric-view-controls,
   .dialog-backdrop,
   .inspector-backdrop,
   .text-button {

@@ -155,6 +155,16 @@ other relative measures are single strategy-versus-benchmark outputs; their merg
 context identifies the configured proxy as the reference and never implies an independent
 benchmark-side relative metric.
 
+The Strategy Tear Sheet catalog includes a presentation-only metric-view builder. A bounded
+fuzzy search matches metric names, keys, groups, and definitions; choosing a result pins it as
+a removable chip. One or more pins reduce the table to those metrics while preserving the
+governed order, values, evidence statuses, and benchmark semantics. Query text discovers
+metrics but does not itself redefine the table. Removing the final pin or choosing `Clear all`
+restores the complete catalog. The selected view is local to the mounted report and is not a
+named, persisted, or API-backed configuration. Search controls do not print, while the selected
+table view does. This refinement is tracked in
+`docs/exec-plans/active/performance-metric-view-filters.md`.
+
 The application supplies qualified evidence for judging whether active management earned
 its keep; it does not quantify the user's time, taxes, concentration, or effort, claim that
 the configured ETF proxy is the uniquely correct passive alternative, infer a monthly win

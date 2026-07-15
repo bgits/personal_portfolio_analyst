@@ -55,6 +55,8 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
   decision summary under `designer-reference-redesign.md`.
 - [x] Complete the Dashboard-first decision summary and Strategy Tear Sheet chart-and-metric
   workspace refinement under `dashboard-decision-first-metrics-workspace.md`.
+- [x] Complete fuzzy metric discovery, pinned custom views, clear-all restoration, and
+  responsive/print state continuity under `performance-metric-view-filters.md`.
 
 ## Acceptance criteria
 
@@ -120,6 +122,9 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
   workspace with linear cumulative performance first and one complete side-by-side metric
   catalog beside charts. Keep `comparison_available` atomic and relative metrics single
   strategy-versus-benchmark outputs.
+- 2026-07-14: Treat metric search as discovery and pinned chips as the custom table-view
+  contract. Keep selection session-local and presentation-only, preserve governed table order,
+  and hide the controls rather than the selected rows in print.
 
 ## Progress log
 
@@ -195,6 +200,12 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
   semantics are regression-covered. `make check` passed with 68 Python and 29 frontend tests;
   deterministic synthetic browser checks at 1440, 1024, 820, and 390 px plus reduced-motion and
   print inspection had zero steady document overflow or console diagnostics.
+- 2026-07-14: Completed `performance-metric-view-filters.md`. Strategy Tear Sheet now supports
+  typo-tolerant metric discovery, keyboard or pointer pinning, removable chips, and clear-all
+  restoration without changing governed metric order or evidence semantics. Selection survives
+  responsive and print-media rail moves. `make check` passed with 68 Python and 32 frontend
+  tests; synthetic browser checks at 1440 and 390 px plus empty-result, keyboard, reduced-motion,
+  and print inspection had no document overflow or console diagnostics.
 
 ## Validation commands
 

@@ -87,6 +87,7 @@ function useInterleavedMetricLayout(): boolean {
 
 export function StrategyTearSheet({ data }: { data: DashboardData }) {
   const interleaveMetrics = useInterleavedMetricLayout();
+  const [selectedMetricKeys, setSelectedMetricKeys] = useState<string[]>([]);
   const report = data.tear_sheet;
   const comparisonAvailable = report.comparison_available;
   const strategyLabel = data.portfolio.name;
@@ -109,6 +110,8 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
         comparisonAvailable={comparisonAvailable}
         comparisonDetail={report.comparison_detail}
         variant="rail"
+        selectedMetricKeys={selectedMetricKeys}
+        onSelectedMetricKeysChange={setSelectedMetricKeys}
       />
     </section>
   );

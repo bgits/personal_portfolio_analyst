@@ -26,6 +26,8 @@ owns the decision you need.
   decision-first Performance refinement
 - `exec-plans/active/dashboard-decision-first-metrics-workspace.md`: Dashboard-first
   active-versus-passive summary and complete Strategy Tear Sheet chart-and-metric workspace
+- `exec-plans/active/performance-metric-view-filters.md`: fuzzy metric discovery, pinned custom
+  views, and clear-all behavior for the complete Strategy Tear Sheet catalog
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/joint-wros-methodology.md`: provenance of the initial research

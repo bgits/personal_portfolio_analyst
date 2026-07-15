@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { dashboardFixture } from "../test/dashboardFixture";
 import { PerformancePage } from "./PerformancePage";
@@ -34,17 +34,25 @@ afterEach(() => {
 });
 
 function mockMatchMedia(matches: boolean) {
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
   const mediaQueryList = {
     matches,
     media: "(max-width: 1120px), print",
     onchange: null,
     addListener: vi.fn(),
     removeListener: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
+    addEventListener: vi.fn((_type: string, listener: (event: MediaQueryListEvent) => void) => listeners.add(listener)),
+    removeEventListener: vi.fn((_type: string, listener: (event: MediaQueryListEvent) => void) => listeners.delete(listener)),
     dispatchEvent: vi.fn(() => true),
   } as unknown as MediaQueryList;
   vi.stubGlobal("matchMedia", vi.fn(() => mediaQueryList));
+  return {
+    setMatches(nextMatches: boolean) {
+      Object.defineProperty(mediaQueryList, "matches", { configurable: true, value: nextMatches });
+      const event = { matches: nextMatches, media: mediaQueryList.media } as MediaQueryListEvent;
+      listeners.forEach((listener) => listener(event));
+    },
+  };
 }
 
 test("keeps the monthly Modified Dietz caveat compact instead of rendering an information box", () => {
@@ -125,6 +133,25 @@ test("places the metric rail after cumulative performance in the narrow and prin
 
   const comparisonRail = screen.getByRole("complementary", { name: "Benchmark and strategy comparison tables" });
   expect(comparisonRail.querySelector(".comparison-rail-section--metrics")).not.toBeInTheDocument();
+});
+
+test("preserves pinned metrics when the rail moves between desktop and narrow layouts", () => {
+  const media = mockMatchMedia(false);
+  const { container } = render(<PerformancePage data={dashboardFixture()} onUpload={vi.fn()} />);
+
+  const search = screen.getByRole("combobox", { name: "Find metrics" });
+  fireEvent.change(search, { target: { value: "sharpe" } });
+  fireEvent.click(screen.getByRole("option", { name: /Sharpe ratio/ }));
+  expect(screen.getByLabelText("Remove Sharpe ratio from view")).toBeInTheDocument();
+  expect(screen.getByText(/Showing 1 of \d+ metrics/)).toBeInTheDocument();
+  expect(container.querySelector(".tear-sheet-comparison-rail .metric-filter-chip")).toBeInTheDocument();
+
+  act(() => media.setMatches(true));
+  expect(container.querySelector("#tear-sheet-growth .metric-filter-chip")).toHaveTextContent("Sharpe ratio");
+  expect(screen.getByLabelText("Remove Sharpe ratio from view")).toBeInTheDocument();
+
+  act(() => media.setMatches(false));
+  expect(container.querySelector(".tear-sheet-comparison-rail .metric-filter-chip")).toHaveTextContent("Sharpe ratio");
 });
 
 test("shows configured Tiingo benchmark lineage when aligned evidence is available", () => {

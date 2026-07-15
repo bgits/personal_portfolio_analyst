@@ -1,4 +1,5 @@
-import { Activity, BarChart3, ShieldCheck, TrendingDown, TrendingUp } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { Activity, BarChart3, Plus, Search, ShieldCheck, TrendingDown, TrendingUp, X } from "lucide-react";
 import { formatTearSheetValue } from "../../lib/format";
 import {
   isCoreDecisionMetric,
@@ -52,6 +53,74 @@ const RELATIVE_RESULT_KEYS = new Set([
 ]);
 
 const SHARED_ASSUMPTION_KEYS = new Set(["risk_free_rate_assumption"]);
+
+function normalizeSearchText(value: string): string {
+  return value.toLowerCase().replaceAll("_", " ").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function editDistance(left: string, right: string): number {
+  const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let leftIndex = 1; leftIndex <= left.length; leftIndex += 1) {
+    const current = [leftIndex];
+    for (let rightIndex = 1; rightIndex <= right.length; rightIndex += 1) {
+      const substitution = previous[rightIndex - 1] + (left[leftIndex - 1] === right[rightIndex - 1] ? 0 : 1);
+      current[rightIndex] = Math.min(
+        previous[rightIndex] + 1,
+        current[rightIndex - 1] + 1,
+        substitution,
+      );
+    }
+    previous.splice(0, previous.length, ...current);
+  }
+  return previous[right.length];
+}
+
+function subsequencePenalty(needle: string, haystack: string): number | null {
+  let matchedAt = -1;
+  let gapPenalty = 0;
+  for (const character of needle) {
+    const next = haystack.indexOf(character, matchedAt + 1);
+    if (next === -1) return null;
+    if (matchedAt >= 0) gapPenalty += next - matchedAt - 1;
+    matchedAt = next;
+  }
+  return gapPenalty;
+}
+
+function fuzzyTokenScore(token: string, field: string): number | null {
+  if (field === token) return 0;
+  if (field.startsWith(token)) return 2;
+  const substringIndex = field.indexOf(token);
+  if (substringIndex >= 0) return 4 + substringIndex / 100;
+
+  const words = field.split(" ").filter(Boolean);
+  const threshold = token.length <= 4 ? 1 : Math.max(1, Math.floor(token.length * 0.25));
+  const closestWordDistance = Math.min(...words.map((word) => editDistance(token, word)));
+  if (closestWordDistance <= threshold) return 12 + closestWordDistance;
+
+  if (token.length >= 3) {
+    const penalty = subsequencePenalty(token, field);
+    if (penalty != null && penalty <= Math.max(3, token.length)) return 20 + penalty;
+  }
+  return null;
+}
+
+function fuzzyMetricScore(metric: TearSheetMetric, rawQuery: string): number | null {
+  const query = normalizeSearchText(rawQuery);
+  if (!query) return null;
+  const fields = [metric.label, metric.key, metric.group, metric.detail].map(normalizeSearchText);
+  const tokens = query.split(" ").filter(Boolean);
+  let total = 0;
+  for (const token of tokens) {
+    const fieldScores = fields.map((field, fieldIndex) => {
+      const score = fuzzyTokenScore(token, field);
+      return score == null ? null : score + fieldIndex * 3;
+    }).filter((score): score is number => score != null);
+    if (!fieldScores.length) return null;
+    total += Math.min(...fieldScores);
+  }
+  return total;
+}
 
 function isRelativeResultMetric(metric: TearSheetMetric): boolean {
   return metric.group === "relative" || RELATIVE_RESULT_KEYS.has(metric.key);
@@ -148,6 +217,8 @@ export function PerformanceMetricCatalog({
   comparisonAvailable = true,
   comparisonDetail,
   variant = "catalog",
+  selectedMetricKeys,
+  onSelectedMetricKeysChange,
 }: {
   metrics: TearSheetMetric[];
   benchmarkMetrics: TearSheetMetric[];
@@ -157,7 +228,20 @@ export function PerformanceMetricCatalog({
   comparisonAvailable?: boolean;
   comparisonDetail?: string;
   variant?: "catalog" | "rail";
+  selectedMetricKeys?: string[];
+  onSelectedMetricKeysChange?: (keys: string[]) => void;
 }) {
+  const searchInputId = useId();
+  const searchHelpId = useId();
+  const searchListboxId = useId();
+  const searchControlRef = useRef<HTMLDivElement>(null);
+  const [internalSelectedMetricKeys, setInternalSelectedMetricKeys] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeSearchIndex, setActiveSearchIndex] = useState(0);
+  const selectedKeys = selectedMetricKeys ?? internalSelectedMetricKeys;
+  const updateSelectedKeys = onSelectedMetricKeysChange ?? setInternalSelectedMetricKeys;
+
   if (!metrics.length) {
     return <div className="section-empty">Detailed performance metrics are unavailable.</div>;
   }
@@ -167,10 +251,67 @@ export function PerformanceMetricCatalog({
   const displayedMetrics = orderTearSheetMetrics(metrics.filter(
     (metric) => metric.key !== "benchmark_return",
   ));
+  const displayedMetricByKey = new Map(displayedMetrics.map((metric) => [metric.key, metric]));
   const coreMetrics = displayedMetrics.filter((metric) => isCoreDecisionMetric(metric.key));
   const supportingMetrics = displayedMetrics.filter(
     (metric) => !isCoreDecisionMetric(metric.key),
   );
+  const displayedMetricKeys = new Set(displayedMetrics.map((metric) => metric.key));
+  const activeSelectedKeys = selectedKeys.filter((key) => displayedMetricKeys.has(key));
+  const selectedKeySet = new Set(activeSelectedKeys);
+  const filteredMetrics = activeSelectedKeys.length
+    ? displayedMetrics.filter((metric) => selectedKeySet.has(metric.key))
+    : displayedMetrics;
+  const filteredCoreMetrics = filteredMetrics.filter((metric) => isCoreDecisionMetric(metric.key));
+  const filteredSupportingMetrics = filteredMetrics.filter((metric) => !isCoreDecisionMetric(metric.key));
+  const matchingMetrics = searchQuery.trim()
+    ? displayedMetrics
+      .map((metric, sourceIndex) => ({ metric, sourceIndex, score: fuzzyMetricScore(metric, searchQuery) }))
+      .filter((result): result is { metric: TearSheetMetric; sourceIndex: number; score: number } => result.score != null)
+      .sort((left, right) => left.score - right.score || left.sourceIndex - right.sourceIndex)
+    : [];
+  const availableSearchResults = matchingMetrics
+    .filter(({ metric }) => !selectedKeySet.has(metric.key))
+    .slice(0, 8);
+  const activeResult = availableSearchResults[activeSearchIndex];
+
+  function pinMetric(metricKey: string) {
+    if (!selectedKeySet.has(metricKey)) updateSelectedKeys([...activeSelectedKeys, metricKey]);
+    setSearchQuery("");
+    setSearchOpen(false);
+    setActiveSearchIndex(0);
+  }
+
+  function removeMetric(metricKey: string) {
+    updateSelectedKeys(activeSelectedKeys.filter((key) => key !== metricKey));
+  }
+
+  function clearAllMetrics() {
+    updateSelectedKeys([]);
+    setSearchQuery("");
+    setSearchOpen(false);
+    setActiveSearchIndex(0);
+  }
+
+  function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      setSearchOpen(false);
+      return;
+    }
+    if (!availableSearchResults.length) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setSearchOpen(true);
+      setActiveSearchIndex((index) => (index + 1) % availableSearchResults.length);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setSearchOpen(true);
+      setActiveSearchIndex((index) => (index - 1 + availableSearchResults.length) % availableSearchResults.length);
+    } else if (event.key === "Enter" && searchOpen && activeResult) {
+      event.preventDefault();
+      pinMetric(activeResult.metric.key);
+    }
+  }
 
   function metricRows(items: TearSheetMetric[]) {
     return items.map((metric) => {
@@ -219,7 +360,7 @@ export function PerformanceMetricCatalog({
     core: boolean,
     ariaLabel: string,
     caption: string,
-    includeSupportingGroup = false,
+    supportingItems: TearSheetMetric[] = [],
   ) {
     return (
       <div
@@ -237,10 +378,10 @@ export function PerformanceMetricCatalog({
           <tbody className={core ? "metric-comparison-group metric-comparison-group--core" : "metric-comparison-group"}>
             {metricRows(items)}
           </tbody>
-          {includeSupportingGroup && supportingMetrics.length > 0 && (
+          {supportingItems.length > 0 && (
             <tbody className="metric-comparison-group metric-comparison-group--supporting">
               <tr className="metric-comparison-group-heading"><th colSpan={comparisonAvailable ? 3 : 2} scope="rowgroup">Supporting diagnostics</th></tr>
-              {metricRows(supportingMetrics)}
+              {metricRows(supportingItems)}
             </tbody>
           )}
         </table>
@@ -249,6 +390,10 @@ export function PerformanceMetricCatalog({
   }
 
   if (variant === "rail") {
+    const resultsVisible = searchOpen && Boolean(searchQuery.trim());
+    const activeOptionId = resultsVisible && activeResult
+      ? `${searchListboxId}-option-${activeResult.metric.key}`
+      : undefined;
     return (
       <div className="performance-metric-rail">
         {comparisonAvailable ? (
@@ -256,8 +401,106 @@ export function PerformanceMetricCatalog({
         ) : (
           <p className="metric-comparison-unavailable"><strong>Benchmark comparison unavailable.</strong> {comparisonDetail}</p>
         )}
+        <div className="metric-view-controls">
+          <div
+            className="metric-search-control"
+            ref={searchControlRef}
+            onBlur={(event) => {
+              if (!searchControlRef.current?.contains(event.relatedTarget as Node | null)) setSearchOpen(false);
+            }}
+          >
+            <label htmlFor={searchInputId}>Find metrics</label>
+            <div className="metric-search-input-shell">
+              <Search size={17} aria-hidden="true" />
+              <input
+                id={searchInputId}
+                type="search"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={resultsVisible}
+                aria-controls={resultsVisible && availableSearchResults.length ? searchListboxId : undefined}
+                aria-activedescendant={activeOptionId}
+                aria-describedby={searchHelpId}
+                autoComplete="off"
+                placeholder="Search by name or concept…"
+                value={searchQuery}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  setSearchOpen(Boolean(event.target.value.trim()));
+                  setActiveSearchIndex(0);
+                }}
+                onFocus={() => setSearchOpen(Boolean(searchQuery.trim()))}
+                onKeyDown={handleSearchKeyDown}
+              />
+              {searchQuery && (
+                <button
+                  className="metric-search-clear"
+                  type="button"
+                  aria-label="Clear metric search"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSearchOpen(false);
+                    setActiveSearchIndex(0);
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+            <p id={searchHelpId}>Type to find a metric, then pin it to build a custom view.</p>
+            {resultsVisible && availableSearchResults.length > 0 && (
+              <div className="metric-search-results" id={searchListboxId} role="listbox" aria-label="Matching performance metrics">
+                {availableSearchResults.map(({ metric }, index) => (
+                  <button
+                    className={index === activeSearchIndex ? "metric-search-result metric-search-result--active" : "metric-search-result"}
+                    id={`${searchListboxId}-option-${metric.key}`}
+                    key={metric.key}
+                    type="button"
+                    role="option"
+                    aria-selected="false"
+                    tabIndex={-1}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => pinMetric(metric.key)}
+                  >
+                    <span><strong>{metric.label}</strong><small>{metric.group} · {metric.detail}</small></span>
+                    <Plus size={16} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
+            {resultsVisible && availableSearchResults.length === 0 && (
+              <div className="metric-search-empty" role="status">
+                {matchingMetrics.length ? "All matching metrics are already pinned." : "No metrics match that search."}
+              </div>
+            )}
+          </div>
+
+          <div className="metric-filter-summary">
+            <span aria-live="polite">
+              {activeSelectedKeys.length
+                ? `Showing ${activeSelectedKeys.length} of ${displayedMetrics.length} metrics`
+                : `Showing all ${displayedMetrics.length} metrics`}
+            </span>
+            {activeSelectedKeys.length > 0 && <button type="button" onClick={clearAllMetrics}>Clear all</button>}
+          </div>
+
+          {activeSelectedKeys.length > 0 && (
+            <div className="metric-filter-chips" aria-label="Pinned performance metrics">
+              {activeSelectedKeys.map((key) => {
+                const metric = displayedMetricByKey.get(key);
+                if (!metric) return null;
+                return (
+                  <span className="metric-filter-chip" key={key}>
+                    <span>{metric.label}</span>
+                    <button type="button" aria-label={`Remove ${metric.label} from view`} onClick={() => removeMetric(key)}><X size={13} /></button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
         {metricTable(
-          coreMetrics,
+          filteredCoreMetrics,
           true,
           comparisonAvailable
             ? `All performance metrics comparing ${benchmarkLabel} and ${strategyLabel}`
@@ -265,7 +508,7 @@ export function PerformanceMetricCatalog({
           comparisonAvailable
             ? "All available strategy and benchmark metrics, with relationship metrics presented as strategy-versus-benchmark results."
             : "Strategy performance metrics shown without a benchmark column because complete alignment is unavailable.",
-          true,
+          filteredSupportingMetrics,
         )}
       </div>
     );
