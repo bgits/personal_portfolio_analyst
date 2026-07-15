@@ -66,6 +66,12 @@ test("renders a held-out passive replica without calling residual return alpha",
       holdout_residual_return: 0.018,
       factor_loading_rmse: 0.06,
     },
+    comparison_metrics: [
+      { key: "cumulative_return", label: "Cumulative return", format: "percent", benchmark_value: 0.08, replica_value: 0.1, portfolio_value: 0.12, detail: "Identical holdout interval." },
+      { key: "annualized_volatility", label: "Annualized volatility", format: "percent", benchmark_value: 0.11, replica_value: 0.14, portfolio_value: 0.16, detail: "Identical holdout interval." },
+      { key: "maximum_drawdown", label: "Maximum drawdown", format: "percent", benchmark_value: -0.04, replica_value: -0.06, portfolio_value: -0.08, detail: "Identical holdout interval." },
+      { key: "correlation_to_portfolio", label: "Correlation to portfolio", format: "ratio", benchmark_value: 0.78, replica_value: 0.91, portfolio_value: 1, detail: "Identical holdout interval." },
+    ],
     points: [
       { observation_date: "2025-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0 },
       { observation_date: "2025-04-02", portfolio_cumulative_return: 0.12, replica_cumulative_return: 0.1, benchmark_cumulative_return: 0.08 },
@@ -82,6 +88,12 @@ test("renders a held-out passive replica without calling residual return alpha",
   expect(screen.getByText("65%")).toBeInTheDocument();
   expect(screen.getAllByText(/Residual return/i).length).toBeGreaterThan(0);
   expect(screen.queryByRole("heading", { name: /alpha/i })).not.toBeInTheDocument();
+  const heldOutTable = screen.getByRole("table", {
+    name: "Held-out key statistics comparing SPY, passive replica, and Illustrative strategy",
+  });
+  expect(within(heldOutTable).getByText("Passive replica")).toBeInTheDocument();
+  expect(within(heldOutTable).getByText("12%")).toBeInTheDocument();
+  expect(screen.getByText(/These values are intentionally separate from the full-period statistics above/)).toBeInTheDocument();
 });
 
 test("renders the complete daily strategy tear sheet with explicit evidence gates", () => {

@@ -3,7 +3,7 @@ import { CheckCircle2, CircleAlert } from "lucide-react";
 import { shortDate, shortDateTime } from "../../lib/format";
 import type { DashboardData } from "../../types";
 import { MonthlyActiveReturnHeatmap, MonthlyReturnHeatmap } from "./MonthlyReturnHeatmap";
-import { PerformanceMetricCatalog } from "./PerformanceMetricCatalog";
+import { PassiveReplicaMetricComparison, PerformanceMetricCatalog } from "./PerformanceMetricCatalog";
 import { PassiveReplicaComparison } from "./PassiveReplicaComparison";
 import {
   ActiveReturnChart,
@@ -214,6 +214,7 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
           <section className="comparison-rail-section">
             <RailHeading eyebrow="Key statistics" title="Performance metrics" />
             <PerformanceMetricCatalog metrics={report.metrics} benchmarkMetrics={comparisonAvailable ? report.benchmark_metrics : []} strategyLabel={strategyLabel} benchmarkLabel={benchmarkShortLabel} />
+            <PassiveReplicaMetricComparison replica={data.passive_replica} strategyLabel={strategyLabel} benchmarkLabel={data.benchmark.symbol || "SPY"} />
           </section>
 
           <section className="comparison-rail-section">

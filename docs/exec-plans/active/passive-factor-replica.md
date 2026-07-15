@@ -73,8 +73,12 @@ catalog version and all selected proxy labels.
 - The action is `Build passive replica`; it is unavailable without reviewed daily returns.
 - A durable run rail shows market-data, factor-alignment, fit, holdout-validation, and
   persistence stages. Reloading never starts provider work.
-- Performance owns the completed result: proxy weights, train/holdout dates, factor-loading
-  differences, held-out cumulative paths, and diagnostic metrics.
+- A ready result remains visible on Factors with its frozen component weights and held-out
+  portfolio/replica/SPY path; catalog eligibility stays separate from selected weights.
+- Performance owns the deeper completed result: proxy weights, train/holdout dates,
+  factor-loading differences, held-out cumulative paths, and diagnostic metrics.
+- Performance Key Statistics adds a separately dated four-column holdout table for SPY, the
+  passive replica, and the portfolio. It never mixes holdout and full-period statistics.
 - The existing SPY benchmark remains the broad-market comparison. The replica is a second,
   purpose-built reference and never silently replaces SPY.
 - Every result says ETF proxies are research instruments, not product recommendations or
@@ -103,6 +107,8 @@ catalog version and all selected proxy labels.
 - [x] Persist ready replicas atomically and preserve them across failed refreshes.
 - [x] Add explicit generation and polling APIs with snapshot and daily-series fingerprints.
 - [x] Add the Factors entry point and Performance comparison workspace.
+- [x] Surface ready weights and the held-out path on Factors, and add the replica as a
+  separately scoped second benchmark in Performance Key Statistics.
 - [x] Update product, architecture, design, security, reliability, and current-plan docs.
 - [x] Pass focused tests, `make check`, and desktop/narrow browser acceptance against a copied
   local database without writing to local main.
@@ -124,6 +130,11 @@ catalog version and all selected proxy labels.
   solver feasibility produces a visible sanitized blocker and no fabricated result.
 - A failed refresh leaves the prior valid replica visible with a prior-result-preserved state.
 - Dashboard GET requests are cache-only and never contact Tiingo or the public factor source.
+- A previously stored ready replica can derive held-out comparison statistics from its stored
+  cumulative paths on read; it does not require a rebuild or provider call.
+- Factors shows selected component weights and the held-out portfolio/replica/SPY time series.
+- Performance Key Statistics compares SPY, the passive replica, and the portfolio only over
+  the replica's explicitly dated holdout interval.
 - The interface remains usable at 390 pixels, produces no console errors, and prints the
   methodology and non-recommendation boundary.
 
@@ -140,6 +151,8 @@ catalog version and all selected proxy labels.
 - 2026-07-15: Require a chronological holdout and call unexplained behavior residual, not alpha.
 - 2026-07-15: Persist normalized adjusted closes, model outputs, and sanitized lifecycle state;
   discard raw Tiingo and public-factor payloads.
+- 2026-07-15: Treat the replica as a second benchmark only inside an explicitly dated holdout
+  comparison. Keep the full-period SPY-versus-portfolio table intact.
 
 ## Progress log
 
@@ -158,6 +171,11 @@ catalog version and all selected proxy labels.
 - 2026-07-15: `make check` passed with 152 Python and 47 frontend tests. Desktop and 390-pixel
   Playwright acceptance showed zero console errors or warnings and no horizontal document
   overflow. The original local-main database was never opened for writes.
+- 2026-07-15: Added a Factors result workspace with frozen weights and the held-out path, plus
+  same-window cumulative return, volatility, drawdown, and portfolio-correlation rows under
+  Performance Key Statistics. Legacy stored replicas derive these rows without a refresh.
+  `make check` passed with 152 Python and 48 frontend tests. Desktop and 390-pixel acceptance
+  against a copy of the ready Joint database produced no console warnings or document overflow.
 
 ## Validation commands
 

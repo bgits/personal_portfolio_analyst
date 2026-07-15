@@ -35,6 +35,10 @@
   training interval; the later 25% is a holdout of at least 63 observations. Exact common
   dates, full-rank regressions, factor-source freshness, and finite positive adjusted closes
   are mandatory. No holdout observation may influence subset selection or weights.
+- Passive-replica comparison statistics use only the stored held-out cumulative paths. SPY,
+  replica, and portfolio cumulative return, annualized volatility, maximum drawdown, and
+  correlation-to-portfolio share identical dates. They remain separately labeled from the
+  full-period tear-sheet statistics.
 - A factor-profile CSV requires unique symbols, `holding` or `completion_sleeve` profile
   kinds, complete text classifications, and finite style exposures between -5 and +5. Its
   model ID must use `style_factor_proxy_vN`; source and score-convention metadata cannot call
@@ -216,4 +220,5 @@
   and incomplete ranges fetch the required span. Replica runs carry leases and conditional
   stage transitions. Completion atomically replaces the stored result; failures persist a
   sanitized issue and preserve any prior ready replica. Dashboard GET requests never start or
-  resume replica work.
+  resume replica work. A read may derive missing comparison statistics from a legacy ready
+  replica's stored paths; this performs no network request and no database write.

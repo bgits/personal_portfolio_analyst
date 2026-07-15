@@ -1,6 +1,6 @@
-import { formatTearSheetValue } from "../../lib/format";
+import { formatTearSheetValue, shortDate } from "../../lib/format";
 import { tearSheetStatusLabel } from "../../lib/tearSheet";
-import type { TearSheetMetric } from "../../types";
+import type { PassiveReplicaAnalysis, TearSheetMetric } from "../../types";
 
 function MetricValue({ metric }: { metric?: TearSheetMetric }) {
   if (!metric) return <span className="metric-comparison-empty">—</span>;
@@ -58,5 +58,54 @@ export function PerformanceMetricCatalog({
         </tbody>
       </table>
     </div>
+  );
+}
+
+export function PassiveReplicaMetricComparison({
+  replica,
+  strategyLabel,
+  benchmarkLabel,
+}: {
+  replica: PassiveReplicaAnalysis;
+  strategyLabel: string;
+  benchmarkLabel: string;
+}) {
+  if (!replica.available || replica.comparison_metrics.length === 0) return null;
+  const interval = replica.holdout_start_date && replica.holdout_end_date
+    ? `${shortDate(replica.holdout_start_date)} – ${shortDate(replica.holdout_end_date)}`
+    : "Held-out interval";
+
+  return (
+    <section className="passive-key-statistics" aria-labelledby="passive-key-statistics-heading">
+      <div className="passive-key-statistics__heading">
+        <span>Second benchmark</span>
+        <h4 id="passive-key-statistics-heading">Held-out passive comparison</h4>
+        <p>{interval} · {replica.holdout_observations} observations</p>
+      </div>
+      <div className="metric-comparison-scroll" tabIndex={0} aria-label="Scrollable held-out passive benchmark comparison">
+        <table
+          className="metric-comparison-table metric-comparison-table--four-column"
+          aria-label={`Held-out key statistics comparing ${benchmarkLabel}, passive replica, and ${strategyLabel}`}
+        >
+          <caption className="sr-only">All three series use the same observations after the passive-replica weights were frozen.</caption>
+          <colgroup><col /><col /><col /><col /></colgroup>
+          <thead>
+            <tr><th scope="col">Metric</th><th scope="col">Benchmark</th><th scope="col">Second benchmark</th><th scope="col">Strategy</th></tr>
+            <tr className="metric-comparison-labels"><th aria-hidden="true" /><th scope="col">{benchmarkLabel}</th><th scope="col">Passive replica</th><th scope="col">{strategyLabel}</th></tr>
+          </thead>
+          <tbody>
+            {replica.comparison_metrics.map((metric) => (
+              <tr className="metric-comparison-row" key={metric.key}>
+                <th scope="row" title={metric.detail}>{metric.label}<span>{metric.detail}</span></th>
+                <td>{metric.benchmark_value === null ? <span className="metric-comparison-empty">—</span> : <strong>{formatTearSheetValue(metric.benchmark_value, metric.format)}</strong>}</td>
+                <td>{metric.replica_value === null ? <span className="metric-comparison-empty">—</span> : <strong>{formatTearSheetValue(metric.replica_value, metric.format)}</strong>}</td>
+                <td>{metric.portfolio_value === null ? <span className="metric-comparison-empty">—</span> : <strong>{formatTearSheetValue(metric.portfolio_value, metric.format)}</strong>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="passive-key-statistics__note">Identical held-out dates only. These values are intentionally separate from the full-period statistics above.</p>
+    </section>
   );
 }

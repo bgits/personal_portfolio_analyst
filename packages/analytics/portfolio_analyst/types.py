@@ -731,6 +731,23 @@ class PassiveReplicaDiagnostics(BaseModel):
     factor_loading_rmse: float = Field(ge=0)
 
 
+class PassiveReplicaComparisonMetric(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    key: Literal[
+        "cumulative_return",
+        "annualized_volatility",
+        "maximum_drawdown",
+        "correlation_to_portfolio",
+    ]
+    label: str
+    format: Literal["percent", "ratio"]
+    benchmark_value: float | None = None
+    replica_value: float | None = None
+    portfolio_value: float | None = None
+    detail: str
+
+
 class PassiveReplicaAnalysis(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
 
@@ -756,6 +773,7 @@ class PassiveReplicaAnalysis(BaseModel):
     weights: list[PassiveReplicaWeight] = Field(default_factory=list)
     factor_loadings: list[PassiveReplicaFactorLoading] = Field(default_factory=list)
     diagnostics: PassiveReplicaDiagnostics | None = None
+    comparison_metrics: list[PassiveReplicaComparisonMetric] = Field(default_factory=list)
     points: list[PassiveReplicaPoint] = Field(default_factory=list)
 
     @model_validator(mode="after")

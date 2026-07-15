@@ -14,6 +14,7 @@ from portfolio_analyst.types import (
     DailyReturnSeries,
     PassiveReplicaAnalysis,
     PassiveReplicaCatalogItem,
+    PassiveReplicaComparisonMetric,
     PassiveReplicaDiagnostics,
     PassiveReplicaFactorLoading,
     PassiveReplicaGate,
@@ -367,6 +368,95 @@ def _tracking_error(portfolio: np.ndarray, replica: np.ndarray) -> float:
     return float(np.std(difference, ddof=1) * sqrt(252))
 
 
+def _returns_from_cumulative(values: np.ndarray) -> np.ndarray:
+    wealth = 1.0 + values
+    if len(wealth) < 2 or np.any(~np.isfinite(wealth)) or np.any(wealth <= 0):
+        raise ValueError("Cumulative comparison paths must contain positive finite wealth")
+    return wealth[1:] / wealth[:-1] - 1.0
+
+
+def _maximum_drawdown(values: np.ndarray) -> float:
+    wealth = 1.0 + values
+    running_peak = np.maximum.accumulate(wealth)
+    return float(np.min(wealth / running_peak - 1.0))
+
+
+def passive_replica_comparison_metrics(
+    points: list[PassiveReplicaPoint],
+) -> list[PassiveReplicaComparisonMetric]:
+    """Build same-interval held-out statistics for portfolio, replica, and SPY."""
+    if len(points) < 3:
+        return []
+    portfolio_path = np.asarray(
+        [point.portfolio_cumulative_return for point in points], dtype=float
+    )
+    replica_path = np.asarray([point.replica_cumulative_return for point in points], dtype=float)
+    benchmark_values = [point.benchmark_cumulative_return for point in points]
+    benchmark_path = (
+        np.asarray(benchmark_values, dtype=float)
+        if all(value is not None for value in benchmark_values)
+        else None
+    )
+    portfolio_returns = _returns_from_cumulative(portfolio_path)
+    replica_returns = _returns_from_cumulative(replica_path)
+    benchmark_returns = (
+        _returns_from_cumulative(benchmark_path) if benchmark_path is not None else None
+    )
+
+    def volatility(values: np.ndarray) -> float:
+        return float(np.std(values, ddof=1) * sqrt(252))
+
+    def correlation(values: np.ndarray) -> float | None:
+        if np.std(values) <= 1e-12 or np.std(portfolio_returns) <= 1e-12:
+            return None
+        return float(np.corrcoef(portfolio_returns, values)[0, 1])
+
+    return [
+        PassiveReplicaComparisonMetric(
+            key="cumulative_return",
+            label="Cumulative return",
+            format="percent",
+            benchmark_value=(float(benchmark_path[-1]) if benchmark_path is not None else None),
+            replica_value=float(replica_path[-1]),
+            portfolio_value=float(portfolio_path[-1]),
+            detail="Geometric return over the identical held-out interval.",
+        ),
+        PassiveReplicaComparisonMetric(
+            key="annualized_volatility",
+            label="Annualized volatility",
+            format="percent",
+            benchmark_value=(
+                volatility(benchmark_returns) if benchmark_returns is not None else None
+            ),
+            replica_value=volatility(replica_returns),
+            portfolio_value=volatility(portfolio_returns),
+            detail="Sample return volatility annualized by the square root of 252.",
+        ),
+        PassiveReplicaComparisonMetric(
+            key="maximum_drawdown",
+            label="Maximum drawdown",
+            format="percent",
+            benchmark_value=(
+                _maximum_drawdown(benchmark_path) if benchmark_path is not None else None
+            ),
+            replica_value=_maximum_drawdown(replica_path),
+            portfolio_value=_maximum_drawdown(portfolio_path),
+            detail="Deepest peak-to-trough decline within the held-out path.",
+        ),
+        PassiveReplicaComparisonMetric(
+            key="correlation_to_portfolio",
+            label="Correlation to portfolio",
+            format="ratio",
+            benchmark_value=(
+                correlation(benchmark_returns) if benchmark_returns is not None else None
+            ),
+            replica_value=correlation(replica_returns),
+            portfolio_value=(1.0 if np.std(portfolio_returns) > 1e-12 else None),
+            detail="Daily return correlation to the portfolio over the held-out interval.",
+        ),
+    ]
+
+
 def build_passive_replica(
     series: DailyReturnSeries,
     candidate_prices: dict[str, list[BenchmarkPricePoint]],
@@ -557,5 +647,6 @@ def build_passive_replica(
                 sqrt(float(np.mean(np.square(replica_loadings - portfolio_loadings))))
             ),
         ),
+        comparison_metrics=passive_replica_comparison_metrics(points),
         points=points,
     )

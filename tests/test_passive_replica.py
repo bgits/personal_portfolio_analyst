@@ -187,6 +187,22 @@ def test_builds_simple_long_only_replica_and_reports_holdout_evidence() -> None:
     }
     assert replica.diagnostics is not None
     assert replica.diagnostics.holdout_correlation > 0.95
+    comparison_metrics = {metric.key: metric for metric in replica.comparison_metrics}
+    assert set(comparison_metrics) == {
+        "cumulative_return",
+        "annualized_volatility",
+        "maximum_drawdown",
+        "correlation_to_portfolio",
+    }
+    assert comparison_metrics["cumulative_return"].portfolio_value == pytest.approx(
+        replica.diagnostics.holdout_portfolio_return
+    )
+    assert comparison_metrics["cumulative_return"].replica_value == pytest.approx(
+        replica.diagnostics.holdout_replica_return
+    )
+    assert comparison_metrics["correlation_to_portfolio"].replica_value == pytest.approx(
+        replica.diagnostics.holdout_correlation
+    )
     assert "recommendations" in replica.detail
 
 
@@ -376,6 +392,7 @@ def test_api_compiles_persists_and_reuses_cached_candidate_prices(tmp_path, monk
     assert latest.json()["stage"] == "complete"
     assert dashboard.json()["passive_replica"]["available"] is True
     assert dashboard.json()["passive_replica"]["compilation_id"] == latest.json()["id"]
+    assert len(dashboard.json()["passive_replica"]["comparison_metrics"]) == 4
     assert len(dashboard.json()["passive_replica_catalog"]) == 8
     assert second.status_code == 202
     assert second_latest.json()["status"] == "ready"

@@ -18,6 +18,7 @@ import type {
   PassiveReplicaCompilation,
   PassiveReplicaCompilationStage,
 } from "../../types";
+import { PassiveReplicaResult } from "./PassiveReplicaResult";
 
 const STAGES: Array<[PassiveReplicaCompilationStage, string]> = [
   ["queued", "Queued"],
@@ -202,6 +203,8 @@ export function PassiveReplicaBuilder({
           <p className="passive-replica-run__ready">The held-out comparison, selected weights, and factor-loading differences are ready on Performance.</p>
         )}
       </div>
+
+      <PassiveReplicaResult replica={data.passive_replica} />
 
       <details className="passive-replica-catalog">
         <summary>Eligible proxy catalog · {data.passive_replica_catalog.length} research instruments</summary>
