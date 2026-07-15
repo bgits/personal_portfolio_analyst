@@ -14,9 +14,10 @@ import {
   YAxis,
 } from "recharts";
 import { currency, percent } from "../lib/format";
+import { chartTheme } from "../lib/chartTheme";
 import type { DashboardData, OptimizationResult } from "../types";
 
-const COLORS = ["#0d766e", "#5d8f88", "#9ab4ad", "#c5c2a8", "#d3a36e", "#8a8277"];
+const COLORS = chartTheme.allocation;
 
 export function AllocationChart({ data }: { data: DashboardData }) {
   return (
@@ -49,11 +50,11 @@ export function ConcentrationChart({ data }: { data: DashboardData }) {
     <div className="chart-frame" aria-label="Largest position weights">
       <ResponsiveContainer width="100%" height={290}>
         <BarChart data={rows} layout="vertical" margin={{ left: 0, right: 24 }}>
-          <CartesianGrid horizontal={false} stroke="#e2ded3" />
+          <CartesianGrid horizontal={false} stroke={chartTheme.grid} />
           <XAxis type="number" tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
           <YAxis dataKey="symbol" type="category" width={58} axisLine={false} tickLine={false} />
-          <Tooltip formatter={(value) => percent.format(Number(value))} cursor={{ fill: "#f0ede4" }} />
-          <Bar dataKey="capital" fill="#0d766e" radius={[0, 5, 5, 0]} barSize={18} />
+          <Tooltip formatter={(value) => percent.format(Number(value))} cursor={{ fill: chartTheme.cursor }} />
+          <Bar dataKey="capital" fill={chartTheme.strategy} radius={[0, 5, 5, 0]} barSize={18} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -70,11 +71,11 @@ export function RiskContributionChart({ data }: { data: DashboardData }) {
     <div className="chart-frame" aria-label="Modeled portfolio risk contribution">
       <ResponsiveContainer width="100%" height={340}>
         <BarChart data={rows} margin={{ left: 0, right: 12 }}>
-          <CartesianGrid vertical={false} stroke="#e2ded3" />
+          <CartesianGrid vertical={false} stroke={chartTheme.grid} />
           <XAxis dataKey="symbol" axisLine={false} tickLine={false} />
           <YAxis tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
-          <Tooltip formatter={(value) => percent.format(Number(value))} cursor={{ fill: "#f0ede4" }} />
-          <Bar dataKey="risk" fill="#0d766e" radius={[5, 5, 0, 0]} maxBarSize={42} />
+          <Tooltip formatter={(value) => percent.format(Number(value))} cursor={{ fill: chartTheme.cursor }} />
+          <Bar dataKey="risk" fill={chartTheme.strategy} radius={[5, 5, 0, 0]} maxBarSize={42} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -90,13 +91,13 @@ export function OptimizationChart({ optimization }: { optimization: Optimization
     <div className="chart-frame" aria-label={`${optimization.label} comparison`}>
       <ResponsiveContainer width="100%" height={340}>
         <BarChart data={rows} margin={{ left: 0, right: 12 }}>
-          <CartesianGrid vertical={false} stroke="#e2ded3" />
+          <CartesianGrid vertical={false} stroke={chartTheme.grid} />
           <XAxis dataKey="symbol" axisLine={false} tickLine={false} />
           <YAxis tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
-          <Tooltip formatter={(value) => percent.format(Number(value))} cursor={{ fill: "#f0ede4" }} />
+          <Tooltip formatter={(value) => percent.format(Number(value))} cursor={{ fill: chartTheme.cursor }} />
           <Legend iconType="circle" />
-          <Bar name="Current" dataKey="current_weight" fill="#b8b3a8" radius={[4, 4, 0, 0]} />
-          <Bar name="Transition" dataKey="target_weight" fill="#0d766e" radius={[4, 4, 0, 0]} />
+          <Bar name="Current" dataKey="current_weight" fill={chartTheme.neutral} radius={[4, 4, 0, 0]} />
+          <Bar name="Transition" dataKey="target_weight" fill={chartTheme.strategy} radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -113,13 +114,13 @@ export function PerformanceChart({ data }: { data: DashboardData }) {
     <div className="chart-frame" aria-label="Estimated cumulative performance">
       <ResponsiveContainer width="100%" height={360}>
         <LineChart data={rows} margin={{ left: 0, right: 24 }}>
-          <CartesianGrid vertical={false} stroke="#e2ded3" />
+          <CartesianGrid vertical={false} stroke={chartTheme.grid} />
           <XAxis dataKey="date" axisLine={false} tickLine={false} />
           <YAxis tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
           <Tooltip formatter={(value) => percent.format(Number(value))} />
           <Legend iconType="circle" />
-          <Line name="Portfolio estimate" type="monotone" dataKey="portfolio" stroke="#0d766e" strokeWidth={3} dot={false} />
-          <Line name="Benchmark" type="monotone" dataKey="benchmark" stroke="#a29b8d" strokeWidth={2} strokeDasharray="5 5" dot={false} />
+          <Line name="Portfolio estimate" type="monotone" dataKey="portfolio" stroke={chartTheme.strategy} strokeWidth={3} dot={false} />
+          <Line name="Benchmark" type="monotone" dataKey="benchmark" stroke={chartTheme.benchmark} strokeWidth={2} strokeDasharray="5 5" dot={false} />
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -142,7 +143,7 @@ export function DailyPerformanceChart({ data }: { data: DashboardData }) {
     <div className="chart-frame" aria-label="Cash-flow-adjusted cumulative daily performance">
       <ResponsiveContainer width="100%" height={360}>
         <LineChart data={rows} margin={{ left: 0, right: 24 }}>
-          <CartesianGrid vertical={false} stroke="#e2ded3" />
+          <CartesianGrid vertical={false} stroke={chartTheme.grid} />
           <XAxis dataKey="date" axisLine={false} tickLine={false} minTickGap={36} />
           <YAxis tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
           <Tooltip formatter={(value) => percent.format(Number(value))} />
@@ -150,7 +151,7 @@ export function DailyPerformanceChart({ data }: { data: DashboardData }) {
             name="Portfolio"
             type="monotone"
             dataKey="portfolio"
-            stroke="#0d766e"
+            stroke={chartTheme.strategy}
             strokeWidth={3}
             dot={false}
           />

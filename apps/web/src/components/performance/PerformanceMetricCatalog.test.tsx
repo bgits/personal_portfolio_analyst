@@ -1,0 +1,125 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import type { TearSheetMetric, TearSheetMetricFormat } from "../../types";
+import { PerformanceKeyStatistics, PerformanceMetricCatalog } from "./PerformanceMetricCatalog";
+
+afterEach(cleanup);
+
+function metric(
+  key: string,
+  label: string,
+  value = 0.1,
+  status: TearSheetMetric["status"] = "available",
+  format: TearSheetMetricFormat = "percent",
+): TearSheetMetric {
+  return {
+    key,
+    label,
+    group: "test",
+    value: status === "available" ? value : null,
+    format,
+    status,
+    detail: `${label} detail.`,
+  };
+}
+
+test("orders core statistics by active-versus-passive decision value", () => {
+  const metrics = [
+    metric("annualized_volatility", "Annualized volatility"),
+    metric("cumulative_return", "Cumulative return"),
+    metric("alpha", "Alpha"),
+    metric("active_return", "Geometric active return", 0, "missing_benchmark"),
+    metric("calmar_ratio", "Calmar ratio", 1.2, "available", "ratio"),
+    metric("max_drawdown", "Maximum drawdown"),
+    metric("cagr", "CAGR"),
+    metric("sharpe", "Sharpe ratio", 0.8, "available", "ratio"),
+    metric("information_ratio", "Information ratio", 0.5, "available", "ratio"),
+    metric("beta", "Beta", 0.96, "available", "ratio"),
+  ];
+
+  render(
+    <PerformanceMetricCatalog
+      metrics={metrics}
+      benchmarkMetrics={[]}
+      strategyLabel="Selected strategy"
+      benchmarkLabel="SPY"
+    />,
+  );
+
+  const table = screen.getByRole("table", {
+    name: "Key performance metrics comparing SPY and Selected strategy",
+  });
+  expect(within(table).getAllByRole("rowheader").map((heading) => heading.firstChild?.textContent)).toEqual([
+    "Geometric active return",
+    "Alpha",
+    "Sharpe ratio",
+    "Maximum drawdown",
+    "Annualized volatility",
+    "Information ratio",
+    "Beta",
+  ]);
+});
+
+test("keeps unknown diagnostics stable and suppresses the duplicate benchmark-return row", () => {
+  const metrics = [
+    metric("second_unknown", "Second unknown"),
+    metric("benchmark_return", "Benchmark return"),
+    metric("cumulative_return", "Cumulative return"),
+    metric("first_unknown", "First unknown"),
+  ];
+  const benchmarkMetrics = [metric("cumulative_return", "Cumulative return", 0.08)];
+  const { container } = render(
+    <PerformanceMetricCatalog
+      metrics={metrics}
+      benchmarkMetrics={benchmarkMetrics}
+      strategyLabel="Selected strategy"
+      benchmarkLabel="SPY"
+    />,
+  );
+
+  expect(screen.queryByText("Benchmark return")).not.toBeInTheDocument();
+  expect(container.querySelectorAll("details tbody th[scope='row']")).toHaveLength(3);
+  expect(
+    [...container.querySelectorAll("details tbody th[scope='row']")].map((heading) => heading.firstChild?.textContent),
+  ).toEqual(["Cumulative return", "Second unknown", "First unknown"]);
+});
+
+test("presents the designer-reference key statistics with safe labels and benchmark context", () => {
+  const metrics = [
+    metric("annualized_volatility", "Annualized volatility", 0.14),
+    metric("beta", "Beta", 0.96, "available", "ratio"),
+    metric("active_return", "Active return", 0.028),
+    metric("information_ratio", "Information ratio", 0.42, "available", "ratio"),
+    metric("max_drawdown", "Maximum drawdown", -0.143),
+    metric("sharpe", "Sharpe ratio", 0.89, "available", "ratio"),
+    metric("alpha", "Alpha", 0.021),
+  ];
+  const benchmarkMetrics = [
+    metric("sharpe", "Sharpe ratio", 0.71, "available", "ratio"),
+    metric("max_drawdown", "Maximum drawdown", -0.18),
+    metric("annualized_volatility", "Annualized volatility", 0.16),
+  ];
+
+  render(
+    <PerformanceKeyStatistics
+      metrics={metrics}
+      benchmarkMetrics={benchmarkMetrics}
+      benchmarkLabel="SPY"
+    />,
+  );
+
+  const list = screen.getByRole("list", { name: "Key statistics versus SPY" });
+  expect(
+    [...within(list).getAllByRole("listitem")].map((item) => item.querySelector(".key-stat-copy > strong")?.textContent),
+  ).toEqual([
+    "Return edge vs benchmark",
+    "Alpha (annualized)",
+    "Sharpe ratio",
+    "Maximum drawdown",
+    "Annualized volatility",
+    "Information ratio",
+    "Beta",
+  ]);
+  expect(within(list).getByText("SPY: 0.71")).toBeInTheDocument();
+  expect(within(list).queryByText(/win rate/i)).not.toBeInTheDocument();
+});

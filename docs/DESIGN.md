@@ -2,15 +2,20 @@
 
 ## Visual thesis
 
-A quiet private-wealth workstation: warm paper surfaces, ink-dark typography,
-one deep-teal strategy color, a muted-gold benchmark color, precise dividers, and
-charts that carry the visual weight without decorative dashboard chrome.
+A bright consumer-investing workspace: a persistent white shell, cool near-white canvas,
+near-black type, a vivid-green fill and decorative accent, an accessible dark-green
+foreground and focus treatment, a graphite benchmark
+treatment, rounded hairline decision panels, oversized but restrained decision numbers, and
+generous spacing. The product should feel current and energetic without relying on a
+condensed ultra-bold display face, copying another product's identity, turning analysis into
+entertainment, or weakening its evidence boundaries. The current refinement is governed by
+`docs/exec-plans/active/designer-reference-redesign.md`.
 
 ## Content plan
 
 The application opens on the working surface rather than a marketing hero:
 
-1. Portfolio identity, snapshot date, and capability status
+1. Large, persistent primary navigation with portfolio identity and capability status
 2. Decision-relevant metrics and concentration
 3. Allocation and risk drivers
 4. Holdings detail and position inspector
@@ -19,9 +24,20 @@ The application opens on the working surface rather than a marketing hero:
 Performance owns the full historical tear sheet. Overview remains snapshot-only so the
 interface never implies that realized performance came from current holdings or cost basis.
 When benchmark evidence is complete, the earlier strategy-only report decision is
-superseded by a paired benchmark report: compact evidence masthead; standard, true-log, and
-volatility-matched growth; calendar, distribution, active-return, and rolling comparisons;
-strategy drawdowns and quantiles; a paired metric and EOY evidence rail; and methodology.
+superseded by a paired benchmark report. Performance opens with the goal strip and the
+question `Are you beating passive?`, followed by paired strategy/benchmark return panels,
+a qualified full-period geometric return-edge readout, seven decision statistics, the
+primary cumulative-return chart, a cautious active-case interpretation, and read-only
+benchmark/evidence context. The return panels use paired CAGR when both values are
+available and otherwise use paired cumulative return. The decision statistics remain in
+this order even when a value is unavailable: return edge versus benchmark, annualized
+alpha, Sharpe, maximum drawdown, annualized volatility, information ratio, and beta.
+Growth, risk, drawdown, rolling, calendar, distribution, and methodology evidence follow
+below the decision summary.
+The active-case interpretation is deliberately stricter than the return panel: it becomes
+favorable only with a positive return edge, a higher Sharpe ratio, available downside-risk
+evidence, and no worse maximum drawdown or annualized volatility. A positive edge with
+conflicting or incomplete risk evidence remains neutral and explicitly mixed.
 Without valid benchmark alignment, the report keeps an explicit unavailable comparison
 state rather than rendering a partial or implied pair.
 
@@ -31,12 +47,15 @@ methodology, or action.
 ## Interaction thesis
 
 - Page changes use a short fade-and-rise sequence to preserve orientation.
+- Primary navigation uses a high-contrast active treatment and restrained horizontal motion
+  so the current workspace remains obvious at a glance.
 - Long analytical reports use a slim horizontally scrollable section index. Related
   performance charts synchronize date hover where the charting surface supports it.
-- The benchmark-capable tear sheet uses an approximately two-thirds chart rail and one-third
-  evidence rail on wide screens. The rails collapse into one deliberate reading order on
-  tablet and mobile; wide tables scroll inside their own boundary rather than overflowing
-  the document.
+- The benchmark-capable tear sheet uses a two-column first-screen decision grid. It collapses
+  into one deliberate reading order on tablet and mobile; wide tables scroll inside their
+  own boundary rather than overflowing the document.
+- Report-period text is a static evidence label, not an interactive date filter. Controls do
+  not appear unless the complete report can recompute atomically for the selected state.
 - Comparative charts use visible series keys and direct labels where practical. Strategy
   and benchmark remain distinguishable by line treatment, text, and color, including in
   print and high-contrast contexts.
@@ -62,8 +81,17 @@ Motion is removed when the user requests reduced motion.
 
 ## Interface invariants
 
-- No generic card mosaic; plain sections and dividers are the default.
-- A metric receives a card only when the metric itself is the interaction.
+- No generic card mosaic; plain sections and dividers remain the default below the first-screen
+  decision layer. Rounded panels may group the decision comparison where that grouping makes
+  the active-versus-passive hierarchy easier to scan.
+- A standalone metric receives a card only when the metric itself is the interaction or part
+  of the governed decision summary.
+- Routine screen text remains comfortably readable; analytical rails do not shrink labels or
+  values below a consumer-product reading size merely to preserve a desktop column layout.
+- Hierarchy comes from scale, spacing, and alignment; routine headings and decision values do
+  not use ultra-bold or heavily condensed typography.
+- Bright green is reserved for high-contrast fills and decoration. Text, icons that carry
+  meaning, borders that communicate state, and keyboard focus use the dark-green token.
 - Color is never the only carrier of gain/loss or severity.
 - Proxy and unavailable states are visible adjacent to the affected metric.
 - Tables remain the drill-down layer beneath chart-led summaries.
@@ -73,3 +101,8 @@ Motion is removed when the user requests reduced motion.
 - Comparative rolling-window labels use exact observation counts. Ex-post volatility
   matching, arithmetic daily active return, and geometric monthly active return are named
   separately so visual proximity never implies identical methodology.
+- `active_return` is a full-period geometric return edge, never an annualized value. The UI
+  does not invent a date-range control, passive ending balance, win rate, net-of-fees claim,
+  or unqualified worth-the-effort verdict from evidence the contracts do not provide.
+- Benchmark identity and coverage are read-only evidence context until a governed benchmark
+  configuration workflow exists; the interface does not imply editable settings.

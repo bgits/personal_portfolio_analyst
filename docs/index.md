@@ -20,6 +20,10 @@ owns the decision you need.
   and relative-analytics implementation plan
 - `exec-plans/active/quantstats-comparison-parity.md`: paired benchmark tear-sheet layout,
   comparative chart, and metric-parity implementation plan
+- `exec-plans/active/consumer-investor-reskin.md`: active-versus-passive decision hierarchy,
+  readable consumer-investor shell, and Performance reskin plan
+- `exec-plans/active/designer-reference-redesign.md`: reference-led white-shell and
+  decision-first Performance refinement
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/joint-wros-methodology.md`: provenance of the initial research
