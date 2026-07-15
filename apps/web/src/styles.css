@@ -1085,6 +1085,44 @@ td span {
   outline: 0;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+  scrollbar-color: var(--accent) #e8e2d7;
+  scrollbar-width: auto;
+}
+
+.full-matrix-viewport::-webkit-scrollbar {
+  width: 16px;
+  height: 16px;
+}
+
+.full-matrix-viewport::-webkit-scrollbar-track {
+  border: 1px solid rgb(201 195 183 / 72%);
+  background: #e8e2d7;
+  box-shadow: inset 0 1px 2px rgb(25 28 26 / 8%);
+}
+
+.full-matrix-viewport::-webkit-scrollbar-thumb {
+  min-width: 44px;
+  min-height: 44px;
+  border: 2px solid #e8e2d7;
+  border-radius: 999px;
+  background: var(--accent);
+  background-clip: padding-box;
+}
+
+.full-matrix-viewport::-webkit-scrollbar-thumb:hover {
+  background: #0a6861;
+  background-clip: padding-box;
+}
+
+.full-matrix-viewport::-webkit-scrollbar-thumb:active {
+  background: var(--accent-dark);
+  background-clip: padding-box;
+}
+
+.full-matrix-viewport::-webkit-scrollbar-corner {
+  border-top: 1px solid rgb(201 195 183 / 72%);
+  border-left: 1px solid rgb(201 195 183 / 72%);
+  background: #e8e2d7;
 }
 
 .full-matrix-canvas {

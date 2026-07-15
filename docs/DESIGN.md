@@ -55,7 +55,8 @@ methodology, or action.
   the primary projection is capped at 20 positions with exact scope and modeled-value-share
   disclosure. `Show all` opens a dedicated full-universe workspace with ticker search,
   virtualized rows and columns, sticky pair orientation, and focus restoration so the
-  compact Risk-page reading order remains intact.
+  compact Risk-page reading order remains intact. Its internal horizontal and vertical
+  scrollbars use a 16 px product-colored grab area with distinct hover and drag states.
 - When historical exclusions can be repaired with provider data, Risk places one
   `Fetch missing history` action beside the exclusion count. It remains disabled while the
   sequential request is active, reports fetched/reused/failed/deferred totals, and refreshes
