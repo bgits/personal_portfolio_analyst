@@ -228,8 +228,11 @@ semantics.
   duplicate or invalid public-factor dates, applies the 62-day return freshness ceiling, and
   uses snapshot-eligible manifest dates. Source versions and effective dates are visible in
   Factors, and unknown instrument kinds are rejected independently by readiness and the solver.
-- 2026-07-14: `make check` passed with 142 Python tests, 43 web tests, Ruff, TypeScript,
+- 2026-07-14: `make check` passed with 142 Python tests, 44 web tests, Ruff, TypeScript,
   ESLint, documentation navigation, architecture dependency checks, and the production build.
+- 2026-07-14: Added reusable, accessible help tooltips to the four Factors summary metrics.
+  Definitions preserve partial-score and rebalance boundaries; hover, focus, touch, Escape,
+  desktop positioning, and narrow-screen fit are covered by tests and browser acceptance.
 
 ## Validation commands
 

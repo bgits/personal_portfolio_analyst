@@ -1,8 +1,8 @@
-import { Bot, Check, CircleHelp, ClipboardPaste, FileSpreadsheet, LockKeyhole, Upload, X } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Bot, Check, ClipboardPaste, FileSpreadsheet, LockKeyhole, Upload, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { DragEvent } from "react";
-import { createPortal } from "react-dom";
 import type { CashFlowResolution, CashFlowReviewPreview } from "../types";
+import { HelpTooltip } from "./HelpTooltip";
 
 interface UploadDialogProps {
   open: boolean;
@@ -23,18 +23,6 @@ function codexSetupPrompt(name: string): string {
   return `Use $fidelity-positions-export, $fidelity-balance-history, and $fidelity-cash-flow-history to set up my Fidelity account in the local Portfolio Analyst web app as "${name}". Keep every raw or normalized customer file in a user-selected private directory outside the repository with owner-only permissions. Use the same account boundary for positions, BalanceHistory, and Activity & Orders. Resolve every needs_review cash-flow candidate with me, explicitly confirm complete activity coverage, and only then use the repository's guarded make codex-import harness to attach the account. Do not expose credentials, account identifiers, holdings, balances, transaction descriptions, flow amounts, raw rows, filenames, or private paths in chat or diagnostics. Never call balance growth a return or label a date-level Modified Dietz estimate as time-weighted return.`;
 }
 
-interface EvidenceHelpProps {
-  label: string;
-  text: string;
-}
-
-interface TooltipPosition {
-  left: number;
-  side: "bottom" | "right" | "top";
-  top: number;
-  width: number;
-}
-
 type CsvTarget = "cashFlows" | "positions";
 
 function formatRequirements(items: string[]): string {
@@ -50,86 +38,6 @@ const cashFlowAmountFormatter = new Intl.NumberFormat("en-US", {
 
 function formatCashFlowRule(rule: string | null): string {
   return (rule ?? "boundary review required").replaceAll("_", " ");
-}
-
-function EvidenceHelp({ label, text }: EvidenceHelpProps) {
-  const tooltipId = useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [visible, setVisible] = useState(false);
-  const [position, setPosition] = useState<TooltipPosition>({ left: 0, side: "right", top: 0, width: 360 });
-
-  const updatePosition = useCallback(() => {
-    const trigger = triggerRef.current;
-    if (!trigger) return;
-
-    const rect = trigger.getBoundingClientRect();
-    const viewportPadding = 16;
-    const gap = 12;
-    const maxWidth = Math.min(360, window.innerWidth - viewportPadding * 2);
-    const availableRight = window.innerWidth - rect.right - gap - viewportPadding;
-
-    if (availableRight >= 280) {
-      setPosition({
-        left: rect.right + gap,
-        side: "right",
-        top: Math.min(Math.max(rect.top - 12, viewportPadding), window.innerHeight - 220),
-        width: Math.min(maxWidth, availableRight),
-      });
-      return;
-    }
-
-    const side = rect.top > window.innerHeight / 2 ? "top" : "bottom";
-    setPosition({
-      left: Math.min(Math.max(rect.right - maxWidth, viewportPadding), window.innerWidth - maxWidth - viewportPadding),
-      side,
-      top: side === "top" ? rect.top - gap : rect.bottom + gap,
-      width: maxWidth,
-    });
-  }, []);
-
-  function showTooltip() {
-    updatePosition();
-    setVisible(true);
-  }
-
-  useEffect(() => {
-    if (!visible) return;
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [updatePosition, visible]);
-
-  return (
-    <span className="evidence-help">
-      <button
-        ref={triggerRef}
-        type="button"
-        className="evidence-help__trigger"
-        aria-label={label}
-        aria-describedby={tooltipId}
-        onBlur={() => setVisible(false)}
-        onFocus={showTooltip}
-        onMouseEnter={showTooltip}
-        onMouseLeave={() => setVisible(false)}
-      >
-        <CircleHelp size={16} aria-hidden="true" />
-      </button>
-      {createPortal(
-        <span
-          id={tooltipId}
-          className={`evidence-help__tooltip evidence-help__tooltip--${position.side}${visible ? " is-visible" : ""}`}
-          role="tooltip"
-          style={{ left: position.left, top: position.top, width: position.width }}
-        >
-          {text}
-        </span>,
-        document.body,
-      )}
-    </span>
-  );
 }
 
 export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, onImport }: UploadDialogProps) {
@@ -335,7 +243,7 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
                   {balanceHistoryPayload.trim() ? "Response ready to validate" : "Click here and paste the copied response object"}
                 </span>
               </label>
-              <EvidenceHelp
+              <HelpTooltip
                 label="Where to get the BalanceHistory response"
                 text="In Fidelity, open Portfolio Summary and find the Balance card. Open DevTools (Command-Option-I), choose Network → Fetch/XHR, filter for BalanceHistory, and switch the chart to its longest range. Select the successful request, open Response, and copy only the response JSON—never headers, cookies, request variables, or cURL."
               />
@@ -381,7 +289,7 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
                 )}
                 {fileDropError?.target === "positions" && <p className="file-drop-error" role="alert">{fileDropError.message}</p>}
               </div>
-              <EvidenceHelp
+              <HelpTooltip
                 label="Where to get the Positions CSV"
                 text="In Fidelity, open Portfolio → Positions and confirm the intended account or account group has a populated holdings table. In the Positions grid's actions or overflow menu, choose Download. Upload the current-snapshot CSVs here; every file must describe the same account boundary and snapshot. Do not substitute balances, activity, orders, tax-lot, or statement exports."
               />
@@ -435,7 +343,7 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
                   {cashFlowPreviewBusy ? "Inspecting activity…" : cashFlowPreview ? "Review again" : "Review selected activity"}
                 </button>
               </div>
-              <EvidenceHelp
+              <HelpTooltip
                 label="Where to get the Fidelity activity CSV"
                 text="In Fidelity, open Activity & Orders for the same account and dates as BalanceHistory. Choose a Custom range, leave every activity category enabled, then select Download → Download as CSV. Fidelity allows up to 365 days per export, so longer periods need contiguous files. Upload the raw exports here; the local API will normalize them and stop for any candidate that needs your boundary classification."
               />
