@@ -1,0 +1,276 @@
+from __future__ import annotations
+
+import os
+from datetime import timedelta
+from typing import Protocol
+
+import httpx
+from portfolio_analyst.analysis.passive_replica import (
+    PassiveReplicaError,
+    build_passive_replica,
+)
+from portfolio_analyst.types import PassiveReplicaCompilationIssue
+
+from app.factor_data.provider import FactorProviderError
+from app.factor_data.public_sources import (
+    FrenchFactorReturnSource,
+    PublicFactorDataset,
+)
+from app.market_data.cache import (
+    AdjustedCloseCachePolicy,
+    load_adjusted_close_cache,
+    sync_adjusted_close_cache,
+)
+from app.market_data.tiingo import BenchmarkPriceProvider, BenchmarkProviderError
+from app.passive_replica.catalog import (
+    PASSIVE_REPLICA_CATALOG,
+    PASSIVE_REPLICA_CATALOG_VERSION,
+)
+from app.passive_replica.fingerprint import passive_replica_input_fingerprint
+from app.repo import (
+    PassiveReplicaCompilationTransitionError,
+    PortfolioRepository,
+)
+
+REPLICA_PRICE_LOOKBACK_DAYS = 10
+
+
+class ReplicaFactorSource(Protocol):
+    def fetch_daily_factors(self) -> PublicFactorDataset: ...
+
+
+def replica_cache_ttl_hours() -> int:
+    raw = os.environ.get("PORTFOLIO_REPLICA_CACHE_TTL_HOURS", "12")
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError("PORTFOLIO_REPLICA_CACHE_TTL_HOURS must be an integer") from exc
+    if not 1 <= value <= 168:
+        raise ValueError("PORTFOLIO_REPLICA_CACHE_TTL_HOURS must be between 1 and 168")
+    return value
+
+
+def block_passive_replica_compilation(
+    repository: PortfolioRepository,
+    compilation_id: str,
+    issue: PassiveReplicaCompilationIssue,
+) -> None:
+    worker_token = repository.claim_passive_replica_compilation(compilation_id)
+    if worker_token is None:
+        return
+    repository.fail_passive_replica_compilation(
+        compilation_id,
+        issue,
+        blocked=True,
+        worker_token=worker_token,
+    )
+
+
+def _fail(
+    repository: PortfolioRepository,
+    compilation_id: str,
+    issue: PassiveReplicaCompilationIssue,
+    *,
+    blocked: bool,
+    worker_token: str,
+) -> None:
+    try:
+        repository.fail_passive_replica_compilation(
+            compilation_id,
+            issue,
+            blocked=blocked,
+            worker_token=worker_token,
+        )
+    except PassiveReplicaCompilationTransitionError:
+        return
+
+
+def _factor_dataset(source: ReplicaFactorSource | None) -> PublicFactorDataset:
+    if source is not None:
+        return source.fetch_daily_factors()
+    with httpx.Client(follow_redirects=False) as client:
+        return FrenchFactorReturnSource(client=client).fetch_daily_factors()
+
+
+def run_passive_replica_compilation(
+    repository: PortfolioRepository,
+    compilation_id: str,
+    price_provider: BenchmarkPriceProvider,
+    factor_source: ReplicaFactorSource | None = None,
+) -> None:
+    worker_token = repository.claim_passive_replica_compilation(compilation_id)
+    if worker_token is None:
+        return
+    compilation = repository.get_passive_replica_compilation(compilation_id)
+    if compilation is None:
+        return
+    current_stage = "market_data"
+    try:
+        series = repository.get_daily_returns(compilation.portfolio_id)
+        if series is None or not series.available or not series.start_date or not series.end_date:
+            raise PassiveReplicaError(
+                "daily_returns_unavailable",
+                "A complete cash-flow-reviewed daily return series is required.",
+                gate="missing_daily_returns",
+            )
+        if (
+            passive_replica_input_fingerprint(series, PASSIVE_REPLICA_CATALOG_VERSION)
+            != compilation.input_fingerprint
+        ):
+            raise PassiveReplicaError(
+                "replica_input_changed",
+                "The reviewed daily return evidence changed before generation started; retry.",
+                gate="source_unavailable",
+                retryable=True,
+            )
+
+        repository.set_passive_replica_compilation_stage(
+            compilation_id,
+            "market_data",
+            worker_token=worker_token,
+        )
+        fetch_start = series.start_date - timedelta(days=REPLICA_PRICE_LOOKBACK_DAYS)
+        cache_policy = AdjustedCloseCachePolicy(
+            provider=price_provider.provider_name,
+            ttl_hours=replica_cache_ttl_hours(),
+            correction_window_days=REPLICA_PRICE_LOOKBACK_DAYS,
+            end_tolerance_days=4,
+        )
+        candidate_prices = {}
+        for candidate in PASSIVE_REPLICA_CATALOG:
+            sync_adjusted_close_cache(
+                repository,
+                price_provider,
+                candidate.symbol,
+                fetch_start,
+                series.end_date,
+                policy=cache_policy,
+            )
+            candidate_prices[candidate.symbol] = load_adjusted_close_cache(
+                repository,
+                candidate.symbol,
+                price_provider.provider_name,
+                fetch_start,
+                series.end_date,
+            )
+
+        current_stage = "factor_alignment"
+        repository.set_passive_replica_compilation_stage(
+            compilation_id,
+            "factor_alignment",
+            worker_token=worker_token,
+        )
+        factors = _factor_dataset(factor_source)
+
+        current_stage = "replica_fit"
+        repository.set_passive_replica_compilation_stage(
+            compilation_id,
+            "replica_fit",
+            worker_token=worker_token,
+        )
+        analysis = build_passive_replica(
+            series,
+            candidate_prices,
+            factors.points,
+            list(PASSIVE_REPLICA_CATALOG),
+            compilation_id=compilation_id,
+            catalog_version=PASSIVE_REPLICA_CATALOG_VERSION,
+            factor_source_version=factors.source_version,
+        )
+
+        current_stage = "holdout_validation"
+        repository.set_passive_replica_compilation_stage(
+            compilation_id,
+            "holdout_validation",
+            worker_token=worker_token,
+        )
+        latest = repository.get_daily_returns(compilation.portfolio_id)
+        if latest is None or (
+            passive_replica_input_fingerprint(latest, PASSIVE_REPLICA_CATALOG_VERSION)
+            != compilation.input_fingerprint
+        ):
+            raise PassiveReplicaError(
+                "replica_input_changed",
+                "The reviewed daily return evidence changed during generation; retry.",
+                gate="source_unavailable",
+                retryable=True,
+            )
+
+        current_stage = "persistence"
+        repository.set_passive_replica_compilation_stage(
+            compilation_id,
+            "persistence",
+            worker_token=worker_token,
+        )
+        repository.complete_passive_replica_compilation(
+            compilation_id,
+            analysis,
+            worker_token=worker_token,
+        )
+    except PassiveReplicaError as exc:
+        _fail(
+            repository,
+            compilation_id,
+            PassiveReplicaCompilationIssue(
+                code=exc.code,
+                message=exc.detail,
+                stage=current_stage,
+                retryable=exc.retryable,
+            ),
+            blocked=True,
+            worker_token=worker_token,
+        )
+    except BenchmarkProviderError as exc:
+        _fail(
+            repository,
+            compilation_id,
+            PassiveReplicaCompilationIssue(
+                code=exc.code,
+                message=exc.detail,
+                stage=current_stage,
+                retryable=exc.code
+                in {"provider_timeout", "provider_transport_failed", "provider_rate_limited"},
+            ),
+            blocked=exc.code in {"provider_auth_failed", "benchmark_symbol_not_found"},
+            worker_token=worker_token,
+        )
+    except FactorProviderError as exc:
+        _fail(
+            repository,
+            compilation_id,
+            PassiveReplicaCompilationIssue(
+                code=exc.code,
+                message=exc.message,
+                stage=current_stage,
+                retryable=exc.retryable,
+            ),
+            blocked=exc.blocked,
+            worker_token=worker_token,
+        )
+    except ValueError as exc:
+        _fail(
+            repository,
+            compilation_id,
+            PassiveReplicaCompilationIssue(
+                code="replica_configuration_invalid",
+                message=str(exc)[:500],
+                stage=current_stage,
+            ),
+            blocked=True,
+            worker_token=worker_token,
+        )
+    except PassiveReplicaCompilationTransitionError:
+        return
+    except Exception:
+        _fail(
+            repository,
+            compilation_id,
+            PassiveReplicaCompilationIssue(
+                code="passive_replica_failed",
+                message="Passive-replica generation failed before validated evidence was attached.",
+                stage=current_stage,
+                retryable=True,
+            ),
+            blocked=False,
+            worker_token=worker_token,
+        )

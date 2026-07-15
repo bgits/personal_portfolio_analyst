@@ -3,6 +3,7 @@ import {
   BarChart3,
   Database,
   Gauge,
+  Layers3,
   Menu,
   Printer,
   RefreshCcw,
@@ -17,6 +18,7 @@ import { shortDate } from "../lib/format";
 const NAVIGATION: { key: PageKey; label: string; icon: typeof Gauge }[] = [
   { key: "overview", label: "Overview", icon: Gauge },
   { key: "risk", label: "Risk", icon: Activity },
+  { key: "factors", label: "Factors", icon: Layers3 },
   { key: "rebalance", label: "Rebalance Lab", icon: Scale },
   { key: "performance", label: "Performance", icon: BarChart3 },
   { key: "data", label: "Data & Methodology", icon: Database },
@@ -73,6 +75,7 @@ export function Shell({
                 onClick={() => {
                   onPageChange(item.key);
                   onMobileOpen(false);
+                  window.scrollTo({ top: 0, behavior: "auto" });
                 }}
               >
                 <Icon size={18} strokeWidth={1.7} />

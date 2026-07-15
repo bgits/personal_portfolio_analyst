@@ -11,7 +11,12 @@ proxy-risk analytics, compares risk-first transition portfolios, optionally
 calculates Modified Dietz history estimates, and produces a polished print-ready
 working surface. When the configured daily benchmark passes its complete alignment gate,
 Performance presents the supported analytics as a paired benchmark report rather than a
-strategy-only report with isolated relative metrics.
+strategy-only report with isolated relative metrics. A separately attached normalized
+style-factor profile enables weighted factor exposure, security drivers, capital
+classifications, and constrained factor guardrail scenarios without changing return evidence.
+Factor acquisition is generation-first: a durable user-triggered compilation can attach a
+governed complete profile to the requesting holdings snapshot, while normalized CSV remains
+an advanced reviewed-evidence path.
 
 ## Non-goals
 
@@ -20,14 +25,17 @@ strategy-only report with isolated relative metrics.
 - Trade execution
 - Exact TWR without sufficient evidence
 - Expected-return or maximum-Sharpe optimization
+- Licensed Barra claims or factor-risk attribution without covariance and specific-risk inputs
 
 ## Evidence and constraints
 
 - The repository began empty except for Git metadata.
 - The supplied implementation guide documents the research but not runnable code.
 - The validation ZIP contains research outputs, not the full portfolio pipeline.
-- Original Fidelity exports, five workbooks, and the report PNG are unavailable.
+- The five original referenced workbooks and report PNG remain unavailable.
 - V1 therefore uses synthetic fixtures and records parity as an external-input gap.
+- A later private factor-analysis workbook and narrative supplied the product and scenario
+  shape. They remain outside Git and are not treated as an application input contract.
 
 ## Milestones
 
@@ -55,6 +63,18 @@ strategy-only report with isolated relative metrics.
   enable correctly gated benchmark-relative tear-sheet analytics.
 - [x] Complete and validate the superseding paired benchmark report rails, tables, and
   supportable comparative charts under `quantstats-comparison-parity.md`.
+- [x] Add versioned normalized style-factor evidence, complete-coverage and freshness gates,
+  weighted exposure analytics, a dedicated Factors view, and constrained factor guardrails
+  under `factor-exposure-rebalance.md`.
+- [x] Add a snapshot-bound automated factor-compilation lifecycle, governed-provider seam,
+  canonical instrument kinds, atomic prior-model preservation, generation-first UI, and
+  advanced CSV fallback under `factor-automation.md`.
+- [x] Add tiered Tiingo characteristics, eligible public return-loading fallbacks, explicit
+  unavailable weight, covered-only score semantics, and complete-evidence rebalance gates
+  under `tiered-factor-evidence.md`.
+- [x] Add an explicit historical factor-loading passive replica with a governed ETF-proxy
+  catalog, shared cache-first adjusted-close acquisition, deterministic train/holdout solve,
+  durable lifecycle, and Performance comparison under `passive-factor-replica.md`.
 
 ## Acceptance criteria
 
@@ -70,7 +90,19 @@ strategy-only report with isolated relative metrics.
   alignment produces no partial comparison surface.
 - Comparative rolling windows use observation-count labels, the benchmark never looks
   forward, Modified Dietz disclosures remain adjacent, and target-, trade-, exposure-,
-  Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent outputs stay gated.
+  Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent Performance outputs stay gated.
+- Reviewed factor scores require fresh profiles covering 100% of positive value. Generated
+  factors may show covered-holdings-only scores with exact missing weight and no band state.
+  Both remain unlicensed proxy exposures rather than official z-scores, factor returns,
+  expected returns, or factor-risk shares.
+- Factor guardrail targets are long-only, normalized, satisfy all submitted caps, bands, core,
+  and turnover constraints, and contain no plausible target when the solve fails.
+- Automated factor compilation is an explicit snapshot-bound mutation; dashboard reads remain
+  provider-free, incomplete or stale results never replace a valid model, and analysis-ready
+  is distinct from completion-sleeve-dependent rebalance-ready.
+- Passive-replica generation is an explicit daily-series-bound mutation. Selected weights are
+  long-only, simple, trained before the holdout interval, and presented as research proxies;
+  dashboard reads are provider-free and failed refreshes preserve the prior valid result.
 - At least one current anonymized Fidelity positions export passes validation and
   any format differences are captured in fixtures and parser tests.
 
@@ -94,8 +126,8 @@ strategy-only report with isolated relative metrics.
   statements remain reconciliation evidence rather than manufactured daily data.
 - 2026-07-14: Select Tiingo as the V1 provider for one configured primary benchmark,
   defaulting to the `SPY` ETF proxy. Cache normalized adjusted closes locally, refresh
-  outside dashboard reads, preserve provider and proxy lineage, and keep factors plus the
-  sourced risk-free series as separate future contracts.
+  outside dashboard reads, preserve provider and proxy lineage, and keep governed factor
+  returns plus the sourced risk-free series as separate future contracts.
 - 2026-07-14: Supersede the initial strategy-only tear-sheet layout with paired benchmark
   chart and evidence rails when complete aligned proxy evidence exists. Preserve the
   existing no-lookahead alignment, fixed 4.00% risk-free assumption, Modified Dietz labels,
@@ -112,6 +144,25 @@ strategy-only report with isolated relative metrics.
   20 largest modeled positions, and disclose the modeled-value share shown without changing
   any risk or optimizer calculation. Expose the complete ordered matrix on demand through a
   searchable virtualized inspector rather than expanding the primary page.
+- 2026-07-14: Add a separate `style_factor_proxy_v1` evidence contract for weighted
+  security characteristics. Require complete positive-value coverage and evidence within 31
+  calendar days, and block negative-value positions under the V1 long-only scope; do not infer
+  factor covariance, security-specific risk, factor returns, expected returns, or factor-risk
+  attribution.
+- 2026-07-14: Accept normalized factor CSV evidence with explicit lineage, persist only its
+  normalized rows after portfolio gates pass, preserve the prior model after rejected updates,
+  and keep the raw file and private workbook outside durable storage.
+- 2026-07-14: Model rebalance destinations as covered completion sleeves and minimize one-way
+  turnover under user-visible factor, cap, diversified-core, sleeve, and turnover constraints.
+  Return no target when the solve or post-solve validation fails.
+- 2026-07-14: Make generated factor analysis primary and move normalized CSV into an advanced
+  path. Persist a user-triggered lifecycle, minimize the provider payload, bind output to an
+  exact holdings fingerprint, require canonical instrument kinds, validate atomically, and
+  preserve the prior valid model on every failure.
+- 2026-07-14: Treat the existing Tiingo EOD configuration as insufficient for the complete
+  ten-factor model. Point-in-time fundamentals entitlement, a versioned external normalization
+  universe, fund coverage, completion sleeves, and redistribution review remain explicit
+  production release gates.
 
 ## Progress log
 
@@ -202,6 +253,23 @@ strategy-only report with isolated relative metrics.
 - 2026-07-14: Completed the atomic paired analytics contract and report rails. `make check`
   passed with 68 Python and 16 frontend tests; synthetic browser checks at 1440 px and 390 px
   plus print-media inspection passed with no document overflow or console diagnostics.
+- 2026-07-14: Implemented normalized style-factor profile ingestion and persistence, weighted
+  factor scores and drivers, complete-coverage and 31-calendar-day freshness gates, and
+  explicit factor-risk unavailability. Misleading lineage, ungoverned sleeves, negative-value
+  positions, and stale or incomplete replacements are rejected before persistence.
+- 2026-07-14: Added the dedicated Factors view and the Rebalance Lab Factor guardrails mode.
+  The scenario solver covers direct-security, fund/sleeve, direct-sector, direct-theme,
+  diversified-core, factor-band, turnover, long-only, and normalization constraints; it
+  returns no target on failure and exposes fixed holdings and printable constraint checks.
+- 2026-07-14: Implemented the `factor-automation.md` vertical slice: a persisted compilation
+  lifecycle and status API, backend-only governed-provider adapter, holdings fingerprint,
+  canonical instrument routing, atomic attachment, readiness separation, generation-first
+  Factors workflow, and advanced evidence disclosure. The unconfigured and Tiingo-EOD-only
+  states block explicitly instead of manufacturing a partial ten-factor profile.
+- 2026-07-14: Continued automation under `tiered-factor-evidence.md`: Tiingo now supplies
+  directly supportable price characteristics, FF5 plus momentum supplies eligible fallback
+  loadings, and growth/leverage or source gaps remain explicit. Partial scores cannot inherit
+  policy bands or enable rebalancing.
 
 ## Validation commands
 
@@ -216,7 +284,12 @@ make dev
 - A real or anonymized current Fidelity positions CSV for parser validation
 - One or more anonymized Fidelity monthly statement PDFs
 - The five referenced Joint WROS Excel workbooks and validation-report image
-- A sourced risk-free series and separately governed factor-return source
-- Market-data licensing review before any public hosting or redistribution
+- Governed point-in-time fundamentals, an external normalization universe, direct fund
+  look-through, and completion sleeves; the public compiler remains portfolio-relative
+- A sourced risk-free series for performance analytics; the public factor regression's RF is
+  scoped only to its loading calculation
+- Factor covariance and security-specific risk forecasts before factor-risk attribution
+- Tiingo and downstream factor-data licensing and redistribution review before any public
+  hosting or redistribution
 - A provider-calculated return for the identical account and period before any
   provider-verified label is used; Balance-chart growth is not a return comparator

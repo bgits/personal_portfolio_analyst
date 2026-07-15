@@ -42,7 +42,7 @@
   operator `FORCE=1` flag; the browser action cannot accidentally spend quota on a complete
   cache.
 
-## Model labels
+## Historical risk model labels
 
 - The preferred covariance model is `historical_shrinkage_v1`; `proxy_covariance_v1` is the
   atomic fallback when fewer than two non-cash assets have 253 exact shared price dates.
@@ -97,6 +97,75 @@
   proxy risk is available and at least one modeled non-cash holding exists; otherwise the
   scenario list is empty. They never imply a forecast, probability, confidence interval,
   VaR, worst-case bound, or trade instruction.
+
+## Factor and passive-replica data gates
+
+- Passive-replica generation requires an available reviewed daily series and at least 252
+  common finite portfolio, candidate, and public-factor intervals. The earliest 75% is the
+  training interval; the later 25% is a holdout of at least 63 observations. Exact common
+  dates, full-rank regressions, factor-source freshness, and finite positive adjusted closes
+  are mandatory. No holdout observation may influence subset selection or weights.
+- Passive-replica comparison statistics use only the stored held-out cumulative paths. SPY,
+  replica, and portfolio cumulative return, annualized volatility, maximum drawdown, and
+  correlation-to-portfolio share identical dates. They remain separately labeled from the
+  full-period tear-sheet statistics.
+- A factor-profile CSV requires unique symbols, `holding` or `completion_sleeve` profile
+  kinds, complete text classifications, and finite style exposures between -5 and +5. Its
+  model ID must use `style_factor_proxy_vN`; source and score-convention metadata cannot call
+  the output licensed, official, historical, MSCI, or Barra data. V1 allows at most 250 holding
+  rows and 25 governed `Diversified core` completion sleeves.
+- Reviewed provided-model scores require matching holding profiles for 100% of positive
+  portfolio value and an exposure date no more than 31 calendar days from the holdings
+  snapshot. Generated tiered evidence instead reports coverage independently for every factor.
+  A partial score divides the covered holdings' weighted contribution by covered value, is
+  labeled covered-holdings-only, and receives no policy-band state. Any negative-value holding
+  blocks the long-only factor capability rather than disappearing from the denominator.
+- A factor guardrail scenario requires at least one factor with complete current-holding
+  evidence and at least one compatible user-approved destination. Eligible destinations are
+  supported current funds or cash, or reviewed completion profiles. A selected destination
+  must contain every enabled factor. Missing or stale evidence for any enabled factor blocks
+  the scenario before the solver runs.
+- Automated factor compilation requires an explicit user mutation, deterministic holdings
+  fingerprint, and either backend Tiingo configuration or a configured normalized provider.
+  Every positive holding receives all ten typed factor keys; missing source evidence is a
+  reasoned `unavailable` estimate, never zero. A result is rejected if the fingerprint changes.
+- Generated profiles require canonical instrument kinds only before constraint routing. Raw
+  brokerage types remain source evidence; an ambiguous kind may support partial analysis but
+  cannot determine stock-only sector/theme constraints.
+- Returns-based estimates require at least 252 identical intervals, a full-rank design, and a
+  latest aligned interval no more than 62 calendar days before the holdings snapshot. The
+  source manifest uses the latest source observation eligible for that snapshot, not the tail
+  of a newer downloaded archive.
+- Authentication, quota, terminal transport, malformed payload, no-usable-factor, and
+  fingerprint problems terminate as blocked or failed runs without clearing a prior model.
+  Symbol-specific history, regression, and mapping gaps remain visible as unavailable factor
+  weight in an otherwise valid partial analysis.
+- Analysis readiness requires at least one valid current-holding factor score. Strict full-
+  model rebalance readiness requires 100% coverage for all ten factors, canonical routing, at
+  least one governed completion sleeve, and the existing scenario gates. Scoped-scenario
+  configurability separately requires one fully covered factor and one compatible eligible
+  destination. The solver independently repeats factor, destination, and routing gates before
+  constructing constraints.
+
+## Factor model labels
+
+- Reviewed style-factor evidence begins at `style_factor_proxy_v1`; generated tiered public-
+  source evidence is `style_factor_proxy_v3`. Both use beta, size, momentum, residual
+  volatility, liquidity, value, growth, quality, leverage, and dividend yield keys.
+- Generated scores are holding-weighted, portfolio-relative robust normalized units within
+  comparable covered holdings. Reviewed model centering follows its supplied lineage. Neither
+  is licensed MSCI Barra data, official z-scores, historical factor results, expected returns,
+  factor premia, or factor-risk shares.
+- Tiingo direct formulas require fresh validated observations and factor-specific minimums.
+  FF5-plus-momentum loadings require at least 252 identical daily intervals and a full-rank
+  design. CMA is not growth and returns do not establish leverage.
+- Factor directions and default bands are explicit. Zero is a reference point, not the
+  optimization objective; a modest intentional tilt may remain inside a policy band.
+- Sector, theme, and country summaries are current capital weights using supplied
+  classifications. Economic themes are not standardized style factors.
+- Factor-risk and specific-risk attribution remain unavailable until the evidence contract
+  contains a factor covariance matrix and security-specific risk forecasts. Governed factor
+  returns remain a separate external input.
 - The monthly history engine reports `Modified Dietz estimate`, never TWR.
 - Daily no-flow intervals report `daily valuation`; date-only external-flow intervals
   report `modified_dietz_estimate`, never exact TWR.
@@ -124,6 +193,13 @@
   by `benchmark sample volatility / strategy sample volatility`, leaves benchmark returns
   unchanged, and is unavailable for insufficient or constant histories. The log-growth view
   uses a positive wealth index on a true log axis.
+- With a complete passive replica, matched growth may instead scale each aligned portfolio
+  return by `replica sample volatility / portfolio sample volatility`. The chosen target is
+  explicit; both SPY and replica-index return paths remain unchanged reference series, and an
+  unavailable or constant target cannot enable the selector.
+- Stored full-path replicas created before this matched-growth field existed derive it from
+  their persisted portfolio and replica cumulative paths on cache-only dashboard reads. The
+  compatibility projection does not refit weights, contact a provider, or rewrite stored state.
 - Cumulative daily active return is the arithmetic sum of aligned `strategy - benchmark`
   daily returns. Monthly active return is the geometric wealth ratio
   `(1 + strategy) / (1 + benchmark) - 1`; neither is substituted for the existing full-
@@ -141,10 +217,14 @@
 - First and final calendar periods remain conservatively partial in V1 because no market-
   calendar completeness contract exists; they are shown but excluded from complete-period
   distributions and averages.
-- Sortino, Omega, rolling Sortino, time in market, Kelly, risk of ruin, and other target-,
-  exposure-, or trade-dependent outputs remain unavailable until their typed evidence
-  contracts exist.
+- Sortino, Omega, rolling Sortino, time in market, Kelly, risk of ruin, and other Performance
+  outputs dependent on target-return, exposure, or trade evidence remain unavailable until
+  their typed contracts exist.
 - Maximum-Sharpe and expected-return optimization are outside V1.
+- `historical_factor_replica_v1` is a historical loading and holdout comparison, not a custom
+  index, current-snapshot factor-score match, Barra output, factor-risk attribution, alpha,
+  expected return, or product recommendation. CMA is labeled Investment and is never relabeled
+  Growth.
 
 ## Solver behavior
 
@@ -152,6 +232,33 @@
 - Targets must be long-only, sum to one, and respect destination caps.
 - Transition portfolios report one-way turnover.
 - Failed solvers do not silently fall back to plausible-looking weights.
+- Passive-replica subset selection is deterministic over a versioned eight-proxy catalog.
+  It enumerates subsets up to five instruments, enforces long-only weights that sum to one and
+  a 5% minimum for every selected proxy, freezes the chosen training weights, and calculates
+  tracking error, correlation, R-squared, residual return, and cumulative paths only afterward.
+  The fit continues to require public-factor observations, but the frozen performance path
+  does not: it uses only comparable selected-proxy adjusted returns and reviewed portfolio
+  returns after the freeze. Full-history output labels the pre-freeze segment an in-sample
+  backcast and applies the fixed weights as a constant-weight daily-rebalanced synthetic mix.
+  A solver or post-solve failure emits no new replica.
+- The factor solver minimizes one-way turnover over covered current holdings and selected
+  reviewed completion profiles. It applies direct-security and fund/sleeve caps, an approved-
+  destination minimum, enabled factor bands, and a one-way turnover budget. Sector and theme
+  caps are independent switches that require governed labels for every editable direct equity;
+  `Unclassified`, `Unknown`, and similar placeholders are never treated as one real group.
+- A current fund or cash holding may receive an increased weight only after the user approves
+  it as a destination. An unapproved current fund may be held or reduced but cannot silently
+  fill the completion allocation.
+- Existing holdings marked unsupported by portfolio analytics remain fixed at current weight
+  in a factor scenario. Every factor scenario is post-validated for normalization, nonnegative
+  weights, destination bounds, enabled factor bands, enabled sector and theme caps, approved-
+  destination minimum, and turnover.
+- An infeasible solve or any post-solve violation returns no target weights and no target
+  factor projection.
+- Estimated factor-scenario gains use aggregate cost basis proportionally on modeled sales,
+  floor losses at zero, report basis coverage, and become unavailable when any modeled sale
+  lacks basis. They omit lots, holding periods, spreads, liquidity, and product selection and
+  are not tax-aware.
 
 ## Operational behavior
 
@@ -165,3 +272,36 @@
   through explicit mutations. Dashboard GET requests never call the provider. Provider,
   credential, quota, payload, and coverage failures leave the affected capability
   unavailable or on its explicit fallback without blocking the dashboard.
+- Factor uploads are validated and normalized at the API boundary. The raw CSV is discarded;
+  normalized model lineage and profile rows are replaced atomically in SQLite.
+- Factor compilation runs only after an explicit mutation. Its lifecycle is stored separately
+  from the normalized factor model so status survives reloads and a failed refresh can preserve
+  the previous valid model. Dashboard GET requests return cached state and never contact the
+  factor provider.
+- Active compilations carry expiring leases. API startup, status reads, and new compilation requests convert
+  only expired queued or running work to failed at its last stage with a retryable
+  `worker_lease_expired` issue. Conditional state transitions and completion prevent a late worker
+  from resurrecting a terminal row or attaching evidence after lease recovery. Only a ready
+  compilation reaches `complete`; blocked and failed records retain the problem stage.
+- Manual and automated factor-model replacements are serialized in the same SQLite write
+  boundary. Manual evidence receives HTTP 409 while a job is queued or running, and status
+  projections compare compilation ID with the attached model so a later manual replacement
+  marks the prior ready run superseded instead of presenting stale lineage as current.
+- Provider and public-source requests have HTTP operation timeouts and an end-to-end deadline,
+  are size-bounded, do not follow redirects, and discard raw responses after validation. A
+  usable complete or tiered partial model is attached only in one short SQLite transaction
+  after the holdings fingerprint is rechecked.
+- Missing both normalized-provider and Tiingo configuration is an expected blocked state.
+  Tiingo configuration enables direct price characteristics plus eligible public return-
+  loading fallbacks; it does not manufacture complete fundamentals, fund look-through,
+  external-universe centering, or completion sleeves.
+- Tiingo refresh runs at startup, after reviewed imports, or through an explicit mutation.
+  Dashboard GET requests never call the provider. Provider, credential, quota, payload, and
+  coverage failures leave the benchmark unavailable without blocking the dashboard.
+- Passive-replica price acquisition is sequential and cache-first. A fresh complete symbol
+  range produces zero upstream calls; stale complete ranges refresh only the correction tail,
+  and incomplete ranges fetch the required span. Replica runs carry leases and conditional
+  stage transitions. Completion atomically replaces the stored result; failures persist a
+  sanitized issue and preserve any prior ready replica. Dashboard GET requests never start or
+  resume replica work. A read may derive missing comparison statistics from a legacy ready
+  replica's stored paths; this performs no network request and no database write.

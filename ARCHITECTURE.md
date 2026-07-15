@@ -3,9 +3,10 @@
 ## System shape
 
 Portfolio Analyst is a local-first, upload-driven web application. The browser
-talks to a FastAPI service. The service parses Fidelity exports at a typed
-boundary, stores normalized records in SQLite, calls a deterministic analytics
-package, and returns a dashboard projection.
+talks to a FastAPI service. The service parses Fidelity and normalized factor
+evidence at typed boundaries, can request governed factor evidence through a
+backend-only compiler, stores normalized records in SQLite, calls a deterministic
+analytics package, and returns a dashboard projection.
 
 ```mermaid
 flowchart LR
@@ -20,8 +21,24 @@ flowchart LR
     FLOWS --> INGEST
     TIINGO["Tiingo EOD API"] --> PROVIDER["Server-side adjusted-close adapters"]
     PROVIDER --> MARKET["Normalized benchmark and security-price caches"]
+    FACTORCSV["Normalized style-factor CSV plus lineage"] --> FACTORINGEST["Typed factor-profile boundary"]
+    USER["Explicit generate action"] --> FACTORJOB["Durable factor compilation"]
+    FACTORJOB --> PROVIDERFACTOR["Configured normalized factor provider"]
+    FACTORJOB --> PUBLICCOMPILER["Public-source compiler"]
+    TIINGOFACTOR["Tiingo EOD characteristics"] --> PUBLICCOMPILER
+    FRENCH["French FF5 plus momentum"] --> PUBLICCOMPILER
+    PUBLICCOMPILER --> FACTORINGEST
+    PROVIDERFACTOR --> FACTORINGEST
+    FACTORJOB --> FACTORSTATUS["Persisted stage, progress, and issues"]
+    FACTORINGEST --> QUALITY
+    USER --> REPLICAJOB["Durable passive-replica run"]
+    REPLICAJOB --> MARKET
+    FRENCH --> REPLICAJOB
+    REPLICAJOB --> REPLICASTATE["Frozen weights, full path, holdout diagnostics, and status"]
     INGEST --> QUALITY["Validation and capability gates"]
     QUALITY --> SQLITE["SQLite normalized state"]
+    FACTORSTATUS --> SQLITE
+    REPLICASTATE --> SQLITE
     SQLITE --> ANALYTICS["Deterministic analytics"]
     MARKET --> ANALYTICS
     ANALYTICS --> API["FastAPI dashboard projection"]
@@ -56,6 +73,33 @@ The structural rule is checked by `scripts/check_architecture.py`.
 - V1 market caches store only normalized portfolio/provider symbols, provider, price date,
   adjusted close, request status, and timestamps in SQLite. Raw provider responses and API
   credentials are never persisted there.
+- The normalized adjusted-close cache is shared by the configured benchmark and the governed
+  passive-replica catalog. Replica acquisition is sequential and cache-first; its durable run
+  record stores only provider/catalog lineage, a daily-series fingerprint, lifecycle state,
+  and a sanitized issue. A ready result atomically stores selected proxy weights, historical
+  factor loadings, train/holdout dates, full-history and holdout diagnostics, the explicit
+  daily-rebalanced return convention, and cumulative comparison paths.
+  A failed refresh never deletes the prior ready result.
+- A factor attachment is parsed and portfolio-validated before storage. Only evidence that
+  passes lineage, long-only, complete-coverage, freshness, and sleeve-governance gates
+  atomically replaces the normalized model ID, source, date, benchmark, score convention,
+  classifications, and security or completion-sleeve vectors in SQLite. The source CSV is
+  discarded.
+- Automated factor compilations persist their lifecycle, scoped sanitized issues, per-factor
+  evidence coverage, source/formula lineage, readiness, progress, and a one-way holdings-
+  snapshot fingerprint. Tiingo receives one symbol and date interval; the public factor-return
+  source receives no portfolio data. Remote normalized-provider requests contain symbol,
+  display name, brokerage security type, and snapshot date. Quantities, weights, values, cost
+  basis, account identity, and transactions stay local. Raw source responses are discarded.
+- Generated evidence stores one typed direct, returns-based, or unavailable estimate per
+  holding and factor. Partial evidence may replace the current generated analysis atomically
+  only when at least one factor is usable; failed or mismatched runs preserve the prior model.
+  Unknown instrument kinds remain analysis-only and cannot route rebalance constraints. The
+  dashboard projection includes the persisted source manifest so source versions and effective
+  dates remain visible without another upstream read.
+- Manual and automated factor-model replacements share a serialized SQLite mutation boundary.
+  Status responses derive whether a completed compilation still owns the attached model, so a
+  later advanced-evidence replacement is visible as superseding rather than rewriting history.
 - Large future market histories belong in partitioned Parquet files, queried by
   the analytics layer through a provider adapter.
 - Database access is centralized in the API process and uses short transactions.
@@ -76,16 +120,52 @@ Every dashboard metric belongs to a capability tier:
 - Deterministic stress: instantaneous current-snapshot shocks over normalized modeled
   holdings, with unsupported value retained in the full-portfolio denominator and no
   probability, forecast, VaR, or trade contract
+- Weighted factor exposure: current capital weights applied to a fresh versioned security-
+  level profile; generated partial factors normalize only across covered value and expose the
+  omitted weight
+- Factor guardrail transition: a post-validated least-change target over covered current
+  holdings and user-approved current fund/cash or reviewed completion destinations, using only
+  explicitly enabled fully covered factors
+- Factor-risk attribution: reserved for a future factor covariance matrix and
+  security-specific risk forecasts
 - Performance estimate: Modified Dietz results from statement-period inputs
 - Daily return history: cash-flow-reviewed daily valuation returns, with daily
   Modified Dietz estimates on date-only external-flow intervals
 - Benchmark-relative analysis: a configured adjusted-close ETF proxy aligned without
   look-ahead to the complete daily portfolio calendar
+- Historical factor-loading replica: a frozen, long-only mix of at most five governed ETF
+  proxies fitted on an earlier public-factor interval and evaluated on a later holdout; this
+  is separate from current-snapshot style scores and the configured broad benchmark
 - Verified performance: reserved for provider-calculated returns or sufficient
   valuation and external-flow evidence
 
 The UI renders unavailable capabilities as unavailable. It does not manufacture
 fallback numbers.
+
+The style-factor contract is deliberately separate from the Tiingo benchmark-return contract.
+The public-source service adapter parses Tiingo characteristic fields and Kenneth R. French
+factor-return archives; deterministic analytics receives only typed daily observations and
+produces portfolio-relative proxy estimates. Returns-based loadings are historical co-movement
+evidence, not historical factor results, expected returns, or a provider risk model. Analytics
+remains independent of CSV, ZIP, HTTP, FastAPI, and SQLite concerns.
+
+Factor acquisition is an explicit mutation, never a dashboard-read side effect. The service
+persists `queued`, `running`, `ready`, `blocked`, or `failed` state and binds each run to the
+requesting holdings fingerprint. Analysis readiness requires at least one valid factor score;
+strict rebalance readiness requires full evidence for every factor plus a governed completion
+sleeve. Scoped-scenario configurability is projected independently from complete current-
+holding factors, eligible destinations, and canonical routing. Sector and theme constraints
+remain unavailable until direct-equity classifications are governed.
+
+Active compilation rows use expiring leases and conditional legal transitions. This permits
+multiple local API processes to share SQLite without treating another process's live work as
+abandoned, and prevents a late provider response from reviving a terminal job.
+
+Passive-replica generation follows the same explicit-mutation rule with its own lifecycle and
+daily-series fingerprint. Service adapters acquire cache-normalized adjusted closes and typed
+public-factor observations. Deterministic analytics performs common-interval alignment,
+regression, subset selection, constrained optimization, and holdout validation without
+importing HTTP, FastAPI, or SQLite. Dashboard GET requests remain cache-only.
 
 ## Runtime
 
@@ -100,4 +180,17 @@ fallback numbers.
 - Full risk matrix: `GET /api/portfolios/{id}/risk-matrix` computes the complete typed
   presentation projection on demand; the normal dashboard response remains capped at the
   top-20 display projection.
+- Factor evidence attachment: `POST /api/portfolios/{portfolio_id}/factor-model`
+- Automated factor compilation: `POST /api/portfolios/{portfolio_id}/factor-compilations`
+- Latest compilation state: `GET /api/portfolios/{portfolio_id}/factor-compilations/latest`
+- Compilation detail: `GET /api/factor-compilations/{compilation_id}`
+- Factor guardrail scenario: `POST /api/portfolios/{portfolio_id}/factor-rebalance`
+- Governed replica catalog: `GET /api/passive-replica-catalog`
+- Passive-replica generation: `POST /api/portfolios/{portfolio_id}/passive-replica-compilations`
+- Latest passive-replica state: `GET /api/portfolios/{portfolio_id}/passive-replica-compilations/latest`
+- Passive-replica detail: `GET /api/passive-replica-compilations/{compilation_id}`
+- Governed provider configuration: backend-only `PORTFOLIO_FACTOR_PROVIDER_URL` and
+  `PORTFOLIO_FACTOR_PROVIDER_TOKEN`; HTTPS is required except for loopback development.
+- Public-source factor configuration: backend-only `TIINGO_API_KEY`; the French factor-return
+  archives and Tiingo supported-ticker list are fetched without portfolio values or identity.
 - API contract: FastAPI OpenAPI document at `/docs` in development.
