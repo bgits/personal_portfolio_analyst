@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import type { TearSheetMetric, TearSheetMetricFormat } from "../../types";
 import { PerformanceKeyStatistics, PerformanceMetricCatalog } from "./PerformanceMetricCatalog";
@@ -113,6 +113,84 @@ test("renders paired benchmark and strategy values together in the complete metr
   expect(table.closest(".performance-metric-rail")?.querySelector("details")).not.toBeInTheDocument();
   expect(table.parentElement).not.toHaveAttribute("tabindex");
   expect(table.parentElement).not.toHaveAttribute("aria-label", expect.stringMatching(/^Scrollable /));
+});
+
+test("builds a fuzzy-searchable custom metric view with removable chips and clear all", () => {
+  const metrics = [
+    metric("sharpe", "Sharpe ratio", 0.89, "available", "ratio"),
+    metric("annualized_volatility", "Annualized volatility", 0.148),
+    metric("max_drawdown", "Maximum drawdown", -0.143),
+    metric("beta", "Beta", 0.96, "available", "ratio"),
+  ];
+
+  render(
+    <PerformanceMetricCatalog
+      metrics={metrics}
+      benchmarkMetrics={[]}
+      strategyLabel="Selected strategy"
+      benchmarkLabel="SPY"
+      variant="rail"
+    />,
+  );
+
+  const search = screen.getByRole("combobox", { name: "Find metrics" });
+  const table = screen.getByRole("table", {
+    name: "All performance metrics comparing SPY and Selected strategy",
+  });
+  expect(screen.getByText("Showing all 4 metrics")).toBeInTheDocument();
+
+  fireEvent.change(search, { target: { value: "volitility" } });
+  expect(screen.getByRole("listbox", { name: "Matching performance metrics" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("option", { name: /Annualized volatility/ }));
+
+  expect(screen.getByLabelText("Remove Annualized volatility from view")).toBeInTheDocument();
+  expect(screen.getByText("Showing 1 of 4 metrics")).toBeInTheDocument();
+  expect(within(table).getByText("Annualized volatility")).toBeInTheDocument();
+  expect(within(table).queryByText("Sharpe ratio")).not.toBeInTheDocument();
+
+  fireEvent.change(search, { target: { value: "draw down" } });
+  fireEvent.click(screen.getByRole("option", { name: /Maximum drawdown/ }));
+  expect(screen.getByText("Showing 2 of 4 metrics")).toBeInTheDocument();
+  expect(within(table).getByText("Annualized volatility")).toBeInTheDocument();
+  expect(within(table).getByText("Maximum drawdown")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByLabelText("Remove Annualized volatility from view"));
+  expect(screen.getByText("Showing 1 of 4 metrics")).toBeInTheDocument();
+  expect(within(table).queryByText("Annualized volatility")).not.toBeInTheDocument();
+  expect(within(table).getByText("Maximum drawdown")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  expect(screen.getByText("Showing all 4 metrics")).toBeInTheDocument();
+  expect(within(table).getByText("Sharpe ratio")).toBeInTheDocument();
+  expect(within(table).getByText("Annualized volatility")).toBeInTheDocument();
+  expect(within(table).getByText("Maximum drawdown")).toBeInTheDocument();
+  expect(within(table).getByText("Beta")).toBeInTheDocument();
+});
+
+test("supports keyboard pinning and announces an empty fuzzy-search result", () => {
+  render(
+    <PerformanceMetricCatalog
+      metrics={[
+        metric("sharpe", "Sharpe ratio", 0.89, "available", "ratio"),
+        metric("max_drawdown", "Maximum drawdown", -0.143),
+      ]}
+      benchmarkMetrics={[]}
+      strategyLabel="Selected strategy"
+      benchmarkLabel="SPY"
+      variant="rail"
+    />,
+  );
+
+  const search = screen.getByRole("combobox", { name: "Find metrics" });
+  fireEvent.change(search, { target: { value: "shrp" } });
+  expect(search).toHaveAttribute("aria-expanded", "true");
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(screen.getByLabelText("Remove Sharpe ratio from view")).toBeInTheDocument();
+
+  fireEvent.change(search, { target: { value: "banana" } });
+  expect(screen.getByRole("status")).toHaveTextContent("No metrics match that search.");
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(search).toHaveAttribute("aria-expanded", "false");
 });
 
 test("presents a relative metric as one strategy-versus-benchmark result in the metric rail", () => {
