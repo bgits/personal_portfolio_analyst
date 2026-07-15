@@ -75,9 +75,14 @@ methodology, or action.
   remove individual metrics; `Clear all` returns to the complete view. Each chip has a visible
   grip for pointer or touch reordering, with Arrow keys plus Home and End providing equivalent
   keyboard movement and a live position announcement. Selected table rows expose equivalent
-  grips. A dragged row lifts as a single sheet and marks the before/after insertion boundary;
-  reduced motion keeps the source and destination states without movement. Query text does not
-  silently filter the table before a result is pinned.
+  grips. A dragged row becomes a single lifted card attached to the pointer, leaves a quiet
+  placeholder, and marks the before/after insertion boundary while neighboring rows animate
+  into prospective positions. The grip and its focus treatment remain inset within the first
+  cell. Reduced motion keeps the pointer-following card, source, and destination states while
+  removing displacement transitions. Query text does not silently filter the table before a
+  result is pinned. The active drag is owned at the window boundary rather than by the movable
+  source row, so release, cancellation, Escape, window blur, or leaving the document always
+  settles the floating card.
 - Report-period text is a static evidence label, not an interactive date filter. Controls do
   not appear unless the complete report can recompute atomically for the selected state.
 - Comparative charts use visible series keys and direct labels where practical. Strategy
@@ -128,7 +133,8 @@ Motion is removed when the user requests reduced motion.
   the selected rows in the user-authored chip order. Clearing every chip restores the full
   catalog and its canonical decision order.
 - Direct row handles appear only for a pinned custom view. Reordering from a chip or table row
-  updates one shared order; row handles and drag feedback never appear in print.
+  updates one shared order. The lifted row is a non-interactive visual copy rather than a second
+  data surface; row handles and drag feedback never appear in print.
 - Print output preserves hierarchy and includes methodology limitations.
 - Partial calendar periods, ongoing drawdowns, benchmark proxy lineage or unavailability,
   and the fixed 4.00% annual risk-free assumption remain visible in screen and print output.

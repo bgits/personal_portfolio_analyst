@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { TearSheetMetric, TearSheetMetricFormat } from "../../types";
 import { PerformanceKeyStatistics, PerformanceMetricCatalog } from "./PerformanceMetricCatalog";
 
@@ -249,15 +249,45 @@ test("reorders pinned chips and selected table rows from the accessible drag han
     name: "Reorder Maximum drawdown row, position 3 of 3",
   });
   const maximumRow = maximumRowHandle.closest("tr");
+  const sharpeRow = within(table).getByRole("row", { name: /Sharpe ratio/ });
+  const sharpeRect = vi.spyOn(sharpeRow, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 60));
+  const originalElementFromPoint = document.elementFromPoint;
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: () => sharpeRow,
+  });
   fireEvent.pointerDown(maximumRowHandle, { pointerId: 1 });
   expect(maximumRow).toHaveClass("metric-comparison-row--dragging");
-  fireEvent.pointerUp(maximumRowHandle, { pointerId: 1 });
-  expect(maximumRow).not.toHaveClass("metric-comparison-row--dragging");
-
-  fireEvent.keyDown(maximumRowHandle, { key: "Home" });
+  expect(screen.getByTestId("metric-row-drag-overlay")).toHaveTextContent("Maximum drawdown");
+  expect(screen.getByTestId("metric-row-drag-overlay")).toHaveAttribute("aria-hidden", "true");
+  fireEvent.pointerMove(window, {
+    buttons: 1,
+    clientX: 20,
+    clientY: 105,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
   expect(chipLabels()).toEqual(["Maximum drawdown", "Sharpe ratio", "Cumulative return"]);
   expect(rowLabels()).toEqual(["Maximum drawdown", "Sharpe ratio", "Cumulative return"]);
-  expect(screen.getByText("Moved Maximum drawdown to position 1 of 3.")).toBeInTheDocument();
+  fireEvent.pointerUp(window, { pointerId: 1, pointerType: "mouse" });
+  expect(maximumRow).not.toHaveClass("metric-comparison-row--dragging");
+  expect(screen.queryByTestId("metric-row-drag-overlay")).not.toBeInTheDocument();
+  sharpeRect.mockRestore();
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: originalElementFromPoint,
+  });
+
+  fireEvent.keyDown(maximumRowHandle, { key: "ArrowDown" });
+  expect(chipLabels()).toEqual(["Sharpe ratio", "Maximum drawdown", "Cumulative return"]);
+  expect(rowLabels()).toEqual(["Sharpe ratio", "Maximum drawdown", "Cumulative return"]);
+  expect(screen.getByText("Moved Maximum drawdown to position 2 of 3.")).toBeInTheDocument();
+
+  fireEvent.pointerDown(maximumRowHandle, { pointerId: 2, pointerType: "mouse" });
+  expect(screen.getByTestId("metric-row-drag-overlay")).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.queryByTestId("metric-row-drag-overlay")).not.toBeInTheDocument();
+  expect(maximumRow).not.toHaveClass("metric-comparison-row--dragging");
 });
 
 test("presents a relative metric as one strategy-versus-benchmark result in the metric rail", () => {

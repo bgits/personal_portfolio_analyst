@@ -161,12 +161,15 @@ a removable, reorderable chip. One or more pins reduce the table to those metric
 order is the selected table order, while values, evidence statuses, and benchmark semantics
 remain unchanged. Each chip exposes a pointer/touch grip and equivalent keyboard movement.
 Every row in a pinned view exposes the same movement controls; row dragging provides a lifted
-source treatment and a visible before/after insertion boundary, and updates chip order
-immediately. Query text discovers metrics but does not itself redefine the table. Removing the
-final pin or choosing `Clear all` restores the complete catalog in governed decision order. The
-selected view is local to the mounted report and is not a named, persisted, or API-backed
-configuration. Search and row-order controls do not print, while the selected table view prints
-in user-authored order. This refinement is tracked in
+card that follows the pointer, leaves a stable source placeholder, animates displaced rows, and
+shows a visible before/after insertion boundary. Dropping updates chip order immediately. The
+grip remains inside the table boundary at wide and narrow widths. Drag completion does not
+depend on the reordered source handle retaining pointer capture: global release, cancellation,
+Escape, window blur, and document visibility loss all clear the floating state. Query text discovers metrics
+but does not itself redefine the table. Removing the final pin or choosing `Clear all` restores
+the complete catalog in governed decision order. The selected view is local to the mounted
+report and is not a named, persisted, or API-backed configuration. Search and row-order controls
+do not print, while the selected table view prints in user-authored order. This refinement is tracked in
 `docs/exec-plans/active/performance-metric-view-filters.md`.
 
 The application supplies qualified evidence for judging whether active management earned
