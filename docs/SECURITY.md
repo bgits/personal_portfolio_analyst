@@ -25,6 +25,9 @@ V1 is local-first and intended for private beta use.
   `VITE_` prefix, enter browser code, appear in URLs, or be logged or returned.
 - Raw Tiingo responses are discarded after validation. SQLite may store normalized public
   benchmark dates and adjusted closes, but never the API key or upstream response bodies.
+- Risk explanation and deterministic shocks operate only on the normalized in-process
+  holdings projection. They add no raw-input storage, scenario persistence, provider call,
+  browser secret, or financial-data logging surface.
 
 ## Deployment boundary
 

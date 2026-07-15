@@ -68,6 +68,9 @@ Every dashboard metric belongs to a capability tier:
 
 - Snapshot: allocation, valuation, and concentration
 - Proxy risk: modeled covariance, risk contribution, and risk-first transitions
+- Deterministic stress: instantaneous current-snapshot shocks over normalized modeled
+  holdings, with unsupported value retained in the full-portfolio denominator and no
+  probability, forecast, VaR, or trade contract
 - Performance estimate: Modified Dietz results from statement-period inputs
 - Daily return history: cash-flow-reviewed daily valuation returns, with daily
   Modified Dietz estimates on date-only external-flow intervals

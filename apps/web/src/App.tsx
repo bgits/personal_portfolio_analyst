@@ -93,7 +93,7 @@ export default function App() {
         <>
           <CapabilityStrip capabilities={dashboard.capabilities} />
           {page === "overview" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} />}
-          {page === "risk" && <RiskPage data={dashboard} />}
+          {page === "risk" && <RiskPage data={dashboard} onSelect={setSelectedHolding} />}
           {page === "rebalance" && <RebalancePage data={dashboard} />}
           {page === "performance" && <PerformancePage data={dashboard} onUpload={() => setUploadOpen(true)} />}
           {page === "data" && <DataPage data={dashboard} />}

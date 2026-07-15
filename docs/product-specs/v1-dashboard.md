@@ -128,12 +128,33 @@ gates.
 |---|---|
 | Allocation and concentration | Valid positions and positive total value |
 | Proxy risk and transitions | Supported positive-value holdings |
+| Deterministic current-snapshot shocks | Available proxy risk and at least one modeled non-cash holding |
 | Performance estimate | Valid contiguous monthly history |
 | Daily return history | Valid daily values, completed flow review, and no blocking issues |
 | Strategy tear sheet | Complete reviewed daily return history |
 | Paired benchmark report | Strategy tear sheet plus a completely aligned configured benchmark |
 | Verified performance | Not implemented; requires provider return or exact valuation evidence |
 | Tax-aware transition | Not implemented; requires lot-level cost basis |
+
+### Risk interpretation and deterministic shocks
+
+Risk compares each position's `modeled_capital_share`, renormalized within the modeled
+universe, with its share of modeled portfolio variance. Positive-value portfolio share
+remains separately visible so unsupported value and partial coverage are not hidden. The
+view also exposes modeled annual volatility, effective risk contributors, largest modeled
+contributor, modeled-value coverage, modeled diversification benefit, per-position
+volatility priors, risk-share gaps, weighted average correlations, and typed observed-input,
+assumed-input, and limitation evidence. It labels `proxy_covariance_v1` as low-confidence
+proxy evidence: the model uses current values and security types, not security-specific
+adjusted returns or historical covariance.
+
+The view also supports three fixed current-snapshot shocks: the largest modeled non-cash
+holding at -30%, the largest up to three modeled non-cash holdings at -20%, and all modeled
+non-cash holdings at -15%. Impacts use total positive portfolio value as the denominator.
+Unsupported holdings remain unshocked and stay in that denominator. Shocks are attached
+only when proxy risk is available and at least one modeled non-cash holding exists; otherwise
+the scenario list is empty. These are instantaneous deterministic assumptions, not
+forecasts, probabilities, VaR, worst-case bounds, advice, or trade instructions.
 
 ## Views
 
@@ -157,6 +178,12 @@ gates.
 - Standard synthetic Fidelity exports import without manual mapping.
 - Displayed market values reconcile to the normalized holdings sum.
 - Data and model limitations are adjacent to affected results.
+- Risk places modeled-universe capital share beside modeled risk share, keeps positive-value
+  portfolio share separate, exposes the evidence behind each modeled position, and labels
+  the model as low-confidence proxy evidence.
+- Deterministic shocks reconcile to current normalized market values, keep unsupported
+  positive-value holdings unshocked but in the denominator, and never use forecast,
+  probability, VaR, or trade-instruction labels.
 - The full strategy tear sheet appears only for complete reviewed daily returns. Sharpe-
   family metrics visibly disclose the fixed 4.00% annual effective risk-free assumption;
   paired metric rails and comparative charts appear only with completely aligned Tiingo

@@ -60,21 +60,39 @@ export function ConcentrationChart({ data }: { data: DashboardData }) {
   );
 }
 
-export function RiskContributionChart({ data }: { data: DashboardData }) {
+export function CapitalVsRiskChart({ data }: { data: DashboardData }) {
   const rows = data.holdings
-    .filter((holding) => holding.risk_contribution != null)
+    .filter(
+      (holding) =>
+        holding.modeled_capital_share != null && holding.risk_contribution != null,
+    )
     .sort((a, b) => (b.risk_contribution ?? 0) - (a.risk_contribution ?? 0))
     .slice(0, 10)
-    .map((holding) => ({ symbol: holding.symbol, risk: holding.risk_contribution }));
+    .map((holding) => ({
+      symbol: holding.symbol,
+      capital: holding.modeled_capital_share,
+      risk: holding.risk_contribution,
+    }));
+  const chartHeight = Math.max(330, rows.length * 44);
+  const domainMinimum = Math.min(
+    0,
+    ...rows.flatMap((row) => [row.capital ?? 0, row.risk ?? 0]),
+  );
   return (
-    <div className="chart-frame" aria-label="Modeled portfolio risk contribution">
-      <ResponsiveContainer width="100%" height={340}>
-        <BarChart data={rows} margin={{ left: 0, right: 12 }}>
-          <CartesianGrid vertical={false} stroke="#e2ded3" />
-          <XAxis dataKey="symbol" axisLine={false} tickLine={false} />
-          <YAxis tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
+    <div
+      className="chart-frame chart-frame--capital-risk"
+      role="img"
+      aria-label="Comparison of modeled capital share and modeled variance share for the ten largest risk contributors"
+    >
+      <ResponsiveContainer width="100%" height={chartHeight}>
+        <BarChart data={rows} layout="vertical" margin={{ left: 0, right: 28, top: 10 }}>
+          <CartesianGrid horizontal={false} stroke="#e2ded3" />
+          <XAxis type="number" domain={[domainMinimum, "auto"]} tickFormatter={(value) => percent.format(value)} axisLine={false} tickLine={false} />
+          <YAxis dataKey="symbol" type="category" width={58} axisLine={false} tickLine={false} />
           <Tooltip formatter={(value) => percent.format(Number(value))} cursor={{ fill: "#f0ede4" }} />
-          <Bar dataKey="risk" fill="#0d766e" radius={[5, 5, 0, 0]} maxBarSize={42} />
+          <Legend iconType="circle" />
+          <Bar name="Share of modeled capital" dataKey="capital" fill="#b8b3a8" radius={[0, 4, 4, 0]} barSize={10} />
+          <Bar name="Share of modeled variance" dataKey="risk" fill="#0d766e" radius={[0, 4, 4, 0]} barSize={10} />
         </BarChart>
       </ResponsiveContainer>
     </div>

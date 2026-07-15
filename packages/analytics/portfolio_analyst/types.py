@@ -23,6 +23,9 @@ TearSheetMetricStatus = Literal[
     "missing_target",
     "not_derivable",
 ]
+RiskConfidence = Literal["low", "medium", "high"]
+RiskEvidenceStatus = Literal["unavailable", "assumption_based_proxy"]
+RiskStressScenarioKind = Literal["instantaneous_shock"]
 
 
 class Holding(BaseModel):
@@ -92,6 +95,9 @@ class HoldingMetric(Holding):
     weight: float
     volatility: float | None = None
     risk_contribution: float | None = None
+    modeled_capital_share: float | None = None
+    risk_share_delta: float | None = None
+    weighted_average_correlation: float | None = None
 
 
 class AllocationSlice(BaseModel):
@@ -109,13 +115,41 @@ class ConcentrationSummary(BaseModel):
     effective_holdings: float
 
 
+class RiskEvidence(BaseModel):
+    status: RiskEvidenceStatus
+    confidence: RiskConfidence | None
+    security_return_observations: int
+    observed_inputs: list[str] = Field(default_factory=list)
+    assumed_inputs: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+
+
+class RiskStressScenario(BaseModel):
+    key: str
+    label: str
+    kind: RiskStressScenarioKind = "instantaneous_shock"
+    shock: float
+    affected_symbols: list[str]
+    affected_weight: float
+    portfolio_impact: float
+    value_impact: float
+    ending_value: float
+    detail: str
+
+
 class RiskSummary(BaseModel):
     available: bool
     model: str
     modeled_volatility: float | None = None
     effective_risk_contributors: float | None = None
+    largest_contributor_symbol: str | None = None
+    largest_contributor_share: float | None = None
+    largest_contributor_delta: float | None = None
+    diversification_benefit: float | None = None
     coverage: float
     detail: str
+    evidence: RiskEvidence
+    stress_scenarios: list[RiskStressScenario] = Field(default_factory=list)
 
 
 class WeightTarget(BaseModel):

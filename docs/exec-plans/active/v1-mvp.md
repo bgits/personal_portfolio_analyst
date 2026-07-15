@@ -37,6 +37,9 @@ strategy-only report with isolated relative metrics.
 - [x] Implement SQLite repository and illustrative seed data.
 - [x] Implement concentration, proxy covariance, risk contribution, GMV, ERC, HRP,
   turnover-path, and performance-estimate engines.
+- [x] Complete the interpretation, typed evidence, and deterministic current-snapshot shock
+  release under [`risk-page-v2.md`](../completed/risk-page-v2.md) without changing the intended
+  `proxy_covariance_v1` assumptions.
 - [x] Implement upload-first API and capability projection.
 - [x] Implement responsive summary-to-detail dashboard and print mode.
 - [x] Add unit, integration, frontend, documentation, and architecture checks.
@@ -90,6 +93,12 @@ strategy-only report with isolated relative metrics.
   chart and evidence rails when complete aligned proxy evidence exists. Preserve the
   existing no-lookahead alignment, fixed 4.00% risk-free assumption, Modified Dietz labels,
   observation-window names, and target/trade/exposure gates.
+- 2026-07-14: Keep `proxy_covariance_v1` as the Risk and Rebalance baseline while improving
+  Risk interpretation under [`risk-page-v2.md`](../completed/risk-page-v2.md). Compare
+  modeled-universe capital share with modeled variance contribution, keep positive-value
+  portfolio share separate, label the evidence low confidence, normalize security-type
+  casing for same-type correlation, and add only three fixed instantaneous current-snapshot
+  shocks.
 
 ## Progress log
 
@@ -146,6 +155,14 @@ strategy-only report with isolated relative metrics.
 - 2026-07-14: Started `quantstats-comparison-parity.md` to move the benchmark-capable tear
   sheet to paired report rails and add only the comparative charts supported by the current
   aligned daily pair.
+- 2026-07-14: Started `risk-page-v2.md` to expose the existing proxy model's decision
+  metrics and limitations, correct case-sensitive same-type correlation comparison, and add
+  three deterministic concentration shocks without implying greater empirical covariance
+  accuracy.
+- 2026-07-14: Completed `risk-page-v2.md`. `make check` passed with 73 Python and 22
+  frontend tests; browser validation at 1440 px and 390 px covered internal table scrolling,
+  keyboard and modal focus behavior, deterministic scenario switching, print-media evidence,
+  and a clean console.
 - 2026-07-14: Completed the atomic paired analytics contract and report rails. `make check`
   passed with 68 Python and 16 frontend tests; synthetic browser checks at 1440 px and 390 px
   plus print-media inspection passed with no document overflow or console diagnostics.
