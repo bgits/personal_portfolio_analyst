@@ -129,6 +129,9 @@
   return by `replica sample volatility / portfolio sample volatility`. The chosen target is
   explicit; both SPY and replica-index return paths remain unchanged reference series, and an
   unavailable or constant target cannot enable the selector.
+- Stored full-path replicas created before this matched-growth field existed derive it from
+  their persisted portfolio and replica cumulative paths on cache-only dashboard reads. The
+  compatibility projection does not refit weights, contact a provider, or rewrite stored state.
 - Cumulative daily active return is the arithmetic sum of aligned `strategy - benchmark`
   daily returns. Monthly active return is the geometric wealth ratio
   `(1 + strategy) / (1 + benchmark) - 1`; neither is substituted for the existing full-

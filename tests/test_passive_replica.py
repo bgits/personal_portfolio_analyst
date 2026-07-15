@@ -1,3 +1,5 @@
+import json
+import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from math import cos, sin
@@ -18,6 +20,7 @@ from portfolio_analyst.analysis.factor_public_sources import PublicFactorObserva
 from portfolio_analyst.analysis.passive_replica import (
     PassiveReplicaError,
     build_passive_replica,
+    passive_replica_with_derived_volatility_match,
 )
 from portfolio_analyst.types import (
     BenchmarkPricePoint,
@@ -270,6 +273,33 @@ def test_v1_stored_replica_remains_readable_without_full_history_fields() -> Non
     assert restored.full_period_metrics == []
 
 
+def test_v2_stored_replica_derives_replica_volatility_match_without_refitting() -> None:
+    series, prices, factors = _synthetic_replica_inputs()
+    current = _build(series, prices, factors)
+    payload = current.model_dump(mode="json")
+    payload["formula_version"] = "ff6_frozen_path_v2"
+    for key in ("points", "full_points"):
+        for point in payload[key]:
+            point.pop("portfolio_volatility_matched_to_replica_cumulative_return")
+    stored = PassiveReplicaAnalysis.model_validate(payload)
+
+    projected = passive_replica_with_derived_volatility_match(stored)
+
+    assert all(
+        point.portfolio_volatility_matched_to_replica_cumulative_return is None
+        for point in stored.full_points
+    )
+    assert [
+        point.portfolio_volatility_matched_to_replica_cumulative_return
+        for point in projected.full_points
+    ] == pytest.approx(
+        [
+            point.portfolio_volatility_matched_to_replica_cumulative_return
+            for point in current.full_points
+        ]
+    )
+
+
 def test_holdout_changes_do_not_change_training_selected_weights() -> None:
     series, prices, factors = _synthetic_replica_inputs()
     first = _build(series, prices, factors)
@@ -464,6 +494,62 @@ def test_api_compiles_persists_and_reuses_cached_candidate_prices(tmp_path, monk
     assert second.status_code == 202
     assert second_latest.json()["status"] == "ready"
     assert provider.calls == [item.symbol for item in PASSIVE_REPLICA_CATALOG]
+
+
+def test_dashboard_projects_v2_replica_volatility_match_without_provider_or_write(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    series, prices, factors = _synthetic_replica_inputs()
+    repository = PortfolioRepository(tmp_path / "replica-v2-read.sqlite3")
+    repository.ensure_schema()
+    portfolio_id = _api_portfolio(repository, series)
+    provider = _CatalogPriceProvider(prices)
+    monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(api_main, "passive_replica_price_provider", provider)
+    monkeypatch.setattr(api_main, "passive_replica_factor_source", _SyntheticFactorSource(factors))
+    monkeypatch.setattr(api_main, "benchmark_provider", None)
+    monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+
+    with TestClient(api_main.app) as client:
+        response = client.post(f"/api/portfolios/{portfolio_id}/passive-replica-compilations")
+    assert response.status_code == 202
+    stored = repository.get_passive_replica(portfolio_id)
+    assert stored is not None
+    payload = stored.model_dump(mode="json")
+    payload["formula_version"] = "ff6_frozen_path_v2"
+    for key in ("points", "full_points"):
+        for point in payload[key]:
+            point.pop("portfolio_volatility_matched_to_replica_cumulative_return")
+    with sqlite3.connect(repository.path) as connection:
+        connection.execute(
+            "UPDATE passive_replicas SET payload_json = ? WHERE portfolio_id = ?",
+            (json.dumps(payload), portfolio_id),
+        )
+    provider_calls_before_read = list(provider.calls)
+
+    with TestClient(api_main.app) as client:
+        dashboard = client.get(f"/api/portfolios/{portfolio_id}/dashboard")
+
+    assert dashboard.status_code == 200
+    projected_points = dashboard.json()["passive_replica"]["full_points"]
+    assert projected_points
+    assert all(
+        point["portfolio_volatility_matched_to_replica_cumulative_return"] is not None
+        for point in projected_points
+    )
+    assert provider.calls == provider_calls_before_read
+    with sqlite3.connect(repository.path) as connection:
+        persisted = json.loads(
+            connection.execute(
+                "SELECT payload_json FROM passive_replicas WHERE portfolio_id = ?",
+                (portfolio_id,),
+            ).fetchone()[0]
+        )
+    assert all(
+        "portfolio_volatility_matched_to_replica_cumulative_return" not in point
+        for point in persisted["full_points"]
+    )
 
 
 def test_failed_refresh_preserves_prior_ready_replica(tmp_path, monkeypatch) -> None:

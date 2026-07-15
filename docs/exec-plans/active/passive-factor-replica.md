@@ -132,6 +132,8 @@ catalog version and all selected proxy labels.
   the separately dated holdout validation table.
 - [x] Add one continuous `Replica index` line to the complete-period cumulative, log-wealth,
   and matched-risk charts, with a selector for SPY or replica-index volatility matching.
+- [x] Derive the replica-volatility-matched account path in memory for stored V2 full-path
+  replicas, so the selector appears without a refit or provider request.
 - [x] Add analytics, API-contract, UI, and legacy-state tests; pass `make check` and browser
   acceptance against a copied local database.
 - [x] Update product, architecture, design, security, reliability, and current-plan docs.
@@ -157,6 +159,9 @@ catalog version and all selected proxy labels.
 - Dashboard GET requests are cache-only and never contact Tiingo or the public factor source.
 - A previously stored ready replica can derive held-out comparison statistics from its stored
   cumulative paths on read; it does not require a rebuild or provider call.
+- A previously stored full-path replica can derive the portfolio-to-replica volatility-matched
+  path on read; the matched-risk selector appears without a refit, provider call, or database
+  mutation.
 - Factors shows selected component weights and the complete portfolio/replica/SPY time series,
   with a labeled freeze boundary and an optional holdout-only view.
 - Performance Key Statistics compares SPY, the passive replica, and the portfolio over one
@@ -194,8 +199,8 @@ catalog version and all selected proxy labels.
 - 2026-07-15: Keep phase styling in the dedicated replica workspace, but use one continuous
   `Replica index` line in general Growth charts. Let the user choose SPY or the replica index
   as the ex-post volatility target while leaving both reference paths unchanged. Version the
-  added portfolio-to-replica matched path as formula `ff6_frozen_path_v3`; older ready results
-  remain readable and gain the selector after an explicit refit.
+  added portfolio-to-replica matched path as formula `ff6_frozen_path_v3` for newly generated
+  results; older V2 full-path results derive the same diagnostic in memory on read.
 
 ## Progress log
 
@@ -240,6 +245,12 @@ catalog version and all selected proxy labels.
   states, all three legends, the backend-computed replica-volatility target, no horizontal
   overflow at 390 pixels, and zero console errors or warnings. The copied database and browser
   artifacts were removed after validation.
+- 2026-07-15: Closed the stored-V2 compatibility gap that could hide the matched-volatility
+  selector until a refit. Dashboard reads now derive the missing account-to-replica path from
+  the persisted complete cumulative series without provider access or a database write.
+  `make check` passed with 156 Python and 50 frontend tests. Live acceptance against the
+  existing `ff6_frozen_path_v2` Joint result verified both selector states, unchanged SPY and
+  replica reference paths, zero console errors or warnings, and no 390-pixel overflow.
 
 ## Validation commands
 

@@ -503,6 +503,54 @@ def _returns_from_cumulative(values: np.ndarray) -> np.ndarray:
     return wealth[1:] / wealth[:-1] - 1.0
 
 
+def _with_replica_volatility_matched_path(
+    points: list[PassiveReplicaPoint],
+) -> list[PassiveReplicaPoint]:
+    if not points or all(
+        point.portfolio_volatility_matched_to_replica_cumulative_return is not None
+        for point in points
+    ):
+        return points
+
+    portfolio_path = np.asarray(
+        [point.portfolio_cumulative_return for point in points], dtype=float
+    )
+    replica_path = np.asarray([point.replica_cumulative_return for point in points], dtype=float)
+    try:
+        portfolio_returns = _returns_from_cumulative(portfolio_path)
+        replica_returns = _returns_from_cumulative(replica_path)
+    except ValueError:
+        return points
+    scale = volatility_match_scale(portfolio_returns.tolist(), replica_returns.tolist())
+    if scale is None:
+        return points
+
+    matched_wealth = 1.0
+    matched_values = [0.0]
+    for return_value in portfolio_returns:
+        matched_wealth *= 1.0 + float(return_value) * scale
+        matched_values.append(matched_wealth - 1.0)
+    return [
+        point.model_copy(
+            update={"portfolio_volatility_matched_to_replica_cumulative_return": matched_value}
+        )
+        for point, matched_value in zip(points, matched_values, strict=True)
+    ]
+
+
+def passive_replica_with_derived_volatility_match(
+    analysis: PassiveReplicaAnalysis,
+) -> PassiveReplicaAnalysis:
+    """Project the V3 matched-risk path for older stored replicas without refitting."""
+    if not analysis.available:
+        return analysis
+    points = _with_replica_volatility_matched_path(analysis.points)
+    full_points = _with_replica_volatility_matched_path(analysis.full_points)
+    if points is analysis.points and full_points is analysis.full_points:
+        return analysis
+    return analysis.model_copy(update={"points": points, "full_points": full_points})
+
+
 def _maximum_drawdown(values: np.ndarray) -> float:
     wealth = 1.0 + values
     running_peak = np.maximum.accumulate(wealth)
