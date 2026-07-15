@@ -31,8 +31,11 @@ methodology, or action.
 Factors owns the cross-sectional model workspace. Its available state begins with the model
 ID and unlicensed-proxy boundary, then moves through compact coverage and classification
 metrics, zero-centered style-exposure rails, a selected-factor driver rail, direct-sector and
-economic-theme capital summaries, and model lineage. Its unavailable state leads with the
-exact evidence gate and a normalized-CSV attachment form. Risk remains the separate
+economic-theme capital summaries, and model lineage. Its unavailable state leads with one
+Generate factor analysis action and the exact provider or evidence gate. Compilation is a
+quiet acquisition rail: a persistent stage and coverage ledger replaces modal progress or
+decorative cards, exact blockers remain readable after refresh, and the normalized-CSV form
+recedes into an Advanced external evidence disclosure. Risk remains the separate
 `proxy_covariance_v1` surface and does not inherit factor-risk claims.
 
 Rebalance Lab keeps risk targets and Factor guardrails as two explicit modes. Factor
@@ -56,6 +59,20 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
 - Holdings and chart marks share hover and selection emphasis.
 - Position detail enters as a right-side inspector so context is not lost.
 - Upload and capability changes are confirmed with visible, persistent status.
+- Factor generation is an explicit mutation. The primary control becomes busy while the
+  compilation is active, status follows the durable compilation through its stages, and the
+  dashboard refreshes after every terminal result so blocked and failed evidence remains visible
+  after navigation as well as reload. A portfolio change cancels client polling for the old
+  portfolio without implying that persisted server state was deleted.
+- A blocked or failed refresh never hides a previously valid factor model. The model remains
+  available with a clear prior-model-preserved status and the new compilation's exact issues.
+- Manual and automated replacement controls cross-lock while either mutation is in flight. A
+  completed run that no longer owns the attached model is labeled `Ready run · superseded`,
+  and stopped preflight work says `Formula not acquired` rather than displaying a placeholder
+  as provider lineage.
+- Analysis readiness and rebalance readiness are separate labels. A complete current-holding
+  model may unlock the analytical workspace while the Factor guardrails scenario remains
+  unavailable for lack of governed completion sleeves.
 - Fidelity account setup defaults to the recommended manual workflow: paste the response-only
   BalanceHistory JSON first, then upload positions and raw Activity & Orders or reviewed
   cash-flow CSVs. Raw activity is normalized locally and every ambiguous candidate receives
@@ -73,10 +90,10 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
 - Factor rails center on zero but state that zero is a reference point rather than the
   optimization objective. Each rail carries its signed value, direction, band, and text
   status; selection reveals the largest positive and negative holding contributions.
-- The factor evidence form keeps the file picker with its required source, date, benchmark,
-  and score-convention metadata and remains reachable as an update action after attachment.
-  Stale or incomplete coverage keeps the prior valid model intact and presents the rejection
-  rather than partial scores.
+- The advanced factor evidence disclosure keeps the file picker with its required source,
+  date, benchmark, and score-convention metadata and remains reachable after generation or
+  attachment. Stale or incomplete generated or uploaded coverage keeps the prior valid model
+  intact and presents the rejection rather than partial scores.
 - Sector, economic-theme, and country summaries stay visually and verbally distinct. They are
   supplied security-level classifications, not fund look-through, standardized style factors,
   or factor-risk contributions.
@@ -93,6 +110,11 @@ Motion is removed when the user requests reduced motion.
 - Proxy and unavailable states are visible adjacent to the affected metric.
 - Factor surfaces always retain model ID, source, exposure date, benchmark, score convention,
   coverage, and the statement that covariance and security-specific risk are absent.
+- Compilation status never presents provider progress as analytical coverage. Stage counts,
+  issue text, and analysis/rebalance readiness are named separately, and an EOD-only source
+  never appears as a complete ten-factor model.
+- The advanced CSV path remains keyboard reachable and visibly secondary; synthetic template
+  data is labeled illustrative at the point of access.
 - Factor-band severity is never communicated by color alone; signed scores and text status
   remain available in screen and print output.
 - Factor scenario presets are labeled as illustrative starting points, not recommendations,

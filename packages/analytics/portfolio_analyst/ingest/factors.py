@@ -21,8 +21,17 @@ PROFILE_COLUMNS = (
     "country",
     *FACTOR_KEYS,
 )
+OPTIONAL_PROFILE_COLUMNS = ("instrument_kind",)
 MAX_HOLDING_PROFILES = 250
 MAX_COMPLETION_SLEEVES = 25
+INSTRUMENT_KINDS = {
+    "equity",
+    "fund",
+    "cash",
+    "fixed_income",
+    "derivative",
+    "unknown",
+}
 
 
 def _reject_vendor_claims(metadata: dict[str, str]) -> None:
@@ -37,6 +46,18 @@ def _reject_vendor_claims(metadata: dict[str, str]) -> None:
         raise ValueError(
             "Factor metadata must not imply licensed MSCI Barra or official vendor output"
         )
+
+
+def _validate_model_id(model_id: str) -> None:
+    if any(
+        term in model_id.casefold()
+        for term in ("barra", "msci", "licensed", "official", "historical")
+    ):
+        raise ValueError("Model ID must not imply licensed, official, or historical output")
+    if not model_id.startswith("style_factor_proxy_"):
+        raise ValueError("Model ID must use the style_factor_proxy_ prefix")
+    if re.fullmatch(r"style_factor_proxy_v[1-9][0-9]*", model_id) is None:
+        raise ValueError("Model ID must be a version such as style_factor_proxy_v1")
 
 
 def _required_text(row: dict[str, str | None], column: str, row_number: int) -> str:
@@ -77,6 +98,75 @@ def _classification(row: dict[str, str | None], column: str, row_number: int) ->
     return " ".join(_required_text(row, column, row_number).split())
 
 
+def validate_factor_evidence(
+    evidence: FactorModelEvidence,
+    *,
+    require_instrument_kind: bool = False,
+) -> None:
+    """Validate normalized evidence received outside the CSV parser.
+
+    Provider adapters return typed JSON rather than CSV, so they must pass the same
+    lineage, cardinality, classification, and sleeve-governance boundary before analysis.
+    """
+
+    _validate_model_id(evidence.model_id)
+    metadata = {
+        "source_label": evidence.source_label.strip(),
+        "benchmark": evidence.benchmark.strip(),
+        "centering": evidence.centering.strip(),
+    }
+    missing_metadata = [key for key, value in metadata.items() if not value]
+    if missing_metadata:
+        raise ValueError(f"Factor metadata is missing {', '.join(missing_metadata)}")
+    if any(len(value) > 300 for value in metadata.values()):
+        raise ValueError("Factor metadata exceeds the 300-character limit")
+    _reject_vendor_claims(metadata)
+    if not evidence.profiles:
+        raise ValueError("Factor evidence contains no profiles")
+
+    seen_symbols: set[str] = set()
+    holding_count = 0
+    completion_count = 0
+    for profile in evidence.profiles:
+        symbol = profile.symbol.strip()
+        if not symbol or len(symbol) > 32 or symbol != symbol.upper():
+            raise ValueError("Factor profile symbols must be uppercase and at most 32 characters")
+        if symbol in seen_symbols:
+            raise ValueError(f"Factor evidence contains duplicate symbol {symbol}")
+        seen_symbols.add(symbol)
+        for field_name in ("name", "sector", "theme", "country"):
+            value = getattr(profile, field_name).strip()
+            if not value or len(value) > 200:
+                raise ValueError(
+                    f"Factor profile {symbol} requires {field_name} of at most 200 characters"
+                )
+        if profile.profile_kind == "holding":
+            holding_count += 1
+            if require_instrument_kind and profile.instrument_kind == "unknown":
+                raise ValueError(
+                    f"Generated factor profile {symbol} requires a canonical instrument_kind"
+                )
+        else:
+            completion_count += 1
+            if (
+                " ".join(profile.sector.split()).casefold() != "diversified core"
+                or " ".join(profile.theme.split()).casefold() != "diversified core"
+            ):
+                raise ValueError(
+                    f"Factor profile {symbol} completion_sleeves must use Diversified core "
+                    "for both sector and theme"
+                )
+        if holding_count > MAX_HOLDING_PROFILES:
+            raise ValueError(
+                f"Factor evidence exceeds the V1 limit of {MAX_HOLDING_PROFILES} holding profiles"
+            )
+        if completion_count > MAX_COMPLETION_SLEEVES:
+            raise ValueError(
+                "Factor evidence exceeds the V1 limit of "
+                f"{MAX_COMPLETION_SLEEVES} completion sleeves"
+            )
+
+
 def parse_factor_profiles(
     content: str,
     *,
@@ -87,15 +177,7 @@ def parse_factor_profiles(
     centering: str,
 ) -> FactorModelEvidence:
     normalized_model_id = model_id.strip()
-    if any(
-        term in normalized_model_id.casefold()
-        for term in ("barra", "msci", "licensed", "official", "historical")
-    ):
-        raise ValueError("Model ID must not imply licensed, official, or historical output")
-    if not normalized_model_id.startswith("style_factor_proxy_"):
-        raise ValueError("Model ID must use the style_factor_proxy_ prefix")
-    if re.fullmatch(r"style_factor_proxy_v[1-9][0-9]*", normalized_model_id) is None:
-        raise ValueError("Model ID must be a version such as style_factor_proxy_v1")
+    _validate_model_id(normalized_model_id)
 
     metadata = {
         "source_label": source_label.strip(),
@@ -123,7 +205,11 @@ def parse_factor_profiles(
     missing = [column for column in PROFILE_COLUMNS if column not in headers]
     if missing:
         raise ValueError(f"Factor profile CSV is missing columns: {', '.join(missing)}")
-    unexpected = [column for column in normalized_headers if column not in PROFILE_COLUMNS]
+    unexpected = [
+        column
+        for column in normalized_headers
+        if column not in PROFILE_COLUMNS and column not in OPTIONAL_PROFILE_COLUMNS
+    ]
     if unexpected:
         raise ValueError(f"Factor profile CSV contains unexpected columns: {', '.join(unexpected)}")
     reader.fieldnames = normalized_headers
@@ -171,12 +257,21 @@ def parse_factor_profiles(
         else:
             sector = _classification(row, "sector", row_number)
             theme = _classification(row, "theme", row_number)
+        raw_instrument_kind = (row.get("instrument_kind") or "").strip().lower()
+        instrument_kind = raw_instrument_kind or (
+            "fund" if profile_kind == "completion_sleeve" else "unknown"
+        )
+        if instrument_kind not in INSTRUMENT_KINDS:
+            raise ValueError(
+                f"Factor profile row {row_number} has unsupported instrument_kind {instrument_kind}"
+            )
         exposures = {key: _exposure(row, key, row_number) for key in FACTOR_KEYS}
         profiles.append(
             SecurityFactorProfile(
                 symbol=symbol,
                 name=_required_text(row, "name", row_number),
                 profile_kind=profile_kind,
+                instrument_kind=instrument_kind,
                 sector=sector,
                 theme=theme,
                 country=_classification(row, "country", row_number),
@@ -185,7 +280,7 @@ def parse_factor_profiles(
         )
     if not profiles:
         raise ValueError("Factor profile CSV contains no data rows")
-    return FactorModelEvidence(
+    evidence = FactorModelEvidence(
         model_id=normalized_model_id,
         source_label=metadata["source_label"],
         as_of_date=as_of_date,
@@ -193,3 +288,5 @@ def parse_factor_profiles(
         centering=metadata["centering"],
         profiles=profiles,
     )
+    validate_factor_evidence(evidence)
+    return evidence

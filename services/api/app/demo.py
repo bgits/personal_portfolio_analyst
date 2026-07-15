@@ -189,6 +189,7 @@ def demo_factor_model() -> FactorModelEvidence:
         as_of_date=date(2026, 7, 10),
         benchmark="Illustrative broad global equity policy benchmark",
         centering="Synthetic approximately benchmark-centered exposure units",
+        origin="synthetic_demo",
         profiles=[
             SecurityFactorProfile(
                 symbol=symbol,

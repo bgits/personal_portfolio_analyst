@@ -2,6 +2,7 @@ import type {
   CashFlowResolution,
   CashFlowReviewPreview,
   DashboardData,
+  FactorCompilation,
   FactorPolicy,
   FactorTransitionResult,
   PortfolioRecord,
@@ -41,8 +42,43 @@ export async function fetchPortfolios(): Promise<PortfolioRecord[]> {
   return json(await fetch(`${API_BASE}/api/portfolios`));
 }
 
-export async function fetchDashboard(portfolioId: string): Promise<DashboardData> {
-  return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/dashboard`));
+export async function fetchDashboard(
+  portfolioId: string,
+  signal?: AbortSignal,
+): Promise<DashboardData> {
+  return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/dashboard`, { signal }));
+}
+
+export async function startFactorCompilation(
+  portfolioId: string,
+  signal?: AbortSignal,
+): Promise<FactorCompilation> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/factor-compilations`, {
+      method: "POST",
+      signal,
+    }),
+  );
+}
+
+export async function fetchLatestFactorCompilation(
+  portfolioId: string,
+  signal?: AbortSignal,
+): Promise<FactorCompilation | null> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/factor-compilations/latest`, {
+      signal,
+    }),
+  );
+}
+
+export async function fetchFactorCompilation(
+  compilationId: string,
+  signal?: AbortSignal,
+): Promise<FactorCompilation> {
+  return json(
+    await fetch(`${API_BASE}/api/factor-compilations/${compilationId}`, { signal }),
+  );
 }
 
 export async function importFactorModel(

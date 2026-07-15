@@ -90,6 +90,7 @@ export function dashboardFixture(): DashboardData {
         ],
       },
     },
+    factor_compilation: null,
     performance: {
       available: true,
       methodology: "Modified Dietz estimate",

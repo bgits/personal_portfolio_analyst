@@ -59,6 +59,30 @@ def _classification_key(value: str) -> str:
     return _classification_label(value).casefold()
 
 
+def _effective_instrument_kind(
+    profile: SecurityFactorProfile,
+    holding: Holding | None,
+) -> str:
+    if profile.profile_kind == "completion_sleeve":
+        return profile.instrument_kind if profile.instrument_kind != "unknown" else "fund"
+    if profile.instrument_kind != "unknown":
+        return profile.instrument_kind
+    if holding is None:
+        return "unknown"
+    raw = " ".join(holding.security_type.casefold().split())
+    if raw in {"stock", "equity", "common stock"}:
+        return "equity"
+    if raw in {"etf", "mutual fund", "fund"}:
+        return "fund"
+    if raw in {"cash", "money market"}:
+        return "cash"
+    if raw in {"bond", "fixed income", "fixed_income"}:
+        return "fixed_income"
+    if raw in {"option", "derivative"}:
+        return "derivative"
+    return "unknown"
+
+
 def default_factor_bands() -> list[FactorBand]:
     return [
         FactorBand(
@@ -190,7 +214,15 @@ def analyze_factor_model(
         sum(holding.market_value for holding in positive if holding.symbol.upper() in profiles)
         / total_value
     )
-    age_days = abs((evidence.as_of_date - snapshot_date).days)
+    age_days = (snapshot_date - evidence.as_of_date).days
+    if age_days < 0:
+        return _unavailable(
+            "Factor evidence is dated after the holdings snapshot.",
+            evidence=evidence,
+            coverage=coverage,
+            exclusions=exclusions,
+            gate="stale_evidence",
+        )
     if age_days > 31:
         return _unavailable(
             "Factor evidence is more than 31 calendar days from the holdings snapshot.",
@@ -418,7 +450,7 @@ def optimize_factor_transition(
         or (
             (holding := holding_by_symbol.get(profile.symbol.upper())) is not None
             and holding.supported
-            and holding.security_type.lower() in {"etf", "mutual fund", "cash"}
+            and _effective_instrument_kind(profile, holding) in {"fund", "cash"}
         )
     ]
     position_indices = [
@@ -479,7 +511,7 @@ def optimize_factor_transition(
         if (
             (holding := holding_by_symbol.get(profile.symbol.upper())) is not None
             and holding.supported
-            and holding.security_type.lower() == "stock"
+            and _effective_instrument_kind(profile, holding) == "equity"
         )
     ]
     for attribute, limit in (

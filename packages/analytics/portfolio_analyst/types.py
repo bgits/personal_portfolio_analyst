@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 Severity = Literal["critical", "high", "medium", "low"]
 CashFlowDirection = Literal["deposit", "withdrawal", "unknown"]
@@ -36,6 +36,14 @@ FactorKey = Literal[
     "dividend_yield",
 ]
 FactorProfileKind = Literal["holding", "completion_sleeve"]
+InstrumentKind = Literal[
+    "equity",
+    "fund",
+    "cash",
+    "fixed_income",
+    "derivative",
+    "unknown",
+]
 FactorBandStatus = Literal["inside_band", "above_band", "below_band"]
 FactorGate = Literal[
     "ready",
@@ -57,6 +65,16 @@ FACTOR_KEYS: tuple[FactorKey, ...] = (
     "leverage",
     "dividend_yield",
 )
+FactorModelOrigin = Literal["manual_upload", "compiled_provider", "synthetic_demo"]
+FactorCompilationStatus = Literal["queued", "running", "ready", "blocked", "failed"]
+FactorCompilationStage = Literal[
+    "queued",
+    "provider_preflight",
+    "provider_request",
+    "validation",
+    "persistence",
+    "complete",
+]
 
 
 class Holding(BaseModel):
@@ -171,22 +189,27 @@ class OptimizationResult(BaseModel):
 
 
 class FactorExposureVector(BaseModel):
-    beta: float
-    size: float
-    momentum: float
-    residual_volatility: float
-    liquidity: float
-    value: float
-    growth: float
-    quality: float
-    leverage: float
-    dividend_yield: float
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    beta: float = Field(ge=-5, le=5)
+    size: float = Field(ge=-5, le=5)
+    momentum: float = Field(ge=-5, le=5)
+    residual_volatility: float = Field(ge=-5, le=5)
+    liquidity: float = Field(ge=-5, le=5)
+    value: float = Field(ge=-5, le=5)
+    growth: float = Field(ge=-5, le=5)
+    quality: float = Field(ge=-5, le=5)
+    leverage: float = Field(ge=-5, le=5)
+    dividend_yield: float = Field(ge=-5, le=5)
 
 
 class SecurityFactorProfile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     symbol: str
     name: str
     profile_kind: FactorProfileKind
+    instrument_kind: InstrumentKind = "unknown"
     sector: str
     theme: str
     country: str
@@ -194,12 +217,54 @@ class SecurityFactorProfile(BaseModel):
 
 
 class FactorModelEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     model_id: str
     source_label: str
     as_of_date: date
     benchmark: str
     centering: str
     profiles: list[SecurityFactorProfile]
+    origin: FactorModelOrigin = "manual_upload"
+    compilation_id: str | None = None
+    formula_version: str | None = None
+    generated_at: datetime | None = None
+    provider: str | None = None
+
+
+class FactorCompilationProgress(BaseModel):
+    total_holdings: int = Field(default=0, ge=0, le=250)
+    completed_holdings: int = Field(default=0, ge=0, le=250)
+    covered_holdings: int = Field(default=0, ge=0, le=250)
+    coverage: float = Field(default=0.0, ge=0, le=1)
+
+
+class FactorCompilationIssue(BaseModel):
+    code: str = Field(min_length=1, max_length=100)
+    message: str = Field(min_length=1, max_length=500)
+    stage: FactorCompilationStage
+    retryable: bool = False
+    symbol: str | None = Field(default=None, max_length=32)
+
+
+class FactorCompilation(BaseModel):
+    id: str
+    portfolio_id: str
+    status: FactorCompilationStatus
+    stage: FactorCompilationStage
+    provider: str
+    model_id: str
+    formula_version: str
+    snapshot_fingerprint: str
+    requested_at: datetime
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    progress: FactorCompilationProgress
+    issues: list[FactorCompilationIssue] = Field(default_factory=list)
+    analysis_ready: bool = False
+    rebalance_ready: bool = False
+    previous_model_preserved: bool = False
+    current_model: bool = False
 
 
 class FactorBand(BaseModel):
@@ -547,6 +612,7 @@ class DashboardData(BaseModel):
     allocation: list[AllocationSlice]
     optimizations: list[OptimizationResult]
     factor_analysis: FactorAnalysis
+    factor_compilation: FactorCompilation | None = None
     performance: PerformanceSummary
     daily_returns: DailyReturnSeries
     benchmark: BenchmarkSeries

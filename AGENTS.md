@@ -12,6 +12,7 @@ source-of-truth document needed for the task.
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
 - Style-factor exposure and guardrail plan: `docs/exec-plans/active/factor-exposure-rebalance.md`
+- Automated factor-evidence plan: `docs/exec-plans/active/factor-automation.md`
 - Codex-led Fidelity import plan: `docs/exec-plans/active/codex-fidelity-import.md`
 - Current quality assessment: `docs/QUALITY_SCORE.md`
 - Harness-engineering mapping: `docs/references/harness-engineering.md`

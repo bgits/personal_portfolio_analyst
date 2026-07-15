@@ -43,6 +43,19 @@
 - A factor guardrail scenario requires available weighted exposure evidence and at least one
   covered completion sleeve. Missing or stale evidence and incomplete positive-value coverage
   block the scenario before the solver runs.
+- Automated factor compilation requires an explicit user mutation, a deterministic fingerprint
+  of the requesting holdings snapshot, one configured governed provider, and a complete
+  response that passes the same model, freshness, long-only, classification, and 100%-coverage
+  gates as advanced evidence. A provider result is rejected if the fingerprint changes before
+  attachment.
+- Generated holding profiles require a canonical instrument kind. Raw brokerage security types
+  remain source evidence and do not determine stock-only sector/theme constraint routing.
+- Provider transport, authorization, quota, payload, entitlement, reference-universe, fund-
+  coverage, and fingerprint problems terminate as blocked or failed compilations with sanitized
+  issue codes. They never produce partial factor scores or clear a prior valid model.
+- Analysis readiness requires only a complete valid current-holding model. Rebalance readiness
+  separately requires at least one governed completion sleeve and the existing scenario gates.
+  The absence of sleeves cannot disable otherwise valid current-holding analysis.
 
 ## Model labels
 
@@ -140,6 +153,27 @@
   return file.
 - Factor uploads are validated and normalized at the API boundary. The raw CSV is discarded;
   normalized model lineage and profile rows are replaced atomically in SQLite.
+- Factor compilation runs only after an explicit mutation. Its lifecycle is stored separately
+  from the normalized factor model so status survives reloads and a failed refresh can preserve
+  the previous valid model. Dashboard GET requests return cached state and never contact the
+  factor provider.
+- Active compilations carry expiring leases. API startup, status reads, and new compilation requests convert
+  only expired queued or running work to failed at its last stage with a retryable
+  `worker_lease_expired` issue. Conditional state transitions and completion prevent a late worker
+  from resurrecting a terminal row or attaching evidence after lease recovery. Only a ready
+  compilation reaches `complete`; blocked and failed records retain the problem stage.
+- Manual and automated factor-model replacements are serialized in the same SQLite write
+  boundary. Manual evidence receives HTTP 409 while a job is queued or running, and status
+  projections compare compilation ID with the attached model so a later manual replacement
+  marks the prior ready run superseded instead of presenting stale lineage as current.
+- Provider requests have both HTTP operation timeouts and an end-to-end wall-clock deadline,
+  are size-bounded, do not follow redirects, and discard raw responses after validation.
+  Complete provider evidence is attached only in one short SQLite transaction after the
+  holdings fingerprint is rechecked.
+- A missing factor-provider configuration, or an environment with only the Tiingo EOD
+  benchmark adapter, is an expected blocked state. Price history alone is not substituted for
+  complete point-in-time fundamentals, a versioned normalization universe, fund evidence, or
+  completion sleeves.
 - Tiingo refresh runs at startup, after reviewed imports, or through an explicit mutation.
   Dashboard GET requests never call the provider. Provider, credential, quota, payload, and
   coverage failures leave the benchmark unavailable without blocking the dashboard.

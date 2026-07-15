@@ -7,7 +7,9 @@ The current V1 accepts a Fidelity-style positions CSV and an optional normalized
 monthly-history CSV. It always provides allocation and concentration analysis.
 Proxy risk, risk contribution, and risk-first rebalance comparisons are clearly
 labeled as modeled results. Historical performance remains unavailable unless the
-uploaded evidence supports it.
+uploaded evidence supports it. Style-factor analysis can be generated through a
+configured governed provider or attached as reviewed normalized evidence; neither
+path is presented as licensed Barra output.
 
 ## Quick start
 
@@ -30,6 +32,28 @@ Refresh the normalized benchmark cache without restarting the app with:
 ```bash
 make benchmark-sync
 ```
+
+### Automated factor evidence
+
+The Factors page starts a durable compilation only when the user chooses **Generate
+factor analysis**. Configure its backend-only provider in `.env`:
+
+```bash
+PORTFOLIO_FACTOR_PROVIDER_URL=https://provider.example/v1/compile
+PORTFOLIO_FACTOR_PROVIDER_TOKEN=replace-with-a-backend-token
+```
+
+The URL must use HTTPS, except for an explicit loopback development service, and
+must not contain credentials or query parameters. The browser never receives the
+token. The provider receives only symbol, display name, current brokerage security
+type, and snapshot date; portfolio values, weights, quantities, cost basis, and
+transactions remain local.
+
+`TIINGO_API_KEY` alone does not enable factor compilation. The existing Tiingo
+adapter supplies end-of-day benchmark prices, not the complete point-in-time
+fundamentals, reference-universe normalization, or fund evidence required for all
+ten style factors. Without a governed factor provider, generation ends in a visible
+blocked state and does not replace any prior valid model.
 
 ## Validation
 

@@ -13,6 +13,8 @@ owns the decision you need.
 - `exec-plans/active/v1-mvp.md`: current implementation plan
 - `exec-plans/active/factor-exposure-rebalance.md`: normalized style-factor evidence,
   weighted exposures, and factor-guardrail transition plan
+- `exec-plans/active/factor-automation.md`: generation-first factor compilation, governed
+  provider and privacy boundary, snapshot binding, atomic attachment, and release gates
 - `exec-plans/active/daily-return-etl.md`: daily account-return ETL implementation plan
 - `exec-plans/active/codex-fidelity-import.md`: Codex-led Fidelity collection and local
   dashboard handoff plan

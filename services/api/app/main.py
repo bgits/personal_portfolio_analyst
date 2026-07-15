@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -31,6 +31,9 @@ from portfolio_analyst.types import (
     BenchmarkSeries,
     DailyReturnSeries,
     DashboardData,
+    FactorCompilation,
+    FactorCompilationIssue,
+    FactorCompilationProgress,
     FactorPolicy,
     FactorTransitionResult,
     PortfolioRecord,
@@ -44,6 +47,20 @@ from app.demo import (
     demo_holdings,
     demo_issues,
 )
+from app.factor_data.orchestration import (
+    AUTOMATED_FACTOR_FORMULA_VERSION,
+    AUTOMATED_FACTOR_MODEL_ID,
+    block_factor_compilation,
+    factor_model_readiness,
+    holdings_fingerprint,
+    run_factor_compilation,
+    unavailable_provider_issues,
+)
+from app.factor_data.provider import (
+    FactorEvidenceProvider,
+    FactorProviderError,
+    factor_provider_from_env,
+)
 from app.market_data.benchmarks import (
     BenchmarkConfig,
     BenchmarkSyncResult,
@@ -51,7 +68,7 @@ from app.market_data.benchmarks import (
     sync_benchmark_cache,
 )
 from app.market_data.tiingo import BenchmarkPriceProvider
-from app.repo import PortfolioRepository
+from app.repo import ActiveFactorCompilationError, PortfolioRepository
 
 ROOT = Path(__file__).resolve().parents[3]
 WEB_DIST = ROOT / "apps/web/dist"
@@ -60,6 +77,7 @@ MAX_EVIDENCE_FILES = 20
 MAX_EVIDENCE_TOTAL_BYTES = 50 * 1024 * 1024
 repository = PortfolioRepository()
 benchmark_provider: BenchmarkPriceProvider | None = None
+factor_evidence_provider: FactorEvidenceProvider | None = None
 
 
 class CashFlowReviewCandidate(BaseModel):
@@ -81,6 +99,7 @@ class CashFlowReviewPreview(BaseModel):
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     repository.ensure_schema()
+    repository.recover_stale_factor_compilations()
     if not repository.list_portfolios():
         record = repository.create_portfolio(
             "Illustrative growth portfolio",
@@ -166,7 +185,7 @@ def _dashboard(portfolio_id: str) -> DashboardData:
         raise HTTPException(status_code=404, detail="Portfolio not found")
     daily_returns = repository.get_daily_returns(portfolio_id)
     benchmark = _load_benchmark(daily_returns) if daily_returns else None
-    return build_dashboard(
+    result = build_dashboard(
         portfolio,
         repository.get_holdings(portfolio_id),
         repository.get_history(portfolio_id),
@@ -174,6 +193,9 @@ def _dashboard(portfolio_id: str) -> DashboardData:
         daily_returns,
         benchmark,
         repository.get_factor_model(portfolio_id),
+    )
+    return result.model_copy(
+        update={"factor_compilation": repository.get_latest_factor_compilation(portfolio_id)}
     )
 
 
@@ -185,6 +207,88 @@ def dashboard(portfolio_id: str) -> DashboardData:
 @app.post("/api/benchmarks/refresh", response_model=BenchmarkSyncResult)
 async def refresh_benchmark() -> BenchmarkSyncResult:
     return await asyncio.to_thread(_sync_benchmark, True)
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/factor-compilations",
+    response_model=FactorCompilation,
+    status_code=202,
+)
+def create_factor_compilation(
+    portfolio_id: str,
+    background_tasks: BackgroundTasks,
+) -> FactorCompilation:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+
+    holdings = repository.get_holdings(portfolio_id)
+    existing_evidence = repository.get_factor_model(portfolio_id)
+    analysis_ready, rebalance_ready = factor_model_readiness(portfolio, holdings, existing_evidence)
+    provider: FactorEvidenceProvider | None
+    configuration_issues: list[FactorCompilationIssue] = []
+    try:
+        provider = factor_evidence_provider or factor_provider_from_env()
+    except FactorProviderError as exc:
+        provider = None
+        provider_name = "invalid_configuration"
+        configuration_issues = [
+            FactorCompilationIssue(
+                code=exc.code,
+                message=exc.message,
+                stage="provider_preflight",
+                retryable=exc.retryable,
+            )
+        ]
+    else:
+        if provider is None:
+            provider_name, configuration_issues = unavailable_provider_issues(holdings)
+        else:
+            provider_name = provider.provider_name
+
+    positive_count = sum(holding.market_value > 0 for holding in holdings)
+    compilation, created = repository.create_or_get_factor_compilation(
+        portfolio_id,
+        provider=provider_name,
+        model_id=AUTOMATED_FACTOR_MODEL_ID,
+        formula_version=AUTOMATED_FACTOR_FORMULA_VERSION,
+        snapshot_fingerprint=holdings_fingerprint(portfolio, holdings),
+        progress=FactorCompilationProgress(total_holdings=positive_count),
+        analysis_ready=analysis_ready,
+        rebalance_ready=rebalance_ready,
+    )
+    if not created:
+        return compilation
+    if provider is None:
+        return block_factor_compilation(repository, compilation, configuration_issues)
+    background_tasks.add_task(
+        run_factor_compilation,
+        repository,
+        compilation.id,
+        provider,
+    )
+    return compilation
+
+
+@app.get(
+    "/api/portfolios/{portfolio_id}/factor-compilations/latest",
+    response_model=FactorCompilation | None,
+)
+def latest_factor_compilation(portfolio_id: str) -> FactorCompilation | None:
+    if repository.get_portfolio(portfolio_id) is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    return repository.get_latest_factor_compilation(portfolio_id)
+
+
+@app.get(
+    "/api/factor-compilations/{compilation_id}",
+    response_model=FactorCompilation,
+)
+def get_factor_compilation(compilation_id: str) -> FactorCompilation:
+    compilation = repository.get_factor_compilation(compilation_id)
+    if compilation is None:
+        raise HTTPException(status_code=404, detail="Factor compilation not found")
+    return compilation
 
 
 @app.post("/api/portfolios/{portfolio_id}/factor-model", response_model=DashboardData)
@@ -224,6 +328,11 @@ async def import_factor_model(
         repository.replace_factor_model(portfolio_id, evidence)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ActiveFactorCompilationError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "factor_compilation_active", "message": str(exc)},
+        ) from exc
     return _dashboard(portfolio_id)
 
 
