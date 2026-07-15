@@ -6,7 +6,10 @@ from pathlib import Path
 from typing import TypedDict
 from uuid import uuid4
 
-from portfolio_analyst.analysis.passive_replica import passive_replica_comparison_metrics
+from portfolio_analyst.analysis.passive_replica import (
+    passive_replica_comparison_metrics,
+    passive_replica_with_derived_volatility_match,
+)
 from portfolio_analyst.types import (
     BenchmarkPricePoint,
     DailyReturnPoint,
@@ -1308,7 +1311,7 @@ class PortfolioRepository:
             analysis = analysis.model_copy(
                 update={"comparison_metrics": passive_replica_comparison_metrics(analysis.points)}
             )
-        return analysis
+        return passive_replica_with_derived_volatility_match(analysis)
 
     def create_or_get_passive_replica_compilation(
         self,

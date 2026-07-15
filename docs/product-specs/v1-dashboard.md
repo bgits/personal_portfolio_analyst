@@ -209,7 +209,9 @@ The no-body `POST /api/portfolios/{portfolio_id}/passive-replica-compilations` i
 generation trigger. Portfolio-scoped latest status and compilation-ID polling endpoints are
 read-only. Dashboard reads use stored results and never contact Tiingo or the public-factor
 source. Stored replicas created before the holdout table derive those statistics from their
-persisted cumulative paths on read, without provider access.
+persisted cumulative paths on read, without provider access. Stored full-path replicas that
+predate replica-volatility matching likewise derive the matched account path in memory, so the
+SPY/Replica index selector does not require a refit or mutate the stored model.
 
 ### Versioned style-factor profile
 
