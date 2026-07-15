@@ -47,6 +47,8 @@ strategy-only report with isolated relative metrics.
   retaining the explicit proxy fallback when common-history gates fail.
 - [x] Implement upload-first API and capability projection.
 - [x] Implement responsive summary-to-detail dashboard and print mode.
+- [x] Add plain-language, pointer- and keyboard-accessible definitions to the Risk summary
+  metrics and contributor table's financial-modeling headers.
 - [x] Add unit, integration, frontend, documentation, and architecture checks.
 - [x] Run the complete local harness and browser-validate the critical journey.
 - [x] Attach a configured Tiingo adjusted-close benchmark to reviewed daily returns and

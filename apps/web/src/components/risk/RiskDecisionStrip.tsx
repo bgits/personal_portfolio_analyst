@@ -1,5 +1,6 @@
 import { percent } from "../../lib/format";
 import type { DashboardData } from "../../types";
+import { RiskMetricHelp } from "./RiskMetricHelp";
 
 export function RiskDecisionStrip({ data }: { data: DashboardData }) {
   const { risk } = data;
@@ -14,16 +15,19 @@ export function RiskDecisionStrip({ data }: { data: DashboardData }) {
   const metrics = [
     {
       label: "Modeled annual volatility",
+      help: "How widely the portfolio's returns vary in the model, expressed as a yearly rate. Higher means larger swings.",
       value: risk.modeled_volatility == null ? "—" : percent.format(risk.modeled_volatility),
       note: risk.evidence.status === "historical_adjusted_returns" ? "Historical covariance" : "Proxy covariance",
     },
     {
       label: "Effective risk contributors",
+      help: "How many equally important risk contributors would produce the same concentration. Lower means modeled risk is dominated by fewer positions.",
       value: risk.effective_risk_contributors?.toFixed(1) ?? "—",
       note: `${modeledHoldingCount} modeled ${modeledHoldingCount === 1 ? "position" : "positions"}`,
     },
     {
       label: "Largest contributor",
+      help: "The position responsible for the largest share of the portfolio's modeled risk.",
       value: largestContributor,
       note:
         risk.largest_contributor_delta == null
@@ -32,6 +36,7 @@ export function RiskDecisionStrip({ data }: { data: DashboardData }) {
     },
     {
       label: "Modeled value coverage",
+      help: "The percentage of total positive portfolio value included in the risk model. Unsupported holdings are left out rather than estimated.",
       value: percent.format(risk.coverage),
       note: "Of total positive portfolio value",
     },
@@ -41,7 +46,7 @@ export function RiskDecisionStrip({ data }: { data: DashboardData }) {
     <section className="metric-strip risk-metric-strip" aria-label="Modeled risk summary">
       {metrics.map((metric) => (
         <div className="metric" key={metric.label}>
-          <span>{metric.label}</span>
+          <RiskMetricHelp label={metric.label} text={metric.help} />
           <strong>{metric.value}</strong>
           <small>{metric.note}</small>
         </div>

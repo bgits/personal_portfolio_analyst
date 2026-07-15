@@ -1,6 +1,7 @@
 import { ChevronRight, RefreshCcw } from "lucide-react";
 import { percent } from "../../lib/format";
 import type { HoldingMetric, RiskSummary } from "../../types";
+import { RiskMetricHelp } from "./RiskMetricHelp";
 
 export function RiskContributorTable({
   holdings,
@@ -44,12 +45,39 @@ export function RiskContributorTable({
         <table className="risk-contributor-table" aria-label="Modeled capital and risk contribution by position">
           <thead>
             <tr>
-              <th>Position</th>
-              <th className="number-cell">Modeled capital</th>
-              <th className="number-cell">Modeled risk</th>
-              <th className="number-cell">Risk − capital</th>
-              <th className="number-cell">Annualized volatility</th>
-              <th className="number-cell">Weighted average correlation</th>
+              <th aria-label="Position">
+                <RiskMetricHelp label="Position" text="The holding being measured." />
+              </th>
+              <th className="number-cell" aria-label="Modeled capital">
+                <RiskMetricHelp
+                  label="Modeled capital"
+                  text="The share of the model-covered portfolio invested in this position."
+                />
+              </th>
+              <th className="number-cell" aria-label="Modeled risk">
+                <RiskMetricHelp
+                  label="Modeled risk"
+                  text="The share of the portfolio's modeled risk coming from this position."
+                />
+              </th>
+              <th className="number-cell" aria-label="Risk − capital">
+                <RiskMetricHelp
+                  label="Risk − capital"
+                  text="Modeled risk share minus capital share. Positive means its share of risk is larger than its share of capital."
+                />
+              </th>
+              <th className="number-cell" aria-label="Annualized volatility">
+                <RiskMetricHelp
+                  label="Annualized volatility"
+                  text="How much this position's returns vary in the model, expressed as a yearly rate. Higher means larger swings."
+                />
+              </th>
+              <th className="number-cell" aria-label="Weighted average correlation">
+                <RiskMetricHelp
+                  label="Weighted average correlation"
+                  text="How closely this position moves with the rest of the modeled portfolio, giving more weight to larger holdings."
+                />
+              </th>
               <th aria-label="Open explanation" />
             </tr>
           </thead>

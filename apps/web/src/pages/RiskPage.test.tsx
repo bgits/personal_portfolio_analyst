@@ -42,10 +42,37 @@ test("compares modeled capital with modeled risk and supports keyboard drill-dow
   expect(within(summary).getByText("2 modeled positions")).toBeInTheDocument();
   expect(within(summary).getByText("AAA · 78%")).toBeInTheDocument();
   expect(within(summary).getByText("90%")).toBeInTheDocument();
+  expect(within(summary).getByRole("button", { name: "Explain Modeled annual volatility" }))
+    .toHaveAccessibleDescription(/expressed as a yearly rate. Higher means larger swings/);
+  expect(within(summary).getByRole("button", { name: "Explain Effective risk contributors" }))
+    .toHaveAccessibleDescription(/equally important risk contributors would produce the same concentration/);
+  expect(within(summary).getByRole("button", { name: "Explain Largest contributor" }))
+    .toHaveAccessibleDescription(/largest share of the portfolio's modeled risk/);
+  expect(within(summary).getByRole("button", { name: "Explain Modeled value coverage" }))
+    .toHaveAccessibleDescription(/Unsupported holdings are left out rather than estimated/);
   expect(screen.getByText(/primarily a concentration signal, not company-specific measured risk/i)).toBeInTheDocument();
 
   const table = screen.getByRole("table", { name: "Modeled capital and risk contribution by position" });
   expect(within(table).getByText("Weighted average correlation")).toBeInTheDocument();
+  expect(within(table).getByRole("columnheader", { name: "Modeled capital" })).toBeInTheDocument();
+  const capitalHelp = within(table).getByRole("button", { name: "Explain Modeled capital" });
+  expect(capitalHelp).toHaveAccessibleDescription(
+    "The share of the model-covered portfolio invested in this position.",
+  );
+  expect(within(table).getByRole("button", { name: "Explain Modeled risk" }))
+    .toHaveAccessibleDescription("The share of the portfolio's modeled risk coming from this position.");
+  expect(within(table).getByRole("button", { name: "Explain Risk − capital" }))
+    .toHaveAccessibleDescription(/Positive means its share of risk is larger than its share of capital/);
+  expect(within(table).getByRole("button", { name: "Explain Annualized volatility" }))
+    .toHaveAccessibleDescription(/Higher means larger swings/);
+  expect(within(table).getByRole("button", { name: "Explain Weighted average correlation" }))
+    .toHaveAccessibleDescription(/giving more weight to larger holdings/);
+  expect(screen.getAllByRole("tooltip")).toHaveLength(10);
+  const capitalTooltip = document.getElementById(capitalHelp.getAttribute("aria-describedby")!);
+  fireEvent.focus(capitalHelp);
+  expect(capitalTooltip).toHaveClass("is-visible");
+  fireEvent.blur(capitalHelp);
+  expect(capitalTooltip).not.toHaveClass("is-visible");
   const aaaRow = within(table).getByRole("row", { name: /AAA Alpha Industries/i });
   expect(within(aaaRow).getByText("66.7%")).toBeInTheDocument();
   expect(within(aaaRow).getByText("78%")).toBeInTheDocument();
