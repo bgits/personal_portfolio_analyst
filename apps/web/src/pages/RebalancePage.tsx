@@ -28,6 +28,14 @@ export function RebalancePage({ data }: { data: DashboardData }) {
     () => data.optimizations.find((optimization) => optimization.method === method) ?? data.optimizations[0],
     [data.optimizations, method],
   );
+  const completeFactorCount = data.factor_analysis.exposures.filter((exposure) => (
+    exposure.available
+    && exposure.gate === "ready"
+    && exposure.score_scope === "full_portfolio"
+    && exposure.status !== null
+  )).length;
+  const factorRebalanceReady = data.factor_analysis.rebalance_ready
+    && (!data.factor_compilation?.current_model || data.factor_compilation.rebalance_ready);
   const policyIssues = useMemo(() => {
     const issues: string[] = [];
     const percentageFields = [
@@ -164,6 +172,13 @@ export function RebalancePage({ data }: { data: DashboardData }) {
           <span>Factor evidence required</span>
           <h2>Attach a complete factor profile before running guardrails.</h2>
           <p>{data.factor_analysis.detail} Use the Factors view to attach versioned security exposures and covered completion sleeves.</p>
+        </div>
+      ) : !factorRebalanceReady ? (
+        <div className="locked-surface">
+          <SlidersHorizontal size={28} />
+          <span>Rebalance inputs incomplete</span>
+          <h2>Exposure analysis is available, but this portfolio is not scenario-ready.</h2>
+          <p>Complete factor evidence exists for {completeFactorCount} of {data.factor_analysis.exposures.length} constrained factors, with {data.factor_analysis.completion_sleeves} governed completion sleeves. {data.factor_analysis.rebalance_detail} Review the Factors page for exact missing weight and source lineage.</p>
         </div>
       ) : (
         <>

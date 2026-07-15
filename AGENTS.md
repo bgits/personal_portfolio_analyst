@@ -13,6 +13,7 @@ source-of-truth document needed for the task.
 - Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
 - Style-factor exposure and guardrail plan: `docs/exec-plans/active/factor-exposure-rebalance.md`
 - Automated factor-evidence plan: `docs/exec-plans/active/factor-automation.md`
+- Tiered public-source factor plan: `docs/exec-plans/active/tiered-factor-evidence.md`
 - Codex-led Fidelity import plan: `docs/exec-plans/active/codex-fidelity-import.md`
 - Current quality assessment: `docs/QUALITY_SCORE.md`
 - Harness-engineering mapping: `docs/references/harness-engineering.md`

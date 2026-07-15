@@ -32,9 +32,12 @@ from app.repo import (
 from fastapi.testclient import TestClient
 from portfolio_analyst.analysis.factors import default_factor_policy, optimize_factor_transition
 from portfolio_analyst.types import (
+    FACTOR_KEYS,
     FactorCompilationProgress,
+    FactorEstimate,
     FactorExposureVector,
     FactorModelEvidence,
+    FactorSourceReference,
     Holding,
     SecurityFactorProfile,
 )
@@ -104,6 +107,65 @@ def _single_holding_evidence() -> FactorModelEvidence:
                     **{key: 0 for key in FactorExposureVector.model_fields}
                 ),
             )
+        ],
+    )
+
+
+def _partial_tiered_evidence(symbols: list[str]) -> FactorModelEvidence:
+    return FactorModelEvidence(
+        model_id=AUTOMATED_FACTOR_MODEL_ID,
+        source_label="Synthetic tiered public-source evidence",
+        as_of_date=date(2026, 7, 10),
+        benchmark="Synthetic portfolio cross-section",
+        centering="Synthetic portfolio-relative normalized units",
+        formula_version="synthetic_tiered_v1",
+        schema_version=2,
+        source_manifest=[
+            FactorSourceReference(
+                source_label="Synthetic direct source",
+                source_version="direct_v1",
+                as_of_date=date(2026, 7, 10),
+            ),
+            FactorSourceReference(
+                source_label="Synthetic evidence policy",
+                source_version="policy_v1",
+                as_of_date=date(2026, 7, 10),
+            ),
+        ],
+        profiles=[
+            SecurityFactorProfile(
+                symbol=symbol,
+                name=f"Synthetic {symbol}",
+                profile_kind="holding",
+                instrument_kind="equity",
+                sector="Unclassified",
+                theme="Unclassified",
+                country="Unknown",
+                factor_estimates=[
+                    FactorEstimate(
+                        key=key,
+                        value=float(index - 2) / 2 if key == "beta" else None,
+                        tier="direct_characteristic" if key == "beta" else "unavailable",
+                        source_label=(
+                            "Synthetic direct source"
+                            if key == "beta"
+                            else "Synthetic evidence policy"
+                        ),
+                        source_version="direct_v1" if key == "beta" else "policy_v1",
+                        as_of_date=date(2026, 7, 10) if key == "beta" else None,
+                        observation_start_date=date(2025, 7, 10) if key == "beta" else None,
+                        observation_end_date=date(2026, 7, 10) if key == "beta" else None,
+                        observation_count=252 if key == "beta" else 0,
+                        formula_version=(
+                            "synthetic_direct_v1" if key == "beta" else "synthetic_policy_v1"
+                        ),
+                        reason_code=None if key == "beta" else "no_reliable_public_mapping",
+                        reason=None if key == "beta" else "No qualifying direct mapping.",
+                    )
+                    for key in FACTOR_KEYS
+                ],
+            )
+            for index, symbol in enumerate(symbols)
         ],
     )
 
@@ -205,25 +267,85 @@ def test_no_provider_creates_persisted_blocked_compilation(tmp_path, monkeypatch
     assert dashboard.json()["factor_compilation"] == payload
 
 
-def test_tiingo_only_configuration_reports_every_external_blocker(tmp_path, monkeypatch) -> None:
+def test_tiingo_configuration_selects_public_source_compiler(tmp_path, monkeypatch) -> None:
     repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    public_provider = FakeFactorProvider(_compiled_evidence())
     monkeypatch.setattr(api_main, "repository", repository)
     monkeypatch.setattr(api_main, "factor_evidence_provider", None)
+    monkeypatch.setattr(
+        api_main,
+        "public_source_factor_provider_from_env",
+        lambda: public_provider,
+    )
     monkeypatch.delenv("PORTFOLIO_FACTOR_PROVIDER_URL", raising=False)
     monkeypatch.setenv("TIINGO_API_KEY", "backend-only-test-key")
 
     with TestClient(api_main.app) as client:
         portfolio_id = _import_fixture(client)
         response = client.post(f"/api/portfolios/{portfolio_id}/factor-compilations")
+        latest = client.get(f"/api/portfolios/{portfolio_id}/factor-compilations/latest")
 
     assert response.status_code == 202
-    assert {item["code"] for item in response.json()["issues"]} == {
-        "tiingo_eod_only",
-        "fundamentals_source_unavailable",
-        "reference_universe_unavailable",
-        "fund_lookthrough_unavailable",
-        "completion_sleeves_unavailable",
-    }
+    assert latest.json()["status"] == "ready"
+    assert len(public_provider.requests) == 1
+
+
+def test_partial_compilation_persists_coverage_counts_and_scoped_issues(tmp_path) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    repository.ensure_schema()
+    symbols = ["AAA", "BBB", "CCC", "DDD", "EEE"]
+    holdings = [
+        Holding(
+            symbol=symbol,
+            name=f"Synthetic {symbol}",
+            quantity=1,
+            market_value=value,
+        )
+        for symbol, value in zip(symbols, [50, 20, 15, 10, 5], strict=True)
+    ]
+    portfolio = repository.create_portfolio(
+        "Tiered compilation",
+        "Synthetic",
+        date(2026, 7, 10),
+        holdings,
+        [],
+        [],
+    )
+    compilation = repository.create_factor_compilation(
+        portfolio.id,
+        provider="synthetic-public-source",
+        model_id=AUTOMATED_FACTOR_MODEL_ID,
+        formula_version=AUTOMATED_FACTOR_FORMULA_VERSION,
+        snapshot_fingerprint=holdings_fingerprint(portfolio, holdings),
+        progress=FactorCompilationProgress(total_holdings=len(holdings)),
+        analysis_ready=False,
+        rebalance_ready=False,
+    )
+
+    run_factor_compilation(
+        repository,
+        compilation.id,
+        FakeFactorProvider(_partial_tiered_evidence(symbols)),
+    )
+
+    result = repository.get_factor_compilation(compilation.id)
+    assert result is not None
+    assert result.status == "ready"
+    assert result.analysis_ready is True
+    assert result.rebalance_ready is False
+    assert result.progress.direct_estimates == 5
+    assert result.progress.unavailable_estimates == 45
+    assert result.progress.covered_holdings == 5
+    coverage = {item.key: item for item in result.progress.factor_coverage}
+    assert coverage["beta"].gate == "ready"
+    assert coverage["beta"].coverage.direct_weight == pytest.approx(1)
+    assert coverage["size"].gate == "missing_evidence"
+    assert coverage["size"].coverage.unavailable_weight == pytest.approx(1)
+    assert {issue.scope for issue in result.issues} == {"analysis", "rebalance"}
+    assert any(issue.code == "partial_factor_model" for issue in result.issues)
+    persisted = repository.get_factor_model(portfolio.id)
+    assert persisted is not None
+    assert persisted.schema_version == 2
 
 
 def test_fake_provider_compiles_atomically_and_dashboard_never_refetches(

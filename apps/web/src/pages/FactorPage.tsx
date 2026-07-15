@@ -29,7 +29,11 @@ import type {
   DashboardData,
   FactorBandStatus,
   FactorCompilation,
+  FactorCompilationIssue,
   FactorCompilationStage,
+  FactorCoverage,
+  FactorEvidenceCoverage,
+  FactorEvidenceKind,
   FactorExposure,
   FactorGroupExposure,
   FactorKey,
@@ -46,6 +50,153 @@ const statusLabel: Record<FactorBandStatus, string> = {
   above_band: "Above band",
   below_band: "Below band",
 };
+
+const evidenceKindLabel: Record<FactorEvidenceKind, string> = {
+  direct_characteristic: "Direct",
+  returns_based: "Returns-based",
+  provided_model: "Provided model",
+  unavailable: "Unavailable",
+};
+
+const factorLabel: Record<FactorKey, string> = {
+  beta: "Beta",
+  size: "Size",
+  momentum: "Momentum",
+  residual_volatility: "Residual volatility",
+  liquidity: "Liquidity",
+  value: "Value",
+  growth: "Growth",
+  quality: "Quality",
+  leverage: "Leverage",
+  dividend_yield: "Dividend yield",
+};
+
+interface EvidenceCoverageItem {
+  key: "direct" | "returns" | "provided" | "unavailable";
+  label: string;
+  detail: string;
+  weight: number;
+  holdings: number;
+}
+
+function evidenceCoverageItems(coverage: FactorEvidenceCoverage): EvidenceCoverageItem[] {
+  const items: EvidenceCoverageItem[] = [
+    {
+      key: "direct",
+      label: "Direct characteristic",
+      detail: "Observed market, filing, distribution, or look-through evidence",
+      weight: coverage.direct_weight,
+      holdings: coverage.direct_holdings,
+    },
+    {
+      key: "returns",
+      label: "Returns-based estimate",
+      detail: "Behavioral loading used when a supported direct characteristic is unavailable",
+      weight: coverage.returns_based_weight,
+      holdings: coverage.returns_based_holdings,
+    },
+    {
+      key: "provided",
+      label: "Provided model",
+      detail: "Attached evidence whose direct-versus-returns method was not asserted",
+      weight: coverage.provided_weight,
+      holdings: coverage.provided_holdings,
+    },
+    {
+      key: "unavailable",
+      label: "Unavailable",
+      detail: "No supported evidence for this factor",
+      weight: coverage.unavailable_weight,
+      holdings: coverage.unavailable_holdings,
+    },
+  ];
+  const hasProvided = coverage.provided_weight > 0 || coverage.provided_holdings > 0;
+  return items.filter((item) => (
+    item.key === "unavailable"
+    || item.weight > 0
+    || item.holdings > 0
+    || (!hasProvided && (item.key === "direct" || item.key === "returns"))
+  ));
+}
+
+function coveredWeight(coverage: FactorEvidenceCoverage): number {
+  return coverage.covered_weight;
+}
+
+function EvidenceCoverageRail({
+  coverage,
+  title,
+  detail,
+}: {
+  coverage: FactorEvidenceCoverage;
+  title: string;
+  detail: string;
+}) {
+  const items = evidenceCoverageItems(coverage);
+  const label = items
+    .map((item) => `${item.label} ${percent.format(item.weight)}`)
+    .join(", ");
+  return (
+    <section className="factor-evidence-coverage" aria-label={`${title}: ${label}`}>
+      <div className="factor-evidence-heading">
+        <div><span>Evidence coverage</span><strong>{title}</strong></div>
+        <b>{percent.format(coveredWeight(coverage))} resolved</b>
+      </div>
+      <p>{detail}</p>
+      <div className="factor-evidence-track" aria-hidden="true">
+        {items.filter((item) => item.weight > 0).map((item) => (
+          <i
+            key={item.key}
+            className={`factor-evidence-segment factor-evidence-segment--${item.key}`}
+            style={{ width: percent.format(item.weight) }}
+          />
+        ))}
+      </div>
+      <div className="factor-evidence-legend">
+        {items.map((item) => (
+          <div key={item.key}>
+            <i className={`factor-evidence-key factor-evidence-key--${item.key}`} aria-hidden="true" />
+            <span><strong>{item.label}</strong><small>{item.detail}</small></span>
+            <b>{percent.format(item.weight)} · {item.holdings} {item.holdings === 1 ? "holding" : "holdings"}</b>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CompilationCoverageSummary({ rows }: { rows: FactorCoverage[] }) {
+  return (
+    <section className="factor-run-coverage" aria-label="Run evidence coverage by factor">
+      <div className="factor-run-coverage-heading">
+        <strong>Run evidence by factor</strong>
+        <span>Share of positive portfolio value</span>
+      </div>
+      {rows.map((row) => {
+        const coverage = row.coverage;
+        const resolved = coveredWeight(coverage);
+        return (
+          <div className="factor-run-coverage-row" key={row.key}>
+            <strong>{factorLabel[row.key]}</strong>
+            <i className="factor-run-coverage-track" aria-hidden="true">
+              {evidenceCoverageItems(coverage).filter((item) => item.weight > 0).map((item) => (
+                <b
+                  key={item.key}
+                  className={`factor-evidence-segment factor-evidence-segment--${item.key}`}
+                  style={{ width: percent.format(item.weight) }}
+                />
+              ))}
+            </i>
+            <span>
+              <b>{percent.format(resolved)} resolved</b>
+              <small>{percent.format(coverage.direct_weight)} direct · {percent.format(coverage.returns_based_weight)} returns-based{coverage.provided_weight > 0 ? ` · ${percent.format(coverage.provided_weight)} provided` : ""} · {percent.format(coverage.unavailable_weight)} unavailable</small>
+            </span>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
 
 const compilationStages: Array<{ key: FactorCompilationStage; label: string }> = [
   { key: "queued", label: "Queued" },
@@ -119,10 +270,60 @@ function stageState(
   return "pending";
 }
 
+const issueGroupConfig: Array<{
+  scope: FactorCompilationIssue["scope"];
+  blockerLabel: string;
+  readyLabel: string;
+}> = [
+  { scope: "analysis", blockerLabel: "Analysis blockers", readyLabel: "Analysis gaps" },
+  { scope: "rebalance", blockerLabel: "Rebalance blockers", readyLabel: "Rebalance blockers" },
+  { scope: "run", blockerLabel: "Run errors", readyLabel: "Run errors" },
+];
+
+function issueResolutionLabel(
+  issue: FactorCompilationIssue,
+  status: FactorCompilation["status"],
+): string {
+  if (issue.retryable) return "Retry is supported";
+  if (status === "ready" && issue.scope === "analysis") return "Current evidence gap";
+  if (status === "ready" && issue.scope === "rebalance") return "Rebalance capability required";
+  return "Setup change required";
+}
+
+function CompilationIssues({ compilation }: { compilation: FactorCompilation }) {
+  return (
+    <div className="factor-compilation-issues">
+      {issueGroupConfig.map((group) => {
+        const scoped = compilation.issues.filter((issue) => issue.scope === group.scope);
+        if (!scoped.length) return null;
+        return (
+          <section className="factor-issue-group" key={group.scope}>
+            <strong>{compilation.status === "ready" ? group.readyLabel : group.blockerLabel}</strong>
+            {scoped.map((issue, index) => (
+              <div key={`${issue.code}-${issue.symbol ?? "portfolio"}-${index}`}>
+                <CircleAlert size={15} aria-hidden="true" />
+                <p>
+                  <b>{issue.symbol ? `${issue.symbol} · ` : ""}{issue.message}</b>
+                  <small>{issue.code.replaceAll("_", " ")} · {issueResolutionLabel(issue, compilation.status)}</small>
+                </p>
+              </div>
+            ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 function CompilationLedger({ compilation }: { compilation: FactorCompilation }) {
   const providerLabel = compilation.provider.replaceAll("_", " ");
   const superseded = compilation.status === "ready" && !compilation.current_model;
   const providerFormulaPending = compilation.formula_version === "pending_provider_formula";
+  const hasRebalanceIssues = compilation.issues.some((issue) => issue.scope === "rebalance");
+  const estimateTotal = compilation.progress.direct_estimates
+    + compilation.progress.returns_based_estimates
+    + compilation.progress.provided_estimates
+    + compilation.progress.unavailable_estimates;
   return (
     <div className={`factor-compilation factor-compilation--${compilation.status}`} aria-live="polite">
       <div className="factor-compilation-header">
@@ -154,10 +355,25 @@ function CompilationLedger({ compilation }: { compilation: FactorCompilation }) 
 
       <div className="factor-compilation-facts">
         <div><span>Holdings processed</span><strong>{compilation.progress.completed_holdings} of {compilation.progress.total_holdings}</strong></div>
-        <div><span>Profiles covered</span><strong>{compilation.progress.covered_holdings} of {compilation.progress.total_holdings}</strong></div>
+        <div><span>Holdings with any score</span><strong>{compilation.progress.covered_holdings} of {compilation.progress.total_holdings}</strong></div>
         <div><span>{superseded ? "Run validation" : "Exposure analysis"}</span><strong>{compilation.analysis_ready ? "Ready" : "Waiting"}</strong></div>
         <div><span>Rebalance inputs</span><strong>{compilation.rebalance_ready ? "Ready" : "Incomplete"}</strong></div>
       </div>
+
+      {estimateTotal > 0 && (
+        <div className="factor-estimate-summary" aria-label="Compiled factor estimates by evidence method">
+          <span><i className="factor-evidence-key factor-evidence-key--direct" />Direct <b>{compilation.progress.direct_estimates}</b></span>
+          <span><i className="factor-evidence-key factor-evidence-key--returns" />Returns-based <b>{compilation.progress.returns_based_estimates}</b></span>
+          {compilation.progress.provided_estimates > 0 && (
+            <span><i className="factor-evidence-key factor-evidence-key--provided" />Provided <b>{compilation.progress.provided_estimates}</b></span>
+          )}
+          <span><i className="factor-evidence-key factor-evidence-key--unavailable" />Unavailable <b>{compilation.progress.unavailable_estimates}</b></span>
+        </div>
+      )}
+
+      {compilation.progress.factor_coverage.length > 0 && !compilation.current_model && (
+        <CompilationCoverageSummary rows={compilation.progress.factor_coverage} />
+      )}
 
       {superseded && (
         <div className="factor-superseded-note">
@@ -169,7 +385,7 @@ function CompilationLedger({ compilation }: { compilation: FactorCompilation }) 
       {compilation.analysis_ready && !compilation.rebalance_ready && !superseded && (
         <div className="factor-readiness-note">
           <CircleAlert size={16} aria-hidden="true" />
-          <p><strong>Exposure analysis is ready.</strong> Factor guardrail rebalancing needs at least one governed completion-sleeve profile.</p>
+          <p><strong>Exposure analysis is ready.</strong> {hasRebalanceIssues ? "Rebalance-specific inputs remain incomplete; see the rebalance blockers below." : "Factor guardrail rebalancing needs at least one governed completion-sleeve profile."}</p>
         </div>
       )}
 
@@ -180,17 +396,7 @@ function CompilationLedger({ compilation }: { compilation: FactorCompilation }) 
         </div>
       )}
 
-      {compilation.issues.length > 0 && (
-        <div className="factor-compilation-issues">
-          <strong>{compilation.status === "failed" ? "Run errors" : "What needs attention"}</strong>
-          {compilation.issues.map((issue, index) => (
-            <div key={`${issue.code}-${issue.symbol ?? "portfolio"}-${index}`}>
-              <CircleAlert size={15} aria-hidden="true" />
-              <p><b>{issue.symbol ? `${issue.symbol} · ` : ""}{issue.message}</b><small>{issue.code.replaceAll("_", " ")}{issue.retryable ? " · Retry is supported" : " · Setup change required"}</small></p>
-            </div>
-          ))}
-        </div>
-      )}
+      {compilation.issues.length > 0 && <CompilationIssues compilation={compilation} />}
 
       <p className="factor-compilation-lineage">
         {providerFormulaPending
@@ -208,11 +414,37 @@ function railPosition(value: number, domain: number): string {
 }
 
 function exposureStyle(exposure: FactorExposure, domain: number): CSSProperties {
+  if (exposure.score === null) return {};
   return {
     "--factor-score": railPosition(exposure.score, domain),
     "--factor-lower": railPosition(exposure.lower_bound, domain),
     "--factor-upper": railPosition(exposure.upper_bound, domain),
   } as CSSProperties;
+}
+
+function exposureStatusLabel(exposure: FactorExposure): string {
+  if (exposure.score_scope === "unavailable" || exposure.score === null) return "Unavailable";
+  if (exposure.score_scope === "covered_holdings_only" || exposure.status === null) {
+    return "Covered holdings only";
+  }
+  return statusLabel[exposure.status];
+}
+
+function exposureEvidenceDetail(exposure: FactorExposure): string {
+  const resolved = coveredWeight(exposure.coverage);
+  if (exposure.score_scope === "unavailable" || exposure.score === null) {
+    return `No score is shown because ${percent.format(exposure.coverage.unavailable_weight)} of positive portfolio value lacks supported ${exposure.label.toLocaleLowerCase()} evidence.`;
+  }
+  if (exposure.score_scope === "covered_holdings_only") {
+    return `This score describes the ${percent.format(resolved)} of positive portfolio value with supported evidence. It is not evaluated against policy bands.`;
+  }
+  if (exposure.coverage.provided_weight > 0) {
+    return "The attached model provides this complete score but does not assert whether its inputs are direct characteristics or returns-based estimates.";
+  }
+  if (exposure.coverage.returns_based_weight > 0) {
+    return "Direct characteristics are used where available. Returns-based estimates describe historical factor co-movement and do not directly measure current issuer fundamentals.";
+  }
+  return "This complete score uses direct observed-market, filing, distribution, or governed look-through evidence.";
 }
 
 function ConcentrationList({ title, rows }: { title: string; rows: FactorGroupExposure[] }) {
@@ -273,12 +505,14 @@ export function FactorPage({ data, onData }: FactorPageProps) {
   );
   const railDomain = useMemo(() => {
     const largest = analysis.exposures.reduce(
-      (current, exposure) => Math.max(
-        current,
-        Math.abs(exposure.score),
-        Math.abs(exposure.lower_bound),
-        Math.abs(exposure.upper_bound),
-      ),
+      (current, exposure) => exposure.score === null
+        ? current
+        : Math.max(
+          current,
+          Math.abs(exposure.score),
+          Math.abs(exposure.lower_bound),
+          Math.abs(exposure.upper_bound),
+        ),
       2,
     );
     return Math.ceil(largest * 2) / 2;
@@ -414,9 +648,19 @@ export function FactorPage({ data, onData }: FactorPageProps) {
   }
 
   const outsideBands = analysis.exposures.filter(
-    (exposure) => exposure.status !== "inside_band",
+    (exposure) => exposure.status === "above_band" || exposure.status === "below_band",
   ).length;
-  const largestTheme = analysis.themes[0];
+  const scoredFactors = analysis.exposures.filter((exposure) => exposure.score !== null).length;
+  const minimumFactorCoverage = analysis.exposures.length
+    ? Math.min(...analysis.exposures.map((exposure) => coveredWeight(exposure.coverage)))
+    : analysis.coverage;
+  const hasFactorResults = analysis.exposures.length > 0;
+  const hasReturnsBasedEvidence = analysis.exposures.some(
+    (exposure) => exposure.coverage.returns_based_weight > 0,
+  );
+  const hasProvidedEvidence = analysis.exposures.some(
+    (exposure) => exposure.coverage.provided_weight > 0,
+  );
   const automationInProgress = automationBusy || Boolean(
     compilation && compilationIsActive(compilation),
   );
@@ -428,7 +672,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
         <div>
           <span>Factors</span>
           <h1>Style-factor exposure</h1>
-          <p>Separate security characteristics, direct sectors, and economic themes before setting portfolio guardrails.</p>
+          <p>Separate direct characteristics, returns-based estimates, and unresolved evidence before setting portfolio guardrails.</p>
         </div>
         <div className="factor-heading-actions">
           <div className="model-badge">{analysis.model_id}</div>
@@ -439,7 +683,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
         <CircleAlert size={19} />
         <div>
           <strong>This is a style-factor proxy, not licensed MSCI Barra output.</strong>
-          <p>{analysis.detail}{analysis.available ? ` Coverage is ${percent.format(analysis.coverage)} of positive portfolio value.` : ""}</p>
+          <p>{analysis.detail} Evidence method and portfolio-value coverage are shown separately for every factor.</p>
         </div>
       </div>
 
@@ -459,7 +703,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
               <div>
                 <span>{analysis.available ? "Automated refresh" : "Automated evidence"}</span>
                 <h2 id="factor-automation-title">{analysis.available ? "Refresh factor analysis" : "Generate factor analysis"}</h2>
-                <p>The configured evidence service resolves classifications and benchmark-centered style profiles. The portfolio service validates complete coverage before attaching a new model.</p>
+                <p>Direct characteristics are used first. Supported gaps use labeled returns-based estimates; unresolved holdings remain visible instead of being filled with invented values.</p>
               </div>
               <button className="primary-button factor-generate-button" type="button" disabled={automationInProgress || importBusy} onClick={() => void handleGenerate()}>
                 {automationInProgress || importBusy ? <LoaderCircle className="factor-spin" size={16} /> : <RefreshCw size={16} />}
@@ -469,7 +713,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
 
             <div className="factor-privacy-boundary">
               <LockKeyhole size={17} aria-hidden="true" />
-              <p><strong>Private by design.</strong> Symbol, display name, current brokerage security type, and snapshot date may be sent to the configured provider. Position values, weights, quantities, and cost basis stay local.</p>
+              <p><strong>Private by design.</strong> The built-in path sends Tiingo only a symbol and requested date range; the French factor library receives no portfolio data. A configured normalized provider may receive symbol, display name, security type, and snapshot date. Position values, weights, quantities, and cost basis stay local.</p>
             </div>
 
             {automationError && <p className="factor-automation-error" role="alert">{automationError}</p>}
@@ -478,7 +722,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
             ) : (
               <div className="factor-automation-empty">
                 <span>No automated run yet</span>
-                <p>Start a run to check provider access, compile the portfolio snapshot, and attach evidence only after the complete model passes validation.</p>
+                <p>Start a run to resolve direct evidence, apply supported returns-based fallbacks, and report factor-specific gaps against this portfolio snapshot.</p>
               </div>
             )}
           </section>
@@ -531,33 +775,33 @@ export function FactorPage({ data, onData }: FactorPageProps) {
         </>
       )}
 
-      {analysis.available && (
+      {hasFactorResults && (
         <>
           <section className="metric-strip metric-strip--compact">
-            <div className="metric"><span>Exposure coverage</span><strong>{percent.format(analysis.coverage)}</strong><small>{analysis.profile_count} normalized profiles</small></div>
+            <div className="metric"><span>Lowest factor coverage</span><strong>{percent.format(minimumFactorCoverage)}</strong><small>Exact coverage is shown by factor</small></div>
+            <div className="metric"><span>Factors with scores</span><strong>{scoredFactors} of {analysis.exposures.length}</strong><small>Partial scores are labeled below</small></div>
             <div className="metric"><span>Outside review bands</span><strong>{outsideBands}</strong><small>Illustrative directional flags</small></div>
-            <div className="metric"><span>Largest theme</span><strong>{largestTheme ? percent.format(largestTheme.weight) : "—"}</strong><small>{largestTheme?.label ?? "No classified themes"}</small></div>
             <div className="metric"><span>Completion sleeves</span><strong>{analysis.completion_sleeves}</strong><small>Covered scenario destinations</small></div>
           </section>
 
           <section className="factor-workspace">
             <article className="factor-exposure-panel">
               <div className="section-heading">
-                <div><span>Benchmark-centered scores</span><h2>Current factor posture</h2><p>Zero is a reference point, not the optimization objective. Shaded intervals are illustrative review bands; edit scenario bands in Rebalance Lab.</p></div>
+                <div><span>Normalized proxy scores</span><h2>Current factor posture</h2><p>Zero is a reference point, not the optimization objective. Only full-portfolio scores receive illustrative review-band states; partial scores describe covered holdings only.</p></div>
               </div>
               <div className="factor-axis" aria-hidden="true"><span>−{railDomain}</span><span>0</span><span>+{railDomain}</span></div>
               <div className="factor-exposure-list">
                 {analysis.exposures.map((exposure) => (
                   <button
                     key={exposure.key}
-                    className={`factor-row factor-row--${exposure.status} ${selected?.key === exposure.key ? "factor-row--selected" : ""}`}
+                    className={`factor-row ${exposure.status ? `factor-row--${exposure.status}` : exposure.score === null ? "factor-row--unavailable" : "factor-row--partial"} ${selected?.key === exposure.key ? "factor-row--selected" : ""}`}
                     style={exposureStyle(exposure, railDomain)}
                     aria-pressed={selected?.key === exposure.key}
                     onClick={() => setSelectedKey(exposure.key)}
                   >
                     <span><strong>{exposure.label}</strong><small>{exposure.direction}</small></span>
                     <i className="factor-track"><b /><em /></i>
-                    <span className="factor-row-value"><strong>{signed.format(exposure.score)}</strong><small>{statusLabel[exposure.status]}</small></span>
+                    <span className="factor-row-value"><strong>{exposure.score === null ? "—" : signed.format(exposure.score)}</strong><small>{exposureStatusLabel(exposure)}</small></span>
                   </button>
                 ))}
               </div>
@@ -567,16 +811,21 @@ export function FactorPage({ data, onData }: FactorPageProps) {
               <div className="section-heading"><div><span>Selected factor</span><h2>{selected?.label ?? "Drivers"}</h2><p>{selected?.direction}</p></div></div>
               {selected && (
                 <>
+                  <EvidenceCoverageRail
+                    coverage={selected.coverage}
+                    title={`${selected.label} evidence`}
+                    detail={exposureEvidenceDetail(selected)}
+                  />
                   <div className="factor-driver-group">
                     <strong>Positive contributors</strong>
                     {selected.positive_drivers.length ? selected.positive_drivers.map((driver) => (
-                      <div key={driver.symbol}><span><b>{driver.symbol}</b><small>{percent.format(driver.portfolio_weight)} weight</small></span><strong>{signed.format(driver.contribution)}</strong></div>
+                      <div key={driver.symbol}><span><b>{driver.symbol}</b><small>{percent.format(driver.portfolio_weight)} weight · {evidenceKindLabel[driver.evidence_kind]}</small></span><strong>{signed.format(driver.contribution)}</strong></div>
                     )) : <p>No positive contribution.</p>}
                   </div>
                   <div className="factor-driver-group">
                     <strong>Negative contributors</strong>
                     {selected.negative_drivers.length ? selected.negative_drivers.map((driver) => (
-                      <div key={driver.symbol}><span><b>{driver.symbol}</b><small>{percent.format(driver.portfolio_weight)} weight</small></span><strong>{signed.format(driver.contribution)}</strong></div>
+                      <div key={driver.symbol}><span><b>{driver.symbol}</b><small>{percent.format(driver.portfolio_weight)} weight · {evidenceKindLabel[driver.evidence_kind]}</small></span><strong>{signed.format(driver.contribution)}</strong></div>
                     )) : <p>No negative contribution.</p>}
                   </div>
                 </>
@@ -594,7 +843,18 @@ export function FactorPage({ data, onData }: FactorPageProps) {
             <strong><ShieldCheck size={16} /> Model boundary</strong>
             <div>
               <p><b>{analysis.source_label}</b> · As of {analysis.as_of_date ? shortDate(analysis.as_of_date) : "unavailable"} · {analysis.benchmark}.</p>
-              <p>{analysis.centering}. Sector, theme, and country weights use attached security-level classifications, not look-through fund exposures. {analysis.risk_attribution_detail}</p>
+              <p>{analysis.centering}. Sector, theme, and country weights use attached security-level classifications, not implied fund look-through. {hasReturnsBasedEvidence ? "Returns-based estimates describe historical factor co-movement and do not directly measure current issuer fundamentals. " : ""}{hasProvidedEvidence ? "Provided-model evidence preserves attached lineage without asserting a direct or returns-based method. " : ""}{analysis.risk_attribution_detail}</p>
+              {analysis.source_manifest.length > 0 && (
+                <div className="factor-source-lineage" role="region" aria-label="Factor source lineage">
+                  <span>Source lineage</span>
+                  {analysis.source_manifest.map((source) => (
+                    <p key={`${source.source_label}-${source.source_version}`}>
+                      <b>{source.source_label}</b>
+                      <small>{source.source_version} · Evidence through {source.as_of_date ? shortDate(source.as_of_date) : "unavailable"}{source.retrieved_at ? ` · Retrieved ${shortDateTime(source.retrieved_at)}` : ""}</small>
+                    </p>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
         </>

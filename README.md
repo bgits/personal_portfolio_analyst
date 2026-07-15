@@ -7,9 +7,10 @@ The current V1 accepts a Fidelity-style positions CSV and an optional normalized
 monthly-history CSV. It always provides allocation and concentration analysis.
 Proxy risk, risk contribution, and risk-first rebalance comparisons are clearly
 labeled as modeled results. Historical performance remains unavailable unless the
-uploaded evidence supports it. Style-factor analysis can be generated through a
-configured governed provider or attached as reviewed normalized evidence; neither
-path is presented as licensed Barra output.
+uploaded evidence supports it. Style-factor analysis can be generated from backend Tiingo
+market evidence with a public factor-return fallback, supplied by a configured normalized
+provider, or attached as reviewed normalized evidence. Every path remains an unlicensed proxy
+and is not presented as Barra output.
 
 ## Quick start
 
@@ -35,8 +36,12 @@ make benchmark-sync
 
 ### Automated factor evidence
 
-The Factors page starts a durable compilation only when the user chooses **Generate
-factor analysis**. Configure its backend-only provider in `.env`:
+The Factors page starts a durable compilation only when the user chooses **Generate factor
+analysis**. With the `TIINGO_API_KEY` already used for benchmark data, the backend calculates
+direct price characteristics and eligible public factor-return loadings. The browser receives
+neither the key nor raw source data.
+
+An optional normalized provider takes precedence when configured in `.env`:
 
 ```bash
 PORTFOLIO_FACTOR_PROVIDER_URL=https://provider.example/v1/compile
@@ -49,11 +54,13 @@ token. The provider receives only symbol, display name, current brokerage securi
 type, and snapshot date; portfolio values, weights, quantities, cost basis, and
 transactions remain local.
 
-`TIINGO_API_KEY` alone does not enable factor compilation. The existing Tiingo
-adapter supplies end-of-day benchmark prices, not the complete point-in-time
-fundamentals, reference-universe normalization, or fund evidence required for all
-ten style factors. Without a governed factor provider, generation ends in a visible
-blocked state and does not replace any prior valid model.
+Tiingo-derived beta, momentum, residual volatility, liquidity, and dividend yield are direct
+characteristics. Fama-French five-factor plus momentum regressions may supply returns-based
+size, value, and quality evidence when their history gates pass and their latest aligned return
+is no more than 62 calendar days before the snapshot. Growth, leverage, short histories, and
+unmapped evidence remain explicitly unavailable. Factors shows exact direct, returns-based,
+and missing portfolio weight plus versioned source effective dates. Partial scores are
+covered-holdings-only, have no policy-band status, and cannot enable factor rebalancing.
 
 ## Validation
 

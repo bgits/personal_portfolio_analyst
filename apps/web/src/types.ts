@@ -97,6 +97,33 @@ export type FactorKey =
 
 export type FactorBandStatus = "inside_band" | "above_band" | "below_band";
 
+export type FactorGate =
+  | "ready"
+  | "partial_coverage"
+  | "missing_evidence"
+  | "incomplete_coverage"
+  | "stale_evidence"
+  | "long_only_scope"
+  | "invalid_portfolio";
+
+export type FactorEvidenceKind =
+  | "direct_characteristic"
+  | "returns_based"
+  | "provided_model"
+  | "unavailable";
+
+export interface FactorEvidenceCoverage {
+  covered_weight: number;
+  direct_weight: number;
+  returns_based_weight: number;
+  provided_weight: number;
+  unavailable_weight: number;
+  direct_holdings: number;
+  returns_based_holdings: number;
+  provided_holdings: number;
+  unavailable_holdings: number;
+}
+
 export interface FactorBand {
   key: FactorKey;
   label: string;
@@ -111,11 +138,16 @@ export interface FactorDriver {
   portfolio_weight: number;
   security_exposure: number;
   contribution: number;
+  evidence_kind: FactorEvidenceKind;
 }
 
 export interface FactorExposure extends FactorBand {
-  score: number;
-  status: FactorBandStatus;
+  available: boolean;
+  gate: FactorGate;
+  score: number | null;
+  score_scope: "full_portfolio" | "covered_holdings_only" | "unavailable";
+  status: FactorBandStatus | null;
+  coverage: FactorEvidenceCoverage;
   positive_drivers: FactorDriver[];
   negative_drivers: FactorDriver[];
 }
@@ -143,9 +175,16 @@ export interface FactorPolicy {
   factor_bands: FactorBand[];
 }
 
+export interface FactorSourceReference {
+  source_label: string;
+  source_version: string;
+  as_of_date: string | null;
+  retrieved_at: string | null;
+}
+
 export interface FactorAnalysis {
   available: boolean;
-  gate: "ready" | "missing_evidence" | "incomplete_coverage" | "stale_evidence" | "long_only_scope" | "invalid_portfolio";
+  gate: FactorGate;
   model_id: string;
   methodology: string;
   detail: string;
@@ -156,6 +195,9 @@ export interface FactorAnalysis {
   coverage: number;
   profile_count: number;
   completion_sleeves: number;
+  rebalance_ready: boolean;
+  rebalance_detail: string;
+  source_manifest: FactorSourceReference[];
   exposures: FactorExposure[];
   sectors: FactorGroupExposure[];
   themes: FactorGroupExposure[];
@@ -181,6 +223,18 @@ export interface FactorCompilationProgress {
   completed_holdings: number;
   covered_holdings: number;
   coverage: number;
+  direct_estimates: number;
+  returns_based_estimates: number;
+  provided_estimates: number;
+  unavailable_estimates: number;
+  factor_coverage: FactorCoverage[];
+}
+
+export interface FactorCoverage {
+  key: FactorKey;
+  available: boolean;
+  gate: FactorGate;
+  coverage: FactorEvidenceCoverage;
 }
 
 export interface FactorCompilationIssue {
@@ -189,6 +243,7 @@ export interface FactorCompilationIssue {
   stage: FactorCompilationStage;
   retryable: boolean;
   symbol: string | null;
+  scope: "analysis" | "rebalance" | "run";
 }
 
 export interface FactorCompilation {

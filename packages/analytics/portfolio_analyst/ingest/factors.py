@@ -124,6 +124,30 @@ def validate_factor_evidence(
     if not evidence.profiles:
         raise ValueError("Factor evidence contains no profiles")
 
+    estimate_backed = any(profile.factor_estimates for profile in evidence.profiles)
+    if estimate_backed and not evidence.source_manifest:
+        raise ValueError("Estimate-backed factor evidence requires a source manifest")
+    if estimate_backed and evidence.schema_version < 2:
+        raise ValueError("Estimate-backed factor evidence requires schema_version 2 or later")
+    source_references = {
+        (reference.source_label, reference.source_version) for reference in evidence.source_manifest
+    }
+    if len(source_references) != len(evidence.source_manifest):
+        raise ValueError("Factor evidence contains duplicate source-manifest entries")
+    future_sources = [
+        reference.source_label
+        for reference in evidence.source_manifest
+        if reference.as_of_date is not None and reference.as_of_date > evidence.as_of_date
+    ]
+    if future_sources:
+        raise ValueError("Factor source-manifest dates cannot follow the model as-of date")
+    source_claims = " ".join(
+        f"{reference.source_label} {reference.source_version}"
+        for reference in evidence.source_manifest
+    ).casefold()
+    if any(term in source_claims for term in ("barra", "msci", "licensed", "official")):
+        raise ValueError("Factor source lineage must not imply licensed or official vendor output")
+
     seen_symbols: set[str] = set()
     holding_count = 0
     completion_count = 0
@@ -139,6 +163,28 @@ def validate_factor_evidence(
             if not value or len(value) > 200:
                 raise ValueError(
                     f"Factor profile {symbol} requires {field_name} of at most 200 characters"
+                )
+        for estimate in profile.factor_estimates:
+            if estimate.as_of_date is not None and estimate.as_of_date > evidence.as_of_date:
+                raise ValueError(
+                    f"Factor estimate {symbol}:{estimate.key} is dated after the model"
+                )
+            if (estimate.source_label, estimate.source_version) not in source_references:
+                raise ValueError(
+                    f"Factor estimate {symbol}:{estimate.key} is missing from the source manifest"
+                )
+            if evidence.origin == "compiled_provider" and estimate.tier == "provided_model":
+                raise ValueError(
+                    f"Generated factor estimate {symbol}:{estimate.key} requires an acquired "
+                    "or unavailable evidence tier"
+                )
+            normalized_formula = estimate.formula_version.casefold()
+            if re.fullmatch(r"[a-z][a-z0-9._-]{0,99}", estimate.formula_version) is None or any(
+                term in normalized_formula
+                for term in ("barra", "msci", "licensed", "official", "historical")
+            ):
+                raise ValueError(
+                    f"Factor estimate {symbol}:{estimate.key} has an invalid formula version"
                 )
         if profile.profile_kind == "holding":
             holding_count += 1
