@@ -11,6 +11,12 @@ V1 is local-first and intended for private beta use.
   pass, SQLite may atomically replace its normalized model lineage, security classifications,
   style-exposure vectors, and governed completion-sleeve profiles because they are required
   for later dashboard reads and scenarios. Rejected evidence never replaces a valid model.
+- A factor compilation sends only normalized symbol, display name, current brokerage security
+  type, and requested as-of date to the configured provider, plus non-financial protocol
+  metadata. It never sends quantity, weight, value, cost basis, account identity, returns,
+  transactions, filenames, private paths, or completion-sleeve allocation amounts. The
+  minimized request still discloses the set of held securities and therefore requires a
+  reviewed provider data-processing and retention boundary before release.
 - A completed import may store normalized account values, daily return points, and
   methodology, but not pasted Fidelity responses, activity descriptions, or account
   identifiers.
@@ -18,6 +24,11 @@ V1 is local-first and intended for private beta use.
 - Logs must not include pasted responses, uploaded rows, or statement contents.
 - Logs must not include factor-profile rows, per-security factor exposures, classifications,
   target weights, or modeled dollar transitions.
+- Factor-compilation logs are limited to compilation IDs, lifecycle states, stage names,
+  counts, sanitized issue codes, provider/formula identifiers, and timestamps. The local
+  status response may add one normalized symbol to an actionable per-holding issue, but it and
+  the logs do not include outbound holding payloads, names, raw response bodies, provider error
+  bodies, authorization headers, credentials, values, weights, or cost basis.
 - The local cash-flow preview may return a candidate date, signed amount, generic rule, and
   suggested direction to the same browser for explicit review. It never returns source
   descriptions or account identifiers, and neither the preview nor its resolution map is
@@ -33,12 +44,22 @@ V1 is local-first and intended for private beta use.
   `VITE_` prefix, enter browser code, appear in URLs, or be logged or returned.
 - Raw Tiingo responses are discarded after validation. SQLite may store normalized public
   benchmark dates and adjusted closes, but never the API key or upstream response bodies.
-- The current factor boundary is a local normalized CSV, not a licensed provider integration.
+- The advanced factor boundary is a local normalized CSV, not licensed provider evidence.
   User-controlled model lineage cannot label this proxy licensed, official, historical, MSCI,
-  or Barra output.
-  Any future provider credential must remain backend-only, and raw provider responses must be
-  discarded after validation unless a separately reviewed retention and license contract says
-  otherwise.
+  or Barra output. Automated compilation adds a configurable remote provider boundary but does
+  not itself establish a production source or license.
+- `PORTFOLIO_FACTOR_PROVIDER_URL` and `PORTFOLIO_FACTOR_PROVIDER_TOKEN` are backend-only
+  environment values. The provider URL must be HTTPS except for explicit loopback development
+  and cannot contain credentials, a fragment, or a query string. Redirects are disabled,
+  request time and response size are bounded, authorization uses a header rather than a query
+  string, and neither value may use a `VITE_` prefix, enter browser code, or be logged or
+  returned.
+- Raw factor-provider responses are discarded after typed validation. Only sanitized
+  compilation metadata and a completely validated normalized model may persist. A separately
+  reviewed retention and license contract is required before any raw-provider retention.
+- Tiingo EOD configuration does not establish fundamentals entitlement or derived-data
+  redistribution rights. Provider and market-data terms must be reviewed for the intended
+  deployment before public release.
 
 ## Deployment boundary
 

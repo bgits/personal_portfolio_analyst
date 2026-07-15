@@ -1,6 +1,6 @@
 # Style-factor exposure and rebalance guardrails
 
-Status: Implemented; awaiting governed production factor-source validation
+Status: Implemented; intake superseded by `factor-automation.md`; production source pending
 Started: 2026-07-14
 
 ## Outcome
@@ -11,6 +11,11 @@ and test a least-change rebalance against explicit factor, position, direct-sect
 direct-theme, diversified-core, completion-sleeve, turnover, and long-only
 guardrails. The dedicated Factors view owns evidence, exposure, classification,
 and methodology; Rebalance Lab owns the editable Factor guardrails scenario.
+
+The manual attachment designed here remains the advanced reviewed-evidence boundary. The
+primary acquisition workflow and generated-profile requirements are now owned by
+`factor-automation.md`; both routes converge on this plan's deterministic evidence,
+coverage, freshness, exposure, and scenario contracts.
 
 This capability reports weighted characteristics only. It does not attribute
 portfolio variance to factors or specific risk because the implemented evidence
@@ -26,6 +31,8 @@ forecasts.
 - Tax-lot-aware optimization or tax estimates based on holding period and lot selection
 - Fetching a factor provider during dashboard reads or accepting a proprietary workbook as
   an undocumented application contract
+- Owning provider transport, snapshot fingerprinting, canonical instrument resolution, or
+  compilation lifecycle; those service concerns belong to `factor-automation.md`
 
 ## Evidence and constraints
 
@@ -33,7 +40,8 @@ forecasts.
   optional `completion_sleeve` rows for scenario destinations. Required columns are
   `symbol`, `name`, `profile_kind`, `sector`, `theme`, `country`, `beta`, `size`, `momentum`,
   `residual_volatility`, `liquidity`, `value`, `growth`, `quality`, `leverage`, and
-  `dividend_yield`.
+  `dividend_yield`. An optional `instrument_kind` column accepts the canonical taxonomy used
+  by generated profiles; omitted manual values retain backward-compatible source-type routing.
 - Model lineage arrives as explicit form metadata: model ID, source label, exposure date,
   centering benchmark, and score convention. Model IDs use the exact version form
   `style_factor_proxy_vN`; source and score-convention text cannot describe the proxy as
@@ -127,6 +135,9 @@ forecasts.
 - 2026-07-14: Put the analytical profile in a dedicated Factors view and retain Risk for the
   separate `proxy_covariance_v1` model. Put action-oriented policy editing in the Rebalance
   Lab's Factor guardrails mode.
+- 2026-07-14: Retain this CSV contract as the advanced external-evidence path. Make automated,
+  snapshot-bound compilation primary under `factor-automation.md` without weakening this
+  plan's complete-coverage, freshness, atomic-replacement, or solver gates.
 
 ## Progress log
 
@@ -141,6 +152,9 @@ forecasts.
   evidence, lineage footer, and Factor guardrails mode with printable constraint checks.
 - 2026-07-14: Added synthetic analytics, API, and frontend regressions and updated the
   repository knowledge hierarchy.
+- 2026-07-14: Added canonical instrument-kind support for generated profiles and moved the
+  primary acquisition/status experience into the automated compilation plan. Advanced CSV
+  continues to feed this plan's existing typed boundary.
 
 ## Validation commands
 
@@ -154,8 +168,9 @@ make dev
 
 ## Remaining external inputs
 
-- A governed production source or reviewed adapter for security-level factor exposures and
-  completion-sleeve profiles
+- A governed production compiler with entitled point-in-time fundamentals, a versioned
+  normalization universe, fund evidence, completion-sleeve profiles, and approved
+  redistribution terms, as tracked by `factor-automation.md`
 - A factor covariance matrix and security-specific risk forecasts before factor-risk or
   specific-risk attribution is enabled
 - A separately governed factor-return source and an aligned sourced risk-free series

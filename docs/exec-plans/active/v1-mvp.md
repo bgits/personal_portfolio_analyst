@@ -14,6 +14,9 @@ Performance presents the supported analytics as a paired benchmark report rather
 strategy-only report with isolated relative metrics. A separately attached normalized
 style-factor profile enables weighted factor exposure, security drivers, capital
 classifications, and constrained factor guardrail scenarios without changing return evidence.
+Factor acquisition is generation-first: a durable user-triggered compilation can attach a
+governed complete profile to the requesting holdings snapshot, while normalized CSV remains
+an advanced reviewed-evidence path.
 
 ## Non-goals
 
@@ -53,6 +56,9 @@ classifications, and constrained factor guardrail scenarios without changing ret
 - [x] Add versioned normalized style-factor evidence, complete-coverage and freshness gates,
   weighted exposure analytics, a dedicated Factors view, and constrained factor guardrails
   under `factor-exposure-rebalance.md`.
+- [x] Add a snapshot-bound automated factor-compilation lifecycle, governed-provider seam,
+  canonical instrument kinds, atomic prior-model preservation, generation-first UI, and
+  advanced CSV fallback under `factor-automation.md`.
 
 ## Acceptance criteria
 
@@ -74,6 +80,9 @@ classifications, and constrained factor guardrail scenarios without changing ret
   factor returns, expected returns, or factor-risk shares.
 - Factor guardrail targets are long-only, normalized, satisfy all submitted caps, bands, core,
   and turnover constraints, and contain no plausible target when the solve fails.
+- Automated factor compilation is an explicit snapshot-bound mutation; dashboard reads remain
+  provider-free, incomplete or stale results never replace a valid model, and analysis-ready
+  is distinct from completion-sleeve-dependent rebalance-ready.
 - At least one current anonymized Fidelity positions export passes validation and
   any format differences are captured in fixtures and parser tests.
 
@@ -114,6 +123,14 @@ classifications, and constrained factor guardrail scenarios without changing ret
 - 2026-07-14: Model rebalance destinations as covered completion sleeves and minimize one-way
   turnover under user-visible factor, cap, diversified-core, sleeve, and turnover constraints.
   Return no target when the solve or post-solve validation fails.
+- 2026-07-14: Make generated factor analysis primary and move normalized CSV into an advanced
+  path. Persist a user-triggered lifecycle, minimize the provider payload, bind output to an
+  exact holdings fingerprint, require canonical instrument kinds, validate atomically, and
+  preserve the prior valid model on every failure.
+- 2026-07-14: Treat the existing Tiingo EOD configuration as insufficient for the complete
+  ten-factor model. Point-in-time fundamentals entitlement, a versioned external normalization
+  universe, fund coverage, completion sleeves, and redistribution review remain explicit
+  production release gates.
 
 ## Progress log
 
@@ -181,6 +198,11 @@ classifications, and constrained factor guardrail scenarios without changing ret
   The scenario solver covers direct-security, fund/sleeve, direct-sector, direct-theme,
   diversified-core, factor-band, turnover, long-only, and normalization constraints; it
   returns no target on failure and exposes fixed holdings and printable constraint checks.
+- 2026-07-14: Implemented the `factor-automation.md` vertical slice: a persisted compilation
+  lifecycle and status API, backend-only governed-provider adapter, holdings fingerprint,
+  canonical instrument routing, atomic attachment, readiness separation, generation-first
+  Factors workflow, and advanced evidence disclosure. The unconfigured and Tiingo-EOD-only
+  states block explicitly instead of manufacturing a partial ten-factor profile.
 
 ## Validation commands
 
@@ -195,11 +217,13 @@ make dev
 - A real or anonymized current Fidelity positions CSV for parser validation
 - One or more anonymized Fidelity monthly statement PDFs
 - The five referenced Joint WROS Excel workbooks and validation-report image
-- A governed production source for normalized security-level factor exposures and completion
-  sleeves; the current demo and committed fixtures remain synthetic
+- A governed production compiler with entitled point-in-time fundamentals, a versioned
+  external normalization universe, fund look-through or qualified returns-proxy coverage, and
+  completion sleeves; the current demo and committed fixtures remain synthetic
 - A sourced risk-free series and separately governed factor-return source; weighted exposure
   profiles do not satisfy either contract
 - Factor covariance and security-specific risk forecasts before factor-risk attribution
-- Market-data licensing review before any public hosting or redistribution
+- Tiingo and downstream factor-data licensing and redistribution review before any public
+  hosting or redistribution
 - A provider-calculated return for the identical account and period before any
   provider-verified label is used; Balance-chart growth is not a return comparator

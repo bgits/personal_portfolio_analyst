@@ -6,9 +6,11 @@ A user can either ask Codex to collect and validate Fidelity evidence or manuall
 a Fidelity BalanceHistory response and upload the other two reviewed evidence files, then reach a trustworthy, visually clear
 portfolio overview with cash-flow-reviewed daily returns. A legacy positions/monthly-history
 API remains available for snapshot-only integrations, but it is not the dashboard's primary
-manual setup path. A separately attached, versioned style-factor profile can enable weighted
-factor exposure and constrained rebalance guardrails without changing the portfolio's return
-evidence status.
+manual setup path. A user-triggered compilation can acquire a versioned style-factor profile
+for the portfolio already in the application; a normalized CSV remains an advanced reviewed-
+evidence path. Either path can enable weighted factor exposure, and governed completion
+sleeves can additionally enable constrained rebalance guardrails, without changing the
+portfolio's return evidence status.
 
 ## Supported V1 accounts and holdings
 
@@ -100,16 +102,74 @@ Provider refresh happens at application startup, after a successful reviewed imp
 through the explicit refresh harness/API. Dashboard reads use only the normalized cache and
 remain available when Tiingo is unavailable.
 
+### Automated style-factor compilation
+
+The Factors view leads with a Generate factor analysis action. The mutation creates a durable
+compilation for the current normalized holdings snapshot, and the interface follows its
+`queued`, `running`, `ready`, `blocked`, or `failed` state across `queued`,
+`provider_preflight`, `provider_request`, `validation`, `persistence`, and `complete` stages.
+Dashboard reads expose only persisted status and never start provider work. A compilation is
+bound to a deterministic holdings fingerprint so a result cannot be attached after the
+portfolio changes.
+
+The no-body `POST /api/portfolios/{portfolio_id}/factor-compilations` returns HTTP 202 with
+the persisted record. The portfolio-scoped latest-status boundary returns that record or
+`null`, and the compilation-ID boundary supports polling. Only ready results reach the
+`complete` stage; blocked and failed results retain the stage that could not finish. Active
+records carry expiring leases. Startup, status reads, and new compilation requests close only expired work as
+retryable `worker_lease_expired` failures, and conditional transitions prevent a late worker from
+resurrecting a terminal record or attaching its evidence.
+
+Only one factor-model replacement path may be active for a portfolio. A normalized CSV attach
+returns HTTP 409 while an automated compilation is queued or running. After a ready run, a later
+manual attachment is allowed, but the completed run projects `current_model: false` and is
+shown as superseded rather than implying that its model is still attached. Formula lineage is
+shown only after validated provider output; preflight blockers explicitly say it was not
+acquired.
+
+The backend may call one governed factor-provider endpoint configured through backend-only
+`PORTFOLIO_FACTOR_PROVIDER_URL` and `PORTFOLIO_FACTOR_PROVIDER_TOKEN` values. The URL requires
+HTTPS except for loopback development and cannot contain credentials, a fragment, or a query
+string. A token is required outside loopback. Its outbound payload
+contains only normalized symbol, display name, current brokerage security type, and requested
+as-of date, plus non-financial protocol metadata. It never sends quantities, weights, values,
+cost basis, account identity, returns, transactions, filenames, or private paths. Provider
+credentials remain backend-only. Redirects are disabled, transport and response-size limits
+are enforced, a separate end-to-end deadline stops slow-drip responses, and raw responses are
+discarded after typed validation.
+
+Generated profiles enter the same complete factor-evidence contract as an advanced CSV and
+add a canonical instrument kind for constraint routing. The service validates the full model
+and recomputes the holdings fingerprint before one atomic replacement. Timeouts, provider
+errors, malformed payloads, missing holdings, stale evidence, invalid classifications, or a
+changed snapshot leave the previous valid model unchanged.
+
+The current Tiingo adapter is an EOD benchmark source, not a complete factor compiler. An
+environment with only `TIINGO_API_KEY` is therefore visibly blocked: price history alone does
+not provide complete point-in-time fundamentals for all ten characteristics, a versioned
+external normalization universe, governed fund look-through or an explicitly qualified
+returns-based proxy, completion-sleeve profiles, or redistribution approval. No partial
+scores are persisted or shown.
+
+Compilation reports analysis readiness and rebalance readiness separately. Complete fresh
+profiles for every positive-value current holding can enable weighted analysis; a factor
+guardrail transition also requires at least one governed completion sleeve. Neither state
+implies factor covariance, specific risk, factor returns, or factor-risk attribution.
+
 ### Versioned style-factor profile
 
-The Factors view accepts one normalized CSV prepared by Codex, an analyst, or a governed
-provider. Each current-security row uses `profile_kind=holding`; optional scenario destinations
-use `profile_kind=completion_sleeve`. Required columns are:
+As an advanced evidence path, the Factors view accepts one normalized CSV prepared by Codex,
+an analyst, or a governed provider. Each current-security row uses
+`profile_kind=holding`; optional scenario destinations use
+`profile_kind=completion_sleeve`. Required columns are:
 
 `symbol, name, profile_kind, sector, theme, country, beta, size, momentum,`
 `residual_volatility, liquidity, value, growth, quality, leverage, dividend_yield`
 
-The evidence state links a visibly synthetic CSV template with the exact import schema.
+An optional `instrument_kind` column may supply `equity`, `fund`, `cash`, `fixed_income`,
+`derivative`, or `unknown`; generated provider profiles require a non-unknown canonical kind
+for every current holding. The advanced disclosure links a visibly synthetic CSV template
+with the exact import schema.
 
 The attachment also requires a model ID, source label, exposure date, centering benchmark,
 and score convention. Model IDs use `style_factor_proxy_vN`; source and score-convention text
@@ -164,8 +224,9 @@ gates.
 |---|---|
 | Allocation and concentration | Valid positions and positive total value |
 | Proxy risk and transitions | Supported positive-value holdings |
-| Weighted style-factor exposure | Versioned factor profiles covering 100% of positive value and dated within 31 calendar days of the holdings snapshot |
-| Factor guardrail transition | Available weighted factor exposure, at least one covered completion sleeve, valid policy constraints, and a post-validated feasible solve |
+| Automated factor compilation | Explicit user mutation, an exact holdings fingerprint, a configured governed provider, complete canonical profiles, and atomic validation |
+| Weighted style-factor exposure | Versioned generated or advanced profiles covering 100% of positive value and dated within 31 calendar days of the holdings snapshot |
+| Factor guardrail transition | Analysis-ready weighted factor exposure, at least one governed completion sleeve, valid policy constraints, and a post-validated feasible solve |
 | Factor-risk attribution | Not implemented; requires factor covariance and security-specific risk forecasts |
 | Performance estimate | Valid contiguous monthly history |
 | Daily return history | Valid daily values, completed flow review, and no blocking issues |
@@ -207,9 +268,14 @@ gates.
 - Paired calendar rows contain only the shared report interval, mark partial years, and
   never fill a benchmark value from a future provider observation.
 - Risk targets are long-only and sum to one within numerical tolerance.
+- Automated compilation is durable, user-triggered, and snapshot-bound; provider, entitlement,
+  payload, coverage, and fingerprint failures preserve the prior valid model and emit no
+  partial scores. Dashboard reads never call the provider.
 - Weighted factor scores appear only with fresh, complete positive-value coverage and remain
   labeled as unlicensed style-factor proxy exposures rather than historical returns, expected
   returns, official z-scores, or factor-risk shares.
+- The Factors interface distinguishes analysis-ready from rebalance-ready and keeps the
+  normalized CSV available as a secondary advanced path.
 - Factor guardrail targets are long-only, sum to one, satisfy every submitted cap, core
   minimum, turnover limit, and factor band, and disappear entirely when the solver fails.
 - Performance never appears when history validation fails.

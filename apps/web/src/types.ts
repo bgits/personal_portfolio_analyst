@@ -166,6 +166,51 @@ export interface FactorAnalysis {
   default_policy: FactorPolicy;
 }
 
+export type FactorCompilationStatus = "queued" | "running" | "ready" | "blocked" | "failed";
+
+export type FactorCompilationStage =
+  | "queued"
+  | "provider_preflight"
+  | "provider_request"
+  | "validation"
+  | "persistence"
+  | "complete";
+
+export interface FactorCompilationProgress {
+  total_holdings: number;
+  completed_holdings: number;
+  covered_holdings: number;
+  coverage: number;
+}
+
+export interface FactorCompilationIssue {
+  code: string;
+  message: string;
+  stage: FactorCompilationStage;
+  retryable: boolean;
+  symbol: string | null;
+}
+
+export interface FactorCompilation {
+  id: string;
+  portfolio_id: string;
+  status: FactorCompilationStatus;
+  stage: FactorCompilationStage;
+  provider: string;
+  model_id: string;
+  formula_version: string;
+  snapshot_fingerprint: string;
+  requested_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  progress: FactorCompilationProgress;
+  issues: FactorCompilationIssue[];
+  analysis_ready: boolean;
+  rebalance_ready: boolean;
+  previous_model_preserved: boolean;
+  current_model: boolean;
+}
+
 export interface FactorWeightTarget {
   symbol: string;
   name: string;
@@ -441,6 +486,7 @@ export interface DashboardData {
   allocation: AllocationSlice[];
   optimizations: OptimizationResult[];
   factor_analysis: FactorAnalysis;
+  factor_compilation: FactorCompilation | null;
   performance: {
     available: boolean;
     methodology: string;
