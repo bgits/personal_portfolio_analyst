@@ -5,6 +5,7 @@ import type {
   FactorCompilation,
   FactorPolicy,
   FactorTransitionResult,
+  PassiveReplicaCompilation,
   PortfolioRecord,
 } from "./types";
 
@@ -78,6 +79,27 @@ export async function fetchFactorCompilation(
 ): Promise<FactorCompilation> {
   return json(
     await fetch(`${API_BASE}/api/factor-compilations/${compilationId}`, { signal }),
+  );
+}
+
+export async function startPassiveReplicaCompilation(
+  portfolioId: string,
+  signal?: AbortSignal,
+): Promise<PassiveReplicaCompilation> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/passive-replica-compilations`, {
+      method: "POST",
+      signal,
+    }),
+  );
+}
+
+export async function fetchPassiveReplicaCompilation(
+  compilationId: string,
+  signal?: AbortSignal,
+): Promise<PassiveReplicaCompilation> {
+  return json(
+    await fetch(`${API_BASE}/api/passive-replica-compilations/${compilationId}`, { signal }),
   );
 }
 

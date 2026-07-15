@@ -31,9 +31,14 @@ flowchart LR
     FACTORINGEST --> QUALITY
     TIINGO["Tiingo EOD API"] --> PROVIDER["Server-side benchmark adapter"]
     PROVIDER --> MARKET["Normalized benchmark cache"]
+    USER --> REPLICAJOB["Durable passive-replica run"]
+    REPLICAJOB --> MARKET
+    FRENCH --> REPLICAJOB
+    REPLICAJOB --> REPLICASTATE["Frozen weights, holdout diagnostics, and status"]
     INGEST --> QUALITY["Validation and capability gates"]
     QUALITY --> SQLITE["SQLite normalized state"]
     FACTORSTATUS --> SQLITE
+    REPLICASTATE --> SQLITE
     SQLITE --> ANALYTICS["Deterministic analytics"]
     MARKET --> ANALYTICS
     ANALYTICS --> API["FastAPI dashboard projection"]
@@ -68,6 +73,12 @@ The structural rule is checked by `scripts/check_architecture.py`.
 - The V1 benchmark cache stores only normalized Tiingo symbol, provider, price date,
   adjusted close, and fetch timestamp fields in SQLite. Raw provider responses and API
   credentials are never persisted there.
+- The normalized adjusted-close cache is shared by the configured benchmark and the governed
+  passive-replica catalog. Replica acquisition is sequential and cache-first; its durable run
+  record stores only provider/catalog lineage, a daily-series fingerprint, lifecycle state,
+  and a sanitized issue. A ready result atomically stores selected proxy weights, historical
+  factor loadings, train/holdout dates, holdout diagnostics, and cumulative comparison paths.
+  A failed refresh never deletes the prior ready result.
 - A factor attachment is parsed and portfolio-validated before storage. Only evidence that
   passes lineage, long-only, complete-coverage, freshness, and sleeve-governance gates
   atomically replaces the normalized model ID, source, date, benchmark, score convention,
@@ -113,6 +124,9 @@ Every dashboard metric belongs to a capability tier:
   Modified Dietz estimates on date-only external-flow intervals
 - Benchmark-relative analysis: a configured adjusted-close ETF proxy aligned without
   look-ahead to the complete daily portfolio calendar
+- Historical factor-loading replica: a frozen, long-only mix of at most five governed ETF
+  proxies fitted on an earlier public-factor interval and evaluated on a later holdout; this
+  is separate from current-snapshot style scores and the configured broad benchmark
 - Verified performance: reserved for provider-calculated returns or sufficient
   valuation and external-flow evidence
 
@@ -138,6 +152,12 @@ Active compilation rows use expiring leases and conditional legal transitions. T
 multiple local API processes to share SQLite without treating another process's live work as
 abandoned, and prevents a late provider response from reviving a terminal job.
 
+Passive-replica generation follows the same explicit-mutation rule with its own lifecycle and
+daily-series fingerprint. Service adapters acquire cache-normalized adjusted closes and typed
+public-factor observations. Deterministic analytics performs common-interval alignment,
+regression, subset selection, constrained optimization, and holdout validation without
+importing HTTP, FastAPI, or SQLite. Dashboard GET requests remain cache-only.
+
 ## Runtime
 
 - Development: Vite on port 5173 proxies API requests to FastAPI on port 8000.
@@ -150,6 +170,10 @@ abandoned, and prevents a late provider response from reviving a terminal job.
 - Latest compilation state: `GET /api/portfolios/{portfolio_id}/factor-compilations/latest`
 - Compilation detail: `GET /api/factor-compilations/{compilation_id}`
 - Factor guardrail scenario: `POST /api/portfolios/{portfolio_id}/factor-rebalance`
+- Governed replica catalog: `GET /api/passive-replica-catalog`
+- Passive-replica generation: `POST /api/portfolios/{portfolio_id}/passive-replica-compilations`
+- Latest passive-replica state: `GET /api/portfolios/{portfolio_id}/passive-replica-compilations/latest`
+- Passive-replica detail: `GET /api/passive-replica-compilations/{compilation_id}`
 - Governed provider configuration: backend-only `PORTFOLIO_FACTOR_PROVIDER_URL` and
   `PORTFOLIO_FACTOR_PROVIDER_TOKEN`; HTTPS is required except for loopback development.
 - Public-source factor configuration: backend-only `TIINGO_API_KEY`; the French factor-return

@@ -3,18 +3,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fetchDashboard,
   fetchFactorCompilation,
+  fetchPassiveReplicaCompilation,
   importFactorModel,
   startFactorCompilation,
+  startPassiveReplicaCompilation,
 } from "../api";
 import { dashboardFixture } from "../test/dashboardFixture";
-import type { FactorCompilation } from "../types";
+import type { FactorCompilation, PassiveReplicaCompilation } from "../types";
 import { FactorPage } from "./FactorPage";
 
 vi.mock("../api", () => ({
   fetchDashboard: vi.fn(),
   fetchFactorCompilation: vi.fn(),
+  fetchPassiveReplicaCompilation: vi.fn(),
   importFactorModel: vi.fn(),
   startFactorCompilation: vi.fn(),
+  startPassiveReplicaCompilation: vi.fn(),
 }));
 
 function blockedCompilation(overrides: Partial<FactorCompilation> = {}): FactorCompilation {
@@ -60,13 +64,48 @@ function blockedCompilation(overrides: Partial<FactorCompilation> = {}): FactorC
 beforeEach(() => {
   vi.mocked(fetchDashboard).mockReset();
   vi.mocked(fetchFactorCompilation).mockReset();
+  vi.mocked(fetchPassiveReplicaCompilation).mockReset();
   vi.mocked(importFactorModel).mockReset();
   vi.mocked(startFactorCompilation).mockReset();
+  vi.mocked(startPassiveReplicaCompilation).mockReset();
 });
 
 afterEach(cleanup);
 
 describe("FactorPage", () => {
+  it("explains and explicitly starts the historical passive-replica workflow", async () => {
+    const data = dashboardFixture();
+    const completed: PassiveReplicaCompilation = {
+      id: "replica-1",
+      portfolio_id: data.portfolio.id,
+      status: "ready",
+      stage: "complete",
+      provider: "tiingo_french_public",
+      catalog_version: "us_equity_index_proxies_v1",
+      input_fingerprint: "daily-fingerprint",
+      requested_at: "2026-07-15T14:00:00Z",
+      started_at: "2026-07-15T14:00:01Z",
+      completed_at: "2026-07-15T14:00:02Z",
+      issue: null,
+      prior_result_preserved: false,
+      current_result: true,
+    };
+    const refreshed = dashboardFixture();
+    refreshed.passive_replica_compilation = completed;
+    vi.mocked(startPassiveReplicaCompilation).mockResolvedValue(completed);
+    vi.mocked(fetchDashboard).mockResolvedValue(refreshed);
+    const onData = vi.fn();
+
+    render(<FactorPage data={data} onData={onData} />);
+
+    expect(screen.getByRole("heading", { name: /Approximate the portfolio with standard index proxies/i })).toBeInTheDocument();
+    expect(screen.getByText(/Current Factors scores describe today/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Build passive replica" }));
+
+    await waitFor(() => expect(startPassiveReplicaCompilation).toHaveBeenCalledWith("portfolio-1", expect.any(AbortSignal)));
+    await waitFor(() => expect(onData).toHaveBeenCalledWith(refreshed));
+  });
+
   it("labels the proxy and lets keyboard-accessible rows change the driver rail", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 

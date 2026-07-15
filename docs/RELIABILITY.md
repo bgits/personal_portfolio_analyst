@@ -30,6 +30,11 @@
 - The paired benchmark report is atomic. Its metric rail, calendar table, and comparative
   charts all use the validated aligned return pair and shared report interval; provider-cache
   availability alone cannot enable any comparison surface.
+- Passive-replica generation requires an available reviewed daily series and at least 252
+  common finite portfolio, candidate, and public-factor intervals. The earliest 75% is the
+  training interval; the later 25% is a holdout of at least 63 observations. Exact common
+  dates, full-rank regressions, factor-source freshness, and finite positive adjusted closes
+  are mandatory. No holdout observation may influence subset selection or weights.
 - A factor-profile CSV requires unique symbols, `holding` or `completion_sleeve` profile
   kinds, complete text classifications, and finite style exposures between -5 and +5. Its
   model ID must use `style_factor_proxy_vN`; source and score-convention metadata cannot call
@@ -137,6 +142,10 @@
   outputs dependent on target-return, exposure, or trade evidence remain unavailable until
   their typed contracts exist.
 - Maximum-Sharpe and expected-return optimization are outside V1.
+- `historical_factor_replica_v1` is a historical loading and holdout comparison, not a custom
+  index, current-snapshot factor-score match, Barra output, factor-risk attribution, alpha,
+  expected return, or product recommendation. CMA is labeled Investment and is never relabeled
+  Growth.
 
 ## Solver behavior
 
@@ -144,6 +153,11 @@
 - Targets must be long-only, sum to one, and respect destination caps.
 - Transition portfolios report one-way turnover.
 - Failed solvers do not silently fall back to plausible-looking weights.
+- Passive-replica subset selection is deterministic over a versioned eight-proxy catalog.
+  It enumerates subsets up to five instruments, enforces long-only weights that sum to one and
+  a 5% minimum for every selected proxy, freezes the chosen training weights, and calculates
+  tracking error, correlation, R-squared, residual return, and cumulative paths only afterward.
+  A solver or post-solve failure emits no new replica.
 - The factor solver minimizes one-way turnover over covered current holdings and selected
   reviewed completion profiles. It applies direct-security and fund/sleeve caps, an approved-
   destination minimum, enabled factor bands, and a one-way turnover budget. Sector and theme
@@ -197,3 +211,9 @@
 - Tiingo refresh runs at startup, after reviewed imports, or through an explicit mutation.
   Dashboard GET requests never call the provider. Provider, credential, quota, payload, and
   coverage failures leave the benchmark unavailable without blocking the dashboard.
+- Passive-replica price acquisition is sequential and cache-first. A fresh complete symbol
+  range produces zero upstream calls; stale complete ranges refresh only the correction tail,
+  and incomplete ranges fetch the required span. Replica runs carry leases and conditional
+  stage transitions. Completion atomically replaces the stored result; failures persist a
+  sanitized issue and preserve any prior ready replica. Dashboard GET requests never start or
+  resume replica work.

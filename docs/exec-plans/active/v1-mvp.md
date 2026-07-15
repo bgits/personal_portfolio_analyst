@@ -62,6 +62,9 @@ an advanced reviewed-evidence path.
 - [x] Add tiered Tiingo characteristics, eligible public return-loading fallbacks, explicit
   unavailable weight, covered-only score semantics, and complete-evidence rebalance gates
   under `tiered-factor-evidence.md`.
+- [x] Add an explicit historical factor-loading passive replica with a governed ETF-proxy
+  catalog, shared cache-first adjusted-close acquisition, deterministic train/holdout solve,
+  durable lifecycle, and Performance comparison under `passive-factor-replica.md`.
 
 ## Acceptance criteria
 
@@ -87,6 +90,9 @@ an advanced reviewed-evidence path.
 - Automated factor compilation is an explicit snapshot-bound mutation; dashboard reads remain
   provider-free, incomplete or stale results never replace a valid model, and analysis-ready
   is distinct from completion-sleeve-dependent rebalance-ready.
+- Passive-replica generation is an explicit daily-series-bound mutation. Selected weights are
+  long-only, simple, trained before the holdout interval, and presented as research proxies;
+  dashboard reads are provider-free and failed refreshes preserve the prior valid result.
 - At least one current anonymized Fidelity positions export passes validation and
   any format differences are captured in fixtures and parser tests.
 

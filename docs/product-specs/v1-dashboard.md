@@ -12,6 +12,12 @@ evidence path. Either path can enable weighted factor exposure, and governed com
 sleeves can additionally enable constrained rebalance guardrails, without changing the
 portfolio's return evidence status.
 
+When a reviewed daily return series has sufficient history, the user can also build a
+historical factor-loading passive replica from a small governed catalog of standard U.S.
+equity ETF proxies. This is a held-out research comparison for the active-versus-passive
+decision, not a custom index, current-holdings reconstruction, product recommendation, or
+trade workflow.
+
 ## Supported V1 accounts and holdings
 
 - Personal brokerage, IRA, Roth IRA, and HSA exports
@@ -166,6 +172,35 @@ approved by the user. Eligible destinations are current supported fund or cash h
 reviewed completion profiles. Strict `rebalance_ready` retains the full-ten-factor and reviewed-
 sleeve meaning. Neither readiness state implies factor covariance, specific risk, factor
 returns, or factor-risk attribution.
+
+### Historical factor-loading passive replica
+
+Factors contains an explicit `Build passive replica` action. It creates a separate durable
+run bound to the exact reviewed daily-return series and catalog version. The action does not
+use the current portfolio-relative factor z-scores as ETF targets. Instead, the analytics
+layer compounds portfolio and proxy returns to identical public-factor observation dates,
+estimates Market, Size, Value, Profitability, Investment, and Momentum loadings over an early
+training interval, selects a long-only mix of at most five governed proxies, freezes the
+weights, and evaluates only the later holdout interval.
+
+Catalog `us_equity_index_proxies_v1` contains SPY, IWM, IVE, IVW, QUAL, MTUM, USMV, and VYM.
+Catalog identity, sponsor, exposure-purpose text, and official product URL are versioned code;
+the application does not store or imply live fee, yield, rating, liquidity, or suitability
+claims. Candidate prices reuse the normalized adjusted-close cache. A fresh complete range
+causes no Tiingo request, and symbols refresh sequentially when stale or incomplete.
+
+At least 252 common public-factor intervals are required. The earliest 75% form training and
+the latest 25% form a holdout of at least 63 observations. Selected weights are long-only,
+sum to one, have a 5% minimum positive weight, and are capped at five instruments. Performance
+shows proxy weights, factor-loading differences, holdout tracking error, correlation,
+R-squared, geometric residual return, and cumulative portfolio/replica/SPY paths. Residual
+return is not alpha or an expected-return estimate. Failed acquisition, alignment, or solving
+preserves the prior validated replica and exposes the sanitized problem state.
+
+The no-body `POST /api/portfolios/{portfolio_id}/passive-replica-compilations` is the only
+generation trigger. Portfolio-scoped latest status and compilation-ID polling endpoints are
+read-only. Dashboard reads use stored results and never contact Tiingo or the public-factor
+source.
 
 ### Versioned style-factor profile
 

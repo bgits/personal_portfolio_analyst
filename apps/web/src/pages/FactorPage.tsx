@@ -26,6 +26,7 @@ import {
   startFactorCompilation,
 } from "../api";
 import { HelpTooltip } from "../components/HelpTooltip";
+import { PassiveReplicaBuilder } from "../components/factors/PassiveReplicaBuilder";
 import { percent, shortDate, shortDateTime } from "../lib/format";
 import type {
   DashboardData,
@@ -830,6 +831,8 @@ export function FactorPage({ data, onData }: FactorPageProps) {
           </details>
         </>
       )}
+
+      <PassiveReplicaBuilder data={data} onData={onData} />
 
       {hasFactorResults && (
         <>

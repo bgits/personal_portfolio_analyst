@@ -10,6 +10,7 @@ from portfolio_analyst.analysis.optimization import (
     portfolio_volatility,
     transition_path,
 )
+from portfolio_analyst.analysis.passive_replica import unavailable_passive_replica
 from portfolio_analyst.analysis.performance import calculate_performance
 from portfolio_analyst.analysis.risk import build_proxy_risk_model
 from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
@@ -25,6 +26,7 @@ from portfolio_analyst.types import (
     Holding,
     HoldingMetric,
     OptimizationResult,
+    PassiveReplicaAnalysis,
     PortfolioRecord,
     RiskSummary,
     ValidationIssue,
@@ -74,6 +76,7 @@ def build_dashboard(
     daily_returns: DailyReturnSeries | None = None,
     benchmark: BenchmarkSeries | None = None,
     factor_model: FactorModelEvidence | None = None,
+    passive_replica: PassiveReplicaAnalysis | None = None,
 ) -> DashboardData:
     positive = [item for item in holdings if item.market_value > 0]
     total_value = sum(item.market_value for item in positive)
@@ -168,6 +171,14 @@ def build_dashboard(
         detail="No aligned daily total-return benchmark is attached.",
     )
     tear_sheet = calculate_strategy_tear_sheet(daily_returns, benchmark)
+    passive_replica = passive_replica or unavailable_passive_replica(
+        (
+            "Build a historical factor-loading replica from the reviewed daily return series."
+            if daily_returns.available
+            else "A complete cash-flow-reviewed daily return series is required."
+        ),
+        gate="not_generated" if daily_returns.available else "missing_daily_returns",
+    )
     factor_analysis = analyze_factor_model(portfolio.snapshot_date, holdings, factor_model)
     if factor_analysis.available:
         factor_status = f"{factor_analysis.coverage:.0%} covered"
@@ -267,6 +278,7 @@ def build_dashboard(
         performance=performance,
         daily_returns=daily_returns,
         benchmark=benchmark,
+        passive_replica=passive_replica,
         tear_sheet=tear_sheet,
         capabilities=capabilities,
         validation_issues=issues,

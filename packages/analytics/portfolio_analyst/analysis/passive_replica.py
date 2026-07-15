@@ -1,0 +1,561 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from itertools import combinations
+from math import prod, sqrt
+
+import numpy as np
+from scipy.optimize import minimize
+
+from portfolio_analyst.analysis.factor_public_sources import PublicFactorObservation
+from portfolio_analyst.types import (
+    BenchmarkPricePoint,
+    DailyReturnSeries,
+    PassiveReplicaAnalysis,
+    PassiveReplicaCatalogItem,
+    PassiveReplicaDiagnostics,
+    PassiveReplicaFactorLoading,
+    PassiveReplicaGate,
+    PassiveReplicaPoint,
+    PassiveReplicaWeight,
+    ReplicaFactorKey,
+)
+
+PASSIVE_REPLICA_MODEL_ID = "historical_factor_replica_v1"
+PASSIVE_REPLICA_FORMULA_VERSION = "ff6_holdout_subset_v1"
+MINIMUM_COMMON_INTERVALS = 252
+MINIMUM_HOLDOUT_INTERVALS = 63
+TRAINING_SHARE = 0.75
+MAXIMUM_PROXY_COUNT = 5
+MINIMUM_SELECTED_WEIGHT = 0.05
+MAX_FACTOR_STALENESS_DAYS = 62
+TRACKING_ERROR_OBJECTIVE_WEIGHT = 0.05
+ADDITIONAL_PROXY_PENALTY = 0.002
+
+FACTOR_KEYS: tuple[ReplicaFactorKey, ...] = (
+    "market",
+    "size",
+    "value",
+    "profitability",
+    "investment",
+    "momentum",
+)
+FACTOR_LABELS: dict[ReplicaFactorKey, str] = {
+    "market": "Market",
+    "size": "Size",
+    "value": "Value",
+    "profitability": "Profitability",
+    "investment": "Investment",
+    "momentum": "Momentum",
+}
+
+
+class PassiveReplicaError(ValueError):
+    def __init__(
+        self,
+        code: str,
+        detail: str,
+        *,
+        gate: PassiveReplicaGate,
+        retryable: bool = False,
+    ) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+        self.gate = gate
+        self.retryable = retryable
+
+
+@dataclass(frozen=True)
+class _AlignedInterval:
+    start_date: date
+    end_date: date
+    portfolio_return: float
+    candidate_returns: np.ndarray
+    factors: PublicFactorObservation
+
+
+@dataclass(frozen=True)
+class _SubsetSolution:
+    objective: float
+    indices: tuple[int, ...]
+    weights: np.ndarray
+
+
+def unavailable_passive_replica(
+    detail: str = "Build a passive replica after reviewed daily return evidence is available.",
+    *,
+    gate: PassiveReplicaGate = "not_generated",
+) -> PassiveReplicaAnalysis:
+    return PassiveReplicaAnalysis(
+        available=False,
+        gate=gate,
+        methodology="Unavailable",
+        detail=detail,
+    )
+
+
+def _price_map(points: list[BenchmarkPricePoint], symbol: str) -> dict[date, float]:
+    ordered = sorted(points, key=lambda point: point.price_date)
+    dates = [point.price_date for point in ordered]
+    if len(dates) != len(set(dates)):
+        raise PassiveReplicaError(
+            "candidate_price_dates_duplicated",
+            f"Cached adjusted-close dates are duplicated for {symbol}.",
+            gate="source_unavailable",
+        )
+    if not ordered:
+        raise PassiveReplicaError(
+            "candidate_price_history_missing",
+            f"No normalized adjusted-close history is available for {symbol}.",
+            gate="source_unavailable",
+            retryable=True,
+        )
+    return {point.price_date: point.adjusted_close for point in ordered}
+
+
+def _compound_portfolio_interval(
+    returns_by_date: dict[date, float],
+    start_date: date,
+    end_date: date,
+) -> float | None:
+    values = [
+        value
+        for observation_date, value in returns_by_date.items()
+        if start_date < observation_date <= end_date
+    ]
+    if not values:
+        return None
+    result = prod(1.0 + value for value in values) - 1.0
+    return float(result) if np.isfinite(result) and result > -1.0 else None
+
+
+def _aligned_intervals(
+    series: DailyReturnSeries,
+    candidate_prices: dict[str, list[BenchmarkPricePoint]],
+    factor_points: list[PublicFactorObservation],
+    candidates: list[PassiveReplicaCatalogItem],
+) -> list[_AlignedInterval]:
+    if not series.available or not series.start_date or not series.end_date:
+        raise PassiveReplicaError(
+            "daily_returns_unavailable",
+            "A complete cash-flow-reviewed daily return series is required.",
+            gate="missing_daily_returns",
+        )
+    returns_by_date = {
+        point.valuation_date: point.daily_return
+        for point in series.points
+        if point.daily_return is not None
+    }
+    valuation_dates = {point.valuation_date for point in series.points}
+    if len(valuation_dates) != len(series.points):
+        raise PassiveReplicaError(
+            "daily_return_dates_duplicated",
+            "The reviewed daily return series contains duplicated valuation dates.",
+            gate="missing_daily_returns",
+        )
+
+    price_by_symbol = {
+        candidate.symbol: _price_map(candidate_prices.get(candidate.symbol, []), candidate.symbol)
+        for candidate in candidates
+    }
+    factors = sorted(
+        (
+            point
+            for point in factor_points
+            if series.start_date <= point.observation_date <= series.end_date
+        ),
+        key=lambda point: point.observation_date,
+    )
+    factor_dates = [point.observation_date for point in factors]
+    if len(factor_dates) != len(set(factor_dates)):
+        raise PassiveReplicaError(
+            "factor_dates_duplicated",
+            "The public factor-return series contains duplicated observation dates.",
+            gate="source_unavailable",
+        )
+    if (
+        not factors
+        or (series.end_date - factors[-1].observation_date).days > MAX_FACTOR_STALENESS_DAYS
+    ):
+        raise PassiveReplicaError(
+            "factor_history_stale",
+            "The public factor-return series is not fresh enough for the reviewed return period.",
+            gate="source_unavailable",
+            retryable=True,
+        )
+
+    factor_by_date = {point.observation_date: point for point in factors}
+    common_dates = {
+        observation_date
+        for observation_date in factor_dates
+        if observation_date in valuation_dates
+        and all(observation_date in price_by_symbol[item.symbol] for item in candidates)
+    }
+    intervals: list[_AlignedInterval] = []
+    for previous_date, current_date in zip(factor_dates, factor_dates[1:], strict=False):
+        if previous_date not in common_dates or current_date not in common_dates:
+            continue
+        portfolio_return = _compound_portfolio_interval(
+            returns_by_date,
+            previous_date,
+            current_date,
+        )
+        if portfolio_return is None:
+            continue
+        candidate_returns = np.asarray(
+            [
+                price_by_symbol[item.symbol][current_date]
+                / price_by_symbol[item.symbol][previous_date]
+                - 1.0
+                for item in candidates
+            ],
+            dtype=float,
+        )
+        if (
+            not np.all(np.isfinite(candidate_returns))
+            or np.any(candidate_returns <= -1.0)
+            or not np.isfinite(portfolio_return)
+        ):
+            continue
+        intervals.append(
+            _AlignedInterval(
+                start_date=previous_date,
+                end_date=current_date,
+                portfolio_return=portfolio_return,
+                candidate_returns=candidate_returns,
+                factors=factor_by_date[current_date],
+            )
+        )
+    return intervals
+
+
+def _factor_design(intervals: list[_AlignedInterval]) -> tuple[np.ndarray, np.ndarray]:
+    design = np.asarray(
+        [
+            [
+                interval.factors.market_excess,
+                interval.factors.size,
+                interval.factors.value,
+                interval.factors.profitability,
+                interval.factors.investment,
+                interval.factors.momentum,
+            ]
+            for interval in intervals
+        ],
+        dtype=float,
+    )
+    risk_free = np.asarray([interval.factors.risk_free for interval in intervals], dtype=float)
+    return np.column_stack((np.ones(len(intervals)), design)), risk_free
+
+
+def _loadings(
+    returns: np.ndarray,
+    design: np.ndarray,
+    risk_free: np.ndarray,
+) -> np.ndarray:
+    if design.shape[0] != len(returns) or len(risk_free) != len(returns):
+        raise PassiveReplicaError(
+            "factor_alignment_invalid",
+            "The aligned return and factor arrays have inconsistent lengths.",
+            gate="source_unavailable",
+        )
+    if np.linalg.matrix_rank(design) != design.shape[1]:
+        raise PassiveReplicaError(
+            "factor_design_singular",
+            "The common training factor design is singular and cannot support a stable fit.",
+            gate="insufficient_history",
+        )
+    coefficients, _, _, _ = np.linalg.lstsq(design, returns - risk_free, rcond=None)
+    output = np.asarray(coefficients[1:], dtype=float)
+    if output.shape != (len(FACTOR_KEYS),) or not np.all(np.isfinite(output)):
+        raise PassiveReplicaError(
+            "factor_fit_invalid",
+            "The historical factor-loading fit produced invalid coefficients.",
+            gate="solver_failed",
+        )
+    return output
+
+
+def _solve_replica(
+    portfolio_loadings: np.ndarray,
+    candidate_loadings: np.ndarray,
+    portfolio_returns: np.ndarray,
+    candidate_returns: np.ndarray,
+) -> np.ndarray:
+    candidate_count = candidate_loadings.shape[1]
+    portfolio_variance = max(float(np.var(portfolio_returns)), 1e-10)
+    best: _SubsetSolution | None = None
+
+    for subset_size in range(1, min(MAXIMUM_PROXY_COUNT, candidate_count) + 1):
+        for indices in combinations(range(candidate_count), subset_size):
+            subset_loadings = candidate_loadings[:, indices]
+            subset_returns = candidate_returns[:, indices]
+
+            def objective(
+                weights: np.ndarray,
+                subset_loadings: np.ndarray = subset_loadings,
+                subset_returns: np.ndarray = subset_returns,
+                subset_size: int = subset_size,
+            ) -> float:
+                factor_loss = float(
+                    np.mean(np.square(subset_loadings @ weights - portfolio_loadings))
+                )
+                tracking_loss = float(
+                    np.mean(np.square(subset_returns @ weights - portfolio_returns))
+                    / portfolio_variance
+                )
+                return (
+                    factor_loss
+                    + TRACKING_ERROR_OBJECTIVE_WEIGHT * tracking_loss
+                    + ADDITIONAL_PROXY_PENALTY * (subset_size - 1)
+                )
+
+            if subset_size == 1:
+                result_weights = np.ones(1, dtype=float)
+                result_objective = objective(result_weights)
+                success = True
+            else:
+                result = minimize(
+                    objective,
+                    np.full(subset_size, 1.0 / subset_size, dtype=float),
+                    method="SLSQP",
+                    bounds=[(MINIMUM_SELECTED_WEIGHT, 1.0)] * subset_size,
+                    constraints=[{"type": "eq", "fun": lambda weights: float(weights.sum() - 1)}],
+                    options={"ftol": 1e-12, "maxiter": 500},
+                )
+                result_weights = np.asarray(result.x, dtype=float)
+                result_objective = float(result.fun)
+                success = bool(result.success)
+            if (
+                not success
+                or not np.isfinite(result_objective)
+                or not np.all(np.isfinite(result_weights))
+                or abs(float(result_weights.sum()) - 1.0) > 1e-7
+                or np.any(result_weights < MINIMUM_SELECTED_WEIGHT - 1e-7)
+            ):
+                continue
+            solution = _SubsetSolution(result_objective, indices, result_weights)
+            if best is None or solution.objective < best.objective - 1e-12:
+                best = solution
+
+    if best is None:
+        raise PassiveReplicaError(
+            "replica_solver_failed",
+            "No valid long-only passive-replica solution satisfied the subset constraints.",
+            gate="solver_failed",
+        )
+    weights = np.zeros(candidate_count, dtype=float)
+    for index, value in zip(best.indices, best.weights, strict=True):
+        weights[index] = value
+    if (
+        abs(float(weights.sum()) - 1.0) > 1e-8
+        or np.any(weights < -1e-10)
+        or np.count_nonzero(weights > 1e-8) > MAXIMUM_PROXY_COUNT
+    ):
+        raise PassiveReplicaError(
+            "replica_post_validation_failed",
+            "The passive-replica solution failed post-solve validation.",
+            gate="solver_failed",
+        )
+    return weights
+
+
+def _tracking_error(portfolio: np.ndarray, replica: np.ndarray) -> float:
+    difference = portfolio - replica
+    return float(np.std(difference, ddof=1) * sqrt(252))
+
+
+def build_passive_replica(
+    series: DailyReturnSeries,
+    candidate_prices: dict[str, list[BenchmarkPricePoint]],
+    factor_points: list[PublicFactorObservation],
+    candidates: list[PassiveReplicaCatalogItem],
+    *,
+    compilation_id: str,
+    catalog_version: str,
+    factor_source_version: str,
+    generated_at: datetime | None = None,
+) -> PassiveReplicaAnalysis:
+    if len(candidates) < 2 or len({item.symbol for item in candidates}) != len(candidates):
+        raise PassiveReplicaError(
+            "candidate_catalog_invalid",
+            "The governed passive-replica catalog must contain unique candidate symbols.",
+            gate="source_unavailable",
+        )
+    intervals = _aligned_intervals(series, candidate_prices, factor_points, candidates)
+    if len(intervals) < MINIMUM_COMMON_INTERVALS:
+        raise PassiveReplicaError(
+            "common_history_insufficient",
+            (
+                f"Passive replication requires at least {MINIMUM_COMMON_INTERVALS} common "
+                f"factor intervals; {len(intervals)} are available."
+            ),
+            gate="insufficient_history",
+        )
+
+    training_count = int(len(intervals) * TRAINING_SHARE)
+    holdout_count = len(intervals) - training_count
+    if training_count < MINIMUM_COMMON_INTERVALS - MINIMUM_HOLDOUT_INTERVALS or (
+        holdout_count < MINIMUM_HOLDOUT_INTERVALS
+    ):
+        raise PassiveReplicaError(
+            "holdout_history_insufficient",
+            "The common history cannot provide the required chronological training and "
+            "holdout intervals.",
+            gate="insufficient_history",
+        )
+    training = intervals[:training_count]
+    holdout = intervals[training_count:]
+    training_design, training_risk_free = _factor_design(training)
+    training_portfolio = np.asarray(
+        [interval.portfolio_return for interval in training], dtype=float
+    )
+    training_candidates = np.vstack([interval.candidate_returns for interval in training])
+    portfolio_loadings = _loadings(
+        training_portfolio,
+        training_design,
+        training_risk_free,
+    )
+    candidate_loadings = np.column_stack(
+        [
+            _loadings(
+                training_candidates[:, index],
+                training_design,
+                training_risk_free,
+            )
+            for index in range(len(candidates))
+        ]
+    )
+    weights = _solve_replica(
+        portfolio_loadings,
+        candidate_loadings,
+        training_portfolio,
+        training_candidates,
+    )
+    replica_loadings = candidate_loadings @ weights
+
+    holdout_portfolio = np.asarray([interval.portfolio_return for interval in holdout], dtype=float)
+    holdout_candidates = np.vstack([interval.candidate_returns for interval in holdout])
+    holdout_replica = holdout_candidates @ weights
+    training_replica = training_candidates @ weights
+    if np.std(holdout_portfolio) <= 1e-12 or np.std(holdout_replica) <= 1e-12:
+        raise PassiveReplicaError(
+            "holdout_variance_insufficient",
+            "The chronological holdout does not contain enough return variation for validation.",
+            gate="insufficient_history",
+        )
+    correlation = float(np.corrcoef(holdout_portfolio, holdout_replica)[0, 1])
+    sum_squared_error = float(np.square(holdout_portfolio - holdout_replica).sum())
+    total_sum_squares = float(
+        np.square(holdout_portfolio - float(np.mean(holdout_portfolio))).sum()
+    )
+    if total_sum_squares <= 1e-16 or not np.isfinite(correlation):
+        raise PassiveReplicaError(
+            "holdout_diagnostics_invalid",
+            "The chronological holdout cannot support correlation and R-squared diagnostics.",
+            gate="insufficient_history",
+        )
+    r_squared = 1.0 - sum_squared_error / total_sum_squares
+    portfolio_return = float(prod(1.0 + value for value in holdout_portfolio) - 1.0)
+    replica_return = float(prod(1.0 + value for value in holdout_replica) - 1.0)
+    residual_return = (1.0 + portfolio_return) / (1.0 + replica_return) - 1.0
+
+    selected_weights = [
+        PassiveReplicaWeight(
+            symbol=candidate.symbol,
+            name=candidate.name,
+            category=candidate.category,
+            weight=float(weights[index]),
+            official_url=candidate.official_url,
+        )
+        for index, candidate in enumerate(candidates)
+        if weights[index] > 1e-8
+    ]
+    factor_loadings = [
+        PassiveReplicaFactorLoading(
+            key=key,
+            label=FACTOR_LABELS[key],
+            portfolio_loading=float(portfolio_loadings[index]),
+            replica_loading=float(replica_loadings[index]),
+            difference=float(replica_loadings[index] - portfolio_loadings[index]),
+        )
+        for index, key in enumerate(FACTOR_KEYS)
+    ]
+
+    spy_index = next(
+        (index for index, candidate in enumerate(candidates) if candidate.symbol == "SPY"),
+        None,
+    )
+    portfolio_cumulative = 1.0
+    replica_cumulative = 1.0
+    benchmark_cumulative = 1.0
+    points = [
+        PassiveReplicaPoint(
+            observation_date=holdout[0].start_date,
+            portfolio_cumulative_return=0.0,
+            replica_cumulative_return=0.0,
+            benchmark_cumulative_return=0.0 if spy_index is not None else None,
+        )
+    ]
+    for interval, portfolio_value, replica_value in zip(
+        holdout,
+        holdout_portfolio,
+        holdout_replica,
+        strict=True,
+    ):
+        portfolio_cumulative *= 1.0 + float(portfolio_value)
+        replica_cumulative *= 1.0 + float(replica_value)
+        if spy_index is not None:
+            benchmark_cumulative *= 1.0 + float(interval.candidate_returns[spy_index])
+        points.append(
+            PassiveReplicaPoint(
+                observation_date=interval.end_date,
+                portfolio_cumulative_return=portfolio_cumulative - 1.0,
+                replica_cumulative_return=replica_cumulative - 1.0,
+                benchmark_cumulative_return=(
+                    benchmark_cumulative - 1.0 if spy_index is not None else None
+                ),
+            )
+        )
+
+    generated_at = generated_at or datetime.now(UTC)
+    return PassiveReplicaAnalysis(
+        available=True,
+        gate="ready",
+        methodology="Historical factor-loading passive replica",
+        detail=(
+            "Weights were selected from an earlier training interval and frozen before the "
+            "chronological holdout. ETF proxies are research comparators, not recommendations."
+        ),
+        model_id=PASSIVE_REPLICA_MODEL_ID,
+        formula_version=PASSIVE_REPLICA_FORMULA_VERSION,
+        catalog_version=catalog_version,
+        compilation_id=compilation_id,
+        generated_at=generated_at,
+        as_of_date=holdout[-1].end_date,
+        evidence_status=series.evidence_status,
+        factor_source_version=factor_source_version,
+        training_start_date=training[0].start_date,
+        training_end_date=training[-1].end_date,
+        training_observations=len(training),
+        holdout_start_date=holdout[0].start_date,
+        holdout_end_date=holdout[-1].end_date,
+        holdout_observations=len(holdout),
+        weights=selected_weights,
+        factor_loadings=factor_loadings,
+        diagnostics=PassiveReplicaDiagnostics(
+            training_tracking_error=_tracking_error(training_portfolio, training_replica),
+            holdout_tracking_error=_tracking_error(holdout_portfolio, holdout_replica),
+            holdout_correlation=correlation,
+            holdout_r_squared=r_squared,
+            holdout_portfolio_return=portfolio_return,
+            holdout_replica_return=replica_return,
+            holdout_residual_return=float(residual_return),
+            factor_loading_rmse=float(
+                sqrt(float(np.mean(np.square(replica_loadings - portfolio_loadings))))
+            ),
+        ),
+        points=points,
+    )

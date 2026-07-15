@@ -46,6 +46,12 @@ V1 is local-first and intended for private beta use.
 - Raw Tiingo price and universe responses and French ZIP/CSV archives are discarded after
   bounded parsing. SQLite stores normalized benchmark dates and adjusted closes plus validated
   per-factor estimates and lineage, never API keys or upstream bodies.
+- Passive-replica acquisition sends Tiingo only one governed catalog symbol and requested date
+  interval at a time. The French source receives no portfolio input. Portfolio values, daily
+  returns, holdings, quantities, weights, cost basis, identity, filenames, and paths remain
+  local. SQLite may retain normalized adjusted closes, a one-way daily-series fingerprint,
+  selected proxy weights, factor loadings, holdout diagnostics, comparison paths, and sanitized
+  lifecycle metadata; raw upstream responses remain discarded.
 - The advanced factor boundary is a local normalized CSV, not licensed provider evidence.
   User-controlled model lineage cannot label this proxy licensed, official, historical, MSCI,
   or Barra output. Automated compilation adds a configurable remote provider boundary but does
@@ -77,3 +83,6 @@ The application is analytical decision support. It does not execute trades and
 does not claim personalized investment advice. Public launch requires legal and
 market-data and factor-model licensing review. Factor targets and completion sleeves are
 illustrative scenario inputs, not product recommendations or executable orders.
+The passive-replica catalog and fitted weights are research comparisons, not suitability
+determinations, recommendations, custom-index publication, or executable orders. Hosted or
+redistributed use requires separate provider, fund-name, index-name, and derived-data review.

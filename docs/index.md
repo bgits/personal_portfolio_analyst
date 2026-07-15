@@ -19,6 +19,8 @@ owns the decision you need.
   unavailable factor evidence; public-source compilation; partial-analysis and rebalance gates
 - `exec-plans/active/scoped-factor-guardrails.md`: user-selected fully covered factors,
   approved current destinations, optional classification caps, and scoped solver behavior
+- `exec-plans/active/passive-factor-replica.md`: cache-first historical factor-loading
+  replication, governed index proxies, chronological holdout validation, and comparison UX
 - `exec-plans/active/daily-return-etl.md`: daily account-return ETL implementation plan
 - `exec-plans/active/codex-fidelity-import.md`: Codex-led Fidelity collection and local
   dashboard handoff plan
