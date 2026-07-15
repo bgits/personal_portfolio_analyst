@@ -28,7 +28,7 @@ export function DataPage({ data }: { data: DashboardData }) {
             <div><dt>Risk model</dt><dd>{data.risk.model}</dd></div>
             <div><dt>Risk evidence</dt><dd>{data.risk.evidence.status === "historical_adjusted_returns" ? "Historical adjusted returns" : data.risk.evidence.status === "assumption_based_proxy" ? "Assumption-based proxy" : "Unavailable"}{data.risk.evidence.confidence ? ` · ${data.risk.evidence.confidence} confidence` : ""}</dd></div>
             <div><dt>Security return history</dt><dd>{data.risk.evidence.security_return_observations.toLocaleString()} observations</dd></div>
-            <div><dt>Risk matrix</dt><dd>{data.risk.matrix ? `${data.risk.matrix.symbols.length} of ${data.risk.matrix.total_modeled_assets} modeled assets · ${percent.format(data.risk.matrix.displayed_modeled_value_share)} of modeled value` : "Unavailable"}</dd></div>
+            <div><dt>Risk matrix display</dt><dd>{data.risk.matrix ? `Top ${data.risk.matrix.symbols.length} of ${data.risk.matrix.total_modeled_assets} modeled assets · ${percent.format(data.risk.matrix.displayed_modeled_value_share)} of modeled capital represented` : "Unavailable"}</dd></div>
             <div><dt>Snapshot stresses</dt><dd>{data.risk.stress_scenarios.length} deterministic scenarios</dd></div>
             <div><dt>Daily returns</dt><dd>{data.daily_returns.available ? data.daily_returns.methodology : "Not attached"}</dd></div>
             {data.daily_returns.available && <div><dt>Daily coverage</dt><dd>{data.daily_returns.start_date} to {data.daily_returns.end_date}</dd></div>}
