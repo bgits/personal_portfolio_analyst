@@ -89,8 +89,8 @@ test("inspects proxy correlation by default and switches to exact annual covaria
   expect(screen.getByRole("button", { name: "Covariance" })).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByRole("table", { name: "Proxy correlation by modeled asset" })).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "AAA and BBB: correlation 25%" })).toHaveTextContent("25%");
-  expect(screen.getByText("2 of 2 modeled assets")).toBeInTheDocument();
-  expect(screen.getByText("100% of modeled value shown.")).toBeInTheDocument();
+  expect(screen.getByText("Top 2 of 2 modeled assets")).toBeInTheDocument();
+  expect(screen.getByText("100% of modeled capital represented here. All 2 remain in calculations.")).toBeInTheDocument();
   expect(screen.getByText(/0 historical security-return observations/i)).toBeInTheDocument();
 
   const diagonal = screen.getByRole("cell", { name: "AAA with itself: correlation 100%" });
@@ -113,8 +113,8 @@ test("discloses matrix truncation without implying omitted positions leave the m
   data.risk.matrix!.displayed_modeled_value_share = 0.82;
   render(<RiskPage data={data} onSelect={vi.fn()} />);
 
-  expect(screen.getByText("2 of 24 modeled assets")).toBeInTheDocument();
-  expect(screen.getByText("82% of modeled value shown.")).toBeInTheDocument();
+  expect(screen.getByText("Top 2 of 24 modeled assets")).toBeInTheDocument();
+  expect(screen.getByText("82% of modeled capital represented here. All 24 remain in calculations.")).toBeInTheDocument();
   expect(screen.getByText(/22 smaller modeled positions are omitted from this view but remain included in risk and optimizer calculations/i)).toBeInTheDocument();
 });
 

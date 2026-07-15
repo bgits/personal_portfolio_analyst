@@ -45,8 +45,9 @@ they do not become historical merely because they are displayed as a heatmap.
   difficult to read and unnecessarily expensive for an assumption model with few unique
   correlation values.
 - The matrix therefore shows at most the 20 largest modeled positions by modeled capital
-  share. It reports both the total modeled-asset count and the share of modeled value shown;
-  omitted positions remain in risk and optimizer calculations.
+  share. It labels this as a display-only limit, reports both the total modeled-asset count
+  and the share of modeled capital represented by the visible rows, and states that every
+  modeled asset remains in risk and optimizer calculations.
 - Unsupported holdings never enter the matrix. Existing model coverage continues to report
   their exclusion relative to total positive portfolio value.
 - Analytics owns ordering, truncation, and matrix values. The API serializes the typed
@@ -125,8 +126,9 @@ Correlation cells use percentages. Covariance cells use four decimal places and 
   pointer and keyboard paths update the same pair readout.
 - The matrix states that it uses proxy assumptions and zero historical security-return
   observations adjacent to the visualization.
-- Truncated matrices state the number of assets shown, total modeled assets, modeled-value
-  share shown, and that omitted modeled positions remain in the calculations.
+- Truncated matrices identify the visible rows as a display-only top-asset projection,
+  state the represented share of modeled capital, and say that every modeled position
+  remains in the calculations.
 - Unavailable proxy risk renders no plausible-looking matrix.
 - The page has no document-level horizontal overflow at 390 px, the matrix scrolls inside
   its own boundary, print preserves values and evidence, and the console is clean.
@@ -154,6 +156,10 @@ Correlation cells use percentages. Covariance cells use four decimal places and 
   horizontal overflow while the matrix scrolled internally; correlation/covariance
   switching, exact values, arrow-key selection, sticky axes, print layout, print colors, and
   a console with zero errors and zero warnings all passed.
+- 2026-07-15: Clarified the matrix scope label after the live 77-asset model made the prior
+  wording ambiguous: the top 20 rows represent 69.9701% of modeled capital, rounded to 70%,
+  while all 77 assets remain in risk and optimizer calculations. Browser validation at
+  390 px found no document-level overflow and zero console errors or warnings.
 
 ## Decision log
 

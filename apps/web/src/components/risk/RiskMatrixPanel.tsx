@@ -74,9 +74,12 @@ export function RiskMatrixPanel({ risk }: { risk: RiskSummary }) {
 
       <div className="risk-matrix-context" id="risk-matrix-context">
         <div className="risk-matrix-scope">
-          <span>Visible scope</span>
-          <strong>{matrix.symbols.length} of {matrix.total_modeled_assets} modeled assets</strong>
-          <p>{percent.format(matrix.displayed_modeled_value_share)} of modeled value shown.</p>
+          <span>Matrix display</span>
+          <strong>Top {matrix.symbols.length} of {matrix.total_modeled_assets} modeled assets</strong>
+          <p>
+            {percent.format(matrix.displayed_modeled_value_share)} of modeled capital represented here.
+            {" "}All {matrix.total_modeled_assets} remain in calculations.
+          </p>
         </div>
         <MatrixLegend measure={measure} maxAbsoluteValue={maxAbsoluteValue} />
         <div className="risk-matrix-readout" aria-live="polite">

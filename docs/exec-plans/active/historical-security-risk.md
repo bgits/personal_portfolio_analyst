@@ -170,6 +170,11 @@ evidence block dynamically:
 - 2026-07-15: Added `Fetch missing history` beside Risk's exclusion list. The control calls
   the portfolio-scoped refresh endpoint, prevents duplicate requests, reports fetched,
   reused, failed, and deferred counts, and reloads the dashboard after completion.
+- 2026-07-15: Browser-rehearsed both provider-rate-limit feedback and a successful one-asset
+  resume against a temporary database and deterministic local provider. The successful path
+  reported one fetched, 76 reused, zero failed, and zero deferred; removed the exclusion;
+  and restored all 77 modeled positions. At 390 px the page did not overflow and the console
+  had zero errors or warnings.
 
 ## Remaining external input
 
