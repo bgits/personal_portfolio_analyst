@@ -8,6 +8,13 @@ portfolio overview with cash-flow-reviewed daily returns. A legacy positions/mon
 API remains available for snapshot-only integrations, but it is not the dashboard's primary
 manual setup path.
 
+The product's broader decision goal is to help a self-directed investor determine whether
+active stock picking has outperformed a comparable passive benchmark on a risk-adjusted
+basis by enough to justify the additional time, effort, concentration, and downside risk.
+When comparable benchmark evidence is available, direct active return and risk-adjusted
+comparisons lead the performance hierarchy; absolute returns and deeper diagnostics support
+that decision rather than obscuring it.
+
 ## Supported V1 accounts and holdings
 
 - Personal brokerage, IRA, Roth IRA, and HSA exports
@@ -102,9 +109,13 @@ remain available when Tiingo is unavailable.
 
 When the configured benchmark passes the complete alignment gate, Performance becomes a
 paired comparison report rather than a strategy-only report with isolated relative metrics.
-The desktop surface uses a wide chart rail and a compact evidence rail. The evidence rail
-starts with a `Metric | Benchmark | Strategy` table and includes paired calendar-year rows,
-benchmark coverage, worst strategy drawdowns, and explicit unavailable-input reasons.
+The desktop surface starts with a two-column decision summary: paired strategy/benchmark
+return panels, the governed key-statistics list, the primary cumulative-return chart, a
+qualified active-case readout, and read-only benchmark/evidence context. The paired return
+panels show CAGR when both values are available and otherwise fall back to cumulative return;
+they never manufacture a benchmark ending balance from account values and external flows.
+Paired calendar-year rows, benchmark coverage, worst strategy drawdowns, and explicit
+unavailable-input reasons remain in the deeper report.
 
 The supported comparison charts are cumulative wealth, true log wealth, ex-post
 volatility-matched growth, paired calendar-year returns, a shared-bin complete-month
@@ -121,6 +132,29 @@ daily-valuation or date-level Modified Dietz status. Sharpe-family outputs retai
 4.00% annual effective risk-free assumption. Target-return-, trade-, exposure-, Sortino-,
 Omega-, Kelly-, and risk-of-ruin-dependent outputs remain unavailable under their existing
 gates.
+
+Key statistics use an explicit decision order rather than alphabetical order or accidental
+API construction order: return edge versus benchmark (`active_return`, full-period
+geometric), annualized alpha, Sharpe, maximum drawdown, annualized volatility, information
+ratio, and beta. CAGR or cumulative return is already prominent in the paired return panels;
+Calmar and the remaining relationship, rolling, tail, period-behavior, assumption, and
+unsupported metrics follow as supporting diagnostics. The order remains stable when a
+leading metric is unavailable so a missing benchmark or insufficient history stays visible
+as a blocker to the primary decision.
+
+The application supplies qualified evidence for judging whether active management earned
+its keep; it does not quantify the user's time, taxes, concentration, or effort, claim that
+the configured ETF proxy is the uniquely correct passive alternative, infer a monthly win
+rate, or present returns as net of fees. Report-period text is a static coverage label rather
+than a date-range control. The current first-screen refinement is tracked in
+`docs/exec-plans/active/designer-reference-redesign.md`.
+
+The active-case readout is favorable only when full-period geometric active return is
+positive, strategy Sharpe is higher, paired drawdown or volatility evidence is available,
+and neither available maximum drawdown nor annualized volatility is worse. A positive edge
+with lower, equal, unavailable, or contradicted risk-adjusted evidence is labeled mixed and
+uses a neutral treatment. A negative edge does not favor the active case. This is a summary
+of observed performance evidence, not a measurement of effort or personalized advice.
 
 ## Capability gates
 
@@ -162,6 +196,18 @@ gates.
   paired metric rails and comparative charts appear only with completely aligned Tiingo
   proxy evidence; comparison windows are labeled as observations; target-return-, trade-,
   exposure-, Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent outputs remain unavailable.
+- Performance opens with the active-versus-passive goal and question, then presents paired
+  CAGR-or-cumulative return panels, the seven governed key statistics, the primary cumulative
+  chart, a qualified evidence readout, and read-only benchmark context before the long report.
+- Key statistics are presentation-sorted around the active-versus-passive decision, keep
+  unavailable primary measures in place, and put secondary diagnostics behind a readable
+  disclosure rather than allowing API order or a small desktop rail to set the hierarchy.
+- Full-period geometric `active_return` is never labeled annualized. Performance does not add
+  an unsupported date filter, passive dollar counterfactual, win rate, net-of-fees claim, or
+  unconditional verdict about whether the user's effort was worthwhile.
+- The prominent Performance methodology callout is replaced by compact masthead evidence;
+  Modified Dietz status, benchmark proxy lineage, fixed risk-free assumptions, and affected
+  chart/methodology disclosures remain visible on screen and in print.
 - Paired calendar rows contain only the shared report interval, mark partial years, and
   never fill a benchmark value from a future provider observation.
 - Risk targets are long-only and sum to one within numerical tolerance.

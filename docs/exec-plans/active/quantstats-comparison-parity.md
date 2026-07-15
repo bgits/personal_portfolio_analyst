@@ -57,6 +57,10 @@ A dense but quiet institutional comparison report on warm paper: a roughly two-t
 rail and one-third evidence rail, teal strategy marks, muted-gold benchmark marks, charcoal
 reference lines, exact signed values, and dividers instead of dashboard-card chrome.
 
+Superseded for visual density and hierarchy on 2026-07-14 by
+`consumer-investor-reskin.md`. The paired analytical projection, comparison charts,
+evidence gates, and no-look-ahead rules in this plan remain authoritative.
+
 ## Content plan
 
 1. Compact masthead with shared date range, benchmark lineage, observation convention,

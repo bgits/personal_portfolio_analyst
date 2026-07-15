@@ -16,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import { percent, shortDate, signedPercent } from "../../lib/format";
+import { chartTheme } from "../../lib/chartTheme";
 import type {
   TearSheetCalendarReturn,
   TearSheetCalendarComparison,
@@ -25,11 +26,11 @@ import type {
   TearSheetHistogramBin,
 } from "../../types";
 
-const STRATEGY = "#0d766e";
-const BENCHMARK = "#d4a72c";
-const CLAY = "#a65b50";
-const GRID = "#ded9ce";
-const ZERO = "#8a8277";
+const STRATEGY = chartTheme.strategy;
+const BENCHMARK = chartTheme.benchmark;
+const CLAY = chartTheme.danger;
+const GRID = chartTheme.grid;
+const ZERO = chartTheme.zero;
 const DAY_MS = 86_400_000;
 
 function dateValue(value: string): number {
@@ -86,7 +87,7 @@ function EmptyChart({ message }: { message: string }) {
 }
 
 function ComparisonLegend() {
-  return <Legend align="left" verticalAlign="top" iconType="plainline" wrapperStyle={{ fontSize: 10, paddingBottom: 12 }} />;
+  return <Legend align="left" verticalAlign="top" iconType="plainline" wrapperStyle={{ fontSize: 12, paddingBottom: 12 }} />;
 }
 
 export function CumulativeReturnChart({
@@ -389,7 +390,7 @@ export function ActiveReturnChart({ points, methodology }: { points: TearSheetDa
           <YAxis tickFormatter={(value) => percent.format(Number(value))} axisLine={false} tickLine={false} width={54} />
           <Tooltip labelFormatter={(value) => exactChartDate(Number(value))} formatter={(value) => [percent.format(Number(value)), "Cumulative arithmetic active return"]} />
           <ReferenceLine y={0} stroke={ZERO} strokeDasharray="4 4" />
-          <Area type="linear" dataKey="value" name="Cumulative arithmetic active return" stroke={STRATEGY} strokeWidth={1.8} fill="#b9dbd5" />
+          <Area type="linear" dataKey="value" name="Cumulative arithmetic active return" stroke={STRATEGY} strokeWidth={1.8} fill={chartTheme.strategySoft} />
         </AreaChart>
       </ResponsiveContainer>
     </ChartFigure>
@@ -579,7 +580,7 @@ export function UnderwaterChart({
           <YAxis tickFormatter={(value) => percent.format(Number(value))} axisLine={false} tickLine={false} width={54} />
           <Tooltip labelFormatter={(value) => exactChartDate(Number(value))} formatter={(value, name) => [percent.format(Number(value)), String(name)]} />
           <ReferenceLine y={0} stroke={ZERO} />
-          <Area type="linear" dataKey="strategy" name={strategyLabel} stroke={CLAY} strokeWidth={2} fill="#efd7d1" />
+          <Area type="linear" dataKey="strategy" name={strategyLabel} stroke={CLAY} strokeWidth={2} fill={chartTheme.dangerSoft} />
         </AreaChart>
       </ResponsiveContainer>
     </ChartFigure>

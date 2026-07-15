@@ -72,6 +72,11 @@
 - The configured Tiingo benchmark is a dividend- and split-adjusted ETF total-return proxy,
   not the exact return of an index and not a claim that the proxy is uniquely appropriate
   for the portfolio.
+- The UI's active-case readout is favorable only for a positive full-period geometric active
+  return, a higher Sharpe ratio, available paired downside-risk evidence, and no worse
+  available maximum drawdown or annualized volatility. Conflicting, equal-Sharpe, or
+  incomplete risk evidence keeps a positive return edge explicitly mixed; equality in
+  drawdown or volatility is neutral rather than labeled better.
 - Positive-period rates, streaks, payoff ratios, and profit factors describe return
   observations, not trades. Time in market is not derived from account values.
 - Strategy drawdown-period highlighting ranks the five deepest episodes. It is not relabeled

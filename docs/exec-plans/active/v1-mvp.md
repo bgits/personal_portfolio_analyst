@@ -11,7 +11,10 @@ proxy-risk analytics, compares risk-first transition portfolios, optionally
 calculates Modified Dietz history estimates, and produces a polished print-ready
 working surface. When the configured daily benchmark passes its complete alignment gate,
 Performance presents the supported analytics as a paired benchmark report rather than a
-strategy-only report with isolated relative metrics.
+strategy-only report with isolated relative metrics. The broader product goal is to help a
+self-directed investor determine whether active stock picking beat a comparable passive
+alternative on a risk-adjusted basis by enough to justify the extra time, effort,
+concentration, and downside risk.
 
 ## Non-goals
 
@@ -45,6 +48,11 @@ strategy-only report with isolated relative metrics.
   enable correctly gated benchmark-relative tear-sheet analytics.
 - [x] Complete and validate the superseding paired benchmark report rails, tables, and
   supportable comparative charts under `quantstats-comparison-parity.md`.
+- [x] Reframe the product and Performance hierarchy around whether active management earned
+  its added effort and risk, then ship the larger consumer-investor visual system under
+  `consumer-investor-reskin.md`.
+- [x] Finish harness and browser validation of the designer-reference shell and Performance
+  decision summary under `designer-reference-redesign.md`.
 
 ## Acceptance criteria
 
@@ -55,9 +63,15 @@ strategy-only report with isolated relative metrics.
 - Invalid or absent history keeps performance unavailable.
 - All risk targets are long-only, normalized, and include solver status.
 - The interface is usable at desktop and mobile widths and prints cleanly.
-- A valid aligned benchmark produces an atomic `Metric | Benchmark | Strategy` rail,
-  paired shared-interval EOY rows, and supportable comparative charts; an invalid or absent
-  alignment produces no partial comparison surface.
+- A valid aligned benchmark produces an atomic decision summary with paired CAGR-or-
+  cumulative return panels, the governed key-statistics list, a cumulative path, a qualified
+  evidence readout, paired shared-interval EOY rows, and supportable comparative charts; an
+  invalid or absent alignment produces no partial comparison surface.
+- The key-statistics order is return edge versus benchmark, annualized alpha, Sharpe,
+  maximum drawdown, annualized volatility, information ratio, and beta. Full-period geometric
+  active return is never labeled annualized, and unsupported date filters, passive dollar
+  counterfactuals, win rates, net-of-fees claims, and unconditional worth-the-effort verdicts
+  do not appear.
 - Comparative rolling windows use observation-count labels, the benchmark never looks
   forward, Modified Dietz disclosures remain adjacent, and target-, trade-, exposure-,
   Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent outputs stay gated.
@@ -90,6 +104,15 @@ strategy-only report with isolated relative metrics.
   chart and evidence rails when complete aligned proxy evidence exists. Preserve the
   existing no-lookahead alignment, fixed 4.00% risk-free assumption, Modified Dietz labels,
   observation-window names, and target/trade/exposure gates.
+- 2026-07-14: Make active-versus-passive decision value the Performance information
+  hierarchy: direct active return and risk-adjusted comparisons precede absolute returns,
+  risk, drawdown, and secondary diagnostics. Present this in a larger consumer-investor
+  visual system without changing analytics or evidence contracts.
+- 2026-07-14: Refine the first viewport under `designer-reference-redesign.md`: use a white
+  persistent shell, green active state, graphite benchmark treatment, paired return hero,
+  seven governed key statistics, primary cumulative chart, qualified active-case readout,
+  and read-only benchmark context before the long report. Treat report period as evidence,
+  not an unsupported control.
 
 ## Progress log
 
@@ -149,6 +172,15 @@ strategy-only report with isolated relative metrics.
 - 2026-07-14: Completed the atomic paired analytics contract and report rails. `make check`
   passed with 68 Python and 16 frontend tests; synthetic browser checks at 1440 px and 390 px
   plus print-media inspection passed with no document overflow or console diagnostics.
+- 2026-07-14: Completed the consumer-investor reskin and explicit decision ordering for key
+  statistics. The sticky desktop navigation, mobile drawer, compact methodology evidence,
+  full-width decision scorecard, larger type system, and centralized chart palette passed
+  `make check` with 68 Python and 20 frontend tests; browser checks at 1440 px, 1280 px, and
+  390 px had no console diagnostics or mobile document overflow, and print remained legible.
+- 2026-07-14: Completed the designer-reference shell and Performance first-screen structure
+  under `designer-reference-redesign.md`. `make check` passed with 68 Python and 22 frontend
+  tests; deterministic synthetic browser checks at 1440, 1024, 820, 721, 700, and 390 px plus
+  print-media inspection had no document overflow or console diagnostics.
 
 ## Validation commands
 

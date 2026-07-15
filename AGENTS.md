@@ -3,6 +3,14 @@
 This repository is optimized for agent legibility. Start here, then open only the
 source-of-truth document needed for the task.
 
+## Product north star
+
+Help a self-directed investor decide whether active stock picking has beaten a comparable
+passive benchmark on a risk-adjusted basis by enough to justify the added time, effort,
+concentration, and downside risk. Benchmark-relative outcomes and risk-adjusted comparisons
+therefore lead the product hierarchy; absolute performance and deeper diagnostics explain
+the result without overstating the evidence.
+
 ## Read first
 
 - Product scope and data gates: `docs/product-specs/v1-dashboard.md`
@@ -11,6 +19,7 @@ source-of-truth document needed for the task.
 - Security and financial-data rules: `docs/SECURITY.md`
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
+- Consumer-investor reskin plan: `docs/exec-plans/active/consumer-investor-reskin.md`
 - Codex-led Fidelity import plan: `docs/exec-plans/active/codex-fidelity-import.md`
 - Current quality assessment: `docs/QUALITY_SCORE.md`
 - Harness-engineering mapping: `docs/references/harness-engineering.md`

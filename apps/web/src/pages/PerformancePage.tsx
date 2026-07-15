@@ -1,7 +1,7 @@
-import { LockKeyhole } from "lucide-react";
+import { CalendarDays, LockKeyhole, Target } from "lucide-react";
 import { PerformanceChart } from "../components/Charts";
 import { StrategyTearSheet } from "../components/performance/StrategyTearSheet";
-import { percent } from "../lib/format";
+import { percent, shortDate } from "../lib/format";
 import type { DashboardData } from "../types";
 
 export function PerformancePage({ data, onUpload }: { data: DashboardData; onUpload: () => void }) {
@@ -11,13 +11,27 @@ export function PerformancePage({ data, onUpload }: { data: DashboardData; onUpl
 
   return (
     <div className="page-enter">
-      <section className="page-heading">
+      {fullTearSheet && (
+        <section className="performance-goal" aria-label="Product goal">
+          <Target size={22} />
+          <p><strong>Goal:</strong> Decide whether stock picking is outperforming a comparable passive benchmark after accounting for risk — and whether the evidence justifies the added time and effort.</p>
+        </section>
+      )}
+      <section className={fullTearSheet ? "page-heading page-heading--performance" : "page-heading"}>
         <div>
-          <span>Performance</span>
-          <h1>{fullTearSheet ? "Strategy tear sheet" : "Return evidence, clearly labeled"}</h1>
-          <p>{fullTearSheet ? "Growth, drawdowns, period behavior, and analytical limits from the complete reviewed daily series." : "Daily performance appears only after account values and complete cash-flow review pass validation."}</p>
+          <span>{fullTearSheet ? "Strategy tear sheet" : "Performance"}</span>
+          <h1>{fullTearSheet ? "Are you beating passive?" : "Return evidence, clearly labeled"}</h1>
+          <p>{fullTearSheet ? "Compare your strategy with the configured passive proxy, then inspect whether the return edge survived risk and drawdowns." : "Daily performance appears only after account values and complete cash-flow review pass validation."}</p>
         </div>
-        {data.portfolio.is_demo && <div className="demo-badge">Illustrative data</div>}
+        <div className="page-heading-actions">
+          {fullTearSheet && data.tear_sheet.start_date && data.tear_sheet.end_date && (
+            <div className="period-chip" aria-label={`Report period ${shortDate(data.tear_sheet.start_date)} through ${shortDate(data.tear_sheet.end_date)}`}>
+              <CalendarDays size={18} />
+              <span>{shortDate(data.tear_sheet.start_date)} – {shortDate(data.tear_sheet.end_date)}</span>
+            </div>
+          )}
+          {data.portfolio.is_demo && <div className="demo-badge">Illustrative data</div>}
+        </div>
       </section>
       {daily.available && !data.tear_sheet.available ? (
         <section className="locked-surface">
@@ -31,9 +45,10 @@ export function PerformancePage({ data, onUpload }: { data: DashboardData; onUpl
         <StrategyTearSheet data={data} />
       ) : monthly.available ? (
         <>
-          <div className="model-callout model-callout--performance">
-            <div><strong>{monthly.methodology}</strong><p>{monthly.detail} Add Codex-reviewed daily evidence for a higher-frequency series.</p></div>
-          </div>
+          <p className="performance-evidence-line">
+            <strong>{monthly.methodology}</strong>
+            <span> · {monthly.detail} Add Codex-reviewed daily evidence for a higher-frequency series.</span>
+          </p>
           <section className="metric-strip metric-strip--compact">
             <div className="metric"><span>Cumulative estimate</span><strong>{percent.format(monthly.cumulative_return ?? 0)}</strong><small>{monthly.periods} monthly periods</small></div>
             <div className="metric"><span>Annualized estimate</span><strong>{percent.format(monthly.annualized_return ?? 0)}</strong><small>Flow-adjusted</small></div>

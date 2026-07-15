@@ -63,6 +63,10 @@ A quiet institutional tear sheet on warm paper: teal strategy marks, muted-gold 
 marks, ink-led paired metric tables, restrained clay loss shading, exact signed values, and
 generous dividers instead of a dense poster or card mosaic.
 
+Superseded for visual density and hierarchy on 2026-07-14 by
+`consumer-investor-reskin.md`. The analytical contracts, evidence gates, and explicit
+strategy/benchmark distinctions in this plan remain authoritative.
+
 ## Content plan
 
 1. Evidence status, shared coverage, proxy lineage, and fixed risk-free assumption
