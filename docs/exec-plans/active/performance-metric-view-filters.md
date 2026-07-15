@@ -1,17 +1,20 @@
 # Searchable performance-metric views
 
-Status: Completed 2026-07-14
+Status: Completed 2026-07-15
 Started: 2026-07-14
+Extended: 2026-07-15
 
 ## Outcome
 
 Let a user quickly find metrics in the complete Strategy Tear Sheet catalog, pin the metrics
-they care about as removable chips, and reduce the table to that custom view. Clearing every
-pin restores the complete governed catalog in its decision-first order.
+they care about as removable and reorderable chips, and reduce the table to that custom view.
+The chip order becomes the selected table order; clearing every pin restores the complete
+governed catalog in its decision-first order.
 
 ## Non-goals
 
-- Changing metric definitions, calculations, evidence status, benchmark gates, or ordering
+- Changing metric definitions, calculations, evidence status, benchmark gates, or the default
+  complete-catalog order
 - Hiding unavailable metrics from search results or allowing a filter to manufacture evidence
 - Saving named views, syncing filters to the API, or persisting the view across app sessions
 - Adding the detailed-catalog filter to Dashboard's seven-statistic decision summary
@@ -23,8 +26,9 @@ pin restores the complete governed catalog in its decision-first order.
   user who repeatedly compares a small subset.
 - Search is a discovery control; pinned chips, not transient query text, define the custom table
   view. This prevents an unfinished query from silently changing the report.
-- Matching may use labels, keys, groups, and definitions, but displayed rows retain the stable
-  governed order and all original availability and benchmark semantics.
+- Matching may use labels, keys, groups, and definitions. The complete default view retains the
+  stable governed order; a pinned custom view uses explicit chip order while retaining all
+  original values, availability, and benchmark semantics.
 - Selection state must survive the rail's responsive and print-media reparenting within the
   mounted Strategy Tear Sheet.
 - The control must expose combobox, listbox, option, live-result, removal, and clear-all
@@ -35,20 +39,38 @@ pin restores the complete governed catalog in its decision-first order.
 - [x] Define the filter-builder interaction and presentation-only evidence boundary.
 - [x] Add typo-tolerant metric discovery across names, keys, groups, and definitions.
 - [x] Add keyboard and pointer pinning, removable chips, result counts, and clear all.
-- [x] Keep filtered rows in governed order and preserve comparison/unavailable rendering.
+- [x] Preserve filtered values and comparison/unavailable rendering.
 - [x] Lift selected state above the responsive metric-rail placement.
 - [x] Add focused component and responsive-reparenting regressions.
 - [x] Validate desktop, mobile, empty-result, keyboard, reduced-motion, and print behavior in a
   deterministic synthetic browser session.
 - [x] Run the complete repository harness.
+- [x] Add visible reorder handles with pointer, touch, and keyboard interaction.
+- [x] Make pinned chip order the exact selected table-row order across core and supporting
+  metrics.
+- [x] Preserve custom order across responsive and print-media rail moves.
+- [x] Add reorder regressions and repeat browser and complete-harness validation.
+- [x] Add direct drag handles to selected table rows without removing chip reordering.
+- [x] Show a lifted source row and explicit before/after insertion rule while dragging.
+- [x] Give row handles the same Arrow/Home/End keyboard movement and live announcements.
+- [x] Hide row controls in print while preserving the user-authored row order.
+- [x] Add row-drag regressions and repeat browser and complete-harness validation.
 
 ## Acceptance criteria
 
 - Typing a partial or modestly misspelled metric concept produces a short ranked result list.
 - Enter pins the active result; pointer selection pins the selected result; Escape closes the
   result surface.
-- One or more pins reduce the table to exactly those metrics without changing their governed
-  order, values, evidence status, or benchmark semantics.
+- One or more pins reduce the table to exactly those metrics. Pins initially follow selection
+  order and may be reordered without changing values, evidence status, or benchmark semantics.
+- Every chip exposes a visible drag handle. Pointer or touch dragging reorders chips, and
+  Arrow keys plus Home and End provide equivalent movement from the focused handle.
+- Every row in a pinned custom view exposes its own drag handle. Dragging the row provides a
+  lifted source treatment and a visible insertion rule before or after the destination row.
+- Reordering from the table updates chip order immediately, so the two control surfaces remain
+  one shared custom view rather than independent arrangements.
+- Selected table rows follow chip order exactly, including when core and supporting metrics are
+  mixed. The unfiltered table retains its governed decision-first order and group labels.
 - Every pin is individually removable. `Clear all` removes every pin and restores all metrics.
 - Search excludes already pinned metrics and explains both no-match and already-pinned states.
 - Pinned state survives the wide-to-narrow and screen-to-print rail move while the report stays
@@ -68,6 +90,15 @@ pin restores the complete governed catalog in its decision-first order.
   order.
 - 2026-07-14: Keep the view session-local and presentation-only; named or persisted views need a
   separate product contract.
+- 2026-07-15: Supersede the custom-view portion of the canonical-order decision: the unfiltered
+  catalog remains governed, while a pinned view is an explicit user-authored order. Keep the
+  same metric values and evidence boundaries.
+- 2026-07-15: Use Pointer Events rather than a desktop-only drag API, and pair the grip with
+  direct keyboard movement and a polite live announcement.
+- 2026-07-15: Keep chip handles, and add row handles as the more direct ordering surface. Limit
+  row handles to pinned custom views so the complete default catalog remains governed.
+- 2026-07-15: Treat lift and insertion feedback as functional state, not decoration; reduced
+  motion may remove movement but must retain the source and destination indicators.
 
 ## Progress log
 
@@ -79,6 +110,26 @@ pin restores the complete governed catalog in its decision-first order.
   overflow, and the console had no errors or warnings.
 - 2026-07-14: `make check` passed with 68 Python and 32 frontend tests plus lint, type,
   documentation, architecture, and production-build checks.
+- 2026-07-15: Started the reorderable-chip extension after user review of the selected metric
+  view.
+- 2026-07-15: Added visible 24 px grips, Pointer Events for mouse and touch, Arrow/Home/End
+  keyboard movement, focus retention, and polite position announcements. The custom table now
+  follows chip order exactly across core and supporting metrics.
+- 2026-07-15: Browser-validated pointer dragging, keyboard movement, reordered table continuity,
+  390 px wrapping, responsive rail movement, reduced motion, and print-media order. Desktop and
+  mobile had no document overflow, and the console had no errors or warnings.
+- 2026-07-15: `make check` passed with 68 Python and 33 frontend tests plus lint, type,
+  documentation, architecture, and production-build checks.
+- 2026-07-15: Started the direct table-row drag extension after user review. Implementation and
+  validation followed in the same change.
+- 2026-07-15: Added direct 28 by 32 px row grips with a dedicated label gutter, shared chip/table
+  ordering, pointer and touch capture, Arrow/Home/End keyboard movement, source-row lift, and
+  before/after insertion feedback. Print removes the controls and gutter but keeps the order.
+- 2026-07-15: Browser-validated the in-progress drag frame, pointer drop, keyboard row movement,
+  focus retention, live announcements, 390 px layout, reduced motion, and print continuity.
+  Desktop and mobile had no document overflow, and the console had no errors or warnings.
+- 2026-07-15: `make check` passed with 68 Python and 33 frontend tests plus lint, type,
+  documentation, architecture, and production-build checks.
 
 ## Validation commands
 
@@ -89,8 +140,8 @@ make dev
 ```
 
 Browser validation uses deterministic synthetic comparison data and covers the Strategy Tear
-Sheet at desktop and 390 px widths plus keyboard, empty-result, reduced-motion, and print-media
-inspection.
+Sheet at desktop and 390 px widths plus chip and row dragging, the in-progress lift/drop frame,
+keyboard movement, empty results, reduced motion, and print-media inspection.
 
 ## Remaining external inputs
 

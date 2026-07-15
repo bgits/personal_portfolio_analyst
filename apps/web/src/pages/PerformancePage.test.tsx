@@ -142,16 +142,26 @@ test("preserves pinned metrics when the rail moves between desktop and narrow la
   const search = screen.getByRole("combobox", { name: "Find metrics" });
   fireEvent.change(search, { target: { value: "sharpe" } });
   fireEvent.click(screen.getByRole("option", { name: /Sharpe ratio/ }));
+  fireEvent.change(search, { target: { value: "maximum drawdown" } });
+  fireEvent.click(screen.getByRole("option", { name: /Maximum drawdown/ }));
+  fireEvent.keyDown(
+    screen.getByRole("button", { name: /Reorder Maximum drawdown, position 2 of 2/ }),
+    { key: "ArrowLeft" },
+  );
   expect(screen.getByLabelText("Remove Sharpe ratio from view")).toBeInTheDocument();
-  expect(screen.getByText(/Showing 1 of \d+ metrics/)).toBeInTheDocument();
+  expect(screen.getByText(/Showing 2 of \d+ metrics/)).toBeInTheDocument();
   expect(container.querySelector(".tear-sheet-comparison-rail .metric-filter-chip")).toBeInTheDocument();
+  expect(Array.from(container.querySelectorAll(".tear-sheet-comparison-rail .metric-filter-chip-label")).map((node) => node.textContent))
+    .toEqual(["Maximum drawdown", "Sharpe ratio"]);
 
   act(() => media.setMatches(true));
-  expect(container.querySelector("#tear-sheet-growth .metric-filter-chip")).toHaveTextContent("Sharpe ratio");
+  expect(Array.from(container.querySelectorAll("#tear-sheet-growth .metric-filter-chip-label")).map((node) => node.textContent))
+    .toEqual(["Maximum drawdown", "Sharpe ratio"]);
   expect(screen.getByLabelText("Remove Sharpe ratio from view")).toBeInTheDocument();
 
   act(() => media.setMatches(false));
-  expect(container.querySelector(".tear-sheet-comparison-rail .metric-filter-chip")).toHaveTextContent("Sharpe ratio");
+  expect(Array.from(container.querySelectorAll(".tear-sheet-comparison-rail .metric-filter-chip-label")).map((node) => node.textContent))
+    .toEqual(["Maximum drawdown", "Sharpe ratio"]);
 });
 
 test("shows configured Tiingo benchmark lineage when aligned evidence is available", () => {

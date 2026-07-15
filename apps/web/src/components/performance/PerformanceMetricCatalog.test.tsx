@@ -144,6 +144,7 @@ test("builds a fuzzy-searchable custom metric view with removable chips and clea
   fireEvent.click(screen.getByRole("option", { name: /Annualized volatility/ }));
 
   expect(screen.getByLabelText("Remove Annualized volatility from view")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Reorder Annualized volatility, position 1 of 1" })).toBeDisabled();
   expect(screen.getByText("Showing 1 of 4 metrics")).toBeInTheDocument();
   expect(within(table).getByText("Annualized volatility")).toBeInTheDocument();
   expect(within(table).queryByText("Sharpe ratio")).not.toBeInTheDocument();
@@ -151,6 +152,7 @@ test("builds a fuzzy-searchable custom metric view with removable chips and clea
   fireEvent.change(search, { target: { value: "draw down" } });
   fireEvent.click(screen.getByRole("option", { name: /Maximum drawdown/ }));
   expect(screen.getByText("Showing 2 of 4 metrics")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Reorder Annualized volatility, position 1 of 2" })).toBeEnabled();
   expect(within(table).getByText("Annualized volatility")).toBeInTheDocument();
   expect(within(table).getByText("Maximum drawdown")).toBeInTheDocument();
 
@@ -191,6 +193,71 @@ test("supports keyboard pinning and announces an empty fuzzy-search result", () 
   expect(screen.getByRole("status")).toHaveTextContent("No metrics match that search.");
   fireEvent.keyDown(search, { key: "Escape" });
   expect(search).toHaveAttribute("aria-expanded", "false");
+});
+
+test("reorders pinned chips and selected table rows from the accessible drag handles", () => {
+  render(
+    <PerformanceMetricCatalog
+      metrics={[
+        metric("sharpe", "Sharpe ratio", 0.89, "available", "ratio"),
+        metric("max_drawdown", "Maximum drawdown", -0.143),
+        metric("cumulative_return", "Cumulative return", 0.142),
+      ]}
+      benchmarkMetrics={[]}
+      strategyLabel="Selected strategy"
+      benchmarkLabel="SPY"
+      variant="rail"
+    />,
+  );
+
+  const search = screen.getByRole("combobox", { name: "Find metrics" });
+  for (const label of ["Sharpe ratio", "Maximum drawdown", "Cumulative return"]) {
+    fireEvent.change(search, { target: { value: label } });
+    fireEvent.click(screen.getByRole("option", { name: new RegExp(label) }));
+  }
+
+  const chips = screen.getByRole("list", { name: "Pinned performance metrics" });
+  const table = screen.getByRole("table", {
+    name: "All performance metrics comparing SPY and Selected strategy",
+  });
+  const chipLabels = () => within(chips).getAllByRole("listitem").map((chip) =>
+    chip.querySelector(".metric-filter-chip-label")?.textContent,
+  );
+  const rowLabels = () => within(table).getAllByRole("rowheader").map((heading) =>
+    heading.childNodes[0]?.textContent,
+  );
+
+  expect(chipLabels()).toEqual(["Sharpe ratio", "Maximum drawdown", "Cumulative return"]);
+  expect(rowLabels()).toEqual(["Sharpe ratio", "Maximum drawdown", "Cumulative return"]);
+
+  fireEvent.keyDown(
+    screen.getByRole("button", { name: "Reorder Cumulative return, position 3 of 3" }),
+    { key: "Home" },
+  );
+  expect(chipLabels()).toEqual(["Cumulative return", "Sharpe ratio", "Maximum drawdown"]);
+  expect(rowLabels()).toEqual(["Cumulative return", "Sharpe ratio", "Maximum drawdown"]);
+  expect(screen.getByText("Moved Cumulative return to position 1 of 3.")).toBeInTheDocument();
+
+  fireEvent.keyDown(
+    screen.getByRole("button", { name: "Reorder Cumulative return, position 1 of 3" }),
+    { key: "ArrowRight" },
+  );
+  expect(chipLabels()).toEqual(["Sharpe ratio", "Cumulative return", "Maximum drawdown"]);
+  expect(rowLabels()).toEqual(["Sharpe ratio", "Cumulative return", "Maximum drawdown"]);
+
+  const maximumRowHandle = screen.getByRole("button", {
+    name: "Reorder Maximum drawdown row, position 3 of 3",
+  });
+  const maximumRow = maximumRowHandle.closest("tr");
+  fireEvent.pointerDown(maximumRowHandle, { pointerId: 1 });
+  expect(maximumRow).toHaveClass("metric-comparison-row--dragging");
+  fireEvent.pointerUp(maximumRowHandle, { pointerId: 1 });
+  expect(maximumRow).not.toHaveClass("metric-comparison-row--dragging");
+
+  fireEvent.keyDown(maximumRowHandle, { key: "Home" });
+  expect(chipLabels()).toEqual(["Maximum drawdown", "Sharpe ratio", "Cumulative return"]);
+  expect(rowLabels()).toEqual(["Maximum drawdown", "Sharpe ratio", "Cumulative return"]);
+  expect(screen.getByText("Moved Maximum drawdown to position 1 of 3.")).toBeInTheDocument();
 });
 
 test("presents a relative metric as one strategy-versus-benchmark result in the metric rail", () => {

@@ -57,6 +57,10 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
   workspace refinement under `dashboard-decision-first-metrics-workspace.md`.
 - [x] Complete fuzzy metric discovery, pinned custom views, clear-all restoration, and
   responsive/print state continuity under `performance-metric-view-filters.md`.
+- [x] Add pointer-, touch-, and keyboard-reorderable metric chips whose order controls the
+  selected table view under `performance-metric-view-filters.md`.
+- [x] Add direct table-row handles with lifted-source and insertion-boundary feedback under
+  `performance-metric-view-filters.md`.
 
 ## Acceptance criteria
 
@@ -125,6 +129,12 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
 - 2026-07-14: Treat metric search as discovery and pinned chips as the custom table-view
   contract. Keep selection session-local and presentation-only, preserve governed table order,
   and hide the controls rather than the selected rows in print.
+- 2026-07-15: Preserve the governed order for the complete default catalog, but treat reordered
+  pinned chips as explicit user intent for a custom table. Reordering remains presentation-only
+  and cannot alter calculations, evidence status, or benchmark gates.
+- 2026-07-15: Keep chip reordering and expose the same order directly on selected table rows.
+  Row dragging must communicate both the lifted source and the exact before/after destination;
+  print keeps only the resulting order.
 
 ## Progress log
 
@@ -206,6 +216,17 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
   responsive and print-media rail moves. `make check` passed with 68 Python and 32 frontend
   tests; synthetic browser checks at 1440 and 390 px plus empty-result, keyboard, reduced-motion,
   and print inspection had no document overflow or console diagnostics.
+- 2026-07-15: Completed the reorderable-chip extension to
+  `performance-metric-view-filters.md`. Pinned order now drives selected table order, with
+  Pointer Events, keyboard parity, focus retention, and polite position announcements.
+  `make check` passed with 68 Python and 33 frontend tests; synthetic browser checks at 1440 and
+  390 px plus pointer drag, keyboard, reduced-motion, responsive, and print inspection had no
+  document overflow or console diagnostics.
+- 2026-07-15: Completed the direct table-row reorder extension. Row handles update the same
+  custom order as chips and expose lifted, insertion, keyboard, and live-announcement states.
+  `make check` passed with 68 Python and 33 frontend tests; synthetic browser checks at 1440 and
+  390 px covered the live drag frame, pointer drop, keyboard movement, reduced motion, and print
+  with no document overflow or console diagnostics.
 
 ## Validation commands
 
