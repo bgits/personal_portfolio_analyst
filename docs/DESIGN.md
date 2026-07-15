@@ -64,6 +64,9 @@ methodology, or action.
   sequential request is active, reports fetched/reused/failed/deferred totals, and refreshes
   the page projection without adding a separate settings card.
 - Position detail enters as a right-side inspector so context is not lost.
+- Risk summary metrics and contributor-table column headers expose short plain-language
+  definitions on pointer hover and keyboard focus without expanding the page or obscuring
+  its scan-first layout.
 - Upload and capability changes are confirmed with visible, persistent status.
 - Fidelity account setup defaults to the recommended manual workflow: paste the response-only
   BalanceHistory JSON first, then upload positions and raw Activity & Orders or reviewed

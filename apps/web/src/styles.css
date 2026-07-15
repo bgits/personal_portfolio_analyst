@@ -1377,6 +1377,83 @@ td span {
   min-width: 820px;
 }
 
+.risk-metric-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 3px 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  text-transform: inherit;
+  cursor: help;
+}
+
+.risk-metric-help svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+  opacity: 0.72;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.risk-metric-help:hover svg,
+.risk-metric-help:focus-visible svg {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.risk-metric-help:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 3px;
+}
+
+.risk-metric-tooltip {
+  position: fixed;
+  z-index: 220;
+  padding: 11px 13px;
+  border: 1px solid #40504b;
+  border-radius: 7px;
+  color: #f5f7f6;
+  background: #22312d;
+  box-shadow: 0 10px 26px rgb(0 0 0 / 18%);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, transform 120ms ease, visibility 120ms ease;
+}
+
+.risk-metric-tooltip--top {
+  transform: translateY(calc(-100% + 4px));
+}
+
+.risk-metric-tooltip--bottom {
+  transform: translateY(-4px);
+}
+
+.risk-metric-tooltip.is-visible {
+  visibility: visible;
+  opacity: 1;
+}
+
+.risk-metric-tooltip--top.is-visible {
+  transform: translateY(-100%);
+}
+
+.risk-metric-tooltip--bottom.is-visible {
+  transform: translateY(0);
+}
+
 .risk-contributor-table tbody th {
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
@@ -4360,7 +4437,9 @@ td span {
   .tear-sheet-nav,
   .dialog-backdrop,
   .inspector-backdrop,
-  .text-button {
+  .text-button,
+  .risk-metric-help svg,
+  .risk-metric-tooltip {
     display: none !important;
   }
 
