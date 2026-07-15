@@ -446,6 +446,40 @@ a {
   text-transform: uppercase;
 }
 
+.metric .metric-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.metric .metric-help {
+  position: static;
+  z-index: auto;
+  display: inline-flex;
+  flex: 0 0 auto;
+  line-height: 0;
+}
+
+.metric-help .evidence-help__trigger {
+  width: 19px;
+  height: 19px;
+  border-color: transparent;
+  color: var(--muted);
+  background: transparent;
+}
+
+.metric-help .evidence-help__trigger svg {
+  width: 14px;
+  height: 14px;
+}
+
+.metric-help .evidence-help__trigger:hover,
+.metric-help .evidence-help__trigger:focus-visible {
+  border-color: var(--line-strong);
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+}
+
 .metric strong {
   margin: 8px 0 5px;
   font-size: clamp(22px, 2.2vw, 32px);

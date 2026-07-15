@@ -82,6 +82,36 @@ describe("FactorPage", () => {
     expect(screen.getByText(/Advanced · Attach external factor evidence/)).toBeInTheDocument();
   });
 
+  it("explains every factor summary metric with accessible tooltips", () => {
+    render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
+
+    const coverageHelp = screen.getByRole("button", {
+      name: "Explain lowest factor coverage",
+    });
+    const scoresHelp = screen.getByRole("button", { name: "Explain factors with scores" });
+    const bandsHelp = screen.getByRole("button", { name: "Explain outside review bands" });
+    const sleevesHelp = screen.getByRole("button", { name: "Explain completion sleeves" });
+
+    expect(screen.getByRole("region", { name: "Factor analysis summary" })).toBeInTheDocument();
+    expect(screen.getAllByRole("tooltip")).toHaveLength(4);
+    expect(coverageHelp).toHaveAccessibleDescription(/smallest share of positive portfolio value/i);
+    expect(scoresHelp).toHaveAccessibleDescription(/Partial scores count here/i);
+    expect(bandsHelp).toHaveAccessibleDescription(/fully covered factor scores/i);
+    expect(sleevesHelp).toHaveAccessibleDescription(/keeps factor rebalancing unavailable/i);
+
+    const coverageTooltip = document.getElementById(
+      coverageHelp.getAttribute("aria-describedby")!,
+    );
+    fireEvent.focus(coverageHelp);
+    expect(coverageTooltip).toHaveClass("is-visible");
+    fireEvent.keyDown(coverageHelp, { key: "Escape" });
+    expect(coverageTooltip).not.toHaveClass("is-visible");
+    fireEvent.click(coverageHelp);
+    expect(coverageTooltip).toHaveClass("is-visible");
+    fireEvent.blur(coverageHelp);
+    expect(coverageTooltip).not.toHaveClass("is-visible");
+  });
+
   it("surfaces versioned source lineage and each source effective date", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 

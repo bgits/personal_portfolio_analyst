@@ -39,8 +39,9 @@ scores say `Covered holdings only`, omit policy-band state, and retain exact mis
 Scoped Analysis, Rebalance, and Run notices remain readable after refresh, while normalized
 CSV recedes into an Advanced external evidence disclosure. Model boundary rows expose source
 version, evidence-through date, and retrieval time; compilation counts say `Holdings with any
-score`, not `Resolved holdings`. Risk remains the separate `proxy_covariance_v1` surface and
-does not inherit factor-risk claims.
+score`, not `Resolved holdings`. Compact summary metrics use restrained help icons with concise
+tooltips that open on hover, keyboard focus, or touch and dismiss on blur or Escape. Risk
+remains the separate `proxy_covariance_v1` surface and does not inherit factor-risk claims.
 
 Rebalance Lab keeps risk targets and Factor guardrails as two explicit modes. Factor
 guardrails presents illustrative least-change and long-run presets, editable caps, core and

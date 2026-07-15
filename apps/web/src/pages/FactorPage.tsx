@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import {
   Check,
@@ -24,6 +25,7 @@ import {
   importFactorModel,
   startFactorCompilation,
 } from "../api";
+import { HelpTooltip } from "../components/HelpTooltip";
 import { percent, shortDate, shortDateTime } from "../lib/format";
 import type {
   DashboardData,
@@ -466,6 +468,33 @@ function ConcentrationList({ title, rows }: { title: string; rows: FactorGroupEx
   );
 }
 
+function FactorMetric({
+  help,
+  label,
+  summary,
+  value,
+}: {
+  help: string;
+  label: string;
+  summary: string;
+  value: ReactNode;
+}) {
+  return (
+    <div className="metric">
+      <span className="metric-label">
+        {label}
+        <HelpTooltip
+          className="metric-help"
+          label={`Explain ${label.toLocaleLowerCase()}`}
+          text={help}
+        />
+      </span>
+      <strong>{value}</strong>
+      <small>{summary}</small>
+    </div>
+  );
+}
+
 interface FactorPageProps {
   data: DashboardData;
   onData: (data: DashboardData) => void;
@@ -777,11 +806,31 @@ export function FactorPage({ data, onData }: FactorPageProps) {
 
       {hasFactorResults && (
         <>
-          <section className="metric-strip metric-strip--compact">
-            <div className="metric"><span>Lowest factor coverage</span><strong>{percent.format(minimumFactorCoverage)}</strong><small>Exact coverage is shown by factor</small></div>
-            <div className="metric"><span>Factors with scores</span><strong>{scoredFactors} of {analysis.exposures.length}</strong><small>Partial scores are labeled below</small></div>
-            <div className="metric"><span>Outside review bands</span><strong>{outsideBands}</strong><small>Illustrative directional flags</small></div>
-            <div className="metric"><span>Completion sleeves</span><strong>{analysis.completion_sleeves}</strong><small>Covered scenario destinations</small></div>
+          <section className="metric-strip metric-strip--compact" aria-label="Factor analysis summary">
+            <FactorMetric
+              label="Lowest factor coverage"
+              value={percent.format(minimumFactorCoverage)}
+              summary="Exact coverage is shown by factor"
+              help="The smallest share of positive portfolio value with usable evidence among the ten factors. A 0% result means at least one factor has no supported estimate; it does not mean the portfolio has no factor analysis."
+            />
+            <FactorMetric
+              label="Factors with scores"
+              value={`${scoredFactors} of ${analysis.exposures.length}`}
+              summary="Partial scores are labeled below"
+              help="How many of the ten style factors have enough evidence to calculate a score. Partial scores count here, but they are labeled below and are not evaluated against review bands."
+            />
+            <FactorMetric
+              label="Outside review bands"
+              value={outsideBands}
+              summary="Illustrative directional flags"
+              help="The number of fully covered factor scores above or below their illustrative review range. These flags are prompts for review, not prescribed targets or investment recommendations."
+            />
+            <FactorMetric
+              label="Completion sleeves"
+              value={analysis.completion_sleeves}
+              summary="Covered scenario destinations"
+              help="Governed diversified destination profiles that the factor scenario solver may add. A value of 0 keeps factor rebalancing unavailable even when exposure analysis can still run."
+            />
           </section>
 
           <section className="factor-workspace">
