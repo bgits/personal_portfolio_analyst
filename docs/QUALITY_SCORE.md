@@ -17,7 +17,7 @@ Grades describe the current repository, not planned work. Update this table when
 evidence changes.
 
 The Dashboard-first decision summary and detailed benchmark workspace passed the repository
-harness with 68 Python and 33 frontend tests, including stale-relative-value gating, page-role,
+harness with 68 Python and 34 frontend tests, including stale-relative-value gating, page-role,
 metric-order, catalog-completeness, fuzzy metric discovery, pinned-view restoration, user-defined
 row ordering, responsive state continuity, narrow DOM-order, and Growth-navigation regressions.
 Deterministic synthetic browser checks at 1440, 1024, 820, and 390 px covered the Dashboard,
@@ -29,4 +29,6 @@ checks confirmed the overlay remained under the pointer and within the viewport,
 5 px inside the table, and native text selection remained empty at desktop and 390 px. A live
 `joint` regression moved Alpha after its source row changed position and released outside the
 table; the overlay, placeholder, and insertion state all settled, with Escape verified as a
-recovery path and no console errors or warnings.
+recovery path and no console errors or warnings. A repeated live-row CPU profile traced drag
+jank to whole-report Recharts rerenders. After isolating the metric rail state, script work fell
+from 18,531 ms to 192 ms and p95 frame time from 50 ms to 9.2 ms for the identical gesture.

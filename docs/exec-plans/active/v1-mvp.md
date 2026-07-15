@@ -65,6 +65,8 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
   and an inset grip under `performance-metric-view-filters.md`.
 - [x] Make row-drag completion independent of the reordered source handle retaining pointer
   capture under `performance-metric-view-filters.md`.
+- [x] Profile and remove whole-report rerenders from table-row dragging under
+  `performance-metric-view-filters.md`.
 
 ## Acceptance criteria
 
@@ -142,6 +144,8 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
 - 2026-07-15: A live drag must remain spatially attached to the pointer. Render the lifted card
   outside table layout and animate only displaced rows; reduced motion retains every state but
   removes the displacement transition.
+- 2026-07-15: Metric-view changes belong to a dedicated rail state boundary. They must retain
+  responsive continuity without rerendering the chart-heavy Strategy Tear Sheet.
 
 ## Progress log
 
@@ -245,6 +249,10 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
   reorders it. The live `joint` report now settles Alpha when released outside the table, and
   Escape provides an immediate recovery path. `make check` passed with 68 Python and 33
   frontend tests.
+- 2026-07-15: Profiled repeated live `joint` Alpha moves and traced the jank to metric order
+  state rerendering every Recharts panel in the Strategy Tear Sheet. Isolating the metric rail
+  reduced measured script work from 18,531 ms to 192 ms and p95 frame time from 50 ms to
+  9.2 ms under the identical gesture. `make check` passed with 68 Python and 34 frontend tests.
 
 ## Validation commands
 

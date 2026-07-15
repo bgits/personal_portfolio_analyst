@@ -67,6 +67,11 @@ governed catalog in its decision-first order.
   document visibility loss.
 - [x] Reproduce release outside the moved source handle in the live `joint` view and rerun the
   complete harness.
+- [x] Capture a CPU and frame-timing profile while repeatedly reordering Alpha in the live
+  `joint` report.
+- [x] Isolate custom metric-view state so row movement cannot rerender the chart-heavy report.
+- [x] Add a regression that metric selection and ordering do not rerender the Recharts tree.
+- [x] Repeat the identical profile, live release-state inspection, and complete harness.
 
 ## Acceptance criteria
 
@@ -83,6 +88,8 @@ governed catalog in its decision-first order.
   make space.
 - Reordering from the table updates chip order immediately, so the two control surfaces remain
   one shared custom view rather than independent arrangements.
+- Metric customization does not rerender the Strategy Tear Sheet chart tree. Responsive rail
+  movement retains the custom view through a lightweight selection store.
 - Selected table rows follow chip order exactly, including when core and supporting metrics are
   mixed. The unfiltered table retains its governed decision-first order and group labels.
 - Every pin is individually removable. `Clear all` removes every pin and restores all metrics.
@@ -119,6 +126,10 @@ governed catalog in its decision-first order.
 - 2026-07-15: Do not make drag completion depend on the source handle remaining the pointer-
   capture owner after React reorders its table row. Track the active pointer at the window
   boundary and provide blur, visibility, Escape, and zero-button movement fallbacks.
+- 2026-07-15: Keep metric customization state inside a dedicated rail component rather than
+  the chart-heavy Strategy Tear Sheet. Preserve responsive reparenting through a ref-backed
+  selection store, and ignore repeated drop-target state that does not change the insertion
+  boundary.
 
 ## Progress log
 
@@ -139,6 +150,18 @@ governed catalog in its decision-first order.
   390 px wrapping, responsive rail movement, reduced motion, and print-media order. Desktop and
   mobile had no document overflow, and the console had no errors or warnings.
 - 2026-07-15: `make check` passed with 68 Python and 33 frontend tests plus lint, type,
+  documentation, architecture, and production-build checks.
+- 2026-07-15: Reopened drag performance after live-account review reported janky row movement.
+  A Chrome DevTools Protocol CPU profile of eight Alpha moves showed 18,531 ms of script work,
+  a 50 ms p95 frame interval, and 250 of 729 frames over 16.7 ms. Recharts object/path work,
+  React property diffing, and chart tick formatting dominated; layout consumed only 10.8 ms.
+- 2026-07-15: Moved the custom-view state boundary into the metric rail, retaining responsive
+  continuity through a ref-backed selection store, and stopped repeated identical drop-target
+  updates. The identical profile fell to 192 ms of script work and a 9.2 ms p95 frame interval;
+  only 1 of 255 frames exceeded 16.7 ms, and Recharts disappeared from the hot path.
+- 2026-07-15: Live release-state inspection confirmed matching row and chip order with no
+  overlay, dragging source, or insertion marker left behind, and the console had no errors or
+  warnings. `make check` passed with 68 Python and 34 frontend tests plus lint, type,
   documentation, architecture, and production-build checks.
 - 2026-07-15: Reopened the drag lifecycle after live `joint` testing showed Alpha could remain
   as a floating overlay when mouse release occurred after the source row moved.

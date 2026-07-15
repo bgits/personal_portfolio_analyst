@@ -82,7 +82,8 @@ methodology, or action.
   removing displacement transitions. Query text does not silently filter the table before a
   result is pinned. The active drag is owned at the window boundary rather than by the movable
   source row, so release, cancellation, Escape, window blur, or leaving the document always
-  settles the floating card.
+  settles the floating card. Metric selection and ordering live inside the rail's own render
+  boundary, so moving a row never rerenders the chart-heavy report behind it.
 - Report-period text is a static evidence label, not an interactive date filter. Controls do
   not appear unless the complete report can recompute atomically for the selected state.
 - Comparative charts use visible series keys and direct labels where practical. Strategy

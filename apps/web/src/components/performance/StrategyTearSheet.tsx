@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { shortDate, shortDateTime } from "../../lib/format";
 import type { DashboardData } from "../../types";
@@ -70,6 +70,44 @@ function RailHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
   return <div className="section-heading section-heading--compact comparison-rail-heading"><div><span>{eyebrow}</span><h3>{title}</h3></div></div>;
 }
 
+function MetricRailSection({
+  report,
+  strategyLabel,
+  benchmarkLabel,
+  comparisonAvailable,
+  selectionStore,
+}: {
+  report: DashboardData["tear_sheet"];
+  strategyLabel: string;
+  benchmarkLabel: string;
+  comparisonAvailable: boolean;
+  selectionStore: { current: string[] };
+}) {
+  const [selectedMetricKeys, setSelectedMetricKeys] = useState<string[]>(() => selectionStore.current);
+
+  function updateSelectedMetricKeys(keys: string[]) {
+    selectionStore.current = keys;
+    setSelectedMetricKeys(keys);
+  }
+
+  return (
+    <section className="comparison-rail-section comparison-rail-section--metrics">
+      <RailHeading eyebrow="Key statistics" title="Performance metrics" />
+      <PerformanceMetricCatalog
+        metrics={report.metrics}
+        benchmarkMetrics={comparisonAvailable ? report.benchmark_metrics : []}
+        strategyLabel={strategyLabel}
+        benchmarkLabel={benchmarkLabel}
+        comparisonAvailable={comparisonAvailable}
+        comparisonDetail={report.comparison_detail}
+        variant="rail"
+        selectedMetricKeys={selectedMetricKeys}
+        onSelectedMetricKeysChange={updateSelectedMetricKeys}
+      />
+    </section>
+  );
+}
+
 function useInterleavedMetricLayout(): boolean {
   const [interleaved, setInterleaved] = useState(false);
 
@@ -87,7 +125,7 @@ function useInterleavedMetricLayout(): boolean {
 
 export function StrategyTearSheet({ data }: { data: DashboardData }) {
   const interleaveMetrics = useInterleavedMetricLayout();
-  const [selectedMetricKeys, setSelectedMetricKeys] = useState<string[]>([]);
+  const selectedMetricKeysRef = useRef<string[]>([]);
   const report = data.tear_sheet;
   const comparisonAvailable = report.comparison_available;
   const strategyLabel = data.portfolio.name;
@@ -100,20 +138,13 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
   const affectedMetricLabel = (key: string) => metricLabels.get(key)
     ?? key.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
   const metricRailSection = (
-    <section className="comparison-rail-section comparison-rail-section--metrics">
-      <RailHeading eyebrow="Key statistics" title="Performance metrics" />
-      <PerformanceMetricCatalog
-        metrics={report.metrics}
-        benchmarkMetrics={comparisonAvailable ? report.benchmark_metrics : []}
-        strategyLabel={strategyLabel}
-        benchmarkLabel={benchmarkShortLabel}
-        comparisonAvailable={comparisonAvailable}
-        comparisonDetail={report.comparison_detail}
-        variant="rail"
-        selectedMetricKeys={selectedMetricKeys}
-        onSelectedMetricKeysChange={setSelectedMetricKeys}
-      />
-    </section>
+    <MetricRailSection
+      report={report}
+      strategyLabel={strategyLabel}
+      benchmarkLabel={benchmarkShortLabel}
+      comparisonAvailable={comparisonAvailable}
+      selectionStore={selectedMetricKeysRef}
+    />
   );
   return (
     <div className="strategy-tear-sheet" data-evidence-status={report.evidence_status} data-comparison-available={comparisonAvailable}>
