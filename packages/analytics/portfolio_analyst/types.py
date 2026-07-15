@@ -678,6 +678,16 @@ class BenchmarkSeries(BaseModel):
     points: list[BenchmarkReturnPoint] = Field(default_factory=list)
 
 
+class TearSheetMetric(BaseModel):
+    key: str
+    label: str
+    group: str
+    value: float | None = None
+    format: TearSheetMetricFormat
+    status: TearSheetMetricStatus
+    detail: str
+
+
 class PassiveReplicaCatalogItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -770,11 +780,21 @@ class PassiveReplicaAnalysis(BaseModel):
     holdout_start_date: date | None = None
     holdout_end_date: date | None = None
     holdout_observations: int = Field(default=0, ge=0)
+    full_start_date: date | None = None
+    full_end_date: date | None = None
+    full_observations: int = Field(default=0, ge=0)
+    return_convention: Literal["constant_weight_daily_rebalanced"] = (
+        "constant_weight_daily_rebalanced"
+    )
     weights: list[PassiveReplicaWeight] = Field(default_factory=list)
     factor_loadings: list[PassiveReplicaFactorLoading] = Field(default_factory=list)
     diagnostics: PassiveReplicaDiagnostics | None = None
     comparison_metrics: list[PassiveReplicaComparisonMetric] = Field(default_factory=list)
     points: list[PassiveReplicaPoint] = Field(default_factory=list)
+    full_period_metrics: list[TearSheetMetric] = Field(default_factory=list)
+    full_period_portfolio_metrics: list[TearSheetMetric] = Field(default_factory=list)
+    full_period_benchmark_metrics: list[TearSheetMetric] = Field(default_factory=list)
+    full_points: list[PassiveReplicaPoint] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_ready_replica(self) -> "PassiveReplicaAnalysis":
@@ -794,6 +814,19 @@ class PassiveReplicaAnalysis(BaseModel):
             raise ValueError("Passive replica weights must sum to one")
         if not self.factor_loadings or self.diagnostics is None or not self.points:
             raise ValueError("Ready passive replicas require loadings, diagnostics, and points")
+        if self.full_points:
+            if self.full_start_date is None or self.full_end_date is None:
+                raise ValueError("Full replica paths require explicit start and end dates")
+            if len(self.full_points) != self.full_observations + 1:
+                raise ValueError("Full replica path length must match its return observations")
+            if (
+                not self.full_period_metrics
+                or not self.full_period_portfolio_metrics
+                or not self.full_period_benchmark_metrics
+            ):
+                raise ValueError("Full replica paths require same-interval metric catalogs")
+        if self.formula_version == "ff6_frozen_path_v2" and not self.full_points:
+            raise ValueError("The V2 passive replica formula requires a full comparison path")
         return self
 
 
@@ -822,16 +855,6 @@ class PassiveReplicaCompilation(BaseModel):
     issue: PassiveReplicaCompilationIssue | None = None
     prior_result_preserved: bool = False
     current_result: bool = False
-
-
-class TearSheetMetric(BaseModel):
-    key: str
-    label: str
-    group: str
-    value: float | None = None
-    format: TearSheetMetricFormat
-    status: TearSheetMetricStatus
-    detail: str
 
 
 class TearSheetTrailingReturn(BaseModel):

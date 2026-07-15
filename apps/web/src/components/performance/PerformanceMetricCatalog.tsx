@@ -17,16 +17,22 @@ export function PerformanceMetricCatalog({
   benchmarkMetrics,
   strategyLabel,
   benchmarkLabel,
+  passiveMetrics = [],
+  passiveScope,
 }: {
   metrics: TearSheetMetric[];
   benchmarkMetrics: TearSheetMetric[];
   strategyLabel: string;
   benchmarkLabel: string;
+  passiveMetrics?: TearSheetMetric[];
+  passiveScope?: string;
 }) {
   if (!metrics.length) {
     return <div className="section-empty">Detailed performance metrics are unavailable.</div>;
   }
   const benchmarkByKey = new Map(benchmarkMetrics.map((metric) => [metric.key, metric]));
+  const passiveByKey = new Map(passiveMetrics.map((metric) => [metric.key, metric]));
+  const hasPassive = passiveMetrics.length > 0;
   // The relative benchmark_return metric is retained in the analytics contract for
   // compatibility, but cumulative_return already supplies the like-for-like pair.
   // Rendering both would put the benchmark value in the Strategy column a second time.
@@ -35,28 +41,35 @@ export function PerformanceMetricCatalog({
   );
 
   return (
-    <div className="metric-comparison-scroll" tabIndex={0} aria-label="Scrollable key performance metric comparison">
-      <table className="metric-comparison-table" aria-label={`Key performance metrics comparing ${benchmarkLabel} and ${strategyLabel}`}>
-        <caption className="sr-only">Key performance metrics with benchmark and strategy values shown in adjacent columns.</caption>
-        <colgroup><col /><col /><col /></colgroup>
+    <div className="full-metric-comparison">
+      {hasPassive && passiveScope && <p className="full-metric-comparison__scope">{passiveScope}</p>}
+      <div className="metric-comparison-scroll" tabIndex={0} aria-label="Scrollable key performance metric comparison">
+      <table className={`metric-comparison-table${hasPassive ? " metric-comparison-table--four-column" : ""}`} aria-label={hasPassive ? `Full-period key performance metrics comparing ${benchmarkLabel}, passive replica, and ${strategyLabel}` : `Key performance metrics comparing ${benchmarkLabel} and ${strategyLabel}`}>
+        <caption className="sr-only">{hasPassive ? "Key performance metrics use one identical complete comparison interval. The passive replica column includes an in-sample backcast before the frozen-weight holdout." : "Key performance metrics with benchmark and strategy values shown in adjacent columns."}</caption>
+        <colgroup><col /><col />{hasPassive && <col />}<col /></colgroup>
         <thead>
-          <tr><th scope="col">Metric</th><th scope="col">Benchmark</th><th scope="col">Strategy</th></tr>
-          <tr className="metric-comparison-labels"><th aria-hidden="true" /><th scope="col">{benchmarkLabel}</th><th scope="col">{strategyLabel}</th></tr>
+          <tr><th scope="col">Metric</th><th scope="col">Benchmark</th>{hasPassive && <th scope="col">Passive comparison</th>}<th scope="col">Strategy</th></tr>
+          <tr className="metric-comparison-labels"><th aria-hidden="true" /><th scope="col">{benchmarkLabel}</th>{hasPassive && <th scope="col">Passive replica</th>}<th scope="col">{strategyLabel}</th></tr>
         </thead>
         <tbody>
           {displayedMetrics.map((metric) => {
             const benchmarkMetric = benchmarkByKey.get(metric.key);
-            const unavailable = metric.status !== "available" && (!benchmarkMetric || benchmarkMetric.status !== "available");
+            const passiveMetric = passiveByKey.get(metric.key);
+            const unavailable = metric.status !== "available"
+              && (!benchmarkMetric || benchmarkMetric.status !== "available")
+              && (!passiveMetric || passiveMetric.status !== "available");
             return (
               <tr className={unavailable ? "metric-comparison-row metric-comparison-row--unavailable" : "metric-comparison-row"} key={metric.key}>
                 <th scope="row" title={metric.detail}>{metric.label}<span>{metric.detail}</span></th>
                 <td><MetricValue metric={benchmarkMetric} /></td>
+                {hasPassive && <td><MetricValue metric={passiveMetric} /></td>}
                 <td><MetricValue metric={metric} /></td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

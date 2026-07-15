@@ -50,8 +50,9 @@ V1 is local-first and intended for private beta use.
   interval at a time. The French source receives no portfolio input. Portfolio values, daily
   returns, holdings, quantities, weights, cost basis, identity, filenames, and paths remain
   local. SQLite may retain normalized adjusted closes, a one-way daily-series fingerprint,
-  selected proxy weights, factor loadings, holdout diagnostics, comparison paths, and sanitized
-  lifecycle metadata; raw upstream responses remain discarded.
+  selected proxy weights, factor loadings, full-history and holdout diagnostics, comparison
+  paths, the daily-rebalanced return convention, and sanitized lifecycle metadata; raw upstream
+  responses remain discarded.
 - The advanced factor boundary is a local normalized CSV, not licensed provider evidence.
   User-controlled model lineage cannot label this proxy licensed, official, historical, MSCI,
   or Barra output. Automated compilation adds a configurable remote provider boundary but does

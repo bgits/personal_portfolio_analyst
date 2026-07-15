@@ -2,6 +2,7 @@
 
 Status: Implemented
 Started: 2026-07-15
+Completed: 2026-07-15
 
 ## Outcome
 
@@ -10,9 +11,11 @@ U.S. equity index ETF proxies, then compare its held-out behavior with the revie
 return series and the configured broad-market benchmark.
 
 The feature answers whether the portfolio's historical behavior and public factor loadings
-could have been approximated with a small passive mix. It does not call residual performance
-alpha, recommend a product, reconstruct historical holdings, or claim that today's
-portfolio-relative factor scores are benchmark-centered.
+could have been approximated with a small passive mix. It also shows how the frozen mix would
+have behaved across the complete comparable portfolio history, while keeping the in-sample
+backcast visually and statistically distinct from the out-of-sample holdout. It does not call
+residual performance alpha, recommend a product, reconstruct historical holdings, or claim
+that today's portfolio-relative factor scores are benchmark-centered.
 
 ## Product boundary
 
@@ -64,6 +67,12 @@ catalog version and all selected proxy labels.
 - The chosen weights are frozen before holdout metrics are calculated. Holdout correlation,
   R-squared, annualized tracking error, geometric residual return, and cumulative paths are
   descriptive validation, not expected performance.
+- Public factors determine the fit boundary but do not truncate performance tracking. After
+  weights are frozen, comparable portfolio and selected-proxy adjusted returns extend the
+  holdout through the reviewed portfolio end date without requiring later factor observations.
+- The full-history replica is a constant-weight, daily-rebalanced synthetic return path. Its
+  pre-freeze segment is an in-sample backcast because the fitted weights use that interval;
+  only the later segment is independent holdout evidence.
 - Failed acquisition, insufficient common history, singular regressions, or an infeasible
   solve preserves the prior valid replica and persists a sanitized run issue.
 
@@ -73,12 +82,16 @@ catalog version and all selected proxy labels.
 - The action is `Build passive replica`; it is unavailable without reviewed daily returns.
 - A durable run rail shows market-data, factor-alignment, fit, holdout-validation, and
   persistence stages. Reloading never starts provider work.
-- A ready result remains visible on Factors with its frozen component weights and held-out
-  portfolio/replica/SPY path; catalog eligibility stays separate from selected weights.
+- A ready result remains visible on Factors with its frozen component weights and a complete
+  portfolio/replica/SPY path. The replica changes from muted dashed backcast to solid holdout
+  at a labeled freeze boundary; a holdout-only control restores the rebased validation view.
+  Catalog eligibility stays separate from selected weights.
 - Performance owns the deeper completed result: proxy weights, train/holdout dates,
   factor-loading differences, held-out cumulative paths, and diagnostic metrics.
-- Performance Key Statistics adds a separately dated four-column holdout table for SPY, the
-  passive replica, and the portfolio. It never mixes holdout and full-period statistics.
+- Performance Key Statistics adds the replica as a third peer beside SPY and the portfolio
+  over the complete comparable interval. The table labels this as mixed-scope history because
+  it combines an in-sample backcast with later holdout behavior. A separately dated holdout
+  table retains the independent validation statistics.
 - The existing SPY benchmark remains the broad-market comparison. The replica is a second,
   purpose-built reference and never silently replaces SPY.
 - Every result says ETF proxies are research instruments, not product recommendations or
@@ -109,6 +122,16 @@ catalog version and all selected proxy labels.
 - [x] Add the Factors entry point and Performance comparison workspace.
 - [x] Surface ready weights and the held-out path on Factors, and add the replica as a
   separately scoped second benchmark in Performance Key Statistics.
+- [x] Decouple the frozen performance path from factor-source end dates and extend it through
+  the reviewed portfolio end date using selected proxy adjusted prices.
+- [x] Persist complete-history points, full-period metric rows, phase lineage, and the explicit
+  constant-weight daily-rebalanced convention without breaking stored V1 replicas.
+- [x] Replace holdout-only charts on Factors and Performance with a full-history default,
+  visible freeze boundary, differentiated backcast/holdout treatments, and holdout-only view.
+- [x] Add the passive replica as the third full-period Key Statistics series while preserving
+  the separately dated holdout validation table.
+- [x] Add analytics, API-contract, UI, and legacy-state tests; pass `make check` and browser
+  acceptance against a copied local database.
 - [x] Update product, architecture, design, security, reliability, and current-plan docs.
 - [x] Pass focused tests, `make check`, and desktop/narrow browser acceptance against a copied
   local database without writing to local main.
@@ -132,9 +155,11 @@ catalog version and all selected proxy labels.
 - Dashboard GET requests are cache-only and never contact Tiingo or the public factor source.
 - A previously stored ready replica can derive held-out comparison statistics from its stored
   cumulative paths on read; it does not require a rebuild or provider call.
-- Factors shows selected component weights and the held-out portfolio/replica/SPY time series.
-- Performance Key Statistics compares SPY, the passive replica, and the portfolio only over
-  the replica's explicitly dated holdout interval.
+- Factors shows selected component weights and the complete portfolio/replica/SPY time series,
+  with a labeled freeze boundary and an optional holdout-only view.
+- Performance Key Statistics compares SPY, the passive replica, and the portfolio over one
+  explicitly dated complete comparable interval and labels the replica's pre-freeze portion
+  as in-sample backcast. The holdout-only table remains separately dated and scoped.
 - The interface remains usable at 390 pixels, produces no console errors, and prints the
   methodology and non-recommendation boundary.
 
@@ -153,6 +178,14 @@ catalog version and all selected proxy labels.
   discard raw Tiingo and public-factor payloads.
 - 2026-07-15: Treat the replica as a second benchmark only inside an explicitly dated holdout
   comparison. Keep the full-period SPY-versus-portfolio table intact.
+- 2026-07-15: Supersede the holdout-only display decision after user review. Show the complete
+  comparable path for performance tracking, but encode the freeze boundary in line treatment
+  and copy so the backcast cannot be mistaken for validation.
+- 2026-07-15: Let factor evidence select and freeze weights; do not require factor observations
+  after the freeze merely to track the already-selected ETF mix.
+- 2026-07-15: Define the replica path as a constant-weight daily-rebalanced synthetic mix.
+  This is reproducible from adjusted returns but is not a buy-and-hold portfolio, custom index,
+  recommendation, or net-of-cost implementation.
 
 ## Progress log
 
@@ -176,6 +209,21 @@ catalog version and all selected proxy labels.
   Performance Key Statistics. Legacy stored replicas derive these rows without a refresh.
   `make check` passed with 152 Python and 48 frontend tests. Desktop and 390-pixel acceptance
   against a copy of the ready Joint database produced no console warnings or document overflow.
+- 2026-07-15: Began the full-history extension after reviewing the live Joint result. The
+  acquisition seam already caches every catalog proxy through the portfolio end date; the
+  truncation occurs in analytics because performance intervals are currently coupled to the
+  public-factor dates used for fitting.
+- 2026-07-15: Completed the full-history extension. Factor observations now select and freeze
+  weights while cached adjusted-price returns carry the synthetic comparator through the
+  reviewed portfolio end date. Stored V1 replicas remain readable and fall back to their
+  original holdout-only presentation until the user explicitly refits them.
+- 2026-07-15: `make check` passed with 154 Python and 48 frontend tests plus the production
+  build. Live browser acceptance against a copied ready Joint database retained the selected
+  IWM 65.6% and MTUM 34.4% mix, showed 540 training observations, extended independent
+  holdout evidence from 180 through 208 observations, and displayed the complete Jul 13,
+  2023–Jul 13, 2026 path with 749 identical return intervals. Desktop and 390-pixel checks
+  produced zero console errors or warnings and no horizontal document overflow. The original
+  local-main database was never opened for writes.
 
 ## Validation commands
 

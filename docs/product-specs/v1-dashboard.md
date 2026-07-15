@@ -180,8 +180,10 @@ run bound to the exact reviewed daily-return series and catalog version. The act
 use the current portfolio-relative factor z-scores as ETF targets. Instead, the analytics
 layer compounds portfolio and proxy returns to identical public-factor observation dates,
 estimates Market, Size, Value, Profitability, Investment, and Momentum loadings over an early
-training interval, selects a long-only mix of at most five governed proxies, freezes the
-weights, and evaluates only the later holdout interval.
+training interval, selects a long-only mix of at most five governed proxies, and freezes the
+weights before evaluating later observations. Factor dates define the fit and freeze boundary;
+after that boundary, selected-proxy prices and reviewed portfolio returns can extend the
+holdout through the portfolio end date without later factor observations.
 
 Catalog `us_equity_index_proxies_v1` contains SPY, IWM, IVE, IVW, QUAL, MTUM, USMV, and VYM.
 Catalog identity, sponsor, exposure-purpose text, and official product URL are versioned code;
@@ -193,11 +195,14 @@ At least 252 common public-factor intervals are required. The earliest 75% form 
 the latest 25% form a holdout of at least 63 observations. Selected weights are long-only,
 sum to one, have a 5% minimum positive weight, and are capped at five instruments. Performance
 shows proxy weights, factor-loading differences, holdout tracking error, correlation,
-R-squared, geometric residual return, and cumulative portfolio/replica/SPY paths. Factors also
-keeps the frozen selected weights and held-out path beside the completed run. Performance Key
-Statistics adds SPY and the replica as two benchmark columns only in a separately dated
-holdout table; full-period and holdout statistics are never mixed. Residual return is not alpha
-or an expected-return estimate. Failed acquisition, alignment, or solving preserves the prior
+R-squared, geometric residual return, and cumulative portfolio/replica/SPY paths. The default
+path spans the complete comparable history. A labeled freeze boundary changes the replica from
+a muted dashed in-sample backcast to a solid out-of-sample holdout; a holdout-only control shows
+the validation path rebased to zero. The synthetic mix is constant-weight and daily rebalanced.
+Performance Key Statistics adds the passive replica beside SPY and the portfolio over the same
+complete comparable dates and explicitly labels the replica's mixed backcast/holdout scope. A
+separately dated table retains holdout-only comparison metrics. Residual return is not alpha or
+an expected-return estimate. Failed acquisition, alignment, or solving preserves the prior
 validated replica and exposes the sanitized problem state.
 
 The no-body `POST /api/portfolios/{portfolio_id}/passive-replica-compilations` is the only

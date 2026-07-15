@@ -1,29 +1,7 @@
 import { CircleAlert, ExternalLink } from "lucide-react";
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { percent, ratio, shortDate, signedPercent } from "../../lib/format";
 import type { DashboardData } from "../../types";
-
-const PORTFOLIO = "#0d766e";
-const REPLICA = "#a65b50";
-const BENCHMARK = "#d4a72c";
-const GRID = "#ded9ce";
-
-function timeValue(value: string): number {
-  return new Date(`${value}T12:00:00`).getTime();
-}
-
-function timeLabel(value: number): string {
-  return new Intl.DateTimeFormat("en-US", { month: "short", year: "2-digit" }).format(new Date(value));
-}
+import { PassiveReplicaPathChart } from "../passive-replica/PassiveReplicaPathChart";
 
 export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
   const replica = data.passive_replica;
@@ -47,12 +25,7 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
     );
   }
 
-  const chartPoints = replica.points.map((point) => ({
-    date: timeValue(point.observation_date),
-    Portfolio: point.portfolio_cumulative_return,
-    "Passive replica": point.replica_cumulative_return,
-    "SPY benchmark": point.benchmark_cumulative_return,
-  }));
+  const completePath = replica.full_points.length > 0;
   const maxLoadingDifference = Math.max(
     0.25,
     ...replica.factor_loadings.map((loading) => Math.abs(loading.difference)),
@@ -64,7 +37,7 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
         <div>
           <span>Historical factor-loading replica</span>
           <h2 id="passive-replica-heading">How much of the portfolio could a small passive mix reproduce?</h2>
-          <p>Weights were selected on the training interval, frozen, and evaluated only on the later holdout interval.</p>
+          <p>See the complete comparable history without losing the validation boundary: the fitted backcast is dashed, and the later frozen-weight holdout is solid.</p>
         </div>
         <span className="passive-replica-comparison__status">Validated holdout</span>
       </div>
@@ -80,24 +53,11 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
         <div className="passive-replica-primary">
           <figure className="passive-replica-chart" aria-labelledby="passive-replica-chart-title">
             <figcaption>
-              <span>Holdout path</span>
+              <span>{completePath ? "Complete comparable path" : "Holdout path"}</span>
               <h3 id="passive-replica-chart-title">Portfolio, frozen replica, and broad benchmark</h3>
-              <p>{replica.holdout_start_date && replica.holdout_end_date ? `${shortDate(replica.holdout_start_date)} – ${shortDate(replica.holdout_end_date)} · ${replica.holdout_observations} observations` : "Holdout interval unavailable"}</p>
+              <p>{completePath ? "Full history includes a fitted backcast and independent holdout." : "This stored replica predates full-history tracking; refit it on Factors to add the backcast."}</p>
             </figcaption>
-            <div aria-hidden="true">
-              <ResponsiveContainer width="100%" height={330}>
-                <LineChart data={chartPoints} margin={{ top: 18, right: 18, bottom: 6, left: 4 }}>
-                  <CartesianGrid stroke={GRID} vertical={false} />
-                  <XAxis dataKey="date" type="number" domain={["dataMin", "dataMax"]} tickFormatter={timeLabel} tickLine={false} axisLine={false} minTickGap={42} />
-                  <YAxis tickFormatter={(value: number) => percent.format(value)} tickLine={false} axisLine={false} width={54} />
-                  <Tooltip labelFormatter={(value) => timeLabel(Number(value))} formatter={(value) => percent.format(Number(value))} />
-                  <Legend align="left" verticalAlign="top" iconType="plainline" />
-                  <Line dataKey="Portfolio" stroke={PORTFOLIO} strokeWidth={2.4} dot={false} isAnimationActive={false} />
-                  <Line dataKey="Passive replica" stroke={REPLICA} strokeWidth={2.1} dot={false} isAnimationActive={false} />
-                  <Line dataKey="SPY benchmark" stroke={BENCHMARK} strokeWidth={1.6} strokeDasharray="5 4" dot={false} connectNulls isAnimationActive={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+            <PassiveReplicaPathChart replica={replica} height={330} />
           </figure>
 
           <section className="passive-replica-loadings" aria-labelledby="passive-replica-loadings-heading">
@@ -140,7 +100,7 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
 
       <div className="passive-replica-disclosure">
         <CircleAlert size={17} aria-hidden="true" />
-        <p><strong>Research comparison, not an investment recommendation.</strong> ETF adjusted returns proxy standard index exposures but do not create an investable custom index. Residual return is a historical geometric difference, not alpha or expected outperformance. No fees, spreads, taxes, lots, or trades are modeled.</p>
+        <p><strong>Research comparison, not an investment recommendation.</strong> ETF adjusted returns proxy standard index exposures but do not create an investable custom index. The replica is a constant-weight daily-rebalanced synthetic mix; it is not buy-and-hold. Residual return is a historical geometric difference, not alpha or expected outperformance. No fees, spreads, taxes, lots, or trades are modeled.</p>
       </div>
     </section>
   );

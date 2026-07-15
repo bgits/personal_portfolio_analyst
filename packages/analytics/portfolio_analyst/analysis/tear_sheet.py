@@ -490,6 +490,47 @@ def _build_series_projection(
     )
 
 
+def calculate_return_path_metrics(
+    dated_returns: list[tuple[date, float]],
+    start_date: date,
+    end_date: date,
+    *,
+    benchmark_dated_returns: list[tuple[date, float]] | None = None,
+    benchmark_detail: str = "",
+) -> list[TearSheetMetric]:
+    """Project the standard metric catalog for one already-reviewed return path.
+
+    This keeps synthetic comparison series on the same metric definitions as the strategy
+    tear sheet without pretending that the synthetic series is an account-value history.
+    Callers remain responsible for identical-date alignment and evidence labeling.
+    """
+    if not dated_returns or any(not isfinite(value) or value <= -1.0 for _, value in dated_returns):
+        raise ValueError("Return-path metrics require finite returns greater than -100%")
+    if dated_returns != sorted(dated_returns, key=lambda item: item[0]):
+        raise ValueError("Return-path metrics require chronological observations")
+    projection = _build_series_projection(dated_returns, start_date, end_date)
+    benchmark_projection = None
+    if benchmark_dated_returns is not None:
+        if [item[0] for item in benchmark_dated_returns] != [item[0] for item in dated_returns]:
+            raise ValueError("Benchmark return-path metrics require identical dates")
+        if any(not isfinite(value) or value <= -1.0 for _, value in benchmark_dated_returns):
+            raise ValueError("Benchmark return-path metrics require valid finite returns")
+        benchmark_projection = _build_series_projection(
+            benchmark_dated_returns,
+            start_date,
+            end_date,
+        )
+    return [
+        *projection.metrics,
+        *build_benchmark_metrics(
+            projection.daily_values,
+            benchmark_projection.daily_values if benchmark_projection else None,
+            benchmark_detail=benchmark_detail,
+        ),
+        *unavailable_input_metrics(),
+    ]
+
+
 def calculate_strategy_tear_sheet(
     series: DailyReturnSeries,
     benchmark: BenchmarkSeries | None = None,

@@ -34,7 +34,7 @@ flowchart LR
     USER --> REPLICAJOB["Durable passive-replica run"]
     REPLICAJOB --> MARKET
     FRENCH --> REPLICAJOB
-    REPLICAJOB --> REPLICASTATE["Frozen weights, holdout diagnostics, and status"]
+    REPLICAJOB --> REPLICASTATE["Frozen weights, full path, holdout diagnostics, and status"]
     INGEST --> QUALITY["Validation and capability gates"]
     QUALITY --> SQLITE["SQLite normalized state"]
     FACTORSTATUS --> SQLITE
@@ -77,7 +77,8 @@ The structural rule is checked by `scripts/check_architecture.py`.
   passive-replica catalog. Replica acquisition is sequential and cache-first; its durable run
   record stores only provider/catalog lineage, a daily-series fingerprint, lifecycle state,
   and a sanitized issue. A ready result atomically stores selected proxy weights, historical
-  factor loadings, train/holdout dates, holdout diagnostics, and cumulative comparison paths.
+  factor loadings, train/holdout dates, full-history and holdout diagnostics, the explicit
+  daily-rebalanced return convention, and cumulative comparison paths.
   A failed refresh never deletes the prior ready result.
 - A factor attachment is parsed and portfolio-validated before storage. Only evidence that
   passes lineage, long-only, complete-coverage, freshness, and sleeve-governance gates
