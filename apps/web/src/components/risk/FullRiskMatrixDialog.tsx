@@ -254,7 +254,7 @@ export function FullRiskMatrixDialog({
             <span>Complete modeled universe</span>
             <h2 id={titleId}>{isHistorical ? "Historical" : "Proxy"} correlation & covariance</h2>
             <p id={scopeId}>
-              {assetCount} modeled assets · {assetCount * assetCount} pair cells · virtualized for inspection
+              {assetCount} modeled assets · {assetCount * assetCount} pair relationships
             </p>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close full matrix">

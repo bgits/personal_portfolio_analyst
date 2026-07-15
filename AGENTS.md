@@ -61,6 +61,9 @@ commands. If a command is missing, add it to the harness.
 - Never collect brokerage passwords, MFA codes, or execute trades.
 - Raw uploads are parsed in memory and are not persisted by default.
 - Sample data must be synthetic and visibly labeled as illustrative.
+- Exclude infrastructure and implementation jargon from UI and presentation layers. Use
+  plain language that helps investors make decisions; retain precise financial-modeling
+  terminology when it is necessary for analytical accuracy and transparency.
 
 ## Change discipline
 
