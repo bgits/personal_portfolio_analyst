@@ -3,6 +3,7 @@ import type {
   CashFlowReviewPreview,
   DashboardData,
   PortfolioRecord,
+  RiskMatrix,
   SecurityHistorySyncResult,
 } from "./types";
 
@@ -30,6 +31,10 @@ export async function fetchPortfolios(): Promise<PortfolioRecord[]> {
 
 export async function fetchDashboard(portfolioId: string): Promise<DashboardData> {
   return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/dashboard`));
+}
+
+export async function fetchFullRiskMatrix(portfolioId: string): Promise<RiskMatrix> {
+  return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/risk-matrix`));
 }
 
 export async function refreshSecurityHistory(

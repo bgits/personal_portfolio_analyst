@@ -9,6 +9,7 @@ import { percent } from "../lib/format";
 import type {
   DashboardData,
   HoldingMetric,
+  RiskMatrix,
   SecurityHistorySyncResult,
 } from "../types";
 
@@ -16,6 +17,7 @@ export function RiskPage({
   data,
   onSelect,
   onRefreshHistory,
+  onLoadFullRiskMatrix,
   historyRefreshBusy = false,
   historyRefreshResult = null,
   historyRefreshError = null,
@@ -23,6 +25,7 @@ export function RiskPage({
   data: DashboardData;
   onSelect: (holding: HoldingMetric) => void;
   onRefreshHistory?: () => void;
+  onLoadFullRiskMatrix?: () => Promise<RiskMatrix>;
   historyRefreshBusy?: boolean;
   historyRefreshResult?: SecurityHistorySyncResult | null;
   historyRefreshError?: string | null;
@@ -93,7 +96,7 @@ export function RiskPage({
             />
           </section>
 
-          <RiskMatrixPanel risk={data.risk} />
+          <RiskMatrixPanel risk={data.risk} onLoadFullMatrix={onLoadFullRiskMatrix} />
           <RiskStressPanel scenarios={data.risk.stress_scenarios} coverage={data.risk.coverage} />
           <RiskEvidencePanel risk={data.risk} snapshotDate={data.portfolio.snapshot_date} />
         </>

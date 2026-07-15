@@ -30,6 +30,7 @@ from portfolio_analyst.types import (
     DailyReturnSeries,
     DashboardData,
     PortfolioRecord,
+    RiskMatrix,
 )
 from pydantic import BaseModel
 
@@ -188,7 +189,11 @@ def _sync_security_history(
     )
 
 
-def _dashboard(portfolio_id: str) -> DashboardData:
+def _dashboard(
+    portfolio_id: str,
+    *,
+    include_full_risk_matrix: bool = False,
+) -> DashboardData:
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
@@ -213,12 +218,21 @@ def _dashboard(portfolio_id: str) -> DashboardData:
         daily_returns,
         benchmark,
         security_prices,
+        include_full_risk_matrix=include_full_risk_matrix,
     )
 
 
 @app.get("/api/portfolios/{portfolio_id}/dashboard", response_model=DashboardData)
 def dashboard(portfolio_id: str) -> DashboardData:
     return _dashboard(portfolio_id)
+
+
+@app.get("/api/portfolios/{portfolio_id}/risk-matrix", response_model=RiskMatrix)
+def full_risk_matrix(portfolio_id: str) -> RiskMatrix:
+    matrix = _dashboard(portfolio_id, include_full_risk_matrix=True).risk.matrix
+    if matrix is None:
+        raise HTTPException(status_code=409, detail="Risk matrix is unavailable for this portfolio")
+    return matrix
 
 
 @app.post("/api/benchmarks/refresh", response_model=BenchmarkSyncResult)
@@ -559,8 +573,8 @@ def methodology() -> dict[str, object]:
         ),
         "risk_matrix": (
             "The exact historical or proxy correlation and annual decimal-return covariance "
-            "inputs used by Risk and every optimizer, with a 20-asset labeled display cap "
-            "that does not change portfolio calculations."
+            "inputs used by Risk and every optimizer, with a 20-asset default display and "
+            "an on-demand complete-universe inspector that do not change calculations."
         ),
         "risk_stress_scenarios": (
             "Deterministic instantaneous current-snapshot shocks; not forecasts, "

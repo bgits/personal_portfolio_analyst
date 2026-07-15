@@ -96,7 +96,8 @@ export interface RiskMatrix {
   correlation: number[][];
   covariance: number[][];
   total_modeled_assets: number;
-  displayed_modeled_value_share: number;
+  default_display_asset_count: number;
+  default_displayed_modeled_value_share: number;
 }
 
 export interface RiskSummary {

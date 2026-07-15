@@ -70,7 +70,9 @@ Every dashboard metric belongs to a capability tier:
 - Historical risk: eligible non-cash holdings use exact shared-date Tiingo adjusted-close
   returns and Ledoit-Wolf covariance; ineligible assets are disclosed and a complete proxy
   model is used when fewer than two assets pass. The dashboard receives a typed top-capital
-  matrix projection from analytics rather than rebuilding covariance in service or browser
+  matrix projection from analytics rather than rebuilding covariance in service or browser;
+  an on-demand portfolio endpoint projects the same complete ordered matrix for the
+  virtualized full-universe inspector
 - Deterministic stress: instantaneous current-snapshot shocks over normalized modeled
   holdings, with unsupported value retained in the full-portfolio denominator and no
   probability, forecast, VaR, or trade contract
@@ -95,4 +97,7 @@ fallback numbers.
 - Security-history refresh: API startup for one portfolio, successful import,
   `make security-history-sync PORTFOLIO_ID=...`, or
   `POST /api/portfolios/{id}/security-history/refresh`; dashboard GET requests are cache-only.
+- Full risk matrix: `GET /api/portfolios/{id}/risk-matrix` computes the complete typed
+  presentation projection on demand; the normal dashboard response remains capped at the
+  top-20 display projection.
 - API contract: FastAPI OpenAPI document at `/docs` in development.

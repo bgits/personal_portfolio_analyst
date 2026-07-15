@@ -158,7 +158,8 @@ class RiskMatrix(BaseModel):
     correlation: list[list[float]]
     covariance: list[list[float]]
     total_modeled_assets: int
-    displayed_modeled_value_share: float
+    default_display_asset_count: int
+    default_displayed_modeled_value_share: float
 
 
 class RiskSummary(BaseModel):

@@ -1,12 +1,86 @@
 import json
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 from app import main as api_main
 from app.repo import PortfolioRepository
 from fastapi.testclient import TestClient
+from portfolio_analyst.types import Holding
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_full_risk_matrix_endpoint_expands_the_compact_dashboard_projection(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    repository.ensure_schema()
+    record = repository.create_portfolio(
+        "Synthetic matrix test",
+        "Synthetic fixture",
+        date(2026, 7, 10),
+        [
+            Holding(
+                symbol=f"ASSET-{index:02d}",
+                name=f"Asset {index}",
+                quantity=1,
+                market_value=float(index),
+                security_type="Stock" if index % 2 else "ETF",
+            )
+            for index in range(1, 23)
+        ],
+        [],
+        [],
+    )
+    monkeypatch.setattr(api_main, "repository", repository)
+
+    with TestClient(api_main.app) as client:
+        compact_response = client.get(f"/api/portfolios/{record.id}/dashboard")
+        full_response = client.get(f"/api/portfolios/{record.id}/risk-matrix")
+
+    assert compact_response.status_code == 200
+    assert full_response.status_code == 200
+    compact = compact_response.json()["risk"]["matrix"]
+    full = full_response.json()
+    assert len(compact["symbols"]) == 20
+    assert compact["total_modeled_assets"] == 22
+    assert len(full["symbols"]) == 22
+    assert full["symbols"][:20] == compact["symbols"]
+    assert [row[:20] for row in full["correlation"][:20]] == compact["correlation"]
+    assert [row[:20] for row in full["covariance"][:20]] == compact["covariance"]
+
+
+def test_full_risk_matrix_endpoint_preserves_the_risk_availability_gate(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    repository.ensure_schema()
+    record = repository.create_portfolio(
+        "Synthetic unavailable matrix test",
+        "Synthetic fixture",
+        date(2026, 7, 10),
+        [
+            Holding(
+                symbol="ONLY",
+                name="Only modeled asset",
+                quantity=1,
+                market_value=100,
+                security_type="Stock",
+            )
+        ],
+        [],
+        [],
+    )
+    monkeypatch.setattr(api_main, "repository", repository)
+
+    with TestClient(api_main.app) as client:
+        response = client.get(f"/api/portfolios/{record.id}/risk-matrix")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Risk matrix is unavailable for this portfolio"}
 
 
 def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch) -> None:
@@ -16,6 +90,7 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     with TestClient(api_main.app) as client:
         portfolios = client.get("/api/portfolios").json()
         dashboard = client.get(f"/api/portfolios/{portfolios[0]['id']}/dashboard")
+        full_matrix_response = client.get(f"/api/portfolios/{portfolios[0]['id']}/risk-matrix")
 
     assert dashboard.status_code == 200
     payload = dashboard.json()
@@ -43,13 +118,21 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
         item["symbol"] == "SPAXX" and "Cash" in item["reason"] for item in evidence["exclusions"]
     )
     matrix = payload["risk"]["matrix"]
-    assert matrix["total_modeled_assets"] == len(matrix["symbols"])
-    assert matrix["displayed_modeled_value_share"] == 1.0
+    assert matrix["total_modeled_assets"] >= len(matrix["symbols"])
+    assert matrix["default_display_asset_count"] == len(matrix["symbols"])
+    assert matrix["default_displayed_modeled_value_share"] == 1.0
     assert len(matrix["correlation"]) == len(matrix["symbols"])
     assert len(matrix["covariance"]) == len(matrix["symbols"])
     assert all(len(row) == len(matrix["symbols"]) for row in matrix["correlation"])
     assert all(len(row) == len(matrix["symbols"]) for row in matrix["covariance"])
     assert all(row[index] == 1.0 for index, row in enumerate(matrix["correlation"]))
+    assert full_matrix_response.status_code == 200
+    full_matrix = full_matrix_response.json()
+    assert len(full_matrix["symbols"]) == full_matrix["total_modeled_assets"]
+    assert full_matrix["default_display_asset_count"] == len(matrix["symbols"])
+    assert full_matrix["symbols"][: len(matrix["symbols"])] == matrix["symbols"]
+    assert len(full_matrix["correlation"]) == full_matrix["total_modeled_assets"]
+    assert len(full_matrix["covariance"]) == full_matrix["total_modeled_assets"]
     assert {scenario["key"] for scenario in payload["risk"]["stress_scenarios"]} == {
         "largest_position_down_30",
         "top_three_down_20",

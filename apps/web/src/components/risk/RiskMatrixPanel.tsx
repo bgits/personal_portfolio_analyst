@@ -1,26 +1,70 @@
-import { useState } from "react";
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Maximize2 } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { percent } from "../../lib/format";
-import type { RiskSummary } from "../../types";
+import type { RiskMatrix, RiskSummary } from "../../types";
+import { FullRiskMatrixDialog } from "./FullRiskMatrixDialog";
+import {
+  cellLabel,
+  clamp,
+  formatValue,
+  heatStyle,
+  maxAbsolute,
+  measureLabel,
+} from "./riskMatrixUtils";
+import type { ActiveCell, MatrixMeasure } from "./riskMatrixUtils";
 
-type MatrixMeasure = "correlation" | "covariance";
-type ActiveCell = { row: number; column: number };
-
-export function RiskMatrixPanel({ risk }: { risk: RiskSummary }) {
+export function RiskMatrixPanel({
+  risk,
+  onLoadFullMatrix,
+}: {
+  risk: RiskSummary;
+  onLoadFullMatrix?: () => Promise<RiskMatrix>;
+}) {
   const matrix = risk.matrix;
   const [measure, setMeasure] = useState<MatrixMeasure>("correlation");
   const [activeCell, setActiveCell] = useState<ActiveCell>({ row: 0, column: 0 });
+  const [fullMatrixOpen, setFullMatrixOpen] = useState(false);
+  const [fullMatrix, setFullMatrix] = useState<RiskMatrix | null>(null);
+  const [fullMatrixLoading, setFullMatrixLoading] = useState(false);
+  const [fullMatrixError, setFullMatrixError] = useState<string | null>(null);
+  const fullMatrixTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeFullMatrix = useCallback(() => {
+    fullMatrixTriggerRef.current?.focus();
+    setFullMatrixOpen(false);
+  }, []);
 
   if (!matrix || matrix.symbols.length === 0) return null;
 
-  const assetCount = matrix.symbols.length;
-  const values = matrix[measure];
-  const activeRowSymbol = matrix.symbols[activeCell.row] ?? matrix.symbols[0];
-  const activeColumnSymbol = matrix.symbols[activeCell.column] ?? matrix.symbols[0];
+  const assetCount = Math.min(matrix.default_display_asset_count, matrix.symbols.length);
+  const symbols = matrix.symbols.slice(0, assetCount);
+  const values = matrix[measure]
+    .slice(0, assetCount)
+    .map((row) => row.slice(0, assetCount));
+  const activeRowSymbol = symbols[activeCell.row] ?? symbols[0];
+  const activeColumnSymbol = symbols[activeCell.column] ?? symbols[0];
   const activeValue = values[activeCell.row]?.[activeCell.column] ?? 0;
   const maxAbsoluteValue = maxAbsolute(values);
-  const isTruncated = matrix.symbols.length < matrix.total_modeled_assets;
+  const isTruncated = assetCount < matrix.total_modeled_assets;
   const isHistorical = risk.evidence.status === "historical_adjusted_returns";
+
+  async function openFullMatrix() {
+    if (!onLoadFullMatrix || fullMatrixLoading) return;
+    setFullMatrixLoading(true);
+    setFullMatrixError(null);
+    try {
+      const completeMatrix = await onLoadFullMatrix();
+      if (completeMatrix.symbols.length !== completeMatrix.total_modeled_assets) {
+        throw new Error("The complete matrix response did not include every modeled asset.");
+      }
+      setFullMatrix(completeMatrix);
+      setFullMatrixOpen(true);
+    } catch (error) {
+      setFullMatrixError(error instanceof Error ? error.message : "Could not load the complete matrix");
+    } finally {
+      setFullMatrixLoading(false);
+    }
+  }
 
   function moveActiveCell(
     event: ReactKeyboardEvent<HTMLTableCellElement>,
@@ -54,30 +98,47 @@ export function RiskMatrixPanel({ risk }: { risk: RiskSummary }) {
             <p>Inspect the pair inputs that feed modeled risk and every optimizer result.</p>
           </div>
         </div>
-        <div className="matrix-view-toggle" role="group" aria-label="Matrix measure">
-          <button
-            type="button"
-            aria-pressed={measure === "correlation"}
-            onClick={() => setMeasure("correlation")}
-          >
-            Correlation
-          </button>
-          <button
-            type="button"
-            aria-pressed={measure === "covariance"}
-            onClick={() => setMeasure("covariance")}
-          >
-            Covariance
-          </button>
+        <div className="risk-matrix-actions">
+          <div className="matrix-view-toggle" role="group" aria-label="Matrix measure">
+            <button
+              type="button"
+              aria-pressed={measure === "correlation"}
+              onClick={() => setMeasure("correlation")}
+            >
+              Correlation
+            </button>
+            <button
+              type="button"
+              aria-pressed={measure === "covariance"}
+              onClick={() => setMeasure("covariance")}
+            >
+              Covariance
+            </button>
+          </div>
+          {isTruncated && onLoadFullMatrix && (
+            <button
+              ref={fullMatrixTriggerRef}
+              type="button"
+              className="matrix-expand-button"
+              disabled={fullMatrixLoading}
+              onClick={() => void openFullMatrix()}
+            >
+              <Maximize2 size={15} aria-hidden="true" />
+              {fullMatrixLoading
+                ? `Loading all ${matrix.total_modeled_assets}…`
+                : `Show all ${matrix.total_modeled_assets}`}
+            </button>
+          )}
+          {fullMatrixError && <span className="matrix-expand-error" role="alert">{fullMatrixError}</span>}
         </div>
       </div>
 
       <div className="risk-matrix-context" id="risk-matrix-context">
         <div className="risk-matrix-scope">
           <span>Matrix display</span>
-          <strong>Top {matrix.symbols.length} of {matrix.total_modeled_assets} modeled assets</strong>
+          <strong>Top {assetCount} of {matrix.total_modeled_assets} modeled assets</strong>
           <p>
-            {percent.format(matrix.displayed_modeled_value_share)} of modeled capital represented here.
+            {percent.format(matrix.default_displayed_modeled_value_share)} of modeled capital represented here.
             {" "}All {matrix.total_modeled_assets} remain in calculations.
           </p>
         </div>
@@ -107,14 +168,14 @@ export function RiskMatrixPanel({ risk }: { risk: RiskSummary }) {
           <thead>
             <tr>
               <th scope="col">Asset</th>
-              {matrix.symbols.map((symbol) => <th scope="col" key={symbol}>{symbol}</th>)}
+              {symbols.map((symbol) => <th scope="col" key={symbol}>{symbol}</th>)}
             </tr>
           </thead>
           <tbody>
-            {matrix.symbols.map((rowSymbol, row) => (
+            {symbols.map((rowSymbol, row) => (
               <tr key={rowSymbol}>
                 <th scope="row">{rowSymbol}</th>
-                {matrix.symbols.map((columnSymbol, column) => {
+                {symbols.map((columnSymbol, column) => {
                   const value = values[row]?.[column] ?? 0;
                   const isActive = row === activeCell.row && column === activeCell.column;
                   const label = cellLabel(measure, rowSymbol, columnSymbol, value);
@@ -153,10 +214,19 @@ export function RiskMatrixPanel({ risk }: { risk: RiskSummary }) {
             ? `Ledoit-Wolf shrinkage${risk.evidence.shrinkage == null ? "" : ` (${percent.format(risk.evidence.shrinkage)})`} over ${risk.evidence.start_date ?? "the available window"} to ${risk.evidence.end_date ?? "the snapshot"}; covariance is annualized by ${risk.evidence.annualization_periods ?? 252} return periods.`
             : "Values use the model's type-level volatility priors and constant-correlation rules, not measured company-specific co-movement."}
           {isTruncated
-            ? ` ${matrix.total_modeled_assets - matrix.symbols.length} smaller modeled positions are omitted from this view but remain included in risk and optimizer calculations.`
+            ? ` ${matrix.total_modeled_assets - assetCount} smaller modeled positions are omitted from this view but remain included in risk and optimizer calculations. Open the complete matrix to inspect every pair.`
             : " All modeled positions are included in this view."}
         </p>
       </div>
+      {fullMatrixOpen && fullMatrix && (
+        <FullRiskMatrixDialog
+          matrix={fullMatrix}
+          evidence={risk.evidence}
+          measure={measure}
+          onMeasureChange={setMeasure}
+          onClose={closeFullMatrix}
+        />
+      )}
     </section>
   );
 }
@@ -184,61 +254,6 @@ function MatrixLegend({
   );
 }
 
-function heatStyle(
-  value: number,
-  measure: MatrixMeasure,
-  maxAbsoluteValue: number,
-): CSSProperties {
-  const rawIntensity = measure === "correlation"
-    ? Math.min(Math.abs(value), 1)
-    : Math.min(Math.abs(value) / Math.max(maxAbsoluteValue, Number.EPSILON), 1);
-  const intensity = measure === "covariance" ? Math.sqrt(rawIntensity) : rawIntensity;
-  if (intensity < 0.000001) {
-    return { backgroundColor: "var(--surface)", color: "var(--muted)" };
-  }
-  const alpha = 0.1 + intensity * 0.82;
-  return {
-    backgroundColor: value < 0
-      ? `rgb(156 63 59 / ${alpha})`
-      : `rgb(13 118 110 / ${alpha})`,
-    color: intensity >= 0.68 ? "#ffffff" : "var(--ink)",
-  };
-}
-
-function maxAbsolute(values: number[][]): number {
-  return values.reduce(
-    (maximum, row) => row.reduce(
-      (rowMaximum, value) => Math.max(rowMaximum, Math.abs(value)),
-      maximum,
-    ),
-    0,
-  );
-}
-
-function cellLabel(
-  measure: MatrixMeasure,
-  rowSymbol: string,
-  columnSymbol: string,
-  value: number,
-): string {
-  const pair = rowSymbol === columnSymbol
-    ? `${rowSymbol} with itself`
-    : `${rowSymbol} and ${columnSymbol}`;
-  return `${pair}: ${measureLabel(measure).toLowerCase()} ${formatValue(measure, value)}`;
-}
-
-function measureLabel(measure: MatrixMeasure): string {
-  return measure === "correlation" ? "Correlation" : "Annual decimal-return covariance";
-}
-
-function formatValue(measure: MatrixMeasure, value: number): string {
-  return measure === "correlation" ? percent.format(value) : value.toFixed(4);
-}
-
 function cellId(row: number, column: number): string {
   return `risk-matrix-cell-${row}-${column}`;
-}
-
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.min(Math.max(value, minimum), maximum);
 }

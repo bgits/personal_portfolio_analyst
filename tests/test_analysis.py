@@ -165,7 +165,8 @@ def test_risk_interpretation_uses_modeled_capital_share_with_partial_coverage() 
     np.testing.assert_allclose(dashboard.risk.matrix.correlation, [[1.0, 0.25], [0.25, 1.0]])
     np.testing.assert_allclose(dashboard.risk.matrix.covariance, [[0.16, 0.022], [0.022, 0.0484]])
     assert dashboard.risk.matrix.total_modeled_assets == 2
-    assert dashboard.risk.matrix.displayed_modeled_value_share == pytest.approx(1.0)
+    assert dashboard.risk.matrix.default_display_asset_count == 2
+    assert dashboard.risk.matrix.default_displayed_modeled_value_share == pytest.approx(1.0)
     assert metrics["ONE"].weight == pytest.approx(0.6)
     assert metrics["ONE"].modeled_capital_share == pytest.approx(2 / 3)
     assert metrics["TWO"].weight == pytest.approx(0.3)
@@ -259,6 +260,7 @@ def test_matrix_display_cap_does_not_truncate_risk_or_optimizer_calculations() -
     assert dashboard.risk.matrix is not None
     assert len(dashboard.risk.matrix.symbols) == 20
     assert dashboard.risk.matrix.total_modeled_assets == 22
+    assert dashboard.risk.matrix.default_display_asset_count == 20
     modeled_metrics = [
         holding for holding in dashboard.holdings if holding.risk_contribution is not None
     ]

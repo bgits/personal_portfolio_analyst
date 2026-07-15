@@ -87,9 +87,8 @@ def test_risk_matrix_projects_largest_modeled_assets_without_changing_model() ->
     assert len(projection.symbols) == 20
     assert projection.symbols[:3] == ["ASSET-22", "ASSET-21", "ASSET-20"]
     assert projection.symbols[-1] == "ASSET-03"
-    assert "ASSET-01" not in projection.symbols
-    assert "ASSET-02" not in projection.symbols
-    assert projection.displayed_modeled_value_share == pytest.approx(
+    assert projection.default_display_asset_count == 20
+    assert projection.default_displayed_modeled_value_share == pytest.approx(
         sum(range(3, 23)) / sum(range(1, 23))
     )
     correlation = np.asarray(projection.correlation)
@@ -101,6 +100,16 @@ def test_risk_matrix_projects_largest_modeled_assets_without_changing_model() ->
     np.testing.assert_allclose(np.diag(correlation), np.ones(20))
     np.testing.assert_allclose(np.diag(covariance), np.square(model.volatility[::-1][:20]))
     assert len(model.symbols) == 22
+
+    full_projection = project_risk_matrix(model, include_all=True)
+    assert len(full_projection.symbols) == 22
+    assert full_projection.symbols[-1] == "ASSET-01"
+    assert np.asarray(full_projection.correlation).shape == (22, 22)
+    assert np.asarray(full_projection.covariance).shape == (22, 22)
+    assert full_projection.default_display_asset_count == 20
+    assert full_projection.default_displayed_modeled_value_share == pytest.approx(
+        projection.default_displayed_modeled_value_share
+    )
 
 
 def test_risk_matrix_rejects_non_positive_asset_limit() -> None:

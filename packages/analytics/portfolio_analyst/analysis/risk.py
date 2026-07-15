@@ -12,7 +12,7 @@ from portfolio_analyst.types import (
     SecurityPriceSeries,
 )
 
-RISK_MATRIX_ASSET_LIMIT = 20
+RISK_MATRIX_DEFAULT_DISPLAY_LIMIT = 20
 HISTORICAL_MIN_PRICE_OBSERVATIONS = 253
 HISTORICAL_ANNUALIZATION_PERIODS = 252
 HISTORICAL_MAX_ASOF_GAP_DAYS = 7
@@ -243,19 +243,26 @@ def build_historical_risk_model(
     )
 
 
-def project_risk_matrix(model: RiskModel, asset_limit: int = RISK_MATRIX_ASSET_LIMIT) -> RiskMatrix:
+def project_risk_matrix(
+    model: RiskModel,
+    asset_limit: int = RISK_MATRIX_DEFAULT_DISPLAY_LIMIT,
+    *,
+    include_all: bool = False,
+) -> RiskMatrix:
     if asset_limit < 1:
         raise ValueError("Risk matrix asset limit must be positive")
     ordered_indices = np.argsort(-model.weights, kind="stable")
-    displayed_indices = ordered_indices[:asset_limit]
-    displayed_correlation = model.correlation[np.ix_(displayed_indices, displayed_indices)]
-    displayed_covariance = model.covariance[np.ix_(displayed_indices, displayed_indices)]
+    default_display_indices = ordered_indices[:asset_limit]
+    projected_indices = ordered_indices if include_all else default_display_indices
+    ordered_correlation = model.correlation[np.ix_(projected_indices, projected_indices)]
+    ordered_covariance = model.covariance[np.ix_(projected_indices, projected_indices)]
     return RiskMatrix(
-        symbols=[model.symbols[index] for index in displayed_indices],
-        correlation=displayed_correlation.astype(float).tolist(),
-        covariance=displayed_covariance.astype(float).tolist(),
+        symbols=[model.symbols[index] for index in projected_indices],
+        correlation=ordered_correlation.astype(float).tolist(),
+        covariance=ordered_covariance.astype(float).tolist(),
         total_modeled_assets=len(model.symbols),
-        displayed_modeled_value_share=float(model.weights[displayed_indices].sum()),
+        default_display_asset_count=len(default_display_indices),
+        default_displayed_modeled_value_share=float(model.weights[default_display_indices].sum()),
     )
 
 

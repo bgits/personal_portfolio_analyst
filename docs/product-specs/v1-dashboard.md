@@ -154,10 +154,12 @@ not broker-verified account returns. If fewer than two assets pass, the complete
 Risk also projects the exact selected-model correlation and annual decimal-return covariance
 arrays that feed portfolio risk and the optimizers. The interface defaults to correlation and can
 switch to covariance without recalculation. To keep portfolios of up to 250 positions
-legible, the labeled matrix includes at most the 20 largest modeled positions by modeled
-capital share and discloses the total modeled-asset count and displayed modeled-value share.
-Omitted display positions remain in all portfolio-risk, stress, and optimizer calculations;
-unsupported and historically ineligible holdings never appear as invented zero-valued rows.
+legible, the primary matrix includes at most the 20 largest modeled positions by modeled
+capital share and discloses the total modeled-asset count and represented capital share.
+`Show all` requests the complete ordered matrix on demand and opens a searchable,
+two-dimensionally virtualized inspector. Omitted default-display positions remain in all
+portfolio-risk, stress, and optimizer calculations; unsupported and historically ineligible
+holdings never appear as invented zero-valued rows.
 The matrix retains the selected model's provider, estimator, date window, observation count,
 coverage, exclusions, or explicit low-confidence proxy fallback beside the values.
 
@@ -202,9 +204,10 @@ forecasts, probabilities, VaR, worst-case bounds, advice, or trade instructions.
   portfolio share separate, exposes the evidence behind each modeled position, and labels
   the model as low-confidence proxy evidence.
 - Risk exposes aligned historical-or-proxy correlation and annual covariance matrices with
-  exact numeric cells, defaults to correlation, reports display truncation, modeled-value
-  share, window, estimator, observation count, and exclusions, and never labels type-level
-  fallback assumptions as historical asset co-movement.
+  exact numeric cells, defaults to correlation, reports default-display truncation,
+  represented capital share, window, estimator, observation count, and exclusions, exposes
+  a searchable full-universe inspector, and never labels type-level fallback assumptions as
+  historical asset co-movement.
 - Deterministic shocks reconcile to current normalized market values, keep unsupported
   positive-value holdings unshocked but in the denominator, and never use forecast,
   probability, VaR, or trade-instruction labels.
