@@ -84,6 +84,32 @@ FactorCompilationStage = Literal[
     "persistence",
     "complete",
 ]
+ReplicaFactorKey = Literal[
+    "market",
+    "size",
+    "value",
+    "profitability",
+    "investment",
+    "momentum",
+]
+PassiveReplicaGate = Literal[
+    "not_generated",
+    "ready",
+    "missing_daily_returns",
+    "insufficient_history",
+    "source_unavailable",
+    "solver_failed",
+]
+PassiveReplicaCompilationStatus = Literal["queued", "running", "ready", "blocked", "failed"]
+PassiveReplicaCompilationStage = Literal[
+    "queued",
+    "market_data",
+    "factor_alignment",
+    "replica_fit",
+    "holdout_validation",
+    "persistence",
+    "complete",
+]
 
 
 class Holding(BaseModel):
@@ -652,6 +678,134 @@ class BenchmarkSeries(BaseModel):
     points: list[BenchmarkReturnPoint] = Field(default_factory=list)
 
 
+class PassiveReplicaCatalogItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbol: str = Field(pattern=r"^[A-Z][A-Z0-9.-]{0,14}$")
+    name: str = Field(min_length=1, max_length=120)
+    category: str = Field(min_length=1, max_length=80)
+    sponsor: str = Field(min_length=1, max_length=80)
+    tracked_exposure: str = Field(min_length=1, max_length=160)
+    official_url: str = Field(pattern=r"^https://", max_length=500)
+
+
+class PassiveReplicaWeight(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    symbol: str
+    name: str
+    category: str
+    weight: float = Field(gt=0, le=1)
+    official_url: str
+
+
+class PassiveReplicaFactorLoading(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    key: ReplicaFactorKey
+    label: str
+    portfolio_loading: float
+    replica_loading: float
+    difference: float
+
+
+class PassiveReplicaPoint(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    observation_date: date
+    portfolio_cumulative_return: float
+    replica_cumulative_return: float
+    benchmark_cumulative_return: float | None = None
+
+
+class PassiveReplicaDiagnostics(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    training_tracking_error: float = Field(ge=0)
+    holdout_tracking_error: float = Field(ge=0)
+    holdout_correlation: float = Field(ge=-1, le=1)
+    holdout_r_squared: float
+    holdout_portfolio_return: float
+    holdout_replica_return: float
+    holdout_residual_return: float
+    factor_loading_rmse: float = Field(ge=0)
+
+
+class PassiveReplicaAnalysis(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    available: bool
+    gate: PassiveReplicaGate
+    methodology: str
+    detail: str
+    model_id: str = "historical_factor_replica_v1"
+    formula_version: str = "ff6_holdout_subset_v1"
+    catalog_version: str = "us_equity_index_proxies_v1"
+    compilation_id: str | None = None
+    generated_at: datetime | None = None
+    as_of_date: date | None = None
+    evidence_status: DailySeriesEvidence = "unavailable"
+    source_label: str = "Tiingo ETF proxies with public factor returns"
+    factor_source_version: str | None = None
+    training_start_date: date | None = None
+    training_end_date: date | None = None
+    training_observations: int = Field(default=0, ge=0)
+    holdout_start_date: date | None = None
+    holdout_end_date: date | None = None
+    holdout_observations: int = Field(default=0, ge=0)
+    weights: list[PassiveReplicaWeight] = Field(default_factory=list)
+    factor_loadings: list[PassiveReplicaFactorLoading] = Field(default_factory=list)
+    diagnostics: PassiveReplicaDiagnostics | None = None
+    points: list[PassiveReplicaPoint] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_ready_replica(self) -> "PassiveReplicaAnalysis":
+        if not self.available:
+            if self.gate == "ready":
+                raise ValueError("Unavailable passive replicas cannot use the ready gate")
+            return self
+        if self.gate != "ready":
+            raise ValueError("Available passive replicas require the ready gate")
+        if self.compilation_id is None or self.generated_at is None or self.as_of_date is None:
+            raise ValueError("Ready passive replicas require compilation and generation lineage")
+        if self.training_observations < 1 or self.holdout_observations < 1:
+            raise ValueError("Ready passive replicas require training and holdout observations")
+        if not self.weights or len(self.weights) > 5:
+            raise ValueError("Ready passive replicas require one to five proxy weights")
+        if abs(sum(item.weight for item in self.weights) - 1.0) > 1e-8:
+            raise ValueError("Passive replica weights must sum to one")
+        if not self.factor_loadings or self.diagnostics is None or not self.points:
+            raise ValueError("Ready passive replicas require loadings, diagnostics, and points")
+        return self
+
+
+class PassiveReplicaCompilationIssue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=100)
+    message: str = Field(min_length=1, max_length=500)
+    stage: PassiveReplicaCompilationStage
+    retryable: bool = False
+
+
+class PassiveReplicaCompilation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    portfolio_id: str
+    status: PassiveReplicaCompilationStatus
+    stage: PassiveReplicaCompilationStage
+    provider: str = "tiingo_french_public"
+    catalog_version: str = "us_equity_index_proxies_v1"
+    input_fingerprint: str
+    requested_at: datetime
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    issue: PassiveReplicaCompilationIssue | None = None
+    prior_result_preserved: bool = False
+    current_result: bool = False
+
+
 class TearSheetMetric(BaseModel):
     key: str
     label: str
@@ -810,6 +964,9 @@ class DashboardData(BaseModel):
     performance: PerformanceSummary
     daily_returns: DailyReturnSeries
     benchmark: BenchmarkSeries
+    passive_replica: PassiveReplicaAnalysis
+    passive_replica_compilation: PassiveReplicaCompilation | None = None
+    passive_replica_catalog: list[PassiveReplicaCatalogItem] = Field(default_factory=list)
     tear_sheet: StrategyTearSheet
     capabilities: list[Capability]
     validation_issues: list[ValidationIssue]

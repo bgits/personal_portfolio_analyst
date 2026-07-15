@@ -19,6 +19,10 @@ from portfolio_analyst.types import (
     FactorModelEvidence,
     HistoryPeriod,
     Holding,
+    PassiveReplicaAnalysis,
+    PassiveReplicaCompilation,
+    PassiveReplicaCompilationIssue,
+    PassiveReplicaCompilationStage,
     PortfolioRecord,
     SecurityFactorProfile,
     ValidationIssue,
@@ -34,6 +38,9 @@ class BenchmarkCacheMetadata(TypedDict):
     fetched_at: datetime
 
 
+MarketPriceCacheMetadata = BenchmarkCacheMetadata
+
+
 class ActiveFactorCompilationError(RuntimeError):
     """Manual evidence cannot race an active automated replacement."""
 
@@ -46,7 +53,12 @@ class FactorCompilationSnapshotChangedError(RuntimeError):
     """The persisted portfolio no longer matches the job's immutable input snapshot."""
 
 
+class PassiveReplicaCompilationTransitionError(RuntimeError):
+    """A passive-replica run changed state or ownership before a transition."""
+
+
 FACTOR_COMPILATION_LEASE_SECONDS = 120
+PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS = 180
 ACTIVE_FACTOR_COMPILATION_STATUSES = ("queued", "running")
 TERMINAL_FACTOR_COMPILATION_STATUSES = ("ready", "blocked", "failed")
 LEGACY_ANALYSIS_FACTOR_ISSUE_CODES = {
@@ -213,6 +225,34 @@ class PortfolioRepository:
                 );
                 CREATE INDEX IF NOT EXISTS factor_profiles_portfolio_idx
                     ON factor_profiles(portfolio_id, profile_kind);
+                CREATE TABLE IF NOT EXISTS passive_replica_compilations (
+                    id TEXT PRIMARY KEY,
+                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                    status TEXT NOT NULL,
+                    stage TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    catalog_version TEXT NOT NULL,
+                    input_fingerprint TEXT NOT NULL,
+                    requested_at TEXT NOT NULL,
+                    started_at TEXT,
+                    completed_at TEXT,
+                    issue_json TEXT,
+                    prior_result_preserved INTEGER NOT NULL DEFAULT 0,
+                    lease_expires_at TEXT,
+                    worker_token TEXT
+                );
+                CREATE INDEX IF NOT EXISTS passive_replica_compilations_portfolio_idx
+                    ON passive_replica_compilations(portfolio_id, requested_at DESC);
+                CREATE UNIQUE INDEX IF NOT EXISTS passive_replica_compilations_active_idx
+                    ON passive_replica_compilations(portfolio_id)
+                    WHERE status IN ('queued', 'running');
+                CREATE TABLE IF NOT EXISTS passive_replicas (
+                    portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
+                    compilation_id TEXT NOT NULL
+                        REFERENCES passive_replica_compilations(id) ON DELETE CASCADE,
+                    payload_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
             self._ensure_column(
@@ -1154,7 +1194,7 @@ class PortfolioRepository:
             return None
         return date.fromisoformat(row["start_date"]), date.fromisoformat(row["end_date"])
 
-    def upsert_benchmark_prices(
+    def upsert_market_prices(
         self,
         symbol: str,
         provider: str,
@@ -1183,7 +1223,15 @@ class PortfolioRepository:
                 ],
             )
 
-    def get_benchmark_prices(
+    def upsert_benchmark_prices(
+        self,
+        symbol: str,
+        provider: str,
+        points: list[BenchmarkPricePoint],
+    ) -> None:
+        self.upsert_market_prices(symbol, provider, points)
+
+    def get_market_prices(
         self,
         symbol: str,
         provider: str,
@@ -1207,7 +1255,16 @@ class PortfolioRepository:
             for row in rows
         ]
 
-    def get_benchmark_cache_metadata(
+    def get_benchmark_prices(
+        self,
+        symbol: str,
+        provider: str,
+        start_date: date,
+        end_date: date,
+    ) -> list[BenchmarkPricePoint]:
+        return self.get_market_prices(symbol, provider, start_date, end_date)
+
+    def get_market_price_cache_metadata(
         self,
         symbol: str,
         provider: str,
@@ -1228,6 +1285,377 @@ class PortfolioRepository:
             start_date=date.fromisoformat(row["start_date"]),
             end_date=date.fromisoformat(row["end_date"]),
             fetched_at=datetime.fromisoformat(row["fetched_at"]),
+        )
+
+    def get_benchmark_cache_metadata(
+        self,
+        symbol: str,
+        provider: str,
+    ) -> BenchmarkCacheMetadata | None:
+        return self.get_market_price_cache_metadata(symbol, provider)
+
+    def get_passive_replica(self, portfolio_id: str) -> PassiveReplicaAnalysis | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT payload_json FROM passive_replicas WHERE portfolio_id = ?",
+                (portfolio_id,),
+            ).fetchone()
+        return PassiveReplicaAnalysis.model_validate_json(row["payload_json"]) if row else None
+
+    def create_or_get_passive_replica_compilation(
+        self,
+        portfolio_id: str,
+        *,
+        provider: str,
+        catalog_version: str,
+        input_fingerprint: str,
+    ) -> tuple[PassiveReplicaCompilation, bool]:
+        compilation_id = str(uuid4())
+        requested_at = datetime.now(UTC)
+        lease_expires_at = requested_at + timedelta(
+            seconds=PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS
+        )
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._recover_expired_passive_replica_compilations(
+                connection,
+                requested_at,
+                portfolio_id=portfolio_id,
+            )
+            active = connection.execute(
+                """
+                SELECT * FROM passive_replica_compilations
+                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            if active is not None:
+                return self._passive_replica_compilation(connection, active), False
+            connection.execute(
+                """
+                INSERT INTO passive_replica_compilations (
+                    id, portfolio_id, status, stage, provider, catalog_version,
+                    input_fingerprint, requested_at, started_at, completed_at, issue_json,
+                    prior_result_preserved, lease_expires_at, worker_token
+                ) VALUES (?, ?, 'queued', 'queued', ?, ?, ?, ?, NULL, NULL, NULL, 0, ?, NULL)
+                """,
+                (
+                    compilation_id,
+                    portfolio_id,
+                    provider,
+                    catalog_version,
+                    input_fingerprint,
+                    requested_at.isoformat(),
+                    lease_expires_at.isoformat(),
+                ),
+            )
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Passive-replica compilation was not persisted")
+            return self._passive_replica_compilation(connection, row), True
+
+    def claim_passive_replica_compilation(self, compilation_id: str) -> str | None:
+        now = datetime.now(UTC)
+        worker_token = str(uuid4())
+        lease_expires_at = now + timedelta(seconds=PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE passive_replica_compilations SET status = 'running', started_at = ?,
+                    worker_token = ?, lease_expires_at = ?
+                WHERE id = ? AND status = 'queued' AND worker_token IS NULL
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
+                """,
+                (
+                    now.isoformat(),
+                    worker_token,
+                    lease_expires_at.isoformat(),
+                    compilation_id,
+                    now.isoformat(),
+                ),
+            )
+        return worker_token if cursor.rowcount == 1 else None
+
+    def set_passive_replica_compilation_stage(
+        self,
+        compilation_id: str,
+        stage: PassiveReplicaCompilationStage,
+        *,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation:
+        if stage in {"queued", "complete"}:
+            raise PassiveReplicaCompilationTransitionError(
+                "Running passive-replica work cannot transition to queued or complete directly"
+            )
+        now = datetime.now(UTC)
+        lease_expires_at = now + timedelta(seconds=PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS)
+        stage_order = {
+            "queued": 0,
+            "market_data": 1,
+            "factor_alignment": 2,
+            "replica_fit": 3,
+            "holdout_validation": 4,
+            "persistence": 5,
+            "complete": 6,
+        }
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Passive-replica compilation not found")
+            if row["status"] != "running" or row["worker_token"] != worker_token:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica compilation is not owned by this worker"
+                )
+            if stage_order[stage] < stage_order[row["stage"]]:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica compilation stages cannot move backwards"
+                )
+            cursor = connection.execute(
+                """
+                UPDATE passive_replica_compilations SET stage = ?, lease_expires_at = ?
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                """,
+                (stage, lease_expires_at.isoformat(), compilation_id, worker_token),
+            )
+            if cursor.rowcount != 1:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica stage changed before the transition committed"
+                )
+            updated = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if updated is None:
+                raise RuntimeError("Passive-replica compilation disappeared")
+            return self._passive_replica_compilation(connection, updated)
+
+    def fail_passive_replica_compilation(
+        self,
+        compilation_id: str,
+        issue: PassiveReplicaCompilationIssue,
+        *,
+        blocked: bool,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation:
+        now = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            prior = connection.execute(
+                "SELECT 1 FROM passive_replicas WHERE portfolio_id = "
+                "(SELECT portfolio_id FROM passive_replica_compilations WHERE id = ?)",
+                (compilation_id,),
+            ).fetchone()
+            cursor = connection.execute(
+                """
+                UPDATE passive_replica_compilations SET status = ?, stage = ?, completed_at = ?,
+                    issue_json = ?, prior_result_preserved = ?, lease_expires_at = NULL,
+                    worker_token = NULL
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                """,
+                (
+                    "blocked" if blocked else "failed",
+                    issue.stage,
+                    now.isoformat(),
+                    issue.model_dump_json(),
+                    int(prior is not None),
+                    compilation_id,
+                    worker_token,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica compilation changed before failure committed"
+                )
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Passive-replica compilation disappeared")
+            return self._passive_replica_compilation(connection, row)
+
+    def complete_passive_replica_compilation(
+        self,
+        compilation_id: str,
+        analysis: PassiveReplicaAnalysis,
+        *,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation:
+        if not analysis.available or analysis.compilation_id != compilation_id:
+            raise ValueError("Only the matching ready passive replica can complete a run")
+        now = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if (
+                row is None
+                or row["status"] != "running"
+                or row["stage"] != "persistence"
+                or row["worker_token"] != worker_token
+            ):
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica compilation is not persistence-ready for this worker"
+                )
+            connection.execute(
+                """
+                INSERT INTO passive_replicas (
+                    portfolio_id, compilation_id, payload_json, updated_at
+                ) VALUES (?, ?, ?, ?)
+                ON CONFLICT(portfolio_id) DO UPDATE SET
+                    compilation_id = excluded.compilation_id,
+                    payload_json = excluded.payload_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    row["portfolio_id"],
+                    compilation_id,
+                    analysis.model_dump_json(),
+                    now.isoformat(),
+                ),
+            )
+            cursor = connection.execute(
+                """
+                UPDATE passive_replica_compilations SET status = 'ready', stage = 'complete',
+                    completed_at = ?, issue_json = NULL, prior_result_preserved = 0,
+                    lease_expires_at = NULL, worker_token = NULL
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                """,
+                (now.isoformat(), compilation_id, worker_token),
+            )
+            if cursor.rowcount != 1:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica completion changed before it committed"
+                )
+            updated = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if updated is None:
+                raise RuntimeError("Passive-replica compilation disappeared")
+            return self._passive_replica_compilation(connection, updated)
+
+    def get_passive_replica_compilation(
+        self,
+        compilation_id: str,
+    ) -> PassiveReplicaCompilation | None:
+        with self._connect() as connection:
+            self._recover_expired_passive_replica_compilations(connection, datetime.now(UTC))
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            return self._passive_replica_compilation(connection, row) if row else None
+
+    def get_latest_passive_replica_compilation(
+        self,
+        portfolio_id: str,
+    ) -> PassiveReplicaCompilation | None:
+        with self._connect() as connection:
+            self._recover_expired_passive_replica_compilations(
+                connection,
+                datetime.now(UTC),
+                portfolio_id=portfolio_id,
+            )
+            row = connection.execute(
+                """
+                SELECT * FROM passive_replica_compilations
+                WHERE portfolio_id = ? ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            return self._passive_replica_compilation(connection, row) if row else None
+
+    def recover_stale_passive_replica_compilations(self) -> None:
+        with self._connect() as connection:
+            self._recover_expired_passive_replica_compilations(connection, datetime.now(UTC))
+
+    def _recover_expired_passive_replica_compilations(
+        self,
+        connection: sqlite3.Connection,
+        now: datetime,
+        *,
+        portfolio_id: str | None = None,
+    ) -> None:
+        query = (
+            "SELECT * FROM passive_replica_compilations "
+            "WHERE status IN ('queued', 'running') AND lease_expires_at <= ?"
+        )
+        parameters: list[str] = [now.isoformat()]
+        if portfolio_id is not None:
+            query += " AND portfolio_id = ?"
+            parameters.append(portfolio_id)
+        rows = connection.execute(query, parameters).fetchall()
+        for row in rows:
+            stage = row["stage"]
+            issue = PassiveReplicaCompilationIssue(
+                code="worker_lease_expired",
+                message=(
+                    "Passive-replica generation stopped before completion; retry the explicit "
+                    "generation action."
+                ),
+                stage=stage,
+                retryable=True,
+            )
+            prior = connection.execute(
+                "SELECT 1 FROM passive_replicas WHERE portfolio_id = ?",
+                (row["portfolio_id"],),
+            ).fetchone()
+            connection.execute(
+                """
+                UPDATE passive_replica_compilations SET status = 'failed', completed_at = ?,
+                    issue_json = ?, prior_result_preserved = ?, lease_expires_at = NULL,
+                    worker_token = NULL WHERE id = ? AND status IN ('queued', 'running')
+                """,
+                (
+                    now.isoformat(),
+                    issue.model_dump_json(),
+                    int(prior is not None),
+                    row["id"],
+                ),
+            )
+
+    @staticmethod
+    def _passive_replica_compilation(
+        connection: sqlite3.Connection,
+        row: sqlite3.Row,
+    ) -> PassiveReplicaCompilation:
+        issue = (
+            PassiveReplicaCompilationIssue.model_validate_json(row["issue_json"])
+            if row["issue_json"]
+            else None
+        )
+        current = connection.execute(
+            "SELECT 1 FROM passive_replicas WHERE portfolio_id = ? AND compilation_id = ?",
+            (row["portfolio_id"], row["id"]),
+        ).fetchone()
+        return PassiveReplicaCompilation(
+            id=row["id"],
+            portfolio_id=row["portfolio_id"],
+            status=row["status"],
+            stage=row["stage"],
+            provider=row["provider"],
+            catalog_version=row["catalog_version"],
+            input_fingerprint=row["input_fingerprint"],
+            requested_at=datetime.fromisoformat(row["requested_at"]),
+            started_at=(datetime.fromisoformat(row["started_at"]) if row["started_at"] else None),
+            completed_at=(
+                datetime.fromisoformat(row["completed_at"]) if row["completed_at"] else None
+            ),
+            issue=issue,
+            prior_result_preserved=bool(row["prior_result_preserved"]),
+            current_result=current is not None,
         )
 
     @staticmethod

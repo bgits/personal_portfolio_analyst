@@ -4,6 +4,7 @@ import { shortDate, shortDateTime } from "../../lib/format";
 import type { DashboardData } from "../../types";
 import { MonthlyActiveReturnHeatmap, MonthlyReturnHeatmap } from "./MonthlyReturnHeatmap";
 import { PerformanceMetricCatalog } from "./PerformanceMetricCatalog";
+import { PassiveReplicaComparison } from "./PassiveReplicaComparison";
 import {
   ActiveReturnChart,
   AnnualComparisonChart,
@@ -31,6 +32,7 @@ import {
 
 const SECTION_LINKS = [
   ["tear-sheet-summary", "Summary"],
+  ["tear-sheet-replica", "Passive replica"],
   ["tear-sheet-growth", "Growth"],
   ["tear-sheet-calendar", "Calendar"],
   ["tear-sheet-diagnostics", "Rolling"],
@@ -114,6 +116,8 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
           <div><dt>Generated</dt><dd>{shortDateTime(data.generated_at)}</dd></div>
         </dl>
       </header>
+
+      <PassiveReplicaComparison data={data} />
 
       <div className="tear-sheet-report-grid">
         <div className="tear-sheet-chart-rail">

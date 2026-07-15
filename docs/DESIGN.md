@@ -25,6 +25,13 @@ strategy drawdowns and quantiles; a paired metric and EOY evidence rail; and met
 Without valid benchmark alignment, the report keeps an explicit unavailable comparison
 state rather than rendering a partial or implied pair.
 
+Factors also owns the explicit passive-replica generation entry point because that is where
+the current-snapshot versus historical-loading distinction can be made before provider work
+starts. Performance owns the completed active-versus-passive comparison: a full-width held-out
+path, four diagnostic metrics, a quiet selected-proxy rail, and exact factor-loading
+differences. The fitted replica is a third series with clay line treatment; it never replaces
+the teal portfolio or muted-gold configured benchmark.
+
 Each view has one job. Explanatory copy is limited to scope, freshness,
 methodology, or action.
 
@@ -80,6 +87,14 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   completed run that no longer owns the attached model is labeled `Ready run · superseded`,
   and stopped preflight work says `Formula not acquired` rather than displaying a placeholder
   as provider lineage.
+- Passive-replica generation uses a separate compact stage rail for proxy prices, factor
+  alignment, fit, holdout validation, and persistence. The eligible catalog is a disclosure,
+  not a product grid. A ready run directs the user to Performance; a failed refresh states
+  when the prior validated result remains visible.
+- The Performance replica section leads with the holdout question and dates, not the solver.
+  Weights, factor differences, and methodology follow the path comparison. Residual return is
+  never promoted as alpha, and every completed result retains the research-only, no-trade,
+  no-fees/tax/spread boundary.
 - Analysis readiness, strict full-model readiness, and scoped-scenario configurability are
   separate labels. Positive per-factor generated coverage may unlock covered-only analytical
   orientation. Only fully covered factors are selectable, and a scoped scenario also requires

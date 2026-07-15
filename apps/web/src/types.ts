@@ -285,6 +285,130 @@ export interface FactorCompilation {
   current_model: boolean;
 }
 
+export type ReplicaFactorKey =
+  | "market"
+  | "size"
+  | "value"
+  | "profitability"
+  | "investment"
+  | "momentum";
+
+export type PassiveReplicaGate =
+  | "not_generated"
+  | "ready"
+  | "missing_daily_returns"
+  | "insufficient_history"
+  | "source_unavailable"
+  | "solver_failed";
+
+export type PassiveReplicaCompilationStatus =
+  | "queued"
+  | "running"
+  | "ready"
+  | "blocked"
+  | "failed";
+
+export type PassiveReplicaCompilationStage =
+  | "queued"
+  | "market_data"
+  | "factor_alignment"
+  | "replica_fit"
+  | "holdout_validation"
+  | "persistence"
+  | "complete";
+
+export interface PassiveReplicaCatalogItem {
+  symbol: string;
+  name: string;
+  category: string;
+  sponsor: string;
+  tracked_exposure: string;
+  official_url: string;
+}
+
+export interface PassiveReplicaWeight {
+  symbol: string;
+  name: string;
+  category: string;
+  weight: number;
+  official_url: string;
+}
+
+export interface PassiveReplicaFactorLoading {
+  key: ReplicaFactorKey;
+  label: string;
+  portfolio_loading: number;
+  replica_loading: number;
+  difference: number;
+}
+
+export interface PassiveReplicaPoint {
+  observation_date: string;
+  portfolio_cumulative_return: number;
+  replica_cumulative_return: number;
+  benchmark_cumulative_return: number | null;
+}
+
+export interface PassiveReplicaDiagnostics {
+  training_tracking_error: number;
+  holdout_tracking_error: number;
+  holdout_correlation: number;
+  holdout_r_squared: number;
+  holdout_portfolio_return: number;
+  holdout_replica_return: number;
+  holdout_residual_return: number;
+  factor_loading_rmse: number;
+}
+
+export interface PassiveReplicaAnalysis {
+  available: boolean;
+  gate: PassiveReplicaGate;
+  methodology: string;
+  detail: string;
+  model_id: string;
+  formula_version: string;
+  catalog_version: string;
+  compilation_id: string | null;
+  generated_at: string | null;
+  as_of_date: string | null;
+  evidence_status: DailyReturnSeries["evidence_status"];
+  source_label: string;
+  factor_source_version: string | null;
+  training_start_date: string | null;
+  training_end_date: string | null;
+  training_observations: number;
+  holdout_start_date: string | null;
+  holdout_end_date: string | null;
+  holdout_observations: number;
+  weights: PassiveReplicaWeight[];
+  factor_loadings: PassiveReplicaFactorLoading[];
+  diagnostics: PassiveReplicaDiagnostics | null;
+  points: PassiveReplicaPoint[];
+}
+
+export interface PassiveReplicaCompilationIssue {
+  code: string;
+  message: string;
+  stage: PassiveReplicaCompilationStage;
+  retryable: boolean;
+}
+
+export interface PassiveReplicaCompilation {
+  id: string;
+  portfolio_id: string;
+  status: PassiveReplicaCompilationStatus;
+  stage: PassiveReplicaCompilationStage;
+  provider: string;
+  catalog_version: string;
+  input_fingerprint: string;
+  requested_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  issue: PassiveReplicaCompilationIssue | null;
+  prior_result_preserved: boolean;
+  current_result: boolean;
+}
+
 export interface FactorWeightTarget {
   symbol: string;
   name: string;
@@ -561,6 +685,9 @@ export interface DashboardData {
   optimizations: OptimizationResult[];
   factor_analysis: FactorAnalysis;
   factor_compilation: FactorCompilation | null;
+  passive_replica: PassiveReplicaAnalysis;
+  passive_replica_compilation: PassiveReplicaCompilation | null;
+  passive_replica_catalog: PassiveReplicaCatalogItem[];
   performance: {
     available: boolean;
     methodology: string;

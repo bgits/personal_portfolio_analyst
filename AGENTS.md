@@ -15,6 +15,7 @@ source-of-truth document needed for the task.
 - Automated factor-evidence plan: `docs/exec-plans/active/factor-automation.md`
 - Tiered public-source factor plan: `docs/exec-plans/active/tiered-factor-evidence.md`
 - Scoped factor-guardrail plan: `docs/exec-plans/active/scoped-factor-guardrails.md`
+- Historical passive-replica plan: `docs/exec-plans/active/passive-factor-replica.md`
 - Codex-led Fidelity import plan: `docs/exec-plans/active/codex-fidelity-import.md`
 - Current quality assessment: `docs/QUALITY_SCORE.md`
 - Harness-engineering mapping: `docs/references/harness-engineering.md`

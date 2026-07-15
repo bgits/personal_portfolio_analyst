@@ -36,6 +36,9 @@ from portfolio_analyst.types import (
     FactorCompilationProgress,
     FactorPolicy,
     FactorTransitionResult,
+    PassiveReplicaCatalogItem,
+    PassiveReplicaCompilation,
+    PassiveReplicaCompilationIssue,
     PortfolioRecord,
 )
 from pydantic import BaseModel
@@ -67,8 +70,19 @@ from app.market_data.benchmarks import (
     BenchmarkSyncResult,
     load_cached_benchmark,
     sync_benchmark_cache,
+    tiingo_provider_from_env,
 )
 from app.market_data.tiingo import BenchmarkPriceProvider
+from app.passive_replica.catalog import (
+    PASSIVE_REPLICA_CATALOG,
+    PASSIVE_REPLICA_CATALOG_VERSION,
+)
+from app.passive_replica.fingerprint import passive_replica_input_fingerprint
+from app.passive_replica.orchestration import (
+    ReplicaFactorSource,
+    block_passive_replica_compilation,
+    run_passive_replica_compilation,
+)
 from app.repo import ActiveFactorCompilationError, PortfolioRepository
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -79,6 +93,8 @@ MAX_EVIDENCE_TOTAL_BYTES = 50 * 1024 * 1024
 repository = PortfolioRepository()
 benchmark_provider: BenchmarkPriceProvider | None = None
 factor_evidence_provider: FactorEvidenceProvider | None = None
+passive_replica_price_provider: BenchmarkPriceProvider | None = None
+passive_replica_factor_source: ReplicaFactorSource | None = None
 
 
 class CashFlowReviewCandidate(BaseModel):
@@ -101,6 +117,7 @@ class CashFlowReviewPreview(BaseModel):
 async def lifespan(_: FastAPI):
     repository.ensure_schema()
     repository.recover_stale_factor_compilations()
+    repository.recover_stale_passive_replica_compilations()
     if not repository.list_portfolios():
         record = repository.create_portfolio(
             "Illustrative growth portfolio",
@@ -194,9 +211,16 @@ def _dashboard(portfolio_id: str) -> DashboardData:
         daily_returns,
         benchmark,
         repository.get_factor_model(portfolio_id),
+        repository.get_passive_replica(portfolio_id),
     )
     return result.model_copy(
-        update={"factor_compilation": repository.get_latest_factor_compilation(portfolio_id)}
+        update={
+            "factor_compilation": repository.get_latest_factor_compilation(portfolio_id),
+            "passive_replica_compilation": (
+                repository.get_latest_passive_replica_compilation(portfolio_id)
+            ),
+            "passive_replica_catalog": list(PASSIVE_REPLICA_CATALOG),
+        }
     )
 
 
@@ -208,6 +232,99 @@ def dashboard(portfolio_id: str) -> DashboardData:
 @app.post("/api/benchmarks/refresh", response_model=BenchmarkSyncResult)
 async def refresh_benchmark() -> BenchmarkSyncResult:
     return await asyncio.to_thread(_sync_benchmark, True)
+
+
+@app.get(
+    "/api/passive-replica-catalog",
+    response_model=list[PassiveReplicaCatalogItem],
+)
+def passive_replica_catalog() -> list[PassiveReplicaCatalogItem]:
+    return list(PASSIVE_REPLICA_CATALOG)
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/passive-replica-compilations",
+    response_model=PassiveReplicaCompilation,
+    status_code=202,
+)
+def create_passive_replica_compilation(
+    portfolio_id: str,
+    background_tasks: BackgroundTasks,
+) -> PassiveReplicaCompilation:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    series = repository.get_daily_returns(portfolio_id) or DailyReturnSeries(
+        available=False,
+        evidence_status="unavailable",
+        methodology="Unavailable",
+        detail="No reviewed daily return history is attached.",
+    )
+    provider = passive_replica_price_provider or tiingo_provider_from_env()
+    compilation, created = repository.create_or_get_passive_replica_compilation(
+        portfolio_id,
+        provider=provider.provider_name if provider else "not_configured",
+        catalog_version=PASSIVE_REPLICA_CATALOG_VERSION,
+        input_fingerprint=passive_replica_input_fingerprint(
+            series,
+            PASSIVE_REPLICA_CATALOG_VERSION,
+        ),
+    )
+    if not created:
+        return compilation
+    if not series.available:
+        block_passive_replica_compilation(
+            repository,
+            compilation.id,
+            PassiveReplicaCompilationIssue(
+                code="daily_returns_unavailable",
+                message="A complete cash-flow-reviewed daily return series is required.",
+                stage="market_data",
+            ),
+        )
+        return repository.get_passive_replica_compilation(compilation.id) or compilation
+    if provider is None:
+        block_passive_replica_compilation(
+            repository,
+            compilation.id,
+            PassiveReplicaCompilationIssue(
+                code="provider_not_configured",
+                message="Configure backend Tiingo adjusted-close data before building a replica.",
+                stage="market_data",
+            ),
+        )
+        return repository.get_passive_replica_compilation(compilation.id) or compilation
+    background_tasks.add_task(
+        run_passive_replica_compilation,
+        repository,
+        compilation.id,
+        provider,
+        passive_replica_factor_source,
+    )
+    return compilation
+
+
+@app.get(
+    "/api/portfolios/{portfolio_id}/passive-replica-compilations/latest",
+    response_model=PassiveReplicaCompilation | None,
+)
+def latest_passive_replica_compilation(
+    portfolio_id: str,
+) -> PassiveReplicaCompilation | None:
+    if repository.get_portfolio(portfolio_id) is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    return repository.get_latest_passive_replica_compilation(portfolio_id)
+
+
+@app.get(
+    "/api/passive-replica-compilations/{compilation_id}",
+    response_model=PassiveReplicaCompilation,
+)
+def passive_replica_compilation(compilation_id: str) -> PassiveReplicaCompilation:
+    compilation = repository.get_passive_replica_compilation(compilation_id)
+    if compilation is None:
+        raise HTTPException(status_code=404, detail="Passive-replica compilation not found")
+    return compilation
 
 
 @app.post(
