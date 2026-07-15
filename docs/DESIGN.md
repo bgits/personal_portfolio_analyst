@@ -8,32 +8,41 @@ foreground and focus treatment, a graphite benchmark
 treatment, rounded hairline decision panels, oversized but restrained decision numbers, and
 generous spacing. The product should feel current and energetic without relying on a
 condensed ultra-bold display face, copying another product's identity, turning analysis into
-entertainment, or weakening its evidence boundaries. The current refinement is governed by
-`docs/exec-plans/active/designer-reference-redesign.md`.
+entertainment, or weakening its evidence boundaries. The current page-role refinement is
+governed by `docs/exec-plans/active/dashboard-decision-first-metrics-workspace.md`; the visual
+system it retains was established by `docs/exec-plans/active/designer-reference-redesign.md`.
 
 ## Content plan
 
 The application opens on the working surface rather than a marketing hero:
 
 1. Large, persistent primary navigation with portfolio identity and capability status
-2. Decision-relevant metrics and concentration
-3. Allocation and risk drivers
+2. Active-versus-passive decision summary when complete reviewed history is available
+3. A visibly separate current-portfolio snapshot with concentration and allocation
 4. Holdings detail and position inspector
-5. Dedicated risk, rebalance, performance, and data views
+5. Dedicated risk, rebalance, strategy-tear-sheet, and data views
 
-Performance owns the full historical tear sheet. Overview remains snapshot-only so the
-interface never implies that realized performance came from current holdings or cost basis.
-When benchmark evidence is complete, the earlier strategy-only report decision is
-superseded by a paired benchmark report. Performance opens with the goal strip and the
-question `Are you beating passive?`, followed by paired strategy/benchmark return panels,
-a qualified full-period geometric return-edge readout, seven decision statistics, the
-primary cumulative-return chart, a cautious active-case interpretation, and read-only
-benchmark/evidence context. The return panels use paired CAGR when both values are
-available and otherwise use paired cumulative return. The decision statistics remain in
-this order even when a value is unavailable: return edge versus benchmark, annualized
-alpha, Sharpe, maximum drawdown, annualized volatility, information ratio, and beta.
-Growth, risk, drawdown, rolling, calendar, distribution, and methodology evidence follow
-below the decision summary.
+Dashboard owns the first-screen active-versus-passive decision summary. When benchmark
+evidence is complete, it opens with the goal strip and the question
+`Are you beating passive?`, followed by paired strategy/benchmark return panels, a qualified
+full-period geometric return-edge readout, seven decision statistics, the primary cumulative-
+return chart, a cautious active-case interpretation, and read-only benchmark/evidence
+context. The return panels use paired CAGR when both values are available and otherwise use
+paired cumulative return. The current-portfolio snapshot follows beneath a strong section
+boundary so the interface never implies that realized performance came from current holdings
+or cost basis. The decision statistics remain in this order even when a value is unavailable:
+return edge versus benchmark, annualized alpha, Sharpe, maximum drawdown, annualized
+volatility, information ratio, and beta.
+
+Strategy Tear Sheet owns the full historical-analysis workspace. It uses a compact masthead
+and section index rather than repeating Dashboard's full decision-summary composition. The
+standard linear cumulative-performance chart is the first Growth chart, followed by true-log
+and ex-post volatility-matched views. A complete, always-visible
+`Metric | Benchmark | Strategy` catalog sits beside the chart stack and presents the seven
+decision metrics, supporting diagnostics, and unavailable states in governed order.
+Methodology retains definitions, assumptions, and evidence gates but does not repeat the
+catalog. Growth, risk, drawdown, rolling, calendar, distribution, and methodology evidence
+remain available in the long report.
 The active-case interpretation is deliberately stricter than the return panel: it becomes
 favorable only with a positive return edge, a higher Sharpe ratio, available downside-risk
 evidence, and no worse maximum drawdown or annualized volatility. A positive edge with
@@ -49,11 +58,14 @@ methodology, or action.
 - Page changes use a short fade-and-rise sequence to preserve orientation.
 - Primary navigation uses a high-contrast active treatment and restrained horizontal motion
   so the current workspace remains obvious at a glance.
-- Long analytical reports use a slim horizontally scrollable section index. Related
+- Long analytical reports use a slim horizontally scrollable section index. Strategy Tear
+  Sheet keeps that index close to its compact masthead. Related
   performance charts synchronize date hover where the charting surface supports it.
-- The benchmark-capable tear sheet uses a two-column first-screen decision grid. It collapses
-  into one deliberate reading order on tablet and mobile; wide tables scroll inside their
-  own boundary rather than overflowing the document.
+- Dashboard's benchmark-capable decision summary uses a two-column first-screen grid. It
+  collapses into one deliberate reading order on tablet and mobile.
+- Strategy Tear Sheet pairs its chart stack with the complete comparison catalog on wide
+  screens. Narrow layouts preserve chart-first reading order, and wide tables scroll inside
+  their own boundary rather than overflowing the document.
 - Report-period text is a static evidence label, not an interactive date filter. Controls do
   not appear unless the complete report can recompute atomically for the selected state.
 - Comparative charts use visible series keys and direct labels where practical. Strategy
@@ -95,6 +107,10 @@ Motion is removed when the user requests reduced motion.
 - Color is never the only carrier of gain/loss or severity.
 - Proxy and unavailable states are visible adjacent to the affected metric.
 - Tables remain the drill-down layer beneath chart-led summaries.
+- The complete Strategy Tear Sheet comparison catalog remains visible beside the charts on
+  wide screens, preserves unavailable rows, and is not duplicated in Methodology. At narrow
+  and print widths it follows cumulative performance in the actual DOM and visual order before
+  supporting Growth charts, so section navigation and assistive reading order stay aligned.
 - Print output preserves hierarchy and includes methodology limitations.
 - Partial calendar periods, ongoing drawdowns, benchmark proxy lineage or unavailability,
   and the fixed 4.00% annual risk-free assumption remain visible in screen and print output.
@@ -104,5 +120,10 @@ Motion is removed when the user requests reduced motion.
 - `active_return` is a full-period geometric return edge, never an annualized value. The UI
   does not invent a date-range control, passive ending balance, win rate, net-of-fees claim,
   or unqualified worth-the-effort verdict from evidence the contracts do not provide.
+- `comparison_available` atomically gates paired values and claims inside the Dashboard
+  decision summary, paired chart views, and side-by-side comparison catalog. The Dashboard
+  may preserve an explicit unavailable decision state when the gate fails. Relative measures
+  are strategy-versus-benchmark outputs; a benchmark reference label never masquerades as a
+  benchmark-side alpha, beta, information ratio, active return, or other relative value.
 - Benchmark identity and coverage are read-only evidence context until a governed benchmark
   configuration workflow exists; the interface does not imply editable settings.

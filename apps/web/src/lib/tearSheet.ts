@@ -70,7 +70,7 @@ const CORE_DECISION_METRICS = new Set<string>(DECISION_METRIC_ORDER.slice(0, 7))
 const STATUS_LABELS: Record<TearSheetAvailabilityStatus, string> = {
   available: "Available",
   insufficient_history: "Insufficient history",
-  missing_benchmark: "Benchmark not attached",
+  missing_benchmark: "Aligned benchmark unavailable",
   missing_risk_free: "Risk-free series not attached",
   missing_target: "Target return not attached",
   not_derivable: "Not derivable",

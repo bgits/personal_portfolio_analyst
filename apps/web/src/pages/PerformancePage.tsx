@@ -1,4 +1,4 @@
-import { CalendarDays, LockKeyhole, Target } from "lucide-react";
+import { CalendarDays, LockKeyhole } from "lucide-react";
 import { PerformanceChart } from "../components/Charts";
 import { StrategyTearSheet } from "../components/performance/StrategyTearSheet";
 import { percent, shortDate } from "../lib/format";
@@ -11,17 +11,11 @@ export function PerformancePage({ data, onUpload }: { data: DashboardData; onUpl
 
   return (
     <div className="page-enter">
-      {fullTearSheet && (
-        <section className="performance-goal" aria-label="Product goal">
-          <Target size={22} />
-          <p><strong>Goal:</strong> Decide whether stock picking is outperforming a comparable passive benchmark after accounting for risk — and whether the evidence justifies the added time and effort.</p>
-        </section>
-      )}
       <section className={fullTearSheet ? "page-heading page-heading--performance" : "page-heading"}>
         <div>
           <span>{fullTearSheet ? "Strategy tear sheet" : "Performance"}</span>
-          <h1>{fullTearSheet ? "Are you beating passive?" : "Return evidence, clearly labeled"}</h1>
-          <p>{fullTearSheet ? "Compare your strategy with the configured passive proxy, then inspect whether the return edge survived risk and drawdowns." : "Daily performance appears only after account values and complete cash-flow review pass validation."}</p>
+          <h1>{fullTearSheet ? "Performance details" : "Return evidence, clearly labeled"}</h1>
+          <p>{fullTearSheet ? "Inspect the complete return path and compare every supported risk and return metric with the configured passive proxy." : "Daily performance appears only after account values and complete cash-flow review pass validation."}</p>
         </div>
         <div className="page-heading-actions">
           {fullTearSheet && data.tear_sheet.start_date && data.tear_sheet.end_date && (

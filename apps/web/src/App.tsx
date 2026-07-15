@@ -91,8 +91,8 @@ export default function App() {
       {!dashboard && !loadingError && <div className="loading-state"><span />Loading private workspace…</div>}
       {dashboard && (
         <>
-          {page !== "performance" && <CapabilityStrip capabilities={dashboard.capabilities} />}
-          {page === "overview" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} />}
+          {page !== "performance" && page !== "overview" && <CapabilityStrip capabilities={dashboard.capabilities} />}
+          {page === "overview" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} />}
           {page === "risk" && <RiskPage data={dashboard} />}
           {page === "rebalance" && <RebalancePage data={dashboard} />}
           {page === "performance" && <PerformancePage data={dashboard} onUpload={() => setUploadOpen(true)} />}
