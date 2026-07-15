@@ -28,6 +28,9 @@ V1 is local-first and intended for private beta use.
 - Risk explanation and deterministic shocks operate only on the normalized in-process
   holdings projection. They add no raw-input storage, scenario persistence, provider call,
   browser secret, or financial-data logging surface.
+- The Risk correlation and covariance matrix is a capped projection of the same normalized
+  in-process proxy model. It adds no source history, provider request, persistence, secret,
+  or financial-data logging surface.
 
 ## Deployment boundary
 

@@ -84,6 +84,14 @@ export interface RiskStressScenario {
   detail: string;
 }
 
+export interface RiskMatrix {
+  symbols: string[];
+  correlation: number[][];
+  covariance: number[][];
+  total_modeled_assets: number;
+  displayed_modeled_value_share: number;
+}
+
 export interface RiskSummary {
   available: boolean;
   model: string;
@@ -96,6 +104,7 @@ export interface RiskSummary {
   largest_contributor_delta: number | null;
   diversification_benefit: number | null;
   evidence: RiskEvidence;
+  matrix: RiskMatrix | null;
   stress_scenarios: RiskStressScenario[];
 }
 

@@ -2,7 +2,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from portfolio_analyst.types import Holding, RiskStressScenario
+from portfolio_analyst.types import Holding, RiskMatrix, RiskStressScenario
+
+RISK_MATRIX_ASSET_LIMIT = 20
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,22 @@ def build_proxy_risk_model(holdings: list[Holding]) -> RiskModel:
         risk_contribution=risk_contribution,
         weighted_average_correlation=weighted_average_correlation,
         portfolio_volatility=float(np.sqrt(max(variance, 0.0))),
+    )
+
+
+def project_risk_matrix(model: RiskModel, asset_limit: int = RISK_MATRIX_ASSET_LIMIT) -> RiskMatrix:
+    if asset_limit < 1:
+        raise ValueError("Risk matrix asset limit must be positive")
+    ordered_indices = np.argsort(-model.weights, kind="stable")
+    displayed_indices = ordered_indices[:asset_limit]
+    displayed_correlation = model.correlation[np.ix_(displayed_indices, displayed_indices)]
+    displayed_covariance = model.covariance[np.ix_(displayed_indices, displayed_indices)]
+    return RiskMatrix(
+        symbols=[model.symbols[index] for index in displayed_indices],
+        correlation=displayed_correlation.astype(float).tolist(),
+        covariance=displayed_covariance.astype(float).tolist(),
+        total_modeled_assets=len(model.symbols),
+        displayed_modeled_value_share=float(model.weights[displayed_indices].sum()),
     )
 
 

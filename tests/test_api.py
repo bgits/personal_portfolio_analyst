@@ -59,6 +59,14 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
             ),
         ],
     }
+    matrix = payload["risk"]["matrix"]
+    assert matrix["total_modeled_assets"] == len(matrix["symbols"])
+    assert matrix["displayed_modeled_value_share"] == 1.0
+    assert len(matrix["correlation"]) == len(matrix["symbols"])
+    assert len(matrix["covariance"]) == len(matrix["symbols"])
+    assert all(len(row) == len(matrix["symbols"]) for row in matrix["correlation"])
+    assert all(len(row) == len(matrix["symbols"]) for row in matrix["covariance"])
+    assert all(row[index] == 1.0 for index, row in enumerate(matrix["correlation"]))
     assert {scenario["key"] for scenario in payload["risk"]["stress_scenarios"]} == {
         "largest_position_down_30",
         "top_three_down_20",
@@ -78,6 +86,7 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
         methodology = client.get("/api/methodology")
 
     assert methodology.status_code == 200
+    assert "annual decimal-return covariance" in methodology.json()["risk_matrix"]
     assert "not forecasts" in methodology.json()["risk_stress_scenarios"]
 
 

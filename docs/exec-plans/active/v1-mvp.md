@@ -40,6 +40,8 @@ strategy-only report with isolated relative metrics.
 - [x] Complete the interpretation, typed evidence, and deterministic current-snapshot shock
   release under [`risk-page-v2.md`](../completed/risk-page-v2.md) without changing the intended
   `proxy_covariance_v1` assumptions.
+- [x] Expose the exact proxy correlation and covariance inputs through the accessible,
+  evidence-labeled Risk matrix defined in [`risk-matrix.md`](risk-matrix.md).
 - [x] Implement upload-first API and capability projection.
 - [x] Implement responsive summary-to-detail dashboard and print mode.
 - [x] Add unit, integration, frontend, documentation, and architecture checks.
@@ -99,6 +101,11 @@ strategy-only report with isolated relative metrics.
   portfolio share separate, label the evidence low confidence, normalize security-type
   casing for same-type correlation, and add only three fixed instantaneous current-snapshot
   shocks.
+- 2026-07-14: Expose the current model's correlation and annual decimal-return covariance
+  arrays on Risk under [`risk-matrix.md`](risk-matrix.md). Default the interface to
+  correlation, preserve covariance as an adjacent view, cap the labeled projection at the
+  20 largest modeled positions, and disclose the modeled-value share shown without changing
+  any risk or optimizer calculation.
 
 ## Progress log
 
@@ -163,6 +170,12 @@ strategy-only report with isolated relative metrics.
   frontend tests; browser validation at 1440 px and 390 px covered internal table scrolling,
   keyboard and modal focus behavior, deterministic scenario switching, print-media evidence,
   and a clean console.
+- 2026-07-14: Started `risk-matrix.md` to make the exact proxy correlation and covariance
+  inputs inspectable on Risk without implying historical security-return evidence.
+- 2026-07-14: Completed `risk-matrix.md`. `make check` passed with 76 Python tests and 24
+  frontend tests; browser validation at 1440 px, 390 px, and print media covered internal
+  scrolling, exact correlation/covariance values, the view switch, arrow-key inspection,
+  zero document overflow, and a clean console.
 - 2026-07-14: Completed the atomic paired analytics contract and report rails. `make check`
   passed with 68 Python and 16 frontend tests; synthetic browser checks at 1440 px and 390 px
   plus print-media inspection passed with no document overflow or console diagnostics.

@@ -106,6 +106,12 @@ def test_risk_interpretation_uses_modeled_capital_share_with_partial_coverage() 
     assert dashboard.risk.evidence.status == "assumption_based_proxy"
     assert dashboard.risk.evidence.confidence == "low"
     assert dashboard.risk.evidence.security_return_observations == 0
+    assert dashboard.risk.matrix is not None
+    assert dashboard.risk.matrix.symbols == ["ONE", "TWO"]
+    np.testing.assert_allclose(dashboard.risk.matrix.correlation, [[1.0, 0.25], [0.25, 1.0]])
+    np.testing.assert_allclose(dashboard.risk.matrix.covariance, [[0.16, 0.022], [0.022, 0.0484]])
+    assert dashboard.risk.matrix.total_modeled_assets == 2
+    assert dashboard.risk.matrix.displayed_modeled_value_share == pytest.approx(1.0)
     assert metrics["ONE"].weight == pytest.approx(0.6)
     assert metrics["ONE"].modeled_capital_share == pytest.approx(2 / 3)
     assert metrics["TWO"].weight == pytest.approx(0.3)
@@ -172,6 +178,7 @@ def test_risk_is_explicitly_unavailable_with_only_one_modeled_holding() -> None:
     assert dashboard.risk.largest_contributor_share is None
     assert dashboard.risk.largest_contributor_delta is None
     assert dashboard.risk.diversification_benefit is None
+    assert dashboard.risk.matrix is None
     assert dashboard.risk.stress_scenarios == []
     assert dashboard.optimizations == []
     assert all(holding.volatility is None for holding in dashboard.holdings)
@@ -179,6 +186,39 @@ def test_risk_is_explicitly_unavailable_with_only_one_modeled_holding() -> None:
     assert all(holding.modeled_capital_share is None for holding in dashboard.holdings)
     assert all(holding.risk_share_delta is None for holding in dashboard.holdings)
     assert all(holding.weighted_average_correlation is None for holding in dashboard.holdings)
+
+
+def test_matrix_display_cap_does_not_truncate_risk_or_optimizer_calculations() -> None:
+    modeled_holdings = [
+        Holding(
+            symbol=f"ASSET-{index:02d}",
+            name=f"Asset {index}",
+            quantity=1,
+            market_value=float(index),
+            security_type="Stock" if index % 2 else "ETF",
+        )
+        for index in range(1, 23)
+    ]
+
+    dashboard = build_dashboard(record(), modeled_holdings, [], [])
+
+    assert dashboard.risk.matrix is not None
+    assert len(dashboard.risk.matrix.symbols) == 20
+    assert dashboard.risk.matrix.total_modeled_assets == 22
+    modeled_metrics = [
+        holding for holding in dashboard.holdings if holding.risk_contribution is not None
+    ]
+    assert len(modeled_metrics) == 22
+    assert sum(holding.risk_contribution or 0.0 for holding in modeled_metrics) == pytest.approx(
+        1.0
+    )
+    assert all(len(result.target_weights) == 22 for result in dashboard.optimizations)
+    broad_scenario = next(
+        scenario
+        for scenario in dashboard.risk.stress_scenarios
+        if scenario.key == "modeled_non_cash_down_15"
+    )
+    assert len(broad_scenario.affected_symbols) == 22
 
 
 def test_cash_only_proxy_exposes_risk_without_non_cash_stress_scenarios() -> None:

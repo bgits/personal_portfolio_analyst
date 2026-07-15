@@ -137,6 +137,14 @@ class RiskStressScenario(BaseModel):
     detail: str
 
 
+class RiskMatrix(BaseModel):
+    symbols: list[str]
+    correlation: list[list[float]]
+    covariance: list[list[float]]
+    total_modeled_assets: int
+    displayed_modeled_value_share: float
+
+
 class RiskSummary(BaseModel):
     available: bool
     model: str
@@ -149,6 +157,7 @@ class RiskSummary(BaseModel):
     coverage: float
     detail: str
     evidence: RiskEvidence
+    matrix: RiskMatrix | None = None
     stress_scenarios: list[RiskStressScenario] = Field(default_factory=list)
 
 

@@ -148,6 +148,16 @@ assumed-input, and limitation evidence. It labels `proxy_covariance_v1` as low-c
 proxy evidence: the model uses current values and security types, not security-specific
 adjusted returns or historical covariance.
 
+Risk also projects the exact proxy correlation and annual decimal-return covariance arrays
+that feed portfolio risk and the optimizers. The interface defaults to correlation and can
+switch to covariance without recalculation. To keep portfolios of up to 250 positions
+legible, the labeled matrix includes at most the 20 largest modeled positions by modeled
+capital share and discloses the total modeled-asset count and displayed modeled-value share.
+Omitted modeled positions remain in all portfolio-risk, stress, and optimizer calculations;
+unsupported holdings never appear as invented zero-valued rows. The matrix retains the same
+low-confidence assumption label and zero security-return-observation count as the rest of
+the proxy model.
+
 The view also supports three fixed current-snapshot shocks: the largest modeled non-cash
 holding at -30%, the largest up to three modeled non-cash holdings at -20%, and all modeled
 non-cash holdings at -15%. Impacts use total positive portfolio value as the denominator.
@@ -181,6 +191,9 @@ forecasts, probabilities, VaR, worst-case bounds, advice, or trade instructions.
 - Risk places modeled-universe capital share beside modeled risk share, keeps positive-value
   portfolio share separate, exposes the evidence behind each modeled position, and labels
   the model as low-confidence proxy evidence.
+- Risk exposes aligned proxy correlation and annual covariance matrices with exact numeric
+  cells, defaults to correlation, reports any display truncation and modeled-value share,
+  and never labels type-level assumptions as historical asset co-movement.
 - Deterministic shocks reconcile to current normalized market values, keep unsupported
   positive-value holdings unshocked but in the denominator, and never use forecast,
   probability, VaR, or trade-instruction labels.
