@@ -347,6 +347,7 @@ export interface PassiveReplicaPoint {
   portfolio_cumulative_return: number;
   replica_cumulative_return: number;
   benchmark_cumulative_return: number | null;
+  portfolio_volatility_matched_to_replica_cumulative_return: number | null;
 }
 
 export interface PassiveReplicaDiagnostics {

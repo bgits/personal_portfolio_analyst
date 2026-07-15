@@ -10,6 +10,7 @@ from scipy.optimize import minimize
 
 from portfolio_analyst.analysis.factor_public_sources import PublicFactorObservation
 from portfolio_analyst.analysis.tear_sheet import calculate_return_path_metrics
+from portfolio_analyst.analysis.tear_sheet_periods import volatility_match_scale
 from portfolio_analyst.types import (
     BenchmarkPricePoint,
     DailyReturnSeries,
@@ -25,7 +26,7 @@ from portfolio_analyst.types import (
 )
 
 PASSIVE_REPLICA_MODEL_ID = "historical_factor_replica_v1"
-PASSIVE_REPLICA_FORMULA_VERSION = "ff6_frozen_path_v2"
+PASSIVE_REPLICA_FORMULA_VERSION = "ff6_frozen_path_v3"
 MINIMUM_COMMON_INTERVALS = 252
 MINIMUM_HOLDOUT_INTERVALS = 63
 TRAINING_SHARE = 0.75
@@ -452,17 +453,29 @@ def _comparison_path(intervals: list[_PerformanceInterval]) -> list[PassiveRepli
     portfolio_cumulative = 1.0
     replica_cumulative = 1.0
     benchmark_cumulative = 1.0
+    portfolio_volatility_scale = volatility_match_scale(
+        [interval.portfolio_return for interval in intervals],
+        [interval.replica_return for interval in intervals],
+    )
+    portfolio_volatility_matched_cumulative = 1.0
     points = [
         PassiveReplicaPoint(
             observation_date=intervals[0].start_date,
             portfolio_cumulative_return=0.0,
             replica_cumulative_return=0.0,
             benchmark_cumulative_return=0.0 if benchmark_available else None,
+            portfolio_volatility_matched_to_replica_cumulative_return=(
+                0.0 if portfolio_volatility_scale is not None else None
+            ),
         )
     ]
     for interval in intervals:
         portfolio_cumulative *= 1.0 + interval.portfolio_return
         replica_cumulative *= 1.0 + interval.replica_return
+        if portfolio_volatility_scale is not None:
+            portfolio_volatility_matched_cumulative *= (
+                1.0 + interval.portfolio_return * portfolio_volatility_scale
+            )
         if benchmark_available:
             benchmark_cumulative *= 1.0 + float(interval.benchmark_return)
         points.append(
@@ -472,6 +485,11 @@ def _comparison_path(intervals: list[_PerformanceInterval]) -> list[PassiveRepli
                 replica_cumulative_return=replica_cumulative - 1.0,
                 benchmark_cumulative_return=(
                     benchmark_cumulative - 1.0 if benchmark_available else None
+                ),
+                portfolio_volatility_matched_to_replica_cumulative_return=(
+                    portfolio_volatility_matched_cumulative - 1.0
+                    if portfolio_volatility_scale is not None
+                    else None
                 ),
             )
         )

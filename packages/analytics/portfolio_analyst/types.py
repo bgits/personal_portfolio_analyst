@@ -726,6 +726,7 @@ class PassiveReplicaPoint(BaseModel):
     portfolio_cumulative_return: float
     replica_cumulative_return: float
     benchmark_cumulative_return: float | None = None
+    portfolio_volatility_matched_to_replica_cumulative_return: float | None = None
 
 
 class PassiveReplicaDiagnostics(BaseModel):
@@ -825,8 +826,21 @@ class PassiveReplicaAnalysis(BaseModel):
                 or not self.full_period_benchmark_metrics
             ):
                 raise ValueError("Full replica paths require same-interval metric catalogs")
-        if self.formula_version == "ff6_frozen_path_v2" and not self.full_points:
-            raise ValueError("The V2 passive replica formula requires a full comparison path")
+        if (
+            self.formula_version in {"ff6_frozen_path_v2", "ff6_frozen_path_v3"}
+            and not self.full_points
+        ):
+            raise ValueError(
+                "Full-path passive replica formulas require a complete comparison path"
+            )
+        if self.formula_version == "ff6_frozen_path_v3" and not all(
+            point.portfolio_volatility_matched_to_replica_cumulative_return is not None
+            for point in self.full_points
+        ):
+            raise ValueError(
+                "The V3 passive replica formula requires "
+                "replica-volatility-matched portfolio points"
+            )
         return self
 
 

@@ -76,8 +76,8 @@ test("renders a held-out passive replica without calling residual return alpha",
       { key: "correlation_to_portfolio", label: "Correlation to portfolio", format: "ratio", benchmark_value: 0.78, replica_value: 0.91, portfolio_value: 1, detail: "Identical holdout interval." },
     ],
     points: [
-      { observation_date: "2025-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0 },
-      { observation_date: "2025-04-02", portfolio_cumulative_return: 0.12, replica_cumulative_return: 0.1, benchmark_cumulative_return: 0.08 },
+      { observation_date: "2025-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0, portfolio_volatility_matched_to_replica_cumulative_return: 0 },
+      { observation_date: "2025-04-02", portfolio_cumulative_return: 0.12, replica_cumulative_return: 0.1, benchmark_cumulative_return: 0.08, portfolio_volatility_matched_to_replica_cumulative_return: 0.1 },
     ],
     full_period_metrics: [
       { key: "cumulative_return", label: "Cumulative return", group: "return", value: 0.28, format: "percent", status: "available", detail: "Complete comparable path." },
@@ -95,9 +95,9 @@ test("renders a held-out passive replica without calling residual return alpha",
       { key: "max_drawdown", label: "Maximum drawdown", group: "drawdown", value: -0.04, format: "percent", status: "available", detail: "Complete comparable path." },
     ],
     full_points: [
-      { observation_date: "2024-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0 },
-      { observation_date: "2025-01-02", portfolio_cumulative_return: 0.18, replica_cumulative_return: 0.16, benchmark_cumulative_return: 0.12 },
-      { observation_date: "2025-04-02", portfolio_cumulative_return: 0.32, replica_cumulative_return: 0.28, benchmark_cumulative_return: 0.21 },
+      { observation_date: "2024-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0, portfolio_volatility_matched_to_replica_cumulative_return: 0 },
+      { observation_date: "2025-01-02", portfolio_cumulative_return: 0.18, replica_cumulative_return: 0.16, benchmark_cumulative_return: 0.12, portfolio_volatility_matched_to_replica_cumulative_return: 0.17 },
+      { observation_date: "2025-04-02", portfolio_cumulative_return: 0.32, replica_cumulative_return: 0.28, benchmark_cumulative_return: 0.21, portfolio_volatility_matched_to_replica_cumulative_return: 0.29 },
     ],
   };
 

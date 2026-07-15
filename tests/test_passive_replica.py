@@ -178,12 +178,25 @@ def test_builds_simple_long_only_replica_and_reports_holdout_evidence() -> None:
     assert replica.training_end_date < replica.holdout_end_date
     assert replica.holdout_observations >= 63
     assert len(replica.points) == replica.holdout_observations + 1
-    assert replica.formula_version == "ff6_frozen_path_v2"
+    assert replica.formula_version == "ff6_frozen_path_v3"
     assert replica.return_convention == "constant_weight_daily_rebalanced"
     assert replica.full_start_date == series.start_date
     assert replica.full_end_date == series.end_date
     assert replica.full_observations == series.return_observations
     assert len(replica.full_points) == replica.full_observations + 1
+    matched_path = np.asarray(
+        [
+            point.portfolio_volatility_matched_to_replica_cumulative_return
+            for point in replica.full_points
+        ],
+        dtype=float,
+    )
+    replica_path = np.asarray(
+        [point.replica_cumulative_return for point in replica.full_points], dtype=float
+    )
+    matched_returns = (1.0 + matched_path[1:]) / (1.0 + matched_path[:-1]) - 1.0
+    replica_returns = (1.0 + replica_path[1:]) / (1.0 + replica_path[:-1]) - 1.0
+    assert np.std(matched_returns, ddof=1) == pytest.approx(np.std(replica_returns, ddof=1))
     assert {metric.key for metric in replica.full_period_metrics} >= {
         "cumulative_return",
         "annualized_volatility",
