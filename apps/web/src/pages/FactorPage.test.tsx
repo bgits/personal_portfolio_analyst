@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -11,6 +12,21 @@ import {
 import { dashboardFixture } from "../test/dashboardFixture";
 import type { FactorCompilation, PassiveReplicaCompilation } from "../types";
 import { FactorPage } from "./FactorPage";
+
+vi.mock("recharts", () => {
+  const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
+  const Empty = () => null;
+  return {
+    CartesianGrid: Empty,
+    Legend: Empty,
+    Line: Empty,
+    LineChart: Container,
+    ResponsiveContainer: Container,
+    Tooltip: Empty,
+    XAxis: Empty,
+    YAxis: Empty,
+  };
+});
 
 vi.mock("../api", () => ({
   fetchDashboard: vi.fn(),
@@ -73,6 +89,53 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("FactorPage", () => {
+  it("shows the completed replica weights and held-out time series on Factors", () => {
+    const data = dashboardFixture();
+    data.passive_replica = {
+      ...data.passive_replica,
+      available: true,
+      gate: "ready",
+      compilation_id: "replica-1",
+      generated_at: "2026-07-15T14:00:00Z",
+      as_of_date: "2026-07-10",
+      evidence_status: "cash_flow_reviewed",
+      factor_source_version: "ff5_momentum_fixture_v1",
+      training_start_date: "2024-01-02",
+      training_end_date: "2024-12-31",
+      training_observations: 252,
+      holdout_start_date: "2025-01-02",
+      holdout_end_date: "2025-04-02",
+      holdout_observations: 63,
+      weights: [
+        { symbol: "IWM", name: "IWM", category: "U.S. small-cap broad market", weight: 0.65, official_url: "https://example.com/iwm" },
+        { symbol: "MTUM", name: "MTUM", category: "U.S. momentum factor", weight: 0.35, official_url: "https://example.com/mtum" },
+      ],
+      diagnostics: {
+        training_tracking_error: 0.08,
+        holdout_tracking_error: 0.09,
+        holdout_correlation: 0.91,
+        holdout_r_squared: 0.83,
+        holdout_portfolio_return: 0.12,
+        holdout_replica_return: 0.1,
+        holdout_residual_return: 0.018,
+        factor_loading_rmse: 0.06,
+      },
+      points: [
+        { observation_date: "2025-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0 },
+        { observation_date: "2025-04-02", portfolio_cumulative_return: 0.12, replica_cumulative_return: 0.1, benchmark_cumulative_return: 0.08 },
+      ],
+    };
+
+    render(<FactorPage data={data} onData={vi.fn()} />);
+
+    expect(screen.getByRole("heading", { name: "Component weights and held-out return path" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2 selected proxies" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /IWM.*65%/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /MTUM.*35%/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Portfolio, passive replica, and SPY" })).toBeInTheDocument();
+    expect(screen.getByText(/Jan 2, 2025 – Apr 2, 2025 · Tracking error 9% · Correlation 0.91/)).toBeInTheDocument();
+  });
+
   it("explains and explicitly starts the historical passive-replica workflow", async () => {
     const data = dashboardFixture();
     const completed: PassiveReplicaCompilation = {

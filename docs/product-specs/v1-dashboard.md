@@ -193,14 +193,18 @@ At least 252 common public-factor intervals are required. The earliest 75% form 
 the latest 25% form a holdout of at least 63 observations. Selected weights are long-only,
 sum to one, have a 5% minimum positive weight, and are capped at five instruments. Performance
 shows proxy weights, factor-loading differences, holdout tracking error, correlation,
-R-squared, geometric residual return, and cumulative portfolio/replica/SPY paths. Residual
-return is not alpha or an expected-return estimate. Failed acquisition, alignment, or solving
-preserves the prior validated replica and exposes the sanitized problem state.
+R-squared, geometric residual return, and cumulative portfolio/replica/SPY paths. Factors also
+keeps the frozen selected weights and held-out path beside the completed run. Performance Key
+Statistics adds SPY and the replica as two benchmark columns only in a separately dated
+holdout table; full-period and holdout statistics are never mixed. Residual return is not alpha
+or an expected-return estimate. Failed acquisition, alignment, or solving preserves the prior
+validated replica and exposes the sanitized problem state.
 
 The no-body `POST /api/portfolios/{portfolio_id}/passive-replica-compilations` is the only
 generation trigger. Portfolio-scoped latest status and compilation-ID polling endpoints are
 read-only. Dashboard reads use stored results and never contact Tiingo or the public-factor
-source.
+source. Stored replicas created before the holdout table derive those statistics from their
+persisted cumulative paths on read, without provider access.
 
 ### Versioned style-factor profile
 

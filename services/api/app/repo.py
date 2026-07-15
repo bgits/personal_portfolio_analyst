@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TypedDict
 from uuid import uuid4
 
+from portfolio_analyst.analysis.passive_replica import passive_replica_comparison_metrics
 from portfolio_analyst.types import (
     BenchmarkPricePoint,
     DailyReturnPoint,
@@ -1300,7 +1301,14 @@ class PortfolioRepository:
                 "SELECT payload_json FROM passive_replicas WHERE portfolio_id = ?",
                 (portfolio_id,),
             ).fetchone()
-        return PassiveReplicaAnalysis.model_validate_json(row["payload_json"]) if row else None
+        if row is None:
+            return None
+        analysis = PassiveReplicaAnalysis.model_validate_json(row["payload_json"])
+        if analysis.available and not analysis.comparison_metrics:
+            analysis = analysis.model_copy(
+                update={"comparison_metrics": passive_replica_comparison_metrics(analysis.points)}
+            )
+        return analysis
 
     def create_or_get_passive_replica_compilation(
         self,

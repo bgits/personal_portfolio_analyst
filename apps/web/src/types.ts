@@ -360,6 +360,20 @@ export interface PassiveReplicaDiagnostics {
   factor_loading_rmse: number;
 }
 
+export interface PassiveReplicaComparisonMetric {
+  key:
+    | "cumulative_return"
+    | "annualized_volatility"
+    | "maximum_drawdown"
+    | "correlation_to_portfolio";
+  label: string;
+  format: "percent" | "ratio";
+  benchmark_value: number | null;
+  replica_value: number | null;
+  portfolio_value: number | null;
+  detail: string;
+}
+
 export interface PassiveReplicaAnalysis {
   available: boolean;
   gate: PassiveReplicaGate;
@@ -383,6 +397,7 @@ export interface PassiveReplicaAnalysis {
   weights: PassiveReplicaWeight[];
   factor_loadings: PassiveReplicaFactorLoading[];
   diagnostics: PassiveReplicaDiagnostics | null;
+  comparison_metrics: PassiveReplicaComparisonMetric[];
   points: PassiveReplicaPoint[];
 }
 

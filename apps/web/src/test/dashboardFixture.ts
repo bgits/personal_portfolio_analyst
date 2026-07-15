@@ -177,6 +177,7 @@ export function dashboardFixture(): DashboardData {
       weights: [],
       factor_loadings: [],
       diagnostics: null,
+      comparison_metrics: [],
       points: [],
     },
     passive_replica_compilation: null,
