@@ -16,6 +16,7 @@ import {
   measureLabel,
 } from "./riskMatrixUtils";
 import type { ActiveCell, MatrixMeasure } from "./riskMatrixUtils";
+import { MatrixScrollArea } from "./MatrixScrollArea";
 
 const ROW_HEADER_WIDTH = 116;
 const CELL_WIDTH = 72;
@@ -310,9 +311,11 @@ export function FullRiskMatrixDialog({
           </div>
         </div>
 
-        <div
+        <MatrixScrollArea
           ref={viewportRef}
           className="full-matrix-viewport"
+          shellClassName="full-matrix-scroll-area"
+          scrollbarLabel="Complete matrix"
           role="grid"
           aria-label={`Complete ${isHistorical ? "historical" : "proxy"} ${measure} matrix`}
           aria-rowcount={assetCount + 1}
@@ -409,7 +412,7 @@ export function FullRiskMatrixDialog({
               );
             })}
           </div>
-        </div>
+        </MatrixScrollArea>
 
         <footer className="full-matrix-footer">
           <strong>

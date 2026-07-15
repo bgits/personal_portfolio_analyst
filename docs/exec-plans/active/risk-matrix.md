@@ -199,13 +199,19 @@ Correlation cells use percentages. Covariance cells use four decimal places and 
 - 2026-07-15: Final `make check` passed with 85 Python tests and 29 frontend tests plus
   Ruff, Python formatting, ESLint, TypeScript, documentation, architecture, and the
   production build.
-- 2026-07-15: Replaced the full inspector's thin generic scrollbars with 16 px inset rails,
-  product-accent thumbs, and distinct hover and active states while leaving page-level and
-  compact-matrix scrolling unchanged.
-- 2026-07-15: Browser-validated both scrollbar axes against the live 77-asset matrix. The
-  horizontal and vertical thumbs dragged successfully, the rails remained 16 px at 390 px,
-  mobile document overflow stayed false, and the console was clean. `make check` continued
-  to pass with 85 Python and 29 frontend tests.
+- 2026-07-15: Initially replaced the full inspector's thin generic scrollbars with 16 px
+  inset rails, product-accent thumbs, and distinct hover and active states.
+- 2026-07-15: Live review showed macOS Chromium still clamped the native controls despite a
+  28 px CSS declaration. Replaced them with one platform-independent compact/full-matrix
+  control: true 28 px rails, large inset thumbs, track clicks, pointer dragging, keyboard
+  operation, and ARIA scrollbar state while page-level scrolling remains unchanged.
+- 2026-07-15: Browser-validated both shared axes at desktop and 390-by-844 mobile sizes.
+  Every rendered rail measured 28 px, compact and modal thumb drags changed both scroll
+  positions, the mobile dialog remained 390-by-844, document overflow stayed false, and
+  the console reported zero errors and zero warnings.
+- 2026-07-15: Final `make check` passed after the shared-scrollbar change with 85 Python
+  tests and 30 frontend tests plus Ruff, Python formatting, ESLint, TypeScript,
+  documentation, architecture, and the production build.
 
 ## Decision log
 
