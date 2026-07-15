@@ -80,6 +80,10 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
   const benchmarkLabel = comparisonAvailable
     ? `${data.benchmark.name} (${data.benchmark.symbol})`
     : "Benchmark unavailable";
+  const replicaPoints = data.passive_replica.available && data.passive_replica.full_points.length > 0
+    ? data.passive_replica.full_points
+    : undefined;
+  const replicaComparisonAvailable = Boolean(replicaPoints);
   const unavailableGates = report.gates.filter((gate) => !gate.available);
   const metricLabels = new Map(report.metrics.map((metric) => [metric.key, metric.label]));
   const affectedMetricLabel = (key: string) => metricLabels.get(key)
@@ -123,17 +127,24 @@ export function StrategyTearSheet({ data }: { data: DashboardData }) {
         <div className="tear-sheet-chart-rail">
           <section className="tear-sheet-report-section" id="tear-sheet-growth" aria-labelledby="tear-sheet-growth-heading">
             <div className="section-heading tear-sheet-section-heading">
-              <div><span>Growth</span><h2 id="tear-sheet-growth-heading">Return paths on comparable scales</h2><p>Each panel uses the same reviewed portfolio intervals; comparison panels appear only after full benchmark alignment.</p></div>
+              <div><span>Growth</span><h2 id="tear-sheet-growth-heading">Return paths on comparable scales</h2><p>{replicaComparisonAvailable ? "Joint, SPY, and the continuous Replica index use the same complete comparison interval." : "Each panel uses the same reviewed portfolio intervals; comparison panels appear only after full benchmark alignment."}</p></div>
             </div>
             <ReportChartBlock eyebrow="Cumulative" title={comparisonAvailable ? "Cumulative returns vs benchmark" : "Cumulative strategy return"}>
-              <CumulativeReturnChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} />
+              <CumulativeReturnChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} replicaPoints={replicaPoints} />
             </ReportChartBlock>
             <ReportChartBlock eyebrow="Log wealth" title={comparisonAvailable ? "Cumulative returns vs benchmark · log scaled" : "Cumulative strategy return · log scaled"} detail="A true log axis is applied to wealth, not directly to signed return percentages.">
-              <LogWealthChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} />
+              <LogWealthChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} replicaPoints={replicaPoints} />
             </ReportChartBlock>
             {comparisonAvailable && (
-              <ReportChartBlock eyebrow="Matched risk" title="Cumulative returns vs benchmark · volatility matched" detail="The strategy is rescaled to the benchmark's realized volatility before compounding.">
-                <VolatilityMatchedReturnChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={benchmarkLabel} />
+              <ReportChartBlock eyebrow="Matched risk" title="Cumulative returns vs benchmark · volatility matched" detail={replicaComparisonAvailable ? "Choose whether to match the portfolio to SPY or Replica index realized volatility." : "The strategy is rescaled to the benchmark's realized volatility before compounding."}>
+                <VolatilityMatchedReturnChart
+                  points={report.daily_points}
+                  methodology={report.methodology}
+                  strategyLabel={strategyLabel}
+                  benchmarkLabel={benchmarkLabel}
+                  benchmarkTargetLabel={data.benchmark.symbol === "SPY" ? "S&P 500 (SPY)" : data.benchmark.symbol}
+                  replicaPoints={replicaPoints}
+                />
               </ReportChartBlock>
             )}
           </section>

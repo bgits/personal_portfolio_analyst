@@ -130,6 +130,8 @@ catalog version and all selected proxy labels.
   visible freeze boundary, differentiated backcast/holdout treatments, and holdout-only view.
 - [x] Add the passive replica as the third full-period Key Statistics series while preserving
   the separately dated holdout validation table.
+- [x] Add one continuous `Replica index` line to the complete-period cumulative, log-wealth,
+  and matched-risk charts, with a selector for SPY or replica-index volatility matching.
 - [x] Add analytics, API-contract, UI, and legacy-state tests; pass `make check` and browser
   acceptance against a copied local database.
 - [x] Update product, architecture, design, security, reliability, and current-plan docs.
@@ -160,6 +162,9 @@ catalog version and all selected proxy labels.
 - Performance Key Statistics compares SPY, the passive replica, and the portfolio over one
   explicitly dated complete comparable interval and labels the replica's pre-freeze portion
   as in-sample backcast. The holdout-only table remains separately dated and scoped.
+- The Growth charts show one continuous `Replica index` path without phase styling. The
+  matched-risk chart defaults to SPY and lets the user instead match portfolio volatility to
+  the replica index; both reference paths remain unscaled in either mode.
 - The interface remains usable at 390 pixels, produces no console errors, and prints the
   methodology and non-recommendation boundary.
 
@@ -186,6 +191,11 @@ catalog version and all selected proxy labels.
 - 2026-07-15: Define the replica path as a constant-weight daily-rebalanced synthetic mix.
   This is reproducible from adjusted returns but is not a buy-and-hold portfolio, custom index,
   recommendation, or net-of-cost implementation.
+- 2026-07-15: Keep phase styling in the dedicated replica workspace, but use one continuous
+  `Replica index` line in general Growth charts. Let the user choose SPY or the replica index
+  as the ex-post volatility target while leaving both reference paths unchanged. Version the
+  added portfolio-to-replica matched path as formula `ff6_frozen_path_v3`; older ready results
+  remain readable and gain the selector after an explicit refit.
 
 ## Progress log
 
@@ -224,13 +234,20 @@ catalog version and all selected proxy labels.
   2023–Jul 13, 2026 path with 749 identical return intervals. Desktop and 390-pixel checks
   produced zero console errors or warnings and no horizontal document overflow. The original
   local-main database was never opened for writes.
+- 2026-07-15: Added the continuous `Replica index` to all three Growth paths and the
+  SPY/Replica index matched-volatility selector. `make check` passed with 154 Python and 50
+  frontend tests. Live acceptance against a copied ready Joint database verified both selector
+  states, all three legends, the backend-computed replica-volatility target, no horizontal
+  overflow at 390 pixels, and zero console errors or warnings. The copied database and browser
+  artifacts were removed after validation.
 
 ## Validation commands
 
 ```bash
 uv run pytest tests/test_passive_replica.py tests/test_benchmarks.py tests/test_api.py
 pnpm --dir apps/web test -- --run src/pages/FactorPage.test.tsx \
-  src/pages/PerformancePage.test.tsx
+  src/pages/PerformancePage.test.tsx \
+  src/components/performance/TearSheetCharts.test.tsx
 make check
 ```
 

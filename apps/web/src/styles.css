@@ -1606,6 +1606,45 @@ td span {
   font-size: 10px;
 }
 
+.volatility-reference-control {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+  margin: -4px 0 8px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.volatility-reference-control > div {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+
+.volatility-reference-control button {
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 750;
+}
+
+.volatility-reference-control button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+
+.volatility-reference-control button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .tear-sheet-comparison-rail {
   padding: 52px 0 0 30px;
   border-left: 1px solid var(--line-strong);
@@ -5296,6 +5335,19 @@ td span {
   .tear-sheet-chart-block {
     padding-bottom: 30px;
     margin-bottom: 30px;
+  }
+
+  .volatility-reference-control {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .volatility-reference-control > div {
+    align-self: stretch;
+  }
+
+  .volatility-reference-control button {
+    flex: 1;
   }
 
   .metric-comparison-table {

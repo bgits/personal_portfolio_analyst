@@ -274,6 +274,13 @@ heatmap uses the geometric wealth ratio between the aligned strategy and benchma
 use observation counts rather than calendar-month names because V1 does not have a governed
 exchange-session calendar.
 
+When a complete passive replica is attached, cumulative wealth and true log wealth add one
+continuous clay `Replica index` series across the full comparable interval; phase styling
+remains in the dedicated replica workspace. Volatility-matched growth adds the same unchanged
+replica path and a compact selector. SPY is the default target, and the user may instead scale
+portfolio returns to replica-index realized volatility. SPY and the replica index remain
+unscaled reference paths in either mode.
+
 The comparison is atomic: no paired table or chart appears unless the same aligned return
 pair supports it. Benchmark evidence never upgrades the portfolio series from its reviewed
 daily-valuation or date-level Modified Dietz status. Sharpe-family outputs retain the fixed

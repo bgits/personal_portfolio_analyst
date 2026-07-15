@@ -35,6 +35,10 @@ Performance owns the deeper active-versus-passive comparison: the same phase-awa
 four holdout diagnostics, a quiet selected-proxy rail, and exact factor-loading differences.
 Key Statistics adds the passive replica as a full-period peer with an explicit mixed-scope
 note and retains a separately dated holdout validation table.
+The general Growth charts use one continuous clay `Replica index` line, because their job is
+whole-period performance comparison rather than validation-phase inspection. Matched risk
+adds one compact SPY/Replica index target control; it does not add a second chart or duplicate
+the phase legend.
 
 Each view has one job. Explanatory copy is limited to scope, freshness,
 methodology, or action.

@@ -125,6 +125,10 @@
   by `benchmark sample volatility / strategy sample volatility`, leaves benchmark returns
   unchanged, and is unavailable for insufficient or constant histories. The log-growth view
   uses a positive wealth index on a true log axis.
+- With a complete passive replica, matched growth may instead scale each aligned portfolio
+  return by `replica sample volatility / portfolio sample volatility`. The chosen target is
+  explicit; both SPY and replica-index return paths remain unchanged reference series, and an
+  unavailable or constant target cannot enable the selector.
 - Cumulative daily active return is the arithmetic sum of aligned `strategy - benchmark`
   daily returns. Monthly active return is the geometric wealth ratio
   `(1 + strategy) / (1 + benchmark) - 1`; neither is substituted for the existing full-
