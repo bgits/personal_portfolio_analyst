@@ -41,9 +41,11 @@
   A partial score divides the covered holdings' weighted contribution by covered value, is
   labeled covered-holdings-only, and receives no policy-band state. Any negative-value holding
   blocks the long-only factor capability rather than disappearing from the denominator.
-- A factor guardrail scenario requires available weighted exposure evidence and at least one
-  covered completion sleeve. Missing or stale evidence and incomplete positive-value coverage
-  block the scenario before the solver runs.
+- A factor guardrail scenario requires at least one factor with complete current-holding
+  evidence and at least one compatible user-approved destination. Eligible destinations are
+  supported current funds or cash, or reviewed completion profiles. A selected destination
+  must contain every enabled factor. Missing or stale evidence for any enabled factor blocks
+  the scenario before the solver runs.
 - Automated factor compilation requires an explicit user mutation, deterministic holdings
   fingerprint, and either backend Tiingo configuration or a configured normalized provider.
   Every positive holding receives all ten typed factor keys; missing source evidence is a
@@ -59,10 +61,11 @@
   fingerprint problems terminate as blocked or failed runs without clearing a prior model.
   Symbol-specific history, regression, and mapping gaps remain visible as unavailable factor
   weight in an otherwise valid partial analysis.
-- Analysis readiness requires at least one valid current-holding factor score. Rebalance
-  readiness requires 100% coverage for every constrained factor, canonical routing, at least
-  one governed completion sleeve, and the existing scenario gates. This separate readiness
-  value is returned to the interface; the solver independently repeats the routing gate before
+- Analysis readiness requires at least one valid current-holding factor score. Strict full-
+  model rebalance readiness requires 100% coverage for all ten factors, canonical routing, at
+  least one governed completion sleeve, and the existing scenario gates. Scoped-scenario
+  configurability separately requires one fully covered factor and one compatible eligible
+  destination. The solver independently repeats factor, destination, and routing gates before
   constructing constraints.
 
 ## Model labels
@@ -141,13 +144,18 @@
 - Targets must be long-only, sum to one, and respect destination caps.
 - Transition portfolios report one-way turnover.
 - Failed solvers do not silently fall back to plausible-looking weights.
-- The factor solver minimizes one-way turnover over covered current holdings and supplied
-  completion sleeves. It applies direct-security or fund/sleeve caps, whitespace- and
-  case-normalized direct-stock sector and theme caps, a diversified-core minimum, factor bands,
-  and a one-way turnover budget.
+- The factor solver minimizes one-way turnover over covered current holdings and selected
+  reviewed completion profiles. It applies direct-security and fund/sleeve caps, an approved-
+  destination minimum, enabled factor bands, and a one-way turnover budget. Sector and theme
+  caps are independent switches that require governed labels for every editable direct equity;
+  `Unclassified`, `Unknown`, and similar placeholders are never treated as one real group.
+- A current fund or cash holding may receive an increased weight only after the user approves
+  it as a destination. An unapproved current fund may be held or reduced but cannot silently
+  fill the completion allocation.
 - Existing holdings marked unsupported by portfolio analytics remain fixed at current weight
   in a factor scenario. Every factor scenario is post-validated for normalization, nonnegative
-  weights, destination bounds, factor bands, sector and theme caps, core minimum, and turnover.
+  weights, destination bounds, enabled factor bands, enabled sector and theme caps, approved-
+  destination minimum, and turnover.
 - An infeasible solve or any post-solve violation returns no target weights and no target
   factor projection.
 - Estimated factor-scenario gains use aggregate cost basis proportionally on modeled sales,

@@ -102,12 +102,16 @@ describe("RebalancePage factor guardrails", () => {
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
   });
 
-  it("locks factor scenarios when exposure analysis is useful but rebalance evidence is incomplete", () => {
+  it("locks factor scenarios only when no fully evidenced scoped configuration exists", () => {
     const data = dashboardFixture();
     data.factor_analysis.gate = "partial_coverage";
     data.factor_analysis.completion_sleeves = 0;
     data.factor_analysis.rebalance_ready = false;
-    data.factor_analysis.rebalance_detail = "Factor scenarios remain locked until every constrained factor has complete current-holding evidence.";
+    data.factor_analysis.scenario_configurable = false;
+    data.factor_analysis.scenario_detail = "No eligible completion destination has compatible evidence.";
+    data.factor_analysis.completion_candidates = [];
+    data.factor_analysis.default_policy.enabled_factor_keys = ["value"];
+    data.factor_analysis.default_policy.completion_destination_symbols = [];
     data.factor_analysis.exposures[0] = {
       ...data.factor_analysis.exposures[0],
       gate: "partial_coverage",
@@ -126,10 +130,83 @@ describe("RebalancePage factor guardrails", () => {
     render(<RebalancePage data={data} />);
     fireEvent.click(screen.getByRole("radio", { name: "Factor guardrails" }));
 
-    expect(screen.getByText("Rebalance inputs incomplete")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Exposure analysis is available, but this portfolio is not scenario-ready." })).toBeInTheDocument();
-    expect(screen.getByText(/Complete factor evidence exists for 1 of 2 constrained factors/)).toBeInTheDocument();
+    expect(screen.getByText("Scoped scenario unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "The current evidence cannot support a fully specified factor scenario." })).toBeInTheDocument();
+    expect(screen.getByText(/Complete factor evidence exists for 1 of 2 factors/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Run factor scenario" })).not.toBeInTheDocument();
     expect(runFactorRebalance).not.toHaveBeenCalled();
+  });
+
+  it("lets the user approve a compatible current fund for a partial-model scenario", async () => {
+    const data = dashboardFixture();
+    data.factor_analysis.gate = "partial_coverage";
+    data.factor_analysis.rebalance_ready = false;
+    data.factor_analysis.scenario_configurable = true;
+    data.factor_analysis.default_policy.enabled_factor_keys = ["value"];
+    data.factor_analysis.default_policy.completion_destination_symbols = [];
+    data.factor_analysis.default_policy.sector_constraint_enabled = false;
+    data.factor_analysis.default_policy.theme_constraint_enabled = false;
+    data.factor_analysis.sector_constraint_available = false;
+    data.factor_analysis.theme_constraint_available = false;
+    data.factor_analysis.exposures[0] = {
+      ...data.factor_analysis.exposures[0],
+      gate: "missing_evidence",
+      available: false,
+      score: null,
+      score_scope: "unavailable",
+      status: null,
+      coverage: {
+        ...data.factor_analysis.exposures[0].coverage,
+        covered_weight: 0,
+        direct_weight: 0,
+        returns_based_weight: 0,
+        unavailable_weight: 1,
+      },
+    };
+    data.factor_analysis.completion_candidates = [
+      {
+        symbol: "BBB",
+        name: "Broad fund",
+        profile_kind: "holding",
+        instrument_kind: "fund",
+        current_weight: 0.4,
+        approval_kind: "current_holding",
+        available_factor_keys: ["value"],
+      },
+    ];
+    vi.mocked(runFactorRebalance).mockResolvedValue({
+      available: false,
+      solver_success: false,
+      solver_message: "Synthetic infeasible result",
+      policy: data.factor_analysis.default_policy,
+      turnover: 0,
+      estimated_sales: 0,
+      estimated_gain: null,
+      gain_estimate_coverage: 0,
+      target_weights: [],
+      exposures: [],
+      constraint_checks: [],
+      fixed_symbols: [],
+      remaining_violations: [],
+    });
+
+    render(<RebalancePage data={data} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Factor guardrails" }));
+
+    expect(screen.getByRole("checkbox", { name: "Constrain Growth" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Enforce direct sector cap" })).toBeDisabled();
+    const runButton = screen.getByRole("button", { name: "Run factor scenario" });
+    expect(runButton).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Approve BBB as a completion destination" }));
+    expect(runButton).toBeEnabled();
+    fireEvent.click(runButton);
+
+    await waitFor(() => expect(runFactorRebalance).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(runFactorRebalance).mock.calls[0][1]).toMatchObject({
+      enabled_factor_keys: ["value"],
+      completion_destination_symbols: ["BBB"],
+      sector_constraint_enabled: false,
+      theme_constraint_enabled: false,
+    });
   });
 });

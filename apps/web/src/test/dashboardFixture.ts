@@ -44,6 +44,21 @@ export function dashboardFixture(): DashboardData {
       completion_sleeves: 2,
       rebalance_ready: true,
       rebalance_detail: "Complete synthetic evidence and completion sleeves are available.",
+      scenario_configurable: true,
+      scenario_detail: "Two fully covered factors and reviewed destinations are available.",
+      sector_constraint_available: true,
+      theme_constraint_available: true,
+      completion_candidates: [
+        {
+          symbol: "CORE",
+          name: "Diversified completion sleeve",
+          profile_kind: "completion_sleeve",
+          instrument_kind: "fund",
+          current_weight: 0,
+          approval_kind: "reviewed_completion_profile",
+          available_factor_keys: ["growth", "value"],
+        },
+      ],
       source_manifest: [
         {
           source_label: "Synthetic direct characteristics",
@@ -128,6 +143,10 @@ export function dashboardFixture(): DashboardData {
         min_completion_weight: 0.25,
         max_completion_sleeve_weight: 0.25,
         turnover_limit: 0.5,
+        enabled_factor_keys: ["growth", "value"],
+        completion_destination_symbols: ["CORE"],
+        sector_constraint_enabled: true,
+        theme_constraint_enabled: true,
         factor_bands: [
           { key: "growth", label: "Growth", direction: "Positive = faster-growth exposure", lower_bound: -0.3, upper_bound: 0.3 },
           { key: "value", label: "Value", direction: "Positive = cheaper", lower_bound: -0.3, upper_bound: 0.3 },

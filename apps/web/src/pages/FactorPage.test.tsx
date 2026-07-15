@@ -90,14 +90,14 @@ describe("FactorPage", () => {
     });
     const scoresHelp = screen.getByRole("button", { name: "Explain factors with scores" });
     const bandsHelp = screen.getByRole("button", { name: "Explain outside review bands" });
-    const sleevesHelp = screen.getByRole("button", { name: "Explain completion sleeves" });
+    const sleevesHelp = screen.getByRole("button", { name: "Explain scenario destinations" });
 
     expect(screen.getByRole("region", { name: "Factor analysis summary" })).toBeInTheDocument();
     expect(screen.getAllByRole("tooltip")).toHaveLength(4);
     expect(coverageHelp).toHaveAccessibleDescription(/smallest share of positive portfolio value/i);
     expect(scoresHelp).toHaveAccessibleDescription(/Partial scores count here/i);
     expect(bandsHelp).toHaveAccessibleDescription(/fully covered factor scores/i);
-    expect(sleevesHelp).toHaveAccessibleDescription(/keeps factor rebalancing unavailable/i);
+    expect(sleevesHelp).toHaveAccessibleDescription(/never approved automatically/i);
 
     const coverageTooltip = document.getElementById(
       coverageHelp.getAttribute("aria-describedby")!,
@@ -378,11 +378,13 @@ describe("FactorPage", () => {
     render(<FactorPage data={data} onData={vi.fn()} />);
 
     expect(screen.getByText("Exposure analysis is ready.")).toBeInTheDocument();
-    expect(screen.getByText(/Factor guardrail rebalancing needs at least one governed completion-sleeve profile/)).toBeInTheDocument();
+    expect(screen.getByText(/fully evidenced subset can be configured in Rebalance Lab/i)).toBeInTheDocument();
   });
 
   it("keeps a completion-sleeve gap under rebalance blockers while analysis stays ready", () => {
     const data = dashboardFixture();
+    data.factor_analysis.scenario_configurable = false;
+    data.factor_analysis.completion_candidates = [];
     data.factor_compilation = blockedCompilation({
       status: "ready",
       stage: "complete",

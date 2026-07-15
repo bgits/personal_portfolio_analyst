@@ -115,6 +115,11 @@ class UnavailableFactorSignal:
     formula_version: str
     reason_code: str
     reason: str
+    as_of_date: date | None = None
+    observation_start_date: date | None = None
+    observation_end_date: date | None = None
+    observation_count: int = 0
+    minimum_observation_count: int | None = None
 
 
 def unavailable_factor_signals(
@@ -342,13 +347,23 @@ def calculate_direct_price_signals(
         )
         unavailable.pop("liquidity", None)
     else:
+        liquidity_start = liquidity_window[0].observation_date if liquidity_window else None
+        liquidity_end = liquidity_window[-1].observation_date if liquidity_window else None
         unavailable["liquidity"] = UnavailableFactorSignal(
             key="liquidity",
             source_label=source_label,
             source_version=source_version,
             formula_version="tiingo_median_dollar_volume_63_v1",
             reason_code="insufficient_volume_history",
-            reason="At least 40 positive-volume observations are required for liquidity.",
+            reason=(
+                f"Observed {len(dollar_volumes)} of the 40 required positive-volume "
+                "observations in the latest available 63-observation window."
+            ),
+            as_of_date=security[-1].observation_date,
+            observation_start_date=liquidity_start,
+            observation_end_date=liquidity_end,
+            observation_count=len(dollar_volumes),
+            minimum_observation_count=40,
         )
 
     dividend_start = as_of_date - timedelta(days=365)

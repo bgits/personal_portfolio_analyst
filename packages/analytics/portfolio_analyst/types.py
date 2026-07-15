@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Severity = Literal["critical", "high", "medium", "low"]
 CashFlowDirection = Literal["deposit", "withdrawal", "unknown"]
@@ -226,12 +226,20 @@ class FactorEstimate(BaseModel):
     observation_start_date: date | None = None
     observation_end_date: date | None = None
     observation_count: int = Field(default=0, ge=0, le=100_000)
+    minimum_observation_count: int | None = Field(default=None, ge=1, le=100_000)
     formula_version: str = Field(min_length=1, max_length=100)
     reason_code: str | None = Field(default=None, min_length=1, max_length=100)
     reason: str | None = Field(default=None, min_length=1, max_length=500)
 
     @model_validator(mode="after")
     def validate_tier_lineage(self) -> "FactorEstimate":
+        if (self.observation_start_date is None) != (self.observation_end_date is None):
+            raise ValueError("Factor-estimate observation dates must be supplied together")
+        if self.observation_start_date is not None and self.observation_end_date is not None:
+            if self.observation_end_date < self.observation_start_date:
+                raise ValueError("Factor-estimate observation dates are inverted")
+            if self.as_of_date is not None and self.observation_end_date > self.as_of_date:
+                raise ValueError("Factor-estimate observations cannot extend beyond the as-of date")
         if self.tier == "unavailable":
             if self.value is not None:
                 raise ValueError("Unavailable factor estimates cannot contain a value")
@@ -245,13 +253,11 @@ class FactorEstimate(BaseModel):
             raise ValueError("Available factor estimates require an as-of date")
         if self.observation_count < 1:
             raise ValueError("Available factor estimates require at least one observation")
-        if (self.observation_start_date is None) != (self.observation_end_date is None):
-            raise ValueError("Factor-estimate observation dates must be supplied together")
-        if self.observation_start_date is not None and self.observation_end_date is not None:
-            if self.observation_end_date < self.observation_start_date:
-                raise ValueError("Factor-estimate observation dates are inverted")
-            if self.observation_end_date > self.as_of_date:
-                raise ValueError("Factor-estimate observations cannot extend beyond the as-of date")
+        if (
+            self.minimum_observation_count is not None
+            and self.observation_count < self.minimum_observation_count
+        ):
+            raise ValueError("Available factor estimates must meet their observation minimum")
         if self.tier == "returns_based" and (
             self.observation_start_date is None or self.observation_end_date is None
         ):
@@ -450,6 +456,16 @@ class FactorExclusion(BaseModel):
     reason: str
 
 
+class FactorCompletionCandidate(BaseModel):
+    symbol: str
+    name: str
+    profile_kind: FactorProfileKind
+    instrument_kind: InstrumentKind
+    current_weight: float = Field(default=0.0, ge=0, le=1)
+    approval_kind: Literal["current_holding", "reviewed_completion_profile"]
+    available_factor_keys: list[FactorKey] = Field(default_factory=list)
+
+
 class FactorPolicy(BaseModel):
     label: str = "Illustrative policy bands"
     max_position_weight: float = Field(default=0.05, gt=0, le=1)
@@ -458,7 +474,28 @@ class FactorPolicy(BaseModel):
     min_completion_weight: float = Field(default=0.25, ge=0, le=1)
     max_completion_sleeve_weight: float = Field(default=0.25, gt=0, le=1)
     turnover_limit: float = Field(default=0.50, gt=0, le=1)
+    enabled_factor_keys: list[FactorKey] = Field(default_factory=lambda: list(FACTOR_KEYS))
+    completion_destination_symbols: list[str] = Field(default_factory=list, max_length=25)
+    sector_constraint_enabled: bool = True
+    theme_constraint_enabled: bool = True
     factor_bands: list[FactorBand] = Field(default_factory=list)
+
+    @field_validator("enabled_factor_keys")
+    @classmethod
+    def validate_enabled_factor_keys(cls, value: list[FactorKey]) -> list[FactorKey]:
+        if len(value) != len(set(value)):
+            raise ValueError("Enabled factor keys must be unique")
+        return value
+
+    @field_validator("completion_destination_symbols")
+    @classmethod
+    def normalize_completion_destinations(cls, value: list[str]) -> list[str]:
+        normalized = [symbol.strip().upper() for symbol in value]
+        if any(not symbol or len(symbol) > 32 for symbol in normalized):
+            raise ValueError("Completion destination symbols must be 1 to 32 characters")
+        if len(normalized) != len(set(normalized)):
+            raise ValueError("Completion destination symbols must be unique")
+        return normalized
 
 
 class FactorAnalysis(BaseModel):
@@ -479,6 +516,14 @@ class FactorAnalysis(BaseModel):
         "Factor rebalancing requires complete current-holding evidence, governed instrument "
         "types, and at least one completion sleeve."
     )
+    scenario_configurable: bool = False
+    scenario_detail: str = (
+        "A scoped scenario requires at least one fully covered factor and one eligible "
+        "user-approved destination."
+    )
+    sector_constraint_available: bool = False
+    theme_constraint_available: bool = False
+    completion_candidates: list[FactorCompletionCandidate] = Field(default_factory=list)
     source_manifest: list[FactorSourceReference] = Field(default_factory=list)
     exposures: list[FactorExposure] = Field(default_factory=list)
     sectors: list[FactorGroupExposure] = Field(default_factory=list)

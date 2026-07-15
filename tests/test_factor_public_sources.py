@@ -6,6 +6,7 @@ import math
 import time
 import zipfile
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import httpx
@@ -357,6 +358,31 @@ def test_direct_dividend_yield_requires_full_window_and_adjusts_later_splits() -
     assert signals["dividend_yield"].value == pytest.approx((2.0 / 2.0 + 1.0) / 100.0)
     assert "dividend_yield" not in short_signals
     assert short_unavailable["dividend_yield"].reason_code == "insufficient_price_history"
+
+
+def test_unavailable_liquidity_preserves_observed_and_required_counts() -> None:
+    start = date(2025, 1, 1)
+    security = _market_path(start, [0.0] * 70, volume=1_000)
+    security = [
+        point if index >= 32 else replace(point, volume=0) for index, point in enumerate(security)
+    ]
+    benchmark = _market_path(start, [0.001 * math.sin(index) for index in range(70)])
+
+    signals, unavailable = calculate_direct_price_signals(
+        security,
+        benchmark,
+        security[-1].observation_date,
+        source_label="Daily prices",
+        source_version="v1",
+    )
+
+    assert "liquidity" not in signals
+    liquidity = unavailable["liquidity"]
+    assert liquidity.observation_count == 39
+    assert liquidity.minimum_observation_count == 40
+    assert liquidity.observation_start_date == security[-63].observation_date
+    assert liquidity.observation_end_date == security[-1].observation_date
+    assert "Observed 39 of the 40 required" in liquidity.reason
 
 
 def test_returns_regression_uses_identical_intervals_and_maps_supported_loadings() -> None:

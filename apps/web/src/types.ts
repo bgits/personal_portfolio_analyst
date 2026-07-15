@@ -172,7 +172,21 @@ export interface FactorPolicy {
   min_completion_weight: number;
   max_completion_sleeve_weight: number;
   turnover_limit: number;
+  enabled_factor_keys: FactorKey[];
+  completion_destination_symbols: string[];
+  sector_constraint_enabled: boolean;
+  theme_constraint_enabled: boolean;
   factor_bands: FactorBand[];
+}
+
+export interface FactorCompletionCandidate {
+  symbol: string;
+  name: string;
+  profile_kind: "holding" | "completion_sleeve";
+  instrument_kind: "equity" | "fund" | "cash" | "fixed_income" | "derivative" | "unknown";
+  current_weight: number;
+  approval_kind: "current_holding" | "reviewed_completion_profile";
+  available_factor_keys: FactorKey[];
 }
 
 export interface FactorSourceReference {
@@ -197,6 +211,11 @@ export interface FactorAnalysis {
   completion_sleeves: number;
   rebalance_ready: boolean;
   rebalance_detail: string;
+  scenario_configurable: boolean;
+  scenario_detail: string;
+  sector_constraint_available: boolean;
+  theme_constraint_available: boolean;
+  completion_candidates: FactorCompletionCandidate[];
   source_manifest: FactorSourceReference[];
   exposures: FactorExposure[];
   sectors: FactorGroupExposure[];
