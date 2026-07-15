@@ -146,6 +146,8 @@ test("opens, searches, switches, and closes the virtualized full matrix", async 
   expect(onLoadFullRiskMatrix).toHaveBeenCalledOnce();
   const dialog = await screen.findByRole("dialog", { name: "Proxy correlation & covariance" });
   expect(dialog).toHaveAttribute("aria-modal", "true");
+  expect(within(dialog).getByText("24 modeled assets · 576 pair relationships")).toBeInTheDocument();
+  expect(within(dialog).queryByText(/virtualized/i)).not.toBeInTheDocument();
   const grid = within(dialog).getByRole("grid", { name: "Complete proxy correlation matrix" });
   expect(grid).toHaveAttribute("aria-rowcount", "25");
   expect(grid).toHaveAttribute("aria-colcount", "25");
