@@ -1,20 +1,39 @@
 import { ArrowUpRight } from "lucide-react";
+import { CapabilityStrip } from "../components/CapabilityStrip";
 import { AllocationChart, ConcentrationChart } from "../components/Charts";
 import { HoldingsTable } from "../components/HoldingsTable";
 import { MetricStrip } from "../components/MetricStrip";
+import {
+  ActiveVsPassiveDecisionSummary,
+  ActiveVsPassiveEvidenceGate,
+  ActiveVsPassiveIntro,
+} from "../components/performance/ActiveVsPassiveDecision";
 import type { DashboardData, HoldingMetric } from "../types";
 
-export function OverviewPage({ data, onSelect }: { data: DashboardData; onSelect: (holding: HoldingMetric) => void }) {
+export function OverviewPage({
+  data,
+  onSelect,
+  onUpload,
+}: {
+  data: DashboardData;
+  onSelect: (holding: HoldingMetric) => void;
+  onUpload: () => void;
+}) {
+  const decisionEvidenceAvailable = data.daily_returns.available && data.tear_sheet.available;
   return (
     <div className="page-enter">
-      <section className="page-heading">
+      <ActiveVsPassiveIntro data={data} />
+      {decisionEvidenceAvailable
+        ? <ActiveVsPassiveDecisionSummary data={data} />
+        : <ActiveVsPassiveEvidenceGate data={data} onUpload={onUpload} />}
+      <section className="page-heading page-heading--snapshot">
         <div>
-          <span>Portfolio overview</span>
-          <h1>{data.portfolio.name}</h1>
+          <span>Current portfolio snapshot</span>
+          <h2>{data.portfolio.name}</h2>
           <p>Capital structure, concentration, and modeled risk from the latest normalized snapshot.</p>
         </div>
-        {data.portfolio.is_demo && <div className="demo-badge">Illustrative data</div>}
       </section>
+      <CapabilityStrip capabilities={data.capabilities} />
       <MetricStrip data={data} />
       <section className="two-column-section">
         <article className="section-block section-block--wide">

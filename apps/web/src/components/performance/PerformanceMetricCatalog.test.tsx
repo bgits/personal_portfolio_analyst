@@ -84,6 +84,108 @@ test("keeps unknown diagnostics stable and suppresses the duplicate benchmark-re
   ).toEqual(["Cumulative return", "Second unknown", "First unknown"]);
 });
 
+test("renders paired benchmark and strategy values together in the complete metric rail", () => {
+  const metrics = [
+    metric("sharpe", "Sharpe ratio", 0.89, "available", "ratio"),
+    metric("cumulative_return", "Cumulative return", 0.142),
+  ];
+  const benchmarkMetrics = [
+    metric("sharpe", "Sharpe ratio", 0.71, "available", "ratio"),
+    metric("cumulative_return", "Cumulative return", 0.114),
+  ];
+
+  render(
+    <PerformanceMetricCatalog
+      metrics={metrics}
+      benchmarkMetrics={benchmarkMetrics}
+      strategyLabel="Selected strategy"
+      benchmarkLabel="SPY"
+      variant="rail"
+    />,
+  );
+
+  const table = screen.getByRole("table", {
+    name: "All performance metrics comparing SPY and Selected strategy",
+  });
+  const sharpeRow = within(table).getByRole("row", { name: /Sharpe ratio/ });
+  expect(sharpeRow.querySelector("td[data-label='SPY']")).toHaveTextContent("0.71");
+  expect(sharpeRow.querySelector("td[data-label='Selected strategy']")).toHaveTextContent("0.89");
+  expect(table.closest(".performance-metric-rail")?.querySelector("details")).not.toBeInTheDocument();
+  expect(table.parentElement).not.toHaveAttribute("tabindex");
+  expect(table.parentElement).not.toHaveAttribute("aria-label", expect.stringMatching(/^Scrollable /));
+});
+
+test("presents a relative metric as one strategy-versus-benchmark result in the metric rail", () => {
+  render(
+    <PerformanceMetricCatalog
+      metrics={[metric("active_return", "Active return", 0.028)]}
+      benchmarkMetrics={[]}
+      strategyLabel="Selected strategy"
+      benchmarkLabel="SPY"
+      variant="rail"
+    />,
+  );
+
+  const row = screen.getByRole("row", { name: /Active return/ });
+  const resultCell = row.querySelector("td");
+  expect(resultCell).toHaveAttribute("colspan", "2");
+  expect(resultCell).toHaveAttribute("data-label", "Strategy vs SPY");
+  expect(resultCell).toHaveTextContent("Strategy vs SPY");
+  expect(resultCell).toHaveTextContent("2.8%");
+});
+
+test("uses a strategy-only metric rail when complete benchmark alignment is unavailable", () => {
+  render(
+    <PerformanceMetricCatalog
+      metrics={[
+        metric("sharpe", "Sharpe ratio", 0.89, "available", "ratio"),
+        metric("active_return", "Active return", 0.028),
+      ]}
+      benchmarkMetrics={[metric("sharpe", "Sharpe ratio", 0.71, "available", "ratio")]}
+      strategyLabel="Selected strategy"
+      benchmarkLabel="SPY"
+      comparisonAvailable={false}
+      comparisonDetail="The benchmark interval is incomplete."
+      variant="rail"
+    />,
+  );
+
+  const table = screen.getByRole("table", {
+    name: "All strategy performance metrics for Selected strategy",
+  });
+  expect(screen.getByText("Benchmark comparison unavailable.")).toBeInTheDocument();
+  expect(within(table).queryByRole("columnheader", { name: "Benchmark" })).not.toBeInTheDocument();
+  expect(within(table).getByRole("columnheader", { name: "Strategy" })).toBeInTheDocument();
+  const sharpeRow = within(table).getByRole("row", { name: /Sharpe ratio/ });
+  expect(sharpeRow.querySelectorAll("td")).toHaveLength(1);
+  expect(sharpeRow.querySelector("td[data-label='Selected strategy']")).toHaveTextContent("0.89");
+  expect(sharpeRow).not.toHaveTextContent("0.71");
+  const activeReturnRow = within(table).getByRole("row", { name: /Active return/ });
+  expect(activeReturnRow).not.toHaveTextContent("2.8%");
+  expect(activeReturnRow).toHaveTextContent("Aligned benchmark unavailable");
+});
+
+test("always suppresses the compatibility benchmark-return metric from the complete rail", () => {
+  render(
+    <PerformanceMetricCatalog
+      metrics={[
+        metric("benchmark_return", "Benchmark return", 0.114),
+        metric("cumulative_return", "Cumulative return", 0.142),
+      ]}
+      benchmarkMetrics={[]}
+      strategyLabel="Selected strategy"
+      benchmarkLabel="SPY"
+      variant="rail"
+    />,
+  );
+
+  const table = screen.getByRole("table", {
+    name: "All performance metrics comparing SPY and Selected strategy",
+  });
+  expect(within(table).queryByText("Benchmark return")).not.toBeInTheDocument();
+  expect(within(table).getByText("Cumulative return")).toBeInTheDocument();
+});
+
 test("presents the designer-reference key statistics with safe labels and benchmark context", () => {
   const metrics = [
     metric("annualized_volatility", "Annualized volatility", 0.14),
@@ -105,6 +207,7 @@ test("presents the designer-reference key statistics with safe labels and benchm
       metrics={metrics}
       benchmarkMetrics={benchmarkMetrics}
       benchmarkLabel="SPY"
+      comparisonAvailable
     />,
   );
 

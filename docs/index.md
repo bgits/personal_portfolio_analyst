@@ -24,6 +24,8 @@ owns the decision you need.
   readable consumer-investor shell, and Performance reskin plan
 - `exec-plans/active/designer-reference-redesign.md`: reference-led white-shell and
   decision-first Performance refinement
+- `exec-plans/active/dashboard-decision-first-metrics-workspace.md`: Dashboard-first
+  active-versus-passive summary and complete Strategy Tear Sheet chart-and-metric workspace
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/joint-wros-methodology.md`: provenance of the initial research

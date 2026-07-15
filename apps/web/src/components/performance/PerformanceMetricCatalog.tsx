@@ -40,6 +40,31 @@ const KEY_STAT_PRESENTATION: Record<string, { label: string; detail: string }> =
 
 const PAIRED_STAT_KEYS = new Set(["sharpe", "max_drawdown", "annualized_volatility"]);
 
+const RELATIVE_RESULT_KEYS = new Set([
+  "active_return",
+  "alpha",
+  "beta",
+  "correlation",
+  "r_squared",
+  "information_ratio",
+  "rolling_beta",
+  "treynor_ratio",
+]);
+
+const SHARED_ASSUMPTION_KEYS = new Set(["risk_free_rate_assumption"]);
+
+function isRelativeResultMetric(metric: TearSheetMetric): boolean {
+  return metric.group === "relative" || RELATIVE_RESULT_KEYS.has(metric.key);
+}
+
+function gateRelativeMetric(
+  metric: TearSheetMetric,
+  comparisonAvailable: boolean,
+): TearSheetMetric {
+  if (comparisonAvailable || !isRelativeResultMetric(metric)) return metric;
+  return { ...metric, value: null, status: "missing_benchmark" };
+}
+
 function KeyStatIcon({ metricKey }: { metricKey: string }) {
   if (metricKey === "active_return") return <TrendingUp size={23} />;
   if (metricKey === "alpha") return <span aria-hidden="true">α</span>;
@@ -54,10 +79,12 @@ export function PerformanceKeyStatistics({
   metrics,
   benchmarkMetrics,
   benchmarkLabel,
+  comparisonAvailable,
 }: {
   metrics: TearSheetMetric[];
   benchmarkMetrics: TearSheetMetric[];
   benchmarkLabel: string;
+  comparisonAvailable: boolean;
 }) {
   const benchmarkByKey = new Map(benchmarkMetrics.map((metric) => [metric.key, metric]));
   const keyMetrics = orderTearSheetMetrics(metrics).filter((metric) => isCoreDecisionMetric(metric.key));
@@ -65,6 +92,7 @@ export function PerformanceKeyStatistics({
   return (
     <div className="key-stat-list" role="list" aria-label={`Key statistics versus ${benchmarkLabel}`}>
       {keyMetrics.map((metric) => {
+        const displayedMetric = gateRelativeMetric(metric, comparisonAvailable);
         const presentation = KEY_STAT_PRESENTATION[metric.key] ?? {
           label: metric.label,
           detail: metric.detail,
@@ -73,11 +101,11 @@ export function PerformanceKeyStatistics({
           ? benchmarkByKey.get(metric.key)
           : undefined;
         const directional = ["active_return", "alpha", "information_ratio"].includes(metric.key);
-        const valueClass = metric.status !== "available"
+        const valueClass = displayedMetric.status !== "available"
           ? "key-stat-value key-stat-value--unavailable"
-          : directional && (metric.value ?? 0) > 0
+          : directional && (displayedMetric.value ?? 0) > 0
             ? "key-stat-value key-stat-value--positive"
-            : directional && (metric.value ?? 0) < 0
+            : directional && (displayedMetric.value ?? 0) < 0
               ? "key-stat-value key-stat-value--negative"
               : "key-stat-value";
         return (
@@ -91,8 +119,8 @@ export function PerformanceKeyStatistics({
               )}
             </div>
             <div className={valueClass}>
-              <strong>{metric.status === "available" ? formatTearSheetValue(metric.value, metric.format) : "—"}</strong>
-              {metric.status !== "available" && <span>{tearSheetStatusLabel(metric.status)}</span>}
+              <strong>{displayedMetric.status === "available" ? formatTearSheetValue(displayedMetric.value, displayedMetric.format) : "—"}</strong>
+              {displayedMetric.status !== "available" && <span>{tearSheetStatusLabel(displayedMetric.status)}</span>}
             </div>
           </div>
         );
@@ -117,32 +145,43 @@ export function PerformanceMetricCatalog({
   strategyLabel,
   benchmarkLabel,
   showCore = true,
+  comparisonAvailable = true,
+  comparisonDetail,
+  variant = "catalog",
 }: {
   metrics: TearSheetMetric[];
   benchmarkMetrics: TearSheetMetric[];
   strategyLabel: string;
   benchmarkLabel: string;
   showCore?: boolean;
+  comparisonAvailable?: boolean;
+  comparisonDetail?: string;
+  variant?: "catalog" | "rail";
 }) {
   if (!metrics.length) {
     return <div className="section-empty">Detailed performance metrics are unavailable.</div>;
   }
   const benchmarkByKey = new Map(benchmarkMetrics.map((metric) => [metric.key, metric]));
-  // The relative benchmark_return metric is retained in the analytics contract for
-  // compatibility, but cumulative_return already supplies the like-for-like pair.
-  // Rendering both would put the benchmark value in the Strategy column a second time.
+  // benchmark_return is retained in the analytics contract for compatibility, but
+  // benchmark cumulative_return already supplies the like-for-like comparison value.
   const displayedMetrics = orderTearSheetMetrics(metrics.filter(
-    (metric) => metric.key !== "benchmark_return" || !benchmarkByKey.has("cumulative_return"),
+    (metric) => metric.key !== "benchmark_return",
   ));
   const coreMetrics = displayedMetrics.filter((metric) => isCoreDecisionMetric(metric.key));
   const supportingMetrics = displayedMetrics.filter(
     (metric) => !isCoreDecisionMetric(metric.key),
   );
 
-  function metricRows(items: TearSheetMetric[], core: boolean) {
+  function metricRows(items: TearSheetMetric[]) {
     return items.map((metric) => {
-      const benchmarkMetric = benchmarkByKey.get(metric.key);
-      const unavailable = metric.status !== "available" && (!benchmarkMetric || benchmarkMetric.status !== "available");
+      const core = isCoreDecisionMetric(metric.key);
+      const displayedMetric = gateRelativeMetric(metric, comparisonAvailable);
+      const pairedMetric = comparisonAvailable ? benchmarkByKey.get(metric.key) : undefined;
+      const relationResult = comparisonAvailable && isRelativeResultMetric(metric);
+      const sharedAssumption = comparisonAvailable && SHARED_ASSUMPTION_KEYS.has(metric.key);
+      const unavailable = relationResult || sharedAssumption || !comparisonAvailable
+        ? displayedMetric.status !== "available"
+        : displayedMetric.status !== "available" && (!pairedMetric || pairedMetric.status !== "available");
       const classNames = [
         "metric-comparison-row",
         core ? "metric-comparison-row--core" : "",
@@ -151,8 +190,25 @@ export function PerformanceMetricCatalog({
       return (
         <tr className={classNames} key={metric.key}>
           <th scope="row" title={metric.detail}>{metric.label}<span>{metric.detail}</span></th>
-          <td><MetricValue metric={benchmarkMetric} /></td>
-          <td><MetricValue metric={metric} /></td>
+          {!comparisonAvailable ? (
+            <td data-label={strategyLabel}><MetricValue metric={displayedMetric} /></td>
+          ) : relationResult || sharedAssumption ? (
+            <td
+              className="metric-comparison-context-value"
+              colSpan={2}
+              data-label={relationResult ? `Strategy vs ${benchmarkLabel}` : "Shared assumption"}
+            >
+              <span className="metric-comparison-context-label">
+                {relationResult ? `Strategy vs ${benchmarkLabel}` : "Shared assumption"}
+              </span>
+              <MetricValue metric={displayedMetric} />
+            </td>
+          ) : (
+            <>
+              <td data-label={benchmarkLabel}><MetricValue metric={pairedMetric} /></td>
+              <td data-label={strategyLabel}><MetricValue metric={displayedMetric} /></td>
+            </>
+          )}
         </tr>
       );
     });
@@ -163,20 +219,54 @@ export function PerformanceMetricCatalog({
     core: boolean,
     ariaLabel: string,
     caption: string,
+    includeSupportingGroup = false,
   ) {
     return (
-      <div className="metric-comparison-scroll" tabIndex={0} aria-label={`Scrollable ${ariaLabel.toLowerCase()}`}>
-        <table className="metric-comparison-table" aria-label={ariaLabel}>
+      <div
+        className={variant === "rail" ? "metric-comparison-scroll metric-comparison-scroll--rail" : "metric-comparison-scroll"}
+        tabIndex={variant === "rail" ? undefined : 0}
+        aria-label={variant === "rail" ? undefined : `Scrollable ${ariaLabel.toLowerCase()}`}
+      >
+        <table className={variant === "rail" ? `metric-comparison-table metric-comparison-table--rail${comparisonAvailable ? "" : " metric-comparison-table--strategy-only"}` : "metric-comparison-table"} aria-label={ariaLabel}>
           <caption className="sr-only">{caption}</caption>
-          <colgroup><col /><col /><col /></colgroup>
+          <colgroup>{comparisonAvailable ? <><col /><col /><col /></> : <><col /><col /></>}</colgroup>
           <thead>
-            <tr><th scope="col">Metric</th><th scope="col">Benchmark</th><th scope="col">Strategy</th></tr>
-            <tr className="metric-comparison-labels"><th aria-hidden="true" /><th scope="col">{benchmarkLabel}</th><th scope="col">{strategyLabel}</th></tr>
+            <tr><th scope="col">Metric</th>{comparisonAvailable && <th scope="col">Benchmark</th>}<th scope="col">Strategy</th></tr>
+            <tr className="metric-comparison-labels"><th aria-hidden="true" />{comparisonAvailable && <th scope="col">{benchmarkLabel}</th>}<th scope="col">{strategyLabel}</th></tr>
           </thead>
           <tbody className={core ? "metric-comparison-group metric-comparison-group--core" : "metric-comparison-group"}>
-            {metricRows(items, core)}
+            {metricRows(items)}
           </tbody>
+          {includeSupportingGroup && supportingMetrics.length > 0 && (
+            <tbody className="metric-comparison-group metric-comparison-group--supporting">
+              <tr className="metric-comparison-group-heading"><th colSpan={comparisonAvailable ? 3 : 2} scope="rowgroup">Supporting diagnostics</th></tr>
+              {metricRows(supportingMetrics)}
+            </tbody>
+          )}
         </table>
+      </div>
+    );
+  }
+
+  if (variant === "rail") {
+    return (
+      <div className="performance-metric-rail">
+        {comparisonAvailable ? (
+          <p className="metric-priority-note">Core decision metrics lead; every supported diagnostic follows in the same benchmark-to-strategy view.</p>
+        ) : (
+          <p className="metric-comparison-unavailable"><strong>Benchmark comparison unavailable.</strong> {comparisonDetail}</p>
+        )}
+        {metricTable(
+          coreMetrics,
+          true,
+          comparisonAvailable
+            ? `All performance metrics comparing ${benchmarkLabel} and ${strategyLabel}`
+            : `All strategy performance metrics for ${strategyLabel}`,
+          comparisonAvailable
+            ? "All available strategy and benchmark metrics, with relationship metrics presented as strategy-versus-benchmark results."
+            : "Strategy performance metrics shown without a benchmark column because complete alignment is unavailable.",
+          true,
+        )}
       </div>
     );
   }

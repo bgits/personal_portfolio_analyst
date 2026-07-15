@@ -10,11 +10,11 @@ positions, validates the evidence, computes deterministic concentration and
 proxy-risk analytics, compares risk-first transition portfolios, optionally
 calculates Modified Dietz history estimates, and produces a polished print-ready
 working surface. When the configured daily benchmark passes its complete alignment gate,
-Performance presents the supported analytics as a paired benchmark report rather than a
-strategy-only report with isolated relative metrics. The broader product goal is to help a
-self-directed investor determine whether active stock picking beat a comparable passive
-alternative on a risk-adjusted basis by enough to justify the extra time, effort,
-concentration, and downside risk.
+Dashboard leads with the supported active-versus-passive decision summary, and Strategy Tear
+Sheet presents the paired chart-and-metric workspace rather than a strategy-only report with
+isolated relative metrics. The broader product goal is to help a self-directed investor
+determine whether active stock picking beat a comparable passive alternative on a risk-
+adjusted basis by enough to justify the extra time, effort, concentration, and downside risk.
 
 ## Non-goals
 
@@ -53,6 +53,8 @@ concentration, and downside risk.
   `consumer-investor-reskin.md`.
 - [x] Finish harness and browser validation of the designer-reference shell and Performance
   decision summary under `designer-reference-redesign.md`.
+- [x] Complete the Dashboard-first decision summary and Strategy Tear Sheet chart-and-metric
+  workspace refinement under `dashboard-decision-first-metrics-workspace.md`.
 
 ## Acceptance criteria
 
@@ -113,6 +115,11 @@ concentration, and downside risk.
   seven governed key statistics, primary cumulative chart, qualified active-case readout,
   and read-only benchmark context before the long report. Treat report period as evidence,
   not an unsupported control.
+- 2026-07-14: Move the governed decision summary to Dashboard and separate it from the
+  current-holdings snapshot. Recast Strategy Tear Sheet as the compact-masthead analytical
+  workspace with linear cumulative performance first and one complete side-by-side metric
+  catalog beside charts. Keep `comparison_available` atomic and relative metrics single
+  strategy-versus-benchmark outputs.
 
 ## Progress log
 
@@ -181,6 +188,13 @@ concentration, and downside risk.
   under `designer-reference-redesign.md`. `make check` passed with 68 Python and 22 frontend
   tests; deterministic synthetic browser checks at 1440, 1024, 820, 721, 700, and 390 px plus
   print-media inspection had no document overflow or console diagnostics.
+- 2026-07-14: Completed `dashboard-decision-first-metrics-workspace.md`. Dashboard now owns the
+  active-versus-passive decision summary above a separate current snapshot, while Strategy Tear
+  Sheet opens with cumulative performance and a complete side-by-side metric workspace. Atomic
+  relative-metric gating, narrow and print DOM order, Growth anchor navigation, and rail focus
+  semantics are regression-covered. `make check` passed with 68 Python and 29 frontend tests;
+  deterministic synthetic browser checks at 1440, 1024, 820, and 390 px plus reduced-motion and
+  print inspection had zero steady document overflow or console diagnostics.
 
 ## Validation commands
 

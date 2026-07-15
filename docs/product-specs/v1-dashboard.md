@@ -107,15 +107,22 @@ remain available when Tiingo is unavailable.
 
 ### Benchmark-comparison tear sheet
 
-When the configured benchmark passes the complete alignment gate, Performance becomes a
-paired comparison report rather than a strategy-only report with isolated relative metrics.
-The desktop surface starts with a two-column decision summary: paired strategy/benchmark
-return panels, the governed key-statistics list, the primary cumulative-return chart, a
-qualified active-case readout, and read-only benchmark/evidence context. The paired return
+When the configured benchmark passes the complete alignment gate, Dashboard opens with the
+active-versus-passive decision summary rather than a strategy-only snapshot. Paired
+strategy/benchmark return panels, the governed key-statistics list, the primary cumulative-
+return chart, a qualified active-case readout, and read-only benchmark/evidence context lead
+the default route. The existing current-portfolio snapshot follows in a visibly separate
+section and never supplies or explains the historical return evidence. The paired return
 panels show CAGR when both values are available and otherwise fall back to cumulative return;
 they never manufacture a benchmark ending balance from account values and external flows.
-Paired calendar-year rows, benchmark coverage, worst strategy drawdowns, and explicit
-unavailable-input reasons remain in the deeper report.
+
+Strategy Tear Sheet is the detailed paired report. A compact masthead and section index lead
+into the full chart stack, with the standard linear cumulative-performance chart restored as
+the first Growth view. A complete, always-visible `Metric | Benchmark | Strategy` catalog sits
+beside the charts and contains the governed key statistics, supporting diagnostics, and
+explicit unavailable-input reasons in stable decision-first order. The catalog appears once;
+Methodology explains the contracts and gates without repeating it. Paired calendar-year rows,
+benchmark coverage, and worst strategy drawdowns remain in the deeper report.
 
 The supported comparison charts are cumulative wealth, true log wealth, ex-post
 volatility-matched growth, paired calendar-year returns, a shared-bin complete-month
@@ -126,12 +133,14 @@ heatmap uses the geometric wealth ratio between the aligned strategy and benchma
 use observation counts rather than calendar-month names because V1 does not have a governed
 exchange-session calendar.
 
-The comparison is atomic: no paired table or chart appears unless the same aligned return
-pair supports it. Benchmark evidence never upgrades the portfolio series from its reviewed
-daily-valuation or date-level Modified Dietz status. Sharpe-family outputs retain the fixed
-4.00% annual effective risk-free assumption. Target-return-, trade-, exposure-, Sortino-,
-Omega-, Kelly-, and risk-of-ruin-dependent outputs remain unavailable under their existing
-gates.
+The comparison is atomic: `comparison_available` governs paired values and comparative
+claims inside the Dashboard decision summary, the paired metric catalog, and comparative
+charts. When the gate fails, Dashboard may still render the decision surface as an explicit
+unavailable state, but no partial comparison appears unless the same aligned return pair
+supports it. Benchmark evidence never upgrades the portfolio series from its reviewed daily-
+valuation or date-level Modified Dietz status. Sharpe-family outputs retain the fixed 4.00%
+annual effective risk-free assumption. Target-return-, trade-, exposure-, Sortino-, Omega-,
+Kelly-, and risk-of-ruin-dependent outputs remain unavailable under their existing gates.
 
 Key statistics use an explicit decision order rather than alphabetical order or accidental
 API construction order: return edge versus benchmark (`active_return`, full-period
@@ -140,14 +149,18 @@ ratio, and beta. CAGR or cumulative return is already prominent in the paired re
 Calmar and the remaining relationship, rolling, tail, period-behavior, assumption, and
 unsupported metrics follow as supporting diagnostics. The order remains stable when a
 leading metric is unavailable so a missing benchmark or insufficient history stays visible
-as a blocker to the primary decision.
+as a blocker to the primary decision. Genuine absolute return and risk measures may show
+paired benchmark and strategy values. Alpha, beta, information ratio, active return, and
+other relative measures are single strategy-versus-benchmark outputs; their merged comparison
+context identifies the configured proxy as the reference and never implies an independent
+benchmark-side relative metric.
 
 The application supplies qualified evidence for judging whether active management earned
 its keep; it does not quantify the user's time, taxes, concentration, or effort, claim that
 the configured ETF proxy is the uniquely correct passive alternative, infer a monthly win
 rate, or present returns as net of fees. Report-period text is a static coverage label rather
-than a date-range control. The current first-screen refinement is tracked in
-`docs/exec-plans/active/designer-reference-redesign.md`.
+than a date-range control. The current Dashboard and tear-sheet page-role refinement is
+tracked in `docs/exec-plans/active/dashboard-decision-first-metrics-workspace.md`.
 
 The active-case readout is favorable only when full-period geometric active return is
 positive, strategy Sharpe is higher, paired drawdown or volatility evidence is available,
@@ -171,10 +184,10 @@ of observed performance evidence, not a measurement of effort or personalized ad
 
 ## Views
 
-- Overview
+- Dashboard
 - Risk
 - Rebalance Lab
-- Performance
+- Strategy Tear Sheet
 - Data & Methodology
 
 ## Non-goals
@@ -196,20 +209,26 @@ of observed performance evidence, not a measurement of effort or personalized ad
   paired metric rails and comparative charts appear only with completely aligned Tiingo
   proxy evidence; comparison windows are labeled as observations; target-return-, trade-,
   exposure-, Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent outputs remain unavailable.
-- Performance opens with the active-versus-passive goal and question, then presents paired
+- Dashboard opens with the active-versus-passive goal and question, then presents paired
   CAGR-or-cumulative return panels, the seven governed key statistics, the primary cumulative
-  chart, a qualified evidence readout, and read-only benchmark context before the long report.
-- Key statistics are presentation-sorted around the active-versus-passive decision, keep
-  unavailable primary measures in place, and put secondary diagnostics behind a readable
-  disclosure rather than allowing API order or a small desktop rail to set the hierarchy.
-- Full-period geometric `active_return` is never labeled annualized. Performance does not add
-  an unsupported date filter, passive dollar counterfactual, win rate, net-of-fees claim, or
-  unconditional verdict about whether the user's effort was worthwhile.
-- The prominent Performance methodology callout is replaced by compact masthead evidence;
-  Modified Dietz status, benchmark proxy lineage, fixed risk-free assumptions, and affected
-  chart/methodology disclosures remain visible on screen and in print.
+  chart, a qualified evidence readout, and read-only benchmark context. The current-portfolio
+  snapshot follows under a visibly separate heading and is never used to infer performance.
+- Strategy Tear Sheet uses a compact masthead and section index, restores the linear
+  cumulative-performance chart as the first Growth view, and keeps one complete, always-visible
+  `Metric | Benchmark | Strategy` catalog beside its charts. Key statistics and supporting
+  diagnostics retain decision-first order and unavailable states without duplication in
+  Methodology.
+- Absolute paired metrics use only supported aligned-pair values. Relative metrics are
+  strategy-versus-benchmark outputs and never imply a benchmark-side alpha, beta, information
+  ratio, active return, or similar value.
+- Full-period geometric `active_return` is never labeled annualized. The application does not
+  add an unsupported date filter, passive dollar counterfactual, win rate, net-of-fees claim,
+  or unconditional verdict about whether the user's effort was worthwhile.
+- The prominent Strategy Tear Sheet methodology callout is replaced by compact masthead
+  evidence; Modified Dietz status, benchmark proxy lineage, fixed risk-free assumptions, and
+  affected chart/methodology disclosures remain visible on screen and in print.
 - Paired calendar rows contain only the shared report interval, mark partial years, and
   never fill a benchmark value from a future provider observation.
 - Risk targets are long-only and sum to one within numerical tolerance.
-- Performance never appears when history validation fails.
+- Historical performance never appears when history validation fails.
 - The complete repository passes `make check`.

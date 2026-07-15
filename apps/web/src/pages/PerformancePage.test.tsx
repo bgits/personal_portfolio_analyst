@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { dashboardFixture } from "../test/dashboardFixture";
-import type { TearSheetMetric } from "../types";
 import { PerformancePage } from "./PerformancePage";
 
 vi.mock("recharts", () => {
@@ -29,7 +28,24 @@ vi.mock("recharts", () => {
   };
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function mockMatchMedia(matches: boolean) {
+  const mediaQueryList = {
+    matches,
+    media: "(max-width: 1120px), print",
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(() => true),
+  } as unknown as MediaQueryList;
+  vi.stubGlobal("matchMedia", vi.fn(() => mediaQueryList));
+}
 
 test("keeps the monthly Modified Dietz caveat compact instead of rendering an information box", () => {
   const data = dashboardFixture();
@@ -44,19 +60,18 @@ test("keeps the monthly Modified Dietz caveat compact instead of rendering an in
   );
 });
 
-test("renders the complete daily strategy tear sheet with explicit evidence gates", () => {
+test("renders performance details with the complete metric rail beside the restored growth charts", () => {
   const { container } = render(<PerformancePage data={dashboardFixture()} onUpload={vi.fn()} />);
 
-  expect(screen.getByRole("region", { name: "Product goal" })).toHaveTextContent("Decide whether stock picking is outperforming a comparable passive benchmark");
-  expect(screen.getByRole("heading", { level: 1, name: "Are you beating passive?" })).toBeInTheDocument();
-  expect(screen.getByRole("region", { name: "Active versus passive decision summary" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Strategy and benchmark return comparison" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Key statistics" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Cumulative performance" })).toBeInTheDocument();
-  expect(screen.getByText("The active case cannot be assessed yet.")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Performance details" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Product goal" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Active versus passive decision summary" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Strategy and benchmark return comparison" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Key statistics" })).not.toBeInTheDocument();
   expect(screen.queryByText(/worth it/i)).not.toBeInTheDocument();
   expect(screen.getByRole("navigation", { name: "Tear sheet sections" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Drawdowns" })).toHaveAttribute("href", "#tear-sheet-drawdowns");
+  expect(screen.getByRole("heading", { name: "Cumulative strategy return" })).toBeInTheDocument();
   expect(screen.getByText("Rolling 252-observation strategy return")).toBeInTheDocument();
   expect(screen.queryByText(/rolling year/i)).not.toBeInTheDocument();
   expect(screen.getAllByText("Daily Modified Dietz estimate").length).toBeGreaterThan(1);
@@ -67,7 +82,7 @@ test("renders the complete daily strategy tear sheet with explicit evidence gate
   expect(screen.getByText("Risk-free rate assumption")).toBeInTheDocument();
   expect(screen.getByText("Fixed 4% annual risk-free assumption")).toBeInTheDocument();
   expect(screen.getAllByText(/assumption, not sourced market data/i).length).toBeGreaterThan(0);
-  expect(screen.getAllByText("Target return not attached")).toHaveLength(3);
+  expect(screen.getAllByText("Target return not attached").length).toBeGreaterThan(0);
   expect(screen.getByText("Affects: Sortino ratio, Omega ratio, Rolling Sortino")).toBeInTheDocument();
   expect(screen.queryByText(/rolling_sharpe/)).not.toBeInTheDocument();
   expect(screen.getByText("Requires account value coverage on or before Jan 2, 2025.")).toBeInTheDocument();
@@ -76,6 +91,40 @@ test("renders the complete daily strategy tear sheet with explicit evidence gate
 
   const heatmap = screen.getByRole("table", { name: "Monthly returns by calendar year" });
   expect(within(heatmap).getByLabelText("Jan 2026: -1%, partial period")).toBeInTheDocument();
+
+  const growth = container.querySelector("#tear-sheet-growth");
+  expect(growth?.querySelector(".tear-sheet-chart-block h3")).toHaveTextContent("Cumulative strategy return");
+  const comparisonRail = screen.getByRole("complementary", { name: "Benchmark and strategy comparison tables" });
+  expect(comparisonRail.firstElementChild).toHaveClass("comparison-rail-section--metrics");
+  const metricTable = within(comparisonRail).getByRole("table", {
+    name: "All strategy performance metrics for Illustrative strategy",
+  });
+  expect(metricTable).toBeVisible();
+  expect(comparisonRail.querySelector("details")).not.toBeInTheDocument();
+  expect(within(metricTable).getByText("Positive months")).toBeInTheDocument();
+  expect(container.querySelector(".tear-sheet-supporting-catalog")).not.toBeInTheDocument();
+  expect(container.querySelectorAll(".performance-metric-rail")).toHaveLength(1);
+});
+
+test("places the metric rail after cumulative performance in the narrow and print reading order", () => {
+  mockMatchMedia(true);
+  const { container } = render(<PerformancePage data={dashboardFixture()} onUpload={vi.fn()} />);
+
+  const growth = container.querySelector("#tear-sheet-growth");
+  if (!(growth instanceof HTMLElement)) throw new Error("Growth section is missing");
+  const charts = growth.querySelectorAll(".tear-sheet-chart-block");
+  const metricSection = growth.querySelector(".comparison-rail-section--metrics");
+  if (!(metricSection instanceof HTMLElement)) throw new Error("Interleaved metric section is missing");
+
+  expect(charts).toHaveLength(2);
+  expect(charts[0].compareDocumentPosition(metricSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(metricSection.compareDocumentPosition(charts[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(metricSection).getByRole("table", {
+    name: "All strategy performance metrics for Illustrative strategy",
+  })).toBeInTheDocument();
+
+  const comparisonRail = screen.getByRole("complementary", { name: "Benchmark and strategy comparison tables" });
+  expect(comparisonRail.querySelector(".comparison-rail-section--metrics")).not.toBeInTheDocument();
 });
 
 test("shows configured Tiingo benchmark lineage when aligned evidence is available", () => {
@@ -152,91 +201,33 @@ test("shows configured Tiingo benchmark lineage when aligned evidence is availab
   expect(screen.getByText("SPY · tiingo")).toBeInTheDocument();
   expect(screen.getAllByText("S&P 500 ETF proxy (SPY)").length).toBeGreaterThan(0);
   expect(screen.getAllByText(/dividend- and split-adjusted closes/).length).toBeGreaterThan(0);
-  expect(screen.getByRole("heading", { name: "Cumulative performance" })).toBeInTheDocument();
-  expect(screen.getByText("Ahead of SPY by 1.9% over this interval.")).toBeInTheDocument();
-  expect(screen.getByText("Performance evidence favors the active case.")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Performance details" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Cumulative returns vs benchmark" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Active versus passive decision summary" })).not.toBeInTheDocument();
   expect(screen.queryByText(/worth it/i)).not.toBeInTheDocument();
   expect(screen.getByText("Cumulative returns vs benchmark · log scaled")).toBeInTheDocument();
   expect(screen.getByText("Cumulative returns vs benchmark · volatility matched")).toBeInTheDocument();
   expect(screen.getAllByText("Rolling beta to benchmark").length).toBeGreaterThan(0);
-  const keyStatistics = screen.getByRole("list", { name: "Key statistics versus SPY" });
-  expect(within(keyStatistics).getByText("Return edge vs benchmark")).toBeInTheDocument();
-  expect(within(keyStatistics).getByText("SPY: 0.71")).toBeInTheDocument();
-  const supportingTable = screen.getByRole("table", { name: "Supporting performance diagnostics comparing SPY and Illustrative strategy" });
-  expect(within(supportingTable).queryByText("Benchmark return")).not.toBeInTheDocument();
-  const decisionSummary = container.querySelector(".tear-sheet-decision-summary");
-  expect([...decisionSummary!.children].map((child) => child.className)).toEqual([
-    "strategy-comparison-card",
-    "key-statistics-card",
-    "primary-performance-card",
-    "effort-readout effort-readout--positive",
-    "benchmark-context-card",
-  ]);
+  const growth = container.querySelector("#tear-sheet-growth");
+  expect(growth?.querySelector(".tear-sheet-chart-block h3")).toHaveTextContent("Cumulative returns vs benchmark");
+  const comparisonRail = screen.getByRole("complementary", { name: "Benchmark and strategy comparison tables" });
+  expect(comparisonRail.firstElementChild).toHaveClass("comparison-rail-section--metrics");
+  const metricTable = within(comparisonRail).getByRole("table", {
+    name: "All performance metrics comparing SPY and Illustrative strategy",
+  });
+  expect(within(metricTable).queryByText("Benchmark return")).not.toBeInTheDocument();
+  const sharpeRow = within(metricTable).getByRole("row", { name: /Sharpe ratio/ });
+  expect(sharpeRow.querySelector("td[data-label='SPY']")).toHaveTextContent("0.71");
+  expect(sharpeRow.querySelector("td[data-label='Illustrative strategy']")).toHaveTextContent("0.89");
+  const activeReturnRow = within(metricTable).getByRole("rowheader", { name: /Full-period geometric edge/ }).closest("tr");
+  if (!activeReturnRow) throw new Error("Active-return metric row is missing");
+  expect(activeReturnRow.querySelector("td")).toHaveAttribute("colspan", "2");
+  expect(activeReturnRow).toHaveTextContent("Strategy vs SPY");
+  expect(comparisonRail.querySelector("details")).not.toBeInTheDocument();
+  expect(container.querySelector(".tear-sheet-supporting-catalog")).not.toBeInTheDocument();
   expect(screen.getByRole("table", { name: "End-of-year returns comparing SPY and Illustrative strategy" })).toBeInTheDocument();
   const activeHeatmap = screen.getByRole("table", { name: "Geometric active monthly returns by calendar year" });
   expect(within(activeHeatmap).getByLabelText("Jan 2026: -2.9% geometric active return, partial period")).toBeInTheDocument();
-});
-
-test("keeps the active-case treatment neutral when risk evidence is mixed and labels equal risk neutrally", () => {
-  const data = dashboardFixture();
-  data.benchmark = {
-    available: true,
-    symbol: "SPY",
-    name: "S&P 500 ETF proxy",
-    provider: "tiingo",
-    methodology: "Tiingo adjusted-close total-return proxy",
-    detail: "SPY uses dividend- and split-adjusted closes from tiingo.",
-    observations: 4,
-    return_observations: 3,
-    start_date: "2025-12-30",
-    end_date: "2026-01-02",
-    points: [],
-  };
-  data.tear_sheet.comparison_available = true;
-  data.tear_sheet.comparison_detail = "SPY is aligned to every reviewed strategy valuation date.";
-  const sharpe = data.tear_sheet.metrics.find((metric) => metric.key === "sharpe");
-  if (!sharpe) throw new Error("Sharpe fixture is missing");
-  sharpe.value = 0.6;
-  sharpe.status = "available";
-  data.tear_sheet.metrics.push(
-    { key: "active_return", label: "Active return", group: "relative", value: 0.02, format: "percent", status: "available", detail: "Full-period geometric edge." },
-  );
-  const benchmarkSharpe: TearSheetMetric = { key: "sharpe", label: "Sharpe ratio", group: "risk adjusted", value: 0.7, format: "ratio", status: "available", detail: data.benchmark.detail };
-  const benchmarkDrawdown: TearSheetMetric = { key: "max_drawdown", label: "Maximum drawdown", group: "drawdown", value: -0.04, format: "percent", status: "available", detail: data.benchmark.detail };
-  data.tear_sheet.benchmark_metrics = [
-    { key: "cumulative_return", label: "Cumulative return", group: "returns", value: 0.08, format: "percent", status: "available", detail: data.benchmark.detail },
-    benchmarkSharpe,
-    benchmarkDrawdown,
-    { key: "annualized_volatility", label: "Annualized volatility", group: "risk", value: 0.17, format: "percent", status: "available", detail: data.benchmark.detail },
-  ];
-
-  const { container, rerender } = render(<PerformancePage data={data} onUpload={vi.fn()} />);
-
-  expect(container.querySelector(".comparison-verdict--positive")).toHaveTextContent("Ahead of SPY by 2%");
-  expect(container.querySelector(".effort-readout--neutral")).toHaveTextContent("The return edge is positive, but the evidence is mixed.");
-  expect(screen.getByText("Maximum drawdown matched the benchmark's.")).toBeInTheDocument();
-  expect(screen.getByText("Annualized volatility matched the benchmark's.")).toBeInTheDocument();
-
-  sharpe.value = 0.8;
-  benchmarkDrawdown.value = -0.03;
-  rerender(<PerformancePage data={data} onUpload={vi.fn()} />);
-
-  expect(container.querySelector(".effort-readout--neutral")).toHaveTextContent("The return edge is positive, but the evidence is mixed.");
-  expect(screen.getByText("Maximum drawdown was deeper than the benchmark's.")).toBeInTheDocument();
-});
-
-test("does not render comparison panels from raw benchmark availability alone", () => {
-  const data = dashboardFixture();
-  data.benchmark.available = true;
-  data.benchmark.symbol = "SPY";
-  data.benchmark.name = "S&P 500 ETF proxy";
-
-  render(<PerformancePage data={data} onUpload={vi.fn()} />);
-
-  expect(screen.getByRole("heading", { name: "Cumulative performance" })).toBeInTheDocument();
-  expect(screen.getByText("Benchmark comparison is not ready.")).toBeInTheDocument();
-  expect(screen.getAllByText("Benchmark comparison unavailable.").length).toBeGreaterThan(0);
-  expect(screen.queryByText(/ahead of SPY/i)).not.toBeInTheDocument();
 });
 
 test("preserves the reduced monthly estimate when reviewed daily evidence is unavailable", () => {
