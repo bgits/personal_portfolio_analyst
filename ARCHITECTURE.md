@@ -121,13 +121,17 @@ Every dashboard metric belongs to a capability tier:
 
 - Snapshot: allocation, valuation, and concentration
 - Historical risk: eligible non-cash holdings use exact shared-date Tiingo adjusted-close
-  returns and Ledoit-Wolf covariance; ineligible assets are disclosed and a complete proxy
-  model is used when fewer than two assets pass. The dashboard receives a typed top-capital
+  returns and Ledoit-Wolf covariance. Two assets must establish the 757-price standard core;
+  a holding below that standard may join only through the typed material near-history exception
+  when it is at least 10% of portfolio value, has at least 90% of the standard observations, and
+  retains at least 85% of the core's shared dates. Exceptions and ineligible assets are disclosed,
+  and a complete proxy model is used when fewer than two core assets pass. The dashboard receives a typed top-capital
   matrix projection from analytics rather than rebuilding covariance in service or browser;
   an on-demand portfolio endpoint projects the same complete ordered matrix for the
   virtualized full-universe inspector
 - Historical efficient frontier: analytics requires a three-year exact-shared-history core,
-  uses the longest common span available from the five-year cache, and reuses that aligned
+  applies the same disclosed material near-history exception, uses the resulting longest common
+  span available from the five-year cache, and reuses that aligned
   simple-return matrix for annualized arithmetic mean returns, constrained minimum-variance,
   maximum-Sharpe, equal-risk-contribution risk-parity, 41 frontier targets, and 160
   deterministic feasible mixes. The dashboard receives compact typed weight vectors on one

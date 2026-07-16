@@ -274,6 +274,14 @@ test("labels and explains a historical shrinkage matrix", () => {
     assumed_inputs: ["Simple daily returns"],
     limitations: ["Security returns are not account returns."],
     exclusions: [{ symbol: "CASH", reason: "Cash has no governed EOD return series." }],
+    history_exceptions: [{
+      symbol: "AAA",
+      reason: "Included because it is material and retains enough shared history.",
+      portfolio_weight: 0.6,
+      price_observations: 730,
+      standard_price_observations: 757,
+      shared_price_observations: 725,
+    }],
   };
 
   render(<RiskPage data={data} onSelect={vi.fn()} />);
@@ -285,6 +293,7 @@ test("labels and explains a historical shrinkage matrix", () => {
   expect(screen.getAllByText("Ledoit-Wolf shrinkage").length).toBeGreaterThan(0);
   expect(screen.getAllByText("18%").length).toBeGreaterThan(0);
   expect(screen.getByText(/CASH — Cash has no governed EOD return series/i)).toBeInTheDocument();
+  expect(screen.getByText(/AAA — Included because it is material/i)).toBeInTheDocument();
 });
 
 test("resumes missing security history and reports the aggregate outcome", () => {

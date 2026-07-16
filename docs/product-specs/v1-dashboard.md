@@ -369,7 +369,7 @@ unscaled reference paths in either mode.
 | Capability | Required evidence |
 |---|---|
 | Allocation and concentration | Valid positions and positive total value |
-| Historical risk and transitions | At least two non-cash holdings with 757 exact shared adjusted-close dates (about three trading years); otherwise proxy fallback |
+| Historical risk and transitions | At least two non-cash holdings establish a 757-price exact-shared core; a shorter-history holding may join only at 10%+ portfolio weight, 90%+ standard-history coverage, and 85%+ core-date retention; otherwise it is excluded or the model falls back |
 | Historical efficient frontier | Successful historical risk gate, finite same-window annualized arithmetic mean returns, sufficient return dispersion, and complete constrained solves |
 | Deterministic current-snapshot shocks | Available proxy risk and at least one modeled non-cash holding |
 | Automated factor compilation | Explicit user mutation, exact holdings fingerprint, backend Tiingo or configured normalized provider, typed source evidence, and atomic validation |
@@ -448,6 +448,12 @@ The allocation drill-down shows the 10 largest absolute changes by default and c
 modeled position in the same sorted ledger. The expanded list is internally scrollable and
 keyboard focusable; the surface reports excluded holdings separately because the historical
 model cannot assign them target weights.
+
+A material holding with slightly less than the standard three-year history can remain in the
+historical model only after two other holdings establish the standard core. The holding must be
+at least 10% of total positive portfolio value, have at least 90% of the 757-price standard, and
+retain at least 85% of the core's exact shared dates. The exception is shown by symbol and reason
+beside the model evidence; it is not imputed or relabeled as a full three-year series.
 
 When only `proxy_covariance_v1` is available, the application does not invent a return axis or
 maximum-Sharpe portfolio. It keeps the existing covariance-only minimum-variance, equal-risk-

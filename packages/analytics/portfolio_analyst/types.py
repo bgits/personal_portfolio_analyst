@@ -227,11 +227,21 @@ class RiskEvidence(BaseModel):
     assumed_inputs: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
     exclusions: list["RiskAssetExclusion"] = Field(default_factory=list)
+    history_exceptions: list["RiskHistoryException"] = Field(default_factory=list)
 
 
 class RiskAssetExclusion(BaseModel):
     symbol: str
     reason: str
+
+
+class RiskHistoryException(BaseModel):
+    symbol: str
+    reason: str
+    portfolio_weight: float
+    price_observations: int
+    standard_price_observations: int
+    shared_price_observations: int
 
 
 class RiskStressScenario(BaseModel):

@@ -89,6 +89,14 @@ function frontierFixture() {
       annualization_periods: 252,
       shrinkage: 0.12,
       exclusions: [{ symbol: "UNSUPPORTED", reason: "No historical return evidence." }],
+      history_exceptions: [{
+        symbol: "AAA",
+        reason: "Included under the material near-history exception.",
+        portfolio_weight: 0.6,
+        price_observations: 730,
+        standard_price_observations: 757,
+        shared_price_observations: 725,
+      }],
     },
   };
   data.efficient_frontier = {
@@ -211,6 +219,7 @@ describe("RebalancePage efficient frontier", () => {
     expect(screen.getByRole("button", { name: /Current modeled portfolio/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("756 shared returns")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Current modeled weights" })).toBeInTheDocument();
+    expect(screen.getByText(/AAA uses the material near-history exception/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Maximum Sharpe/ }));
 

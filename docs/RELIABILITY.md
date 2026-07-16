@@ -31,11 +31,13 @@
   charts all use the validated aligned return pair and shared report interval; provider-cache
   availability alone cannot enable any comparison surface.
 - Historical security risk requests at most five calendar years ending at the snapshot and
-  never consumes a later cached price. A security needs 757 positive unique adjusted closes
-  (about three trading years), a latest close within seven calendar days, and exact shared
-  dates with the selected capital-prioritized universe. The model uses the longest common span
-  available within the five-year cache. Prices and returns are never forward-filled or
-  zero-filled.
+  never consumes a later cached price. Two securities must establish a standard core with 757
+  positive unique adjusted closes each, a latest close within seven calendar days, and 757 exact
+  shared dates. A shorter-history holding can join only when it is at least 10% of total positive
+  portfolio value, has at least 90% of the 757-price standard, and leaves at least 85% of the
+  core's exact shared dates. The exception is typed and disclosed by symbol, weight, raw prices,
+  standard prices, shared prices, and reason. The model uses the longest resulting common span
+  within the five-year cache. Prices and returns are never forward-filled or zero-filled.
 - Per-security Tiingo synchronization is sequential, cache-first, and request-budgeted.
   Provider, credential, symbol, quota, payload, and partial-refresh failures do not block the
   dashboard; they remain visible through proxy fallback evidence and asset exclusions.
@@ -47,7 +49,10 @@
 ## Historical risk model labels
 
 - The preferred covariance model is `historical_shrinkage_v1`; `proxy_covariance_v1` is the
-  atomic fallback when fewer than two non-cash assets have 757 exact shared price dates.
+  atomic fallback when fewer than two non-cash assets can establish the 757-price standard core.
+- Material near-history exceptions never establish the core themselves. They are admitted only
+  after the core passes and only under the 10% portfolio-weight, 90% observation-coverage, and
+  85% shared-date-retention gates. Failed candidates remain explicit exclusions.
 - Historical security returns are simple returns from Tiingo split- and dividend-adjusted
   closes. They are market-price returns, not broker-verified account returns.
 - Ledoit-Wolf estimates daily covariance over one observations-by-assets matrix. Covariance

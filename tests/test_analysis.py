@@ -118,6 +118,7 @@ def test_dashboard_uses_historical_covariance_for_risk_and_optimizers() -> None:
     assert dashboard.risk.evidence.estimator == "Ledoit-Wolf shrinkage"
     assert dashboard.risk.evidence.security_return_observations == 799
     assert dashboard.risk.evidence.shrinkage is not None
+    assert dashboard.risk.evidence.history_exceptions == []
     assert dashboard.risk.coverage == pytest.approx(100 / 110)
     assert dashboard.risk.matrix is not None
     assert dashboard.risk.matrix.symbols == ["ONE", "TWO"]
@@ -161,6 +162,47 @@ def test_dashboard_uses_historical_covariance_for_risk_and_optimizers() -> None:
     cash = next(item for item in dashboard.holdings if item.symbol == "CASH")
     assert cash.risk_contribution is None
     assert any(item.symbol == "CASH" for item in dashboard.risk.evidence.exclusions)
+
+
+def test_dashboard_discloses_a_material_near_history_exception() -> None:
+    dates = [record().snapshot_date - timedelta(days=799 - index) for index in range(800)]
+
+    def prices(symbol: str, price_dates: list[date], phase: float) -> SecurityPriceSeries:
+        value = 100.0
+        points = []
+        for index, price_date in enumerate(price_dates):
+            value *= 1 + 0.0004 + 0.002 * np.sin(index / 9 + phase)
+            points.append(BenchmarkPricePoint(price_date=price_date, adjusted_close=value))
+        return SecurityPriceSeries(
+            symbol=symbol,
+            provider_symbol=symbol,
+            provider="tiingo",
+            points=points,
+        )
+
+    dashboard = build_dashboard(
+        record(),
+        [
+            Holding(symbol="CORE-A", name="Core A", quantity=1, market_value=45),
+            Holding(symbol="NEAR", name="Near", quantity=1, market_value=30),
+            Holding(symbol="CORE-B", name="Core B", quantity=1, market_value=25),
+        ],
+        [],
+        [],
+        security_prices=[
+            prices("CORE-A", dates, 0),
+            prices("CORE-B", dates, 1.7),
+            prices("NEAR", dates[-728:], 3.1),
+        ],
+    )
+
+    assert dashboard.risk.model == "historical_shrinkage_v1"
+    assert dashboard.risk.coverage == pytest.approx(1)
+    assert dashboard.risk.evidence.security_return_observations == 727
+    assert [item.symbol for item in dashboard.risk.evidence.history_exceptions] == ["NEAR"]
+    assert "Material near-history exception: NEAR" in dashboard.risk.detail
+    assert dashboard.efficient_frontier.available is True
+    assert dashboard.efficient_frontier.symbols == ["CORE-A", "NEAR", "CORE-B"]
 
 
 def test_risk_interpretation_uses_modeled_capital_share_with_partial_coverage() -> None:

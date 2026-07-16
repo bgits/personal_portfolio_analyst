@@ -572,6 +572,7 @@ export function EfficientFrontierWorkspace({
   const displayedTargets = showAllPositions ? sortedTargets : sortedTargets.slice(0, 10);
   const hasAdditionalTargets = sortedTargets.length > 10;
   const excludedHoldingCount = risk.evidence.exclusions.length;
+  const historyExceptionSymbols = risk.evidence.history_exceptions.map(({ symbol }) => symbol);
   const positionSortDescription = selectionIsCurrent
     ? "current modeled weight"
     : "absolute weight change";
@@ -665,6 +666,7 @@ export function EfficientFrontierWorkspace({
             <div><dt>Scenario policy</dt><dd>Long-only · {percent.format(frontier.weight_cap ?? 0)} cap</dd></div>
             <div><dt>Modeled coverage</dt><dd>{percent.format(risk.coverage)}</dd></div>
             <div><dt>Excluded holdings</dt><dd>{risk.evidence.exclusions.length}</dd></div>
+            <div><dt>History exceptions</dt><dd>{historyExceptionSymbols.length}</dd></div>
           </dl>
           <p className="frontier-explainer__boundary"><CircleAlert size={16} />Historical security returns are not broker-verified account returns, expected returns, or a recommendation.</p>
         </aside>
@@ -682,6 +684,7 @@ export function EfficientFrontierWorkspace({
                 ? `Showing all ${sortedTargets.length} modeled positions, sorted by ${positionSortDescription}.`
                 : `Showing ${Math.min(10, sortedTargets.length)} of ${sortedTargets.length} modeled positions, sorted by ${positionSortDescription}.`}
               {excludedHoldingCount > 0 && ` ${excludedHoldingCount} excluded ${excludedHoldingCount === 1 ? "holding does" : "holdings do"} not receive model targets.`}
+              {historyExceptionSymbols.length > 0 && ` ${historyExceptionSymbols.join(", ")} ${historyExceptionSymbols.length === 1 ? "uses" : "use"} the material near-history exception.`}
             </p>
             {hasAdditionalTargets && (
               <button

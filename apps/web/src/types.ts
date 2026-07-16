@@ -76,6 +76,14 @@ export interface RiskEvidence {
   assumed_inputs: string[];
   limitations: string[];
   exclusions: Array<{ symbol: string; reason: string }>;
+  history_exceptions: Array<{
+    symbol: string;
+    reason: string;
+    portfolio_weight: number;
+    price_observations: number;
+    standard_price_observations: number;
+    shared_price_observations: number;
+  }>;
 }
 
 export interface RiskStressScenario {

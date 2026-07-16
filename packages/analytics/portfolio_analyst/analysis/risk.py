@@ -1,5 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
+from math import ceil
 
 import numpy as np
 from sklearn.covariance import LedoitWolf
@@ -7,6 +8,7 @@ from sklearn.covariance import LedoitWolf
 from portfolio_analyst.types import (
     Holding,
     RiskAssetExclusion,
+    RiskHistoryException,
     RiskMatrix,
     RiskStressScenario,
     SecurityPriceSeries,
@@ -17,6 +19,10 @@ HISTORICAL_ANNUALIZATION_PERIODS = 252
 HISTORICAL_MIN_YEARS = 3
 HISTORICAL_MIN_PRICE_OBSERVATIONS = HISTORICAL_ANNUALIZATION_PERIODS * HISTORICAL_MIN_YEARS + 1
 HISTORICAL_MAX_ASOF_GAP_DAYS = 7
+HISTORICAL_MATERIAL_MIN_PORTFOLIO_WEIGHT = 0.10
+HISTORICAL_MATERIAL_MIN_STANDARD_COVERAGE = 0.90
+HISTORICAL_MATERIAL_MIN_PRICE_OBSERVATIONS = HISTORICAL_ANNUALIZATION_PERIODS * 5 // 2 + 1
+HISTORICAL_MATERIAL_MIN_CORE_RETENTION = 0.85
 
 
 @dataclass(frozen=True)
@@ -40,6 +46,7 @@ class HistoricalRiskResult:
     end_date: date | None
     shrinkage: float | None
     exclusions: list[RiskAssetExclusion]
+    history_exceptions: list[RiskHistoryException] = field(default_factory=list)
     failure_reason: str | None = None
 
 
@@ -142,6 +149,7 @@ def build_historical_risk_model(
         key=lambda item: item.market_value,
         reverse=True,
     )
+    total_positive_value = sum(item.market_value for item in holdings if item.market_value > 0)
     exclusions = [
         RiskAssetExclusion(
             symbol=item.symbol,
@@ -150,7 +158,8 @@ def build_historical_risk_model(
         for item in holdings
         if item.supported and item.market_value > 0 and normalized_security_type(item) == "cash"
     ]
-    eligible: list[tuple[Holding, dict[date, float]]] = []
+    core_eligible: list[tuple[Holding, dict[date, float]]] = []
+    exception_candidates: list[tuple[Holding, dict[date, float]]] = []
     for holding in candidates:
         series = series_by_symbol.get(holding.symbol)
         if series is None or not series.points:
@@ -167,15 +176,7 @@ def build_historical_risk_model(
             if point.price_date <= as_of
         }
         if len(prices) < min_price_observations:
-            exclusions.append(
-                RiskAssetExclusion(
-                    symbol=holding.symbol,
-                    reason=(
-                        f"Only {len(prices)} adjusted closes are available; "
-                        f"{min_price_observations} are required."
-                    ),
-                )
-            )
+            exception_candidates.append((holding, prices))
             continue
         latest = max(prices)
         if (as_of - latest).days > max_asof_gap_days:
@@ -189,27 +190,31 @@ def build_historical_risk_model(
                 )
             )
             continue
-        eligible.append((holding, prices))
+        core_eligible.append((holding, prices))
 
     selected: list[tuple[Holding, dict[date, float]]] = []
     common_dates: set[date] = set()
-    for holding, prices in eligible:
+    for holding, prices in core_eligible:
         proposed_dates = set(prices) if not selected else common_dates.intersection(prices)
         if len(proposed_dates) < min_price_observations:
-            exclusions.append(
-                RiskAssetExclusion(
-                    symbol=holding.symbol,
-                    reason=(
-                        "Adding this asset would leave fewer than "
-                        f"{min_price_observations} exact shared price dates."
-                    ),
-                )
-            )
+            exception_candidates.append((holding, prices))
             continue
         selected.append((holding, prices))
         common_dates = proposed_dates
 
     if len(selected) < 2:
+        exclusions.extend(
+            RiskAssetExclusion(
+                symbol=holding.symbol,
+                reason=(
+                    f"{len(prices)} adjusted closes are available, but the asset does not "
+                    f"establish the {min_price_observations}-price exact-shared standard. "
+                    "A material-history exception is available only after a standard "
+                    "three-year core is established."
+                ),
+            )
+            for holding, prices in exception_candidates
+        )
         return HistoricalRiskResult(
             model=None,
             return_observations=None,
@@ -225,6 +230,76 @@ def build_historical_risk_model(
             ),
         )
 
+    core_price_observations = len(common_dates)
+    material_min_price_observations = max(
+        3,
+        min(HISTORICAL_MATERIAL_MIN_PRICE_OBSERVATIONS, min_price_observations),
+        ceil(min_price_observations * HISTORICAL_MATERIAL_MIN_STANDARD_COVERAGE),
+    )
+    material_min_shared_observations = max(
+        material_min_price_observations,
+        ceil(core_price_observations * HISTORICAL_MATERIAL_MIN_CORE_RETENTION),
+    )
+    history_exceptions: list[RiskHistoryException] = []
+    exception_candidates.sort(key=lambda item: item[0].market_value, reverse=True)
+    for holding, prices in exception_candidates:
+        portfolio_weight = (
+            holding.market_value / total_positive_value if total_positive_value > 0 else 0.0
+        )
+        failures: list[str] = []
+        if portfolio_weight < HISTORICAL_MATERIAL_MIN_PORTFOLIO_WEIGHT:
+            failures.append(
+                f"portfolio weight {portfolio_weight:.1%} is below the "
+                f"{HISTORICAL_MATERIAL_MIN_PORTFOLIO_WEIGHT:.0%} materiality threshold"
+            )
+        if len(prices) < material_min_price_observations:
+            failures.append(
+                f"{len(prices)} adjusted closes are below the "
+                f"{material_min_price_observations}-price near-history floor"
+            )
+        proposed_dates = common_dates.intersection(prices)
+        if len(proposed_dates) < material_min_shared_observations:
+            failures.append(
+                f"{len(proposed_dates)} exact shared dates would retain less than "
+                f"{HISTORICAL_MATERIAL_MIN_CORE_RETENTION:.0%} of the "
+                f"{core_price_observations}-date standard core"
+            )
+        if failures:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=holding.symbol,
+                    reason=(
+                        f"{len(prices)} adjusted closes are available against the "
+                        f"{min_price_observations}-price exact-shared standard. "
+                        "Does not qualify for the "
+                        f"material near-history exception: {'; '.join(failures)}."
+                    ),
+                )
+            )
+            continue
+
+        selected.append((holding, prices))
+        common_dates = proposed_dates
+        retained_core_share = len(common_dates) / core_price_observations
+        history_exceptions.append(
+            RiskHistoryException(
+                symbol=holding.symbol,
+                reason=(
+                    f"Included because it is {portfolio_weight:.1%} of total positive portfolio "
+                    f"value, has {len(prices)} adjusted closes against the "
+                    f"{min_price_observations}-price "
+                    "standard, "
+                    f"and retains {retained_core_share:.1%} of the standard core's exact "
+                    "shared dates."
+                ),
+                portfolio_weight=portfolio_weight,
+                price_observations=len(prices),
+                standard_price_observations=min_price_observations,
+                shared_price_observations=len(common_dates),
+            )
+        )
+
+    selected.sort(key=lambda item: item[0].market_value, reverse=True)
     ordered_dates = sorted(common_dates)
     prices = np.asarray(
         [[price_map[price_date] for _, price_map in selected] for price_date in ordered_dates],
@@ -245,6 +320,7 @@ def build_historical_risk_model(
         end_date=ordered_dates[-1],
         shrinkage=float(estimator.shrinkage_),
         exclusions=exclusions,
+        history_exceptions=history_exceptions,
     )
 
 
