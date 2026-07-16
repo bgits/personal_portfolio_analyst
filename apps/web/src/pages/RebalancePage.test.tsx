@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runFactorRebalance } from "../api";
 import { dashboardFixture } from "../test/dashboardFixture";
@@ -183,6 +183,25 @@ function frontierFixture() {
   return data;
 }
 
+function expandedAllocationFixture() {
+  const data = frontierFixture();
+  const current = data.efficient_frontier.portfolios.find(
+    (portfolio) => portfolio.method === "current",
+  )!;
+  const denominator = 78;
+  current.target_weights = Array.from({ length: 12 }, (_, index) => {
+    const weight = (12 - index) / denominator;
+    return {
+      symbol: `POS${String(index + 1).padStart(2, "0")}`,
+      current_weight: weight,
+      target_weight: weight,
+      change_weight: 0,
+      change_value: 0,
+    };
+  });
+  return data;
+}
+
 describe("RebalancePage efficient frontier", () => {
   it("compares current, minimum variance, maximum Sharpe, and risk parity with linked allocation changes", () => {
     render(<RebalancePage data={frontierFixture()} />);
@@ -237,6 +256,31 @@ describe("RebalancePage efficient frontier", () => {
 
     fireEvent.mouseLeave(point);
     expect(screen.queryByTestId("frontier-point-tooltip")).not.toBeInTheDocument();
+  });
+
+  it("expands the allocation drill-down to every modeled position in sorted order", () => {
+    render(<RebalancePage data={expandedAllocationFixture()} />);
+    const allocation = screen.getByRole("region", {
+      name: "Allocation details for Current modeled portfolio",
+    });
+
+    expect(within(allocation).getByText("POS01")).toBeInTheDocument();
+    expect(within(allocation).getByText("POS10")).toBeInTheDocument();
+    expect(within(allocation).queryByText("POS11")).not.toBeInTheDocument();
+    expect(screen.getByText(/Showing 10 of 12 modeled positions/)).toBeInTheDocument();
+    expect(screen.getByText(/1 excluded holding does not receive model targets/)).toBeInTheDocument();
+
+    const toggle = screen.getByRole("button", { name: "Show all 12 modeled positions" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("Show largest 10");
+    expect(within(allocation).getByText("POS11")).toBeInTheDocument();
+    expect(within(allocation).getByText("POS12")).toBeInTheDocument();
+    expect(screen.getByText(/Showing all 12 modeled positions/)).toBeInTheDocument();
+    expect(allocation).toHaveClass("is-expanded");
+    expect(allocation).toHaveAttribute("tabindex", "0");
   });
 
   it("keeps explicit risk-only paths when historical return evidence is unavailable", () => {

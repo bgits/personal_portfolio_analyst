@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { ArrowRight, CircleAlert } from "lucide-react";
+import { ArrowRight, ChevronDown, CircleAlert } from "lucide-react";
 import {
   CartesianGrid,
   Cell,
@@ -544,6 +544,7 @@ export function EfficientFrontierWorkspace({
     kind: "preset",
     method: "current",
   });
+  const [showAllPositions, setShowAllPositions] = useState(false);
   const selected = useMemo(
     () => resolveSelection(frontier, selection),
     [frontier, selection],
@@ -555,14 +556,25 @@ export function EfficientFrontierWorkspace({
       : nearestPointIndex(frontier.points, selected),
     [frontier.points, selected, selection],
   );
+  const selectionIsCurrent = selected.method === "current";
+  const selectedScenarioMethod = selection.kind === "preset" ? selection.method : null;
 
-  const displayedTargets = useMemo(
+  const sortedTargets = useMemo(
     () => selected.target_weights
       .slice()
-      .sort((left, right) => Math.abs(right.change_weight) - Math.abs(left.change_weight))
-      .slice(0, 10),
+      .sort((left, right) => (
+        Math.abs(right.change_weight) - Math.abs(left.change_weight)
+        || right.current_weight - left.current_weight
+        || left.symbol.localeCompare(right.symbol)
+      )),
     [selected],
   );
+  const displayedTargets = showAllPositions ? sortedTargets : sortedTargets.slice(0, 10);
+  const hasAdditionalTargets = sortedTargets.length > 10;
+  const excludedHoldingCount = risk.evidence.exclusions.length;
+  const positionSortDescription = selectionIsCurrent
+    ? "current modeled weight"
+    : "absolute weight change";
 
   function selectScenario(method: FrontierMethod) {
     const portfolio = frontier.portfolios.find((item) => item.method === method);
@@ -579,9 +591,6 @@ export function EfficientFrontierWorkspace({
     const bounded = Math.max(0, Math.min(frontier.feasible_portfolios.length - 1, index));
     setSelection({ kind: "feasible", index: bounded });
   }
-
-  const selectionIsCurrent = selected.method === "current";
-  const selectedScenarioMethod = selection.kind === "preset" ? selection.method : null;
 
   return (
     <section className="frontier-workspace" aria-labelledby="frontier-heading">
@@ -667,9 +676,41 @@ export function EfficientFrontierWorkspace({
             <span>Allocation drill-down</span>
             <h3 id="frontier-allocation-heading">{selectionIsCurrent ? "Current modeled weights" : `How ${selected.label} changes the mix`}</h3>
           </div>
-          <p>{selectionIsCurrent ? "Choose a preset or any plotted point to compare target weights and modeled dollar changes." : `Largest changes across ${selected.target_weights.length} historically modeled holdings.`}</p>
+          <div className="frontier-allocation__controls">
+            <p id="frontier-allocation-summary">
+              {showAllPositions
+                ? `Showing all ${sortedTargets.length} modeled positions, sorted by ${positionSortDescription}.`
+                : `Showing ${Math.min(10, sortedTargets.length)} of ${sortedTargets.length} modeled positions, sorted by ${positionSortDescription}.`}
+              {excludedHoldingCount > 0 && ` ${excludedHoldingCount} excluded ${excludedHoldingCount === 1 ? "holding does" : "holdings do"} not receive model targets.`}
+            </p>
+            {hasAdditionalTargets && (
+              <button
+                type="button"
+                className="frontier-allocation-toggle"
+                aria-controls="frontier-allocation-list"
+                aria-expanded={showAllPositions}
+                onClick={() => setShowAllPositions((expanded) => !expanded)}
+              >
+                {showAllPositions
+                  ? "Show largest 10"
+                  : `Show all ${sortedTargets.length} modeled positions`}
+                <ChevronDown
+                  aria-hidden="true"
+                  className={showAllPositions ? "is-expanded" : ""}
+                  size={16}
+                />
+              </button>
+            )}
+          </div>
         </div>
-        <div className="frontier-allocation-list">
+        <div
+          id="frontier-allocation-list"
+          className={`frontier-allocation-list${showAllPositions ? " is-expanded" : ""}`}
+          aria-describedby="frontier-allocation-summary"
+          aria-label={`Allocation details for ${selected.label}`}
+          role="region"
+          tabIndex={showAllPositions ? 0 : undefined}
+        >
           {displayedTargets.map((target) => {
             const style = {
               "--current-weight": `${Math.max(0, Math.min(target.current_weight, 1)) * 100}%`,
