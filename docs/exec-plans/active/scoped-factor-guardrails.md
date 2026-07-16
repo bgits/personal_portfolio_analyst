@@ -26,9 +26,9 @@ and enabled classification constraints.
 
 - The public compiler intentionally leaves growth and leverage unavailable because
   price returns do not provide a semantically reliable direct mapping.
-- One live holding had fewer than the required 40 positive-volume observations in the
-  63-observation liquidity window, but the persisted unavailable estimate did not
-  disclose the observed count.
+- Private validation included a holding with insufficient positive-volume observations in the
+  governed liquidity window, but the persisted unavailable estimate did not disclose the
+  observed count.
 - The solver previously expanded an omitted policy back to all ten factor bands, so a
   partial-but-useful model could never be submitted safely.
 - The solver required externally attached completion profiles even when the portfolio
@@ -66,7 +66,7 @@ and enabled classification constraints.
 
 ## Milestones
 
-- [x] Trace the live Joint analysis gaps and solver gates to their exact analytics,
+- [x] Trace private validation analysis gaps and solver gates to their exact analytics,
   provider, and classification seams.
 - [x] Add scoped factor, approved-destination, and optional classification fields to
   the typed policy contract.
@@ -134,10 +134,9 @@ short handling. Scoped guardrails do not weaken those gates.
 
 ## Progress log
 
-- 2026-07-15: Reproduced the live Joint state from the persisted compilation: 77
-  holding profiles, 384 direct estimates, 231 returns-based estimates, and 155
-  unavailable estimates. Growth and leverage account for 154 unavailable estimates;
-  one liquidity estimate accounts for the remaining 0.6% portfolio gap.
+- 2026-07-15: Reproduced the relevant private validation state from a copied persisted
+  compilation. It contained complete price-supported factors, intentionally unavailable
+  growth and leverage evidence, and one remaining liquidity-coverage gap.
 - 2026-07-15: Confirmed generated holding profiles have governed instrument kinds but
   placeholder sector, theme, and country classifications. Confirmed the previous solver
   treated every direct equity's placeholder as the same capped group.
@@ -147,10 +146,10 @@ short handling. Scoped guardrails do not weaken those gates.
 - 2026-07-15: Replaced the partial-model lock screen with a five-step scope editor that
   keeps omitted factors and unavailable classification gates visible. The Factors page
   now distinguishes strict full-model inputs from scoped-scenario availability.
-- 2026-07-15: Validated a copied Joint portfolio model as configurable with seven fully
-  covered factors and four eligible current-fund destinations while preserving strict
-  `rebalance_ready: false`. A scenario with explicit destination approval solved and
-  passed position, sleeve, approved-destination, and turnover checks.
+- 2026-07-15: Validated a copied private portfolio model as configurable with a fully covered
+  factor subset and eligible current-fund destinations while preserving strict
+  `rebalance_ready: false`. A scenario with explicit destination approval solved and passed
+  position, sleeve, approved-destination, and turnover checks.
 - 2026-07-15: `make check` passed with 145 Python tests, 45 web tests, documentation and
   architecture checks, lint and type checks, and a production build. Desktop and
   390-pixel browser acceptance showed no console errors or horizontal overflow.

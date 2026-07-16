@@ -71,8 +71,8 @@ forecasts.
 - Estimated embedded gain applies valid aggregate cost basis proportionally to modeled sales,
   floors losses at zero, and becomes unavailable when any modeled sale lacks cost basis. Its
   basis coverage is explicit; it is an illustrative transition diagnostic, not tax-aware output.
-- The supplied customer workbook and narrative are private reference evidence. They are not
-  committed, persisted as raw application inputs, or converted into customer fixtures.
+- The owner-supplied workbook and narrative are untracked reference evidence. They are not
+  committed, persisted as raw application inputs, or converted into fixtures.
 - Governed factor returns remain a separate external input and are not supplied by this
   exposure contract.
 
@@ -146,8 +146,8 @@ forecasts.
 
 ## Progress log
 
-- 2026-07-14: Reviewed the supplied factor-analysis response and workbook structure against
-  the repository's product, architecture, design, privacy, and reliability rules.
+- 2026-07-14: Reviewed the untracked factor-analysis reference structure against the
+  repository's product, architecture, design, privacy, and reliability rules.
 - 2026-07-14: Added normalized factor contracts and ingestion, weighted exposure analytics,
   explicit coverage and freshness gates, normalized SQLite persistence, and local API routes.
 - 2026-07-14: Added the constrained factor transition, basis-coverage-aware gain diagnostic,

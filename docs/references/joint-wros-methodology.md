@@ -1,12 +1,7 @@
 # Joint WROS methodology provenance
 
-The initial product scope comes from the user-supplied implementation guide:
-
-`/Users/barry/Downloads/Joint_WROS_Analysis_Implementation_Guide_for_Codex.md`
-
-The supplied forward-return validation archive is:
-
-`/Users/barry/Downloads/Joint_WROS_Forward_Return_Validation_Reproducibility.zip`
+The initial product scope comes from an owner-supplied implementation guide and a separate
+forward-return validation archive stored outside the repository.
 
 These files are intentionally not copied into Git because they may contain
 account-specific or bulky research material. The repository encodes the stable
@@ -18,5 +13,5 @@ product decisions derived from them:
 - maximum-Sharpe outside the V1 default experience
 - benchmark and limitations visible in every report
 
-Exact numerical parity remains gated on the missing source positions export and
-referenced workbook artifacts.
+Exact numerical parity remains gated on the untracked source export and referenced workbook
+artifacts.

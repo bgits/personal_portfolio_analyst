@@ -70,3 +70,34 @@ def test_cli_does_not_write_when_flow_review_is_unresolved(tmp_path: Path) -> No
     assert diagnostics["status"] == "blocked"
     assert diagnostics["issue_counts"] == {"unresolved_cash_flow": 1}
     assert output.exists() is False
+
+
+def test_cli_rejects_output_inside_repository(tmp_path: Path) -> None:
+    values = tmp_path / "synthetic_values.csv"
+    flows = tmp_path / "synthetic_flows.csv"
+    output = ROOT / "unsafe-private-output.csv"
+    values.write_text("date,account_value\n2026-01-02,100\n2026-01-03,110\n")
+    flows.write_text("date,flow_amount,direction,status\n")
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            str(values),
+            str(flows),
+            "--output",
+            str(output),
+            "--confirm-flow-review-complete",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 2
+    assert json.loads(completed.stdout) == {
+        "error": "daily_return_output_must_be_outside_repository_or_under_private",
+        "status": "error",
+    }
+    assert output.exists() is False

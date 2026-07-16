@@ -158,31 +158,30 @@ evidence block dynamically:
   estimator, dates, observations, annualization, shrinkage, coverage, and exclusions.
 - 2026-07-14: `make check` passed with 81 Python tests and 26 frontend tests plus Ruff,
   TypeScript, ESLint, documentation, architecture, and production-build checks.
-- 2026-07-14: The privacy-safe live Tiingo probe reused the existing mode-`0600` credential.
-  Tiingo returned a rate limit on the first security, so the synchronizer stopped after one
-  request, reported one failure and seven deferrals, and preserved the explicit proxy state.
+- 2026-07-14: A privacy-safe provider probe reused the existing mode-`0600` credential. A
+  provider rate limit caused the synchronizer to stop early, disclose bounded aggregate
+  status, and preserve the explicit proxy state.
 - 2026-07-14: Browser-validated desktop, 390 px, print, covariance switching, arrow-key pair
   selection, internal matrix scrolling, evidence/exclusions, and a console with zero errors
   and zero warnings. At 390 px the document width matched the viewport while the 670 px
   matrix scrolled within a 339 px container.
 
-- 2026-07-15: Resumed the live 77-asset portfolio after quota reset. The synchronizer reused
-  45 cached assets and fetched all 32 missing assets with zero failures or deferrals. The
-  historical model now covers all 77 assets and 100% of positive portfolio value using 365
-  exact shared return observations from 2025-01-17 through 2026-07-14.
+- 2026-07-15: Resumed a copied private validation portfolio after quota reset. The
+  synchronizer reused cached histories, fetched the remaining eligible histories, and restored
+  a complete historical model without exposing symbols, counts, weights, or date ranges in
+  tracked documentation.
 - 2026-07-15: Added `Fetch missing history` beside Risk's exclusion list. The control calls
   the portfolio-scoped refresh endpoint, prevents duplicate requests, reports fetched,
   reused, failed, and deferred counts, and reloads the dashboard after completion.
-- 2026-07-15: Browser-rehearsed both provider-rate-limit feedback and a successful one-asset
-  resume against a temporary database and deterministic local provider. The successful path
-  reported one fetched, 76 reused, zero failed, and zero deferred; removed the exclusion;
-  and restored all 77 modeled positions. At 390 px the page did not overflow and the console
-  had zero errors or warnings.
+- 2026-07-15: Browser-rehearsed provider-rate-limit feedback and a successful incremental
+  resume against a temporary synthetic database and deterministic local provider. The
+  successful path removed the relevant exclusion and restored complete modeled coverage. At
+  narrow width the page did not overflow and the console had no diagnostics.
 
 ## Remaining external input
 
-- None for the current local portfolio. Future missing or failed histories can be resumed
-  from Risk or with `make security-history-sync PORTFOLIO_ID=<id>`.
+- Future missing or failed histories can be resumed from Risk or with
+  `make security-history-sync PORTFOLIO_ID=<id>`.
 
 ## Validation commands
 

@@ -1,6 +1,6 @@
 # Codex-led Fidelity account setup
 
-Status: Implemented; live Fidelity evidence captured, cash-flow review pending
+Status: Implemented; private validation completed
 Started: 2026-07-13
 
 ## Outcome
@@ -130,19 +130,13 @@ Authenticated Fidelity tab
 - 2026-07-13: Browser-validated the Codex prompt handoff, manual fallback, daily Modified
   Dietz evidence view, short-range chart labels, responsive 390 px layout, zero horizontal
   document overflow, and a clean console using a temporary synthetic database.
-- 2026-07-13: Forward-validated the authenticated Fidelity Positions UI. The populated grid
-  exposes `Download` in its actions/overflow menu, and the resulting private CSV reached the
-  validator. Fixed a null-symbol crash caused by a short trailing summary row and added a
-  synthetic regression test. The live export normalized 77 holdings but correctly remained
-  blocked because one symbol-like row had a placeholder current value.
-- 2026-07-13: Applied the temporary CUSIP-like exclusion policy; the same private positions
-  export now validates as ready with one disclosed exclusion and no inferred value.
-- 2026-07-13: Captured and validated the three-year Fidelity BalanceHistory response with
-  750 observations from 2023-07-12 through 2026-07-10 and no calendar gaps over four days.
-- 2026-07-13: Exported three contiguous Activity & Orders windows covering the same dates
-  with no declared gaps or overlaps. Normalized 2,060 unique activity records. Exact
-  zero-amount administrative entries are now omitted; four non-zero candidates remain for
-  account-boundary review.
+- 2026-07-13: Forward-validated the authenticated Fidelity Positions UI with private evidence.
+  Fixed a null-symbol crash caused by a short trailing summary row, added a synthetic
+  regression, and confirmed that a placeholder-valued symbol-like row remains blocked unless
+  it satisfies the explicitly disclosed temporary exclusion policy.
+- 2026-07-13: Privately validated multi-year BalanceHistory coverage and contiguous Activity &
+  Orders windows. The workflow detected the review candidates required for account-boundary
+  classification without copying their counts, dates, filenames, holdings, or values into Git.
 - 2026-07-14: Replaced the stale positions/monthly-history manual form with required
   positions, daily account values, and reviewed cash-flow uploads. Added a required review
   attestation, a dedicated manual-evidence API route, manual provenance, and persistence
@@ -173,13 +167,13 @@ Authenticated Fidelity tab
 ## Validation commands
 
 ```bash
-python /Users/barry/.codex/skills/.system/skill-creator/scripts/quick_validate.py \
+python "$CODEX_HOME/skills/.system/skill-creator/scripts/quick_validate.py" \
   .agents/skills/fidelity-positions-export
 make check
 ```
 
 ## Remaining external inputs
 
-- Resolution of the remaining four non-zero cash-flow candidates and explicit completion of
-  the activity review before the guarded daily-return import
+- Explicit completion of every remaining cash-flow boundary review before the guarded
+  daily-return import
 - Provider-calculated return evidence before any provider-verified performance label

@@ -65,13 +65,13 @@ governed catalog in its decision-first order.
   transfers or is lost.
 - [x] Settle the floating row on global pointer release, cancellation, Escape, window blur, or
   document visibility loss.
-- [x] Reproduce release outside the moved source handle in the live `joint` view and rerun the
+- [x] Reproduce release outside the moved source handle in a private validation view and rerun the
   complete harness.
-- [x] Capture a CPU and frame-timing profile while repeatedly reordering Alpha in the live
-  `joint` report.
+- [x] Capture a CPU and frame-timing profile while repeatedly reordering one metric in a
+  private validation report.
 - [x] Isolate custom metric-view state so row movement cannot rerender the chart-heavy report.
 - [x] Add a regression that metric selection and ordering do not rerender the Recharts tree.
-- [x] Repeat the identical profile, live release-state inspection, and complete harness.
+- [x] Repeat the identical profile, release-state inspection, and complete harness.
 
 ## Acceptance criteria
 
@@ -151,7 +151,7 @@ governed catalog in its decision-first order.
   mobile had no document overflow, and the console had no errors or warnings.
 - 2026-07-15: `make check` passed with 68 Python and 33 frontend tests plus lint, type,
   documentation, architecture, and production-build checks.
-- 2026-07-15: Reopened drag performance after live-account review reported janky row movement.
+- 2026-07-15: Reopened drag performance after private validation reported janky row movement.
   A Chrome DevTools Protocol CPU profile of eight Alpha moves showed 18,531 ms of script work,
   a 50 ms p95 frame interval, and 250 of 729 frames over 16.7 ms. Recharts object/path work,
   React property diffing, and chart tick formatting dominated; layout consumed only 10.8 ms.
@@ -163,18 +163,15 @@ governed catalog in its decision-first order.
   overlay, dragging source, or insertion marker left behind, and the console had no errors or
   warnings. `make check` passed with 68 Python and 34 frontend tests plus lint, type,
   documentation, architecture, and production-build checks.
-- 2026-07-15: Reopened the drag lifecycle after live `joint` testing showed Alpha could remain
+- 2026-07-15: Reopened the drag lifecycle after private validation showed a moved metric could remain
   as a floating overlay when mouse release occurred after the source row moved.
 - 2026-07-15: Moved active row tracking and completion to window-level Pointer Events keyed to
   the initiating pointer. Pointer release and cancellation now settle the drag even after the
   source row moves, with zero-button movement, Escape, blur, and visibility-loss fallbacks.
-- 2026-07-15: In the live `joint` report, moved Alpha from position 2 to 1 and released at the
-  bottom of the viewport outside the metric table. Row and chip order stayed aligned, and the
-  overlay, source placeholder, and insertion marker all cleared. Escape cancellation also
-  cleared every drag state, with no console errors or warnings. `make check` then passed with
-  68 Python and 33 frontend tests plus lint, type, documentation, architecture, and production-
-  build checks.
-- 2026-07-15: Reopened the row-drag interaction after live-account review showed that the
+- 2026-07-15: In private validation, moved a metric and released outside the table. Row and
+  chip order stayed aligned, and the overlay, source placeholder, and insertion marker all
+  cleared. Escape cancellation also cleared every drag state, with no console diagnostics.
+- 2026-07-15: Reopened the row-drag interaction after private validation showed that the
   source-state-only treatment appeared to teleport between positions and that the left grip
   could be clipped by the table boundary.
 - 2026-07-15: Added a viewport-clamped portal card that follows the pointer through animation-

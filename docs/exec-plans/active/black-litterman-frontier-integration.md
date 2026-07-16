@@ -175,18 +175,17 @@ rail states how many views are active and offers a direct Maximum-Sharpe edit ac
   across preset selection, routed non-Maximum-Sharpe presets back to the editor, and updated the
   product, design, reliability, security, architecture, methodology, quality, and active-plan
   documentation.
-- 2026-07-16: The local `joint` portfolio produced 75 posterior allocation rows from 725 shared
-  returns, a 15-point adjusted frontier, 100 deterministic feasible mixes, and all four named
-  presets. Browser checks exercised search, a live SEZL view, the updating and settled states,
-  the historical overlay, risk-parity retention, desktop rendering, 390 px paired-row rendering,
-  zero horizontal overflow, a 200 POST response, and zero console warnings or errors.
+- 2026-07-16: A copied private validation portfolio produced a complete posterior allocation,
+  adjusted frontier, deterministic feasible mixes, and all named presets. Browser checks
+  exercised search, a synthetic direct view, updating and settled states, the historical
+  overlay, risk-parity retention, desktop and narrow rendering, zero horizontal overflow, a
+  successful local response, and no console diagnostics.
 - 2026-07-16: Changed the historical curve to an unchecked chart-key control. Hidden historical
   points no longer enter the volatility or return domains; checking the control adds both the
   dashed curve and its comparison scale.
-- 2026-07-16: Live `joint`-portfolio validation showed a focused 3.3%-10.3% posterior-return axis
-  with comparison off. Enabling the checkbox added the dashed curve and expanded the axis to
-  roughly -17%-189.4%; disabling it restored the focused scale. The console had no warnings or
-  errors.
+- 2026-07-16: Private validation showed that the posterior-return axis remains focused with
+  comparison off, expands to contain the wider historical reference when enabled, and restores
+  the focused scale when disabled. The console had no diagnostics.
 - 2026-07-16: `make check` passed with 198 Python tests and 93 frontend tests, plus Ruff,
   formatting, TypeScript, ESLint, documentation, architecture, and the production build.
 

@@ -180,28 +180,27 @@ Correlation cells use percentages. Covariance cells use four decimal places and 
   horizontal overflow while the matrix scrolled internally; correlation/covariance
   switching, exact values, arrow-key selection, sticky axes, print layout, print colors, and
   a console with zero errors and zero warnings all passed.
-- 2026-07-15: Clarified the matrix scope label after the live 77-asset model made the prior
-  wording ambiguous: the top 20 rows represent 69.9701% of modeled capital, rounded to 70%,
-  while all 77 assets remain in risk and optimizer calculations. Browser validation at
-  390 px found no document-level overflow and zero console errors or warnings.
+- 2026-07-15: Clarified the matrix scope label after private validation showed that a capped
+  display can represent only part of modeled capital while every modeled asset remains in risk
+  and optimizer calculations. Narrow browser validation found no document-level overflow or
+  console diagnostics.
 - 2026-07-15: Added the on-demand complete-matrix endpoint and kept the normal dashboard
-  projection at 20 assets. The live endpoint returns all 77 capital-ordered modeled assets;
-  its leading 20-by-20 blocks match the dashboard correlation and covariance arrays exactly.
+  projection capped. Private validation confirmed that the complete capital-ordered response
+  and the dashboard's leading correlation and covariance blocks match exactly.
 - 2026-07-15: Added the full-universe Risk inspector with shared measure state, ticker search,
   exact pair readout, sticky virtual axes, two-dimensional row and column virtualization,
   arrow/Page/Home/End navigation, focus trapping, Escape/backdrop close, and reliable focus
-  return to `Show all 77` after asynchronous loading.
-- 2026-07-15: Browser-validated the production build at 1200 px and 390 px. Search reached a
-  final ordered asset's diagonal, covariance switching and Arrow Left updated the exact pair
-  readout, the 5,929-cell live matrix mounted 399 desktop cells and 221 mobile cells, the
-  phone dialog filled its 390-by-844 viewport, document overflow stayed false, and the
-  console reported zero errors and zero warnings.
+  return to the complete-matrix trigger after asynchronous loading.
+- 2026-07-15: Browser-validated the production build at desktop and narrow widths. Search
+  reached a final ordered asset's diagonal, covariance switching and keyboard navigation
+  updated the exact pair readout, virtualization bounded the mounted cells, the phone dialog
+  filled its viewport, document overflow stayed false, and the console had no diagnostics.
 - 2026-07-15: Final `make check` passed with 85 Python tests and 29 frontend tests plus
   Ruff, Python formatting, ESLint, TypeScript, documentation, architecture, and the
   production build.
 - 2026-07-15: Initially replaced the full inspector's thin generic scrollbars with 16 px
   inset rails, product-accent thumbs, and distinct hover and active states.
-- 2026-07-15: Live review showed macOS Chromium still clamped the native controls despite a
+- 2026-07-15: Browser review showed macOS Chromium still clamped the native controls despite a
   28 px CSS declaration. Replaced them with one platform-independent compact/full-matrix
   control: true 28 px rails, large inset thumbs, track clicks, pointer dragging, keyboard
   operation, and ARIA scrollbar state while page-level scrolling remains unchanged.

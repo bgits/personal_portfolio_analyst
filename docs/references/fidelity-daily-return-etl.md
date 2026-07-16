@@ -115,9 +115,9 @@ Neither daily valuation nor Modified Dietz labels claim provider-verified TWR.
 
 ```bash
 make daily-returns \
-  BALANCE_CSV=/private/path/daily_account_values.csv \
-  CASH_FLOW_CSV=/private/path/reviewed_cash_flow_candidates.csv \
-  OUTPUT=/private/path/daily_returns.csv \
+  BALANCE_CSV=.private/daily_account_values.csv \
+  CASH_FLOW_CSV=.private/reviewed_cash_flow_candidates.csv \
+  OUTPUT=.private/daily_returns.csv \
   FLOW_REVIEW_COMPLETE=1
 ```
 
@@ -140,11 +140,10 @@ Analytics does not import CSV, browser, service, storage, or Fidelity session co
 
 ## Current validation state
 
-The implementation first demonstrated that unresolved activity blocks output. After the
-user reviewed the account boundary and resolved the ambiguous movements, the same ETL
-generated a private daily series using the documented date-level Modified Dietz
-treatment. No customer values are stored in the repository. The percentage shown with
-Fidelity's Balance chart describes balance growth and is not a valid return
-reconciliation target. The series remains an estimate because flow timing is available
-only by date. A provider-verified label would require a provider-calculated return for
-the identical account and period, not agreement with the Balance chart.
+Private validation demonstrated that unresolved activity blocks output and that the same ETL
+can generate a private series only after every account-boundary movement is reviewed. No
+customer values are stored in the repository. The percentage shown with Fidelity's Balance
+chart describes balance growth and is not a valid return reconciliation target. The series
+remains an estimate because flow timing is available only by date. A provider-verified label
+would require a provider-calculated return for the identical account and period, not agreement
+with the Balance chart.

@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "packages" / "analytics"))
 
 from portfolio_analyst.ingest.fidelity import parse_fidelity_positions  # noqa: E402
+from portfolio_analyst.private_paths import (  # noqa: E402
+    PrivatePathError,
+    validate_private_path,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -25,6 +29,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def validate(path: Path) -> tuple[dict[str, object], int]:
+    try:
+        path = validate_private_path(path, label="positions_input")
+    except PrivatePathError as exc:
+        return {"status": "error", "error": str(exc)}, 2
     if path.suffix.lower() != ".csv":
         return {"status": "error", "error": "positions_input_must_be_csv"}, 2
     try:
@@ -64,4 +72,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-

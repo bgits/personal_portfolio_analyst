@@ -121,7 +121,7 @@ semantics.
 
 ## Milestones
 
-- [x] Audit the current automated compilation seam, the local Joint portfolio, free-source
+- [x] Audit the current automated compilation seam, a copied private validation portfolio, free-source
   coverage, factor semantics, and analytical minimums.
 - [x] Define additive per-factor evidence, source-lineage, coverage, partial-score, issue-scope,
   persistence, and compilation-progress contracts.
@@ -138,7 +138,7 @@ semantics.
 - [x] Enforce a true wall-clock compilation deadline, bounded holding dispatch, duplicate-date
   rejection, historical-snapshot source dates, and a 62-day return-loading freshness ceiling.
 - [x] Add synthetic analytics, adapter, orchestration, persistence, API, and frontend tests.
-- [x] Validate the complete Joint workflow through a safe copy of the local-main SQLite
+- [x] Validate the complete workflow through a safe copy of the local-main SQLite
   database, including persistence, reload, desktop, and narrow Factors states.
 - [ ] Document and separately implement the governed SEC company-facts and N-PORT
   look-through adapters after their source-specific gates are satisfied.
@@ -206,28 +206,25 @@ semantics.
 
 - 2026-07-14: Audited the existing provider-only vertical slice, all-or-nothing factor model,
   persistence schema, API lifecycle, Factors UI, and solver entry gate.
-- 2026-07-14: Audited the locally imported Joint portfolio. It has 77 positive holdings. The
-  current Tiingo coverage list recognizes every symbol, including MOAT, PAVE, OPPJ, and RWJ as
-  funds even though brokerage source labels are not a reliable instrument taxonomy. Coverage-
-  list presence is only a feasibility signal; each live series still passes formula-specific
-  validation.
+- 2026-07-14: Audited a copied private validation portfolio. The provider coverage list
+  recognized its symbols, including fund-like instruments whose brokerage labels were not a
+  reliable taxonomy. Coverage-list presence is only a feasibility signal; each series still
+  passes formula-specific validation.
 - 2026-07-14: Selected deterministic Tiingo formulas, robust portfolio-relative
   normalization, the bounded Fama-French regression mapping, explicit unavailable outcomes,
   and separate SEC/N-PORT follow-on gates.
 - 2026-07-14: Implemented the pure characteristic/regression/normalization engine, bounded
   Tiingo and French adapters, tiered source compiler, atomic schema-v2 persistence, scoped
   compilation issues, and tier-aware Factors evidence rails.
-- 2026-07-14: Live source probes validated 15,833 aligned French daily observations through
-  2026-05-29, current Tiingo SPY bars, and Tiingo fund classification for MOAT, PAVE, OPPJ,
-  and RWJ. A six-holding Joint slice produced 30 direct, 18 returns-based, and 12 unavailable
-  estimates across eight analytically available factors.
-- 2026-07-14: Ran the complete imported Joint workflow against a temporary copy of the
-  local-main database. All 77 positive holdings produced 384 direct, 231 returns-based,
-  and 155 explicitly unavailable estimates. Eight of ten factors produced scores; liquidity
-  covered 99.4% of positive value, while unsupported growth and leverage remained 0% covered.
-  Reload preserved the attached model, narrow and desktop layouts had no horizontal overflow,
-  the browser console was clean, and Rebalance Lab remained visibly gated. The local-main
-  database was never opened for writes.
+- 2026-07-14: Privacy-safe source probes validated the public factor archive, the configured
+  price path, and fund classification behavior. A synthetic slice produced direct,
+  returns-based, and unavailable estimates across the analytically eligible factors.
+- 2026-07-14: Ran the complete workflow against a temporary copy of the local-main database.
+  The compiler produced direct, returns-based, and explicitly unavailable estimates; supported
+  factors produced scores while unsupported growth and leverage remained unavailable. Reload
+  preserved the attached model, narrow and desktop layouts had no horizontal overflow, the
+  browser console was clean, and Rebalance Lab remained visibly gated. The local-main database
+  was never opened for writes.
 - 2026-07-14: Hardened the source boundary after adversarial review: the compiler now returns
   at its wall deadline, dispatches holding work only within a bounded active set, rejects
   duplicate or invalid public-factor dates, applies the 62-day return freshness ceiling, and
@@ -255,7 +252,7 @@ Browser acceptance uses a copied SQLite database, never the local-main database 
 1. Copy `data/app.sqlite3` from the local-main checkout to a temporary worktree path.
 2. Load the local-main `.env`, point `PORTFOLIO_DATABASE_PATH` at the copy, build the web app,
    and start the worktree API and web servers.
-3. Open the imported Joint portfolio, visit Factors, and start one compilation.
+3. Open the imported private validation portfolio, visit Factors, and start one compilation.
 4. Confirm price-supported analysis appears, exact per-factor missing weight remains visible,
    partial rows have no policy state, and Rebalance Lab remains gated.
 5. Reload the page and confirm compilation and evidence persist without any dashboard-read

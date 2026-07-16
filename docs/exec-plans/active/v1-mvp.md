@@ -261,11 +261,11 @@ an advanced reviewed-evidence path.
   points, exercised linked scenario selection and Arrow-key inspection, found no console
   warnings or errors, and confirmed responsive behavior without document overflow at 390,
   1280, and 1440 px.
-- 2026-07-15: The portfolio-map revision passed `make check` with 183 Python and 86 frontend
-  tests. A copied main database retained 822 exact shared returns over more than three years,
-  produced 41 frontier targets and 160 selectable feasible mixes without provider calls, and
-  linked cloud, curve, range-control, and risk-parity selections to backend-computed allocation
-  changes. Browser validation had zero overflow at 1440 and 390 px and a clean console.
+- 2026-07-15: The portfolio-map revision passed `make check`. A copied private validation
+  database retained a multi-year shared-return history, produced a complete frontier and
+  deterministic feasible mixes without provider calls, and linked cloud, curve, range-control,
+  and risk-parity selections to backend-computed allocation changes. Desktop and narrow
+  browser validation had zero overflow and a clean console.
 - 2026-07-16: Replaced the portfolio map's incompatible axis-mode `ComposedChart` tooltip with
   a stable item-owned hover card for feasible and frontier points. The card no longer flickers
   when held over a dot, does not intercept pointer targeting, and retains the existing click and
@@ -299,10 +299,10 @@ an advanced reviewed-evidence path.
 - 2026-07-13: Browser-validated all five views, holding detail, optimizer switching,
   import guidance, mobile navigation, zero mobile document overflow at 390 px, and
   a clean browser console.
-- 2026-07-13: Profiled one real Fidelity activity export and matching balance snapshot,
-  executed a privacy-bounded feasibility notebook, and documented the proposed daily
-  ledger, valuation, return, and reconciliation ETL. The two files alone are
-  insufficient for a daily return series.
+- 2026-07-13: Profiled private Fidelity activity and balance evidence without committing the
+  source files, then documented the proposed daily ledger, valuation, return, and
+  reconciliation ETL. The two evidence classes alone are insufficient for a daily return
+  series.
 - 2026-07-13: Implemented a strict daily NAV and reviewed-flow ETL under the separate
   `daily-return-etl.md` plan. The private validation series was generated after the user
   resolved all ambiguous boundary movements; it remains a date-level Modified Dietz
@@ -333,9 +333,8 @@ an advanced reviewed-evidence path.
   adjusted-close proxy, aligns it without look-ahead to the reviewed daily series, and
   exposes benchmark return, active return, alpha, beta, correlation, R-squared, information
   ratio, rolling beta, and Treynor with explicit evidence and minimum-history gates.
-- 2026-07-14: Live-validated 764 cached Tiingo observations and full alignment across the
-  790-observation synthetic demo; browser validation had zero console errors and the full
-  harness passed with 61 Python and 15 frontend tests.
+- 2026-07-14: Validated the configured benchmark cache and full alignment across the
+  synthetic demo; browser validation had no console errors and the full harness passed.
 - 2026-07-14: Started `quantstats-comparison-parity.md` to move the benchmark-capable tear
   sheet to paired report rails and add only the comparative charts supported by the current
   aligned daily pair.
@@ -360,16 +359,15 @@ an advanced reviewed-evidence path.
   25 frontend tests; live refresh correctly stopped on a provider rate limit and deferred
   the remaining requests without hiding the proxy state. The final harness passed with 81
   Python and 26 frontend tests.
-- 2026-07-15: Completed the deferred live security-history cache: 45 assets were reused and
-  32 fetched, leaving zero historical exclusions and 100% modeled-value coverage across 77
-  assets. Added a Risk-page resume action with typed aggregate progress; successful cached
-  assets are not re-downloaded unless an operator explicitly sets `FORCE=1`.
-- 2026-07-15: Completed the full-universe expansion in `risk-matrix.md`. Risk keeps its
-  top-20 summary while `Show all 77` fetches the complete capital-ordered matrix on demand
-  into a searchable, keyboard-navigable, two-dimensionally virtualized inspector. Live
-  desktop and 390 px checks covered all 77 assets, focus restoration, internal scrolling,
-  zero document overflow, and a clean console. `make check` passed with 85 Python tests and
-  29 frontend tests.
+- 2026-07-15: Completed a deferred private security-history cache validation. The refresh
+  reused eligible cached histories, fetched the remaining histories, and restored complete
+  modeled coverage. Added a Risk-page resume action with typed aggregate progress; successful
+  cached assets are not re-downloaded unless an operator explicitly sets `FORCE=1`.
+- 2026-07-15: Completed the full-universe expansion in `risk-matrix.md`. Risk keeps its capped
+  summary while the complete action fetches the full capital-ordered matrix on demand into a
+  searchable, keyboard-navigable, two-dimensionally virtualized inspector. Desktop and narrow
+  checks covered complete-universe navigation, focus restoration, internal scrolling, zero
+  document overflow, and a clean console.
 - 2026-07-14: Completed the atomic paired analytics contract and report rails. `make check`
   passed with 68 Python and 16 frontend tests; synthetic browser checks at 1440 px and 390 px
   plus print-media inspection passed with no document overflow or console diagnostics.
@@ -406,21 +404,19 @@ an advanced reviewed-evidence path.
   `make check` passed with 68 Python and 33 frontend tests; synthetic browser checks at 1440 and
   390 px covered the live drag frame, pointer drop, keyboard movement, reduced motion, and print
   with no document overflow or console diagnostics.
-- 2026-07-15: Reopened row-drag polish after live-account testing found that the source-only
+- 2026-07-15: Reopened row-drag polish after private validation found that the source-only
   feedback appeared to teleport and the left grip could cross the table boundary.
 - 2026-07-15: Completed row-drag polish with a viewport-clamped pointer-following card, stable
   source placeholder, 180 ms FLIP displacement, selection suppression, and a 5 px inset grip.
   Desktop and 390 px held-frame checks covered release order, reduced motion, print, overflow,
   and console state; `make check` passed with 68 Python and 33 frontend tests.
-- 2026-07-15: Fixed a live-account row-drag lifecycle failure by handling move, release, and
-  cancellation at the window boundary rather than relying on the source handle after React
-  reorders it. The live `joint` report now settles Alpha when released outside the table, and
-  Escape provides an immediate recovery path. `make check` passed with 68 Python and 33
-  frontend tests.
-- 2026-07-15: Profiled repeated live `joint` Alpha moves and traced the jank to metric order
+- 2026-07-15: Fixed a private-validation row-drag lifecycle failure by handling move, release,
+  and cancellation at the window boundary rather than relying on the source handle after React
+  reorders it. The report now settles the moved metric when released outside the table, and
+  Escape provides an immediate recovery path.
+- 2026-07-15: Profiled repeated synthetic metric moves and traced the jank to metric-order
   state rerendering every Recharts panel in the Strategy Tear Sheet. Isolating the metric rail
-  reduced measured script work from 18,531 ms to 192 ms and p95 frame time from 50 ms to
-  9.2 ms under the identical gesture. `make check` passed with 68 Python and 34 frontend tests.
+  materially reduced script work and long frames under the identical gesture.
 - 2026-07-14: Implemented normalized style-factor profile ingestion and persistence, weighted
   factor scores and drivers, complete-coverage and 31-calendar-day freshness gates, and
   explicit factor-risk unavailability. Misleading lineage, ungoverned sleeves, negative-value

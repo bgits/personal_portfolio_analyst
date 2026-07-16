@@ -40,7 +40,7 @@ Use the page's read-only download or export control for positions. Do not use br
 storage or inspect request headers. After the download completes:
 
 1. Move it immediately to the user-selected private directory.
-2. Give it an account-neutral name such as `Fidelity_Positions_2026-07-13.csv`.
+2. Give it an account-neutral name such as `Fidelity_Positions_<YYYY-MM-DD>.csv`.
 3. Set mode `0600`.
 4. Do not open the file in a spreadsheet application unless the user asks.
 
@@ -53,7 +53,7 @@ From the Portfolio Analyst repository, run:
 
 ```bash
 uv run python .agents/skills/fidelity-positions-export/scripts/validate_positions_export.py \
-  /private/path/Fidelity_Positions_2026-07-13.csv
+  .private/Fidelity_Positions_<YYYY-MM-DD>.csv
 ```
 
 Review only the emitted readiness status, holding count, supported count, snapshot-date
@@ -86,4 +86,3 @@ uv run python .agents/skills/fidelity-positions-export/scripts/test_validate_pos
 ```
 
 Keep every test synthetic and free of account identifiers.
-

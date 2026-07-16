@@ -212,10 +212,9 @@ catalog version and all selected proxy labels.
   Vanguard product pages. The catalog stores only stable identity and exposure-purpose text,
   not live price, yield, rating, assets, or fee claims.
 - 2026-07-15: Implemented the normalized cache, catalog, pure analytics, SQLite lifecycle,
-  explicit APIs, Factors generation rail, and Performance holdout workspace. A live run on a
-  copy of the local-main Joint database selected IWM 65.6% and MTUM 34.4% from 540 training
-  observations, then reported 180 held-out observations through May 29, 2026. This is browser-
-  acceptance evidence for the workflow, not an investment conclusion.
+  explicit APIs, Factors generation rail, and Performance holdout workspace. A run against a
+  copied private validation database selected a governed proxy mix and produced a complete
+  chronological holdout. This is workflow acceptance evidence, not an investment conclusion.
 - 2026-07-15: `make check` passed with 152 Python and 47 frontend tests. Desktop and 390-pixel
   Playwright acceptance showed zero console errors or warnings and no horizontal document
   overflow. The original local-main database was never opened for writes.
@@ -223,8 +222,9 @@ catalog version and all selected proxy labels.
   same-window cumulative return, volatility, drawdown, and portfolio-correlation rows under
   Performance Key Statistics. Legacy stored replicas derive these rows without a refresh.
   `make check` passed with 152 Python and 48 frontend tests. Desktop and 390-pixel acceptance
-  against a copy of the ready Joint database produced no console warnings or document overflow.
-- 2026-07-15: Began the full-history extension after reviewing the live Joint result. The
+  against a copied private validation database produced no console warnings or document
+  overflow.
+- 2026-07-15: Began the full-history extension after reviewing a private validation result. The
   acquisition seam already caches every catalog proxy through the portfolio end date; the
   truncation occurs in analytics because performance intervals are currently coupled to the
   public-factor dates used for fitting.
@@ -233,17 +233,15 @@ catalog version and all selected proxy labels.
   reviewed portfolio end date. Stored V1 replicas remain readable and fall back to their
   original holdout-only presentation until the user explicitly refits them.
 - 2026-07-15: `make check` passed with 154 Python and 48 frontend tests plus the production
-  build. Live browser acceptance against a copied ready Joint database retained the selected
-  IWM 65.6% and MTUM 34.4% mix, showed 540 training observations, extended independent
-  holdout evidence from 180 through 208 observations, and displayed the complete Jul 13,
-  2023–Jul 13, 2026 path with 749 identical return intervals. Desktop and 390-pixel checks
-  produced zero console errors or warnings and no horizontal document overflow. The original
-  local-main database was never opened for writes.
+  build. Browser acceptance against a copied private validation database retained the governed
+  proxy mix, extended independent holdout evidence through the reviewed series, and displayed
+  the complete comparable path. Desktop and narrow checks produced no console diagnostics or
+  horizontal document overflow. The original local database was never opened for writes.
 - 2026-07-15: Added the continuous `Replica index` to all three Growth paths and the
   SPY/Replica index matched-volatility selector. `make check` passed with 154 Python and 50
-  frontend tests. Live acceptance against a copied ready Joint database verified both selector
-  states, all three legends, the backend-computed replica-volatility target, no horizontal
-  overflow at 390 pixels, and zero console errors or warnings. The copied database and browser
+  frontend tests. Acceptance against a copied private validation database verified both
+  selector states, all three legends, the backend-computed replica-volatility target, no
+  narrow-screen overflow, and no console diagnostics. The copied database and browser
   artifacts were removed after validation.
 - 2026-07-15: Closed the stored-V2 compatibility gap that could hide the matched-volatility
   selector until a refit. Dashboard reads now derive the missing account-to-replica path from

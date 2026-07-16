@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync test lint check build clean
+.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync publication-check test lint check build clean
 
 setup:
 	uv sync --extra dev
@@ -54,8 +54,14 @@ security-history-sync:
 		uv run python scripts/sync_security_history.py "$(PORTFOLIO_ID)" \
 		$(if $(filter 1,$(FORCE)),--force,)
 
+publication-check:
+	uv run python scripts/check_publication_safety.py
+
 test:
 	uv run pytest
+	uv run python .agents/skills/fidelity-balance-history/scripts/test_parse_balance_history.py
+	uv run python .agents/skills/fidelity-cash-flow-history/scripts/test_normalize_activity_cash_flows.py
+	uv run python .agents/skills/fidelity-positions-export/scripts/test_validate_positions_export.py
 	pnpm --dir apps/web test -- --run
 
 lint:
@@ -64,6 +70,7 @@ lint:
 	pnpm --dir apps/web lint
 	uv run python scripts/check_docs.py
 	uv run python scripts/check_architecture.py
+	$(MAKE) publication-check
 
 build:
 	pnpm --dir apps/web build

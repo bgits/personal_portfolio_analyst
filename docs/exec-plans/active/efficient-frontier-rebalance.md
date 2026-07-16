@@ -220,15 +220,12 @@ receiving imputed history.
   and added capped equal-risk-contribution risk parity. Rebuilt the browser workspace around one
   shared selection model for four presets, 41 curve targets, 160 cloud points, metrics, guide,
   evidence, and allocation deltas.
-- 2026-07-15: A copied main database with provider access disabled retained 74 modeled symbols,
-  822 returns from March 30, 2023 through July 14, 2026, 73.1% coverage, and three explicit
-  younger-history exclusions. Its 41 frontier targets, 160 feasible mixes, and four presets
-  produced a 1.44 MB dashboard response in 2.71 seconds.
-- 2026-07-15: Live-browser checks selected a feasible dot, a curve point, risk parity, and the
-  keyboard range-control endpoint; every action changed the linked allocation heading and values.
-  At 1440 px the plot measured 994 by 470 px; at 390 px it measured 339 by 380 px with an
-  operable horizontal preset rail. Both widths had zero document overflow and the console had no
-  warnings or errors.
+- 2026-07-15: A copied private validation database with provider access disabled retained a
+  material modeled universe, a multi-year shared-return history, explicit younger-history
+  exclusions, a complete constrained frontier, deterministic feasible mixes, and all presets.
+- 2026-07-15: Browser checks selected a feasible dot, a curve point, risk parity, and the
+  keyboard range-control endpoint; every action changed the linked allocation heading and
+  values. Desktop and narrow widths had zero document overflow and no console diagnostics.
 - 2026-07-15: The revision passed `make check` with 183 Python tests and 86 frontend tests, plus
   Ruff, formatting, TypeScript, ESLint, documentation, architecture, and production-build gates.
 - 2026-07-16: Fixed feasible-point hover flicker at the chart-library boundary. Recharts

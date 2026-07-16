@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from math import sin
 from pathlib import Path
+from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -17,6 +18,141 @@ from fastapi.testclient import TestClient
 from portfolio_analyst.types import BenchmarkPricePoint, Holding
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "attacker.example",
+        "attacker.example@localhost",
+        "localhost/path",
+        "localhost:99999",
+        "[::1].attacker.example",
+    ],
+)
+def test_api_rejects_untrusted_host_before_routing(host: str) -> None:
+    with TestClient(api_main.app) as client:
+        response = client.get(
+            "/api/health",
+            headers={"host": host},
+        )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "untrusted_host"}
+
+
+def test_api_rejects_untrusted_browser_origin_before_mutation(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+    sync = Mock()
+    monkeypatch.setattr(api_main, "sync_security_history_cache", sync)
+
+    with TestClient(api_main.app) as client:
+        portfolio_id = client.get("/api/portfolios").json()[0]["id"]
+        sync.reset_mock()
+        response = client.post(
+            f"/api/portfolios/{portfolio_id}/security-history/refresh",
+            headers={"origin": "https://attacker.example"},
+        )
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "untrusted_origin"}
+    sync.assert_not_called()
+
+
+def test_api_allows_trusted_browser_origin_and_originless_cli(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(api_main, "security_history_provider", None)
+    monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+
+    with TestClient(api_main.app) as client:
+        portfolio_id = client.get("/api/portfolios").json()[0]["id"]
+        browser_response = client.post(
+            f"/api/portfolios/{portfolio_id}/security-history/refresh",
+            headers={"origin": "http://localhost:5173"},
+        )
+        cli_response = client.post(
+            f"/api/portfolios/{portfolio_id}/security-history/refresh",
+        )
+
+    assert browser_response.status_code == 200
+    assert cli_response.status_code == 200
+
+
+def test_web_file_path_cannot_escape_distribution_directory(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    index = dist / "index.html"
+    index.write_text("synthetic app", encoding="utf-8")
+    secret = tmp_path / "private.txt"
+    secret.write_text("private", encoding="utf-8")
+    symlink = dist / "linked-private.txt"
+    symlink.symlink_to(secret)
+    monkeypatch.setattr(api_main, "WEB_DIST", dist)
+
+    assert api_main._web_file_path("../private.txt") == index
+    assert api_main._web_file_path("%2e%2e/private.txt") == index
+    assert api_main._web_file_path(str(secret)) == index
+    assert api_main._web_file_path("linked-private.txt") == index
+
+
+def test_spreadsheet_formula_prefixes_are_neutralized() -> None:
+    assert api_main._spreadsheet_safe_cell("=SUM(1,1)") == "'=SUM(1,1)"
+    assert api_main._spreadsheet_safe_cell(" +CMD") == "' +CMD"
+    assert api_main._spreadsheet_safe_cell("Ordinary name") == "Ordinary name"
+
+
+def test_holdings_csv_neutralizes_formula_shaped_text(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    repository.ensure_schema()
+    record = repository.create_portfolio(
+        "Synthetic formula test",
+        "Synthetic fixture",
+        date(2026, 7, 10),
+        [
+            Holding(
+                symbol="=FORMULA",
+                name="+Synthetic name",
+                quantity=1,
+                market_value=100,
+                security_type="@Synthetic type",
+            ),
+            Holding(
+                symbol="SAFE",
+                name="Ordinary name",
+                quantity=1,
+                market_value=100,
+                security_type="Stock",
+            ),
+        ],
+        [],
+        [],
+    )
+    monkeypatch.setattr(api_main, "repository", repository)
+
+    with TestClient(api_main.app) as client:
+        response = client.get(f"/api/portfolios/{record.id}/holdings.csv")
+
+    assert response.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(response.text)))
+    formula_row = next(row for row in rows if row["symbol"] == "'=FORMULA")
+    safe_row = next(row for row in rows if row["symbol"] == "SAFE")
+    assert formula_row["name"] == "'+Synthetic name"
+    assert formula_row["security_type"] == "'@Synthetic type"
+    assert safe_row["name"] == "Ordinary name"
 
 
 def test_full_risk_matrix_endpoint_expands_the_compact_dashboard_projection(

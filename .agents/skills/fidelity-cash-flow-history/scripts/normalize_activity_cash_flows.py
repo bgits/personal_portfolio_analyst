@@ -17,6 +17,14 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "packages" / "analytics"))
+
+from portfolio_analyst.private_paths import (  # noqa: E402
+    PrivatePathError,
+    validate_private_path,
+)
+
 REQUIRED_HEADERS = {
     "Run Date",
     "Action",
@@ -222,6 +230,10 @@ def classify(record: ActivityRecord) -> Candidate | None:
 
 
 def merge_records(inputs: list[Path]) -> tuple[list[ActivityRecord], int, int]:
+    try:
+        inputs = [validate_private_path(path, label="cash_flow_input") for path in inputs]
+    except PrivatePathError as exc:
+        raise ParseError(str(exc)) from exc
     raw_records: list[ActivityRecord] = []
     for source_index, path in enumerate(inputs):
         raw_records.extend(read_activity(path, source_index))
@@ -288,6 +300,10 @@ def window_diagnostics(
 
 
 def write_candidates(path: Path, candidates: list[Candidate], overwrite: bool) -> None:
+    try:
+        path = validate_private_path(path, label="cash_flow_output")
+    except PrivatePathError as exc:
+        raise ParseError(str(exc)) from exc
     if path.exists() and not overwrite:
         raise ParseError("output already exists; pass --overwrite to replace it")
     if not path.parent.exists():

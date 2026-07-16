@@ -77,6 +77,17 @@ class NormalizeActivityCashFlowsTests(unittest.TestCase):
         self.assertEqual(outgoing_candidate.status, "explicit_external_flow")
         self.assertEqual(outgoing_candidate.direction, "withdrawal")
 
+    def test_output_inside_repository_is_rejected(self) -> None:
+        with self.assertRaisesRegex(
+            parser.ParseError,
+            "cash_flow_output_must_be_outside_repository_or_under_private",
+        ):
+            parser.write_candidates(
+                parser.ROOT / "unsafe-cash-flows.csv",
+                [],
+                overwrite=False,
+            )
+
     def test_sign_mismatch_requires_review(self) -> None:
         record = parser.ActivityRecord(
             0,

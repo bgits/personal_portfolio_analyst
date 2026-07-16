@@ -141,12 +141,12 @@ uses one inline progress/review strip rather than a card grid or modal.
   token digests, create/status/complete endpoints, replay and expiry gates, documented Codex
   deep links, editable prompts, original-browser polling, a visible Open Codex fallback, and an
   explicit Apply/Dismiss review state.
-- 2026-07-16: Exercised the complete route against the local `joint` database. A two-row CSV
-  imported one SEZL direct view at 24% expected return and 75% confidence across the 75-asset
-  modeled universe. The posterior frontier settled, Work in Codex exposed the temporary
-  worksheet and prompt, the scoped completion request produced `Codex draft ready`, and Apply
-  preserved the one-view posterior state. At 390 px, document scroll width was 375 px inside a
-  390 px viewport and the browser console had zero warnings or errors.
+- 2026-07-16: Exercised the complete route against a copied private validation database. A
+  small synthetic CSV imported one direct view across the modeled universe. The posterior
+  frontier settled, Work in Codex exposed the temporary worksheet and prompt, the scoped
+  completion request produced `Codex draft ready`, and Apply preserved the reviewed posterior
+  state. At narrow width the document stayed within the viewport and the console had no
+  diagnostics.
 - 2026-07-16: `make check` passed with 198 Python tests and 93 frontend tests, plus Ruff,
   formatting, TypeScript, ESLint, documentation, architecture, and the production build.
 

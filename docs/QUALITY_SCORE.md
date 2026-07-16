@@ -16,76 +16,25 @@ Updated: 2026-07-16
 Grades describe the current repository, not planned work. Update this table when
 evidence changes.
 
-The Dashboard-first decision summary and detailed benchmark workspace passed the repository
-harness with 68 Python and 34 frontend tests, including stale-relative-value gating, page-role,
-metric-order, catalog-completeness, fuzzy metric discovery, pinned-view restoration, user-defined
-row ordering, responsive state continuity, narrow DOM-order, and Growth-navigation regressions.
-Deterministic synthetic browser checks at 1440, 1024, 820, and 390 px covered the Dashboard,
-chart-and-metric workspace, metric search, pinning, chip and row-handle reordering, drag-source
-and insertion feedback, pointer-following row cards, 180 ms displaced-row animation, empty-result
-and keyboard behavior, 1024 px section navigation, document overflow, console inspection,
-reduced-motion behavior, and print-media selected-table continuity through 2026-07-15. Held-frame
-checks confirmed the overlay remained under the pointer and within the viewport, row grips sat
-5 px inside the table, and native text selection remained empty at desktop and 390 px. A live
-`joint` regression moved Alpha after its source row changed position and released outside the
-table; the overlay, placeholder, and insertion state all settled, with Escape verified as a
-recovery path and no console errors or warnings. A repeated live-row CPU profile traced drag
-jank to whole-report Recharts rerenders. After isolating the metric rail state, script work fell
-from 18,531 ms to 192 ms and p95 frame time from 50 ms to 9.2 ms for the identical gesture.
-
-The paired benchmark report passed the repository harness, API and component regressions,
-synthetic desktop/mobile browser checks, document-overflow inspection, console inspection,
-and print-media chart inspection on 2026-07-14.
+The Dashboard-first decision summary and benchmark workspace have repository, API, component,
+responsive, reduced-motion, print, and keyboard regressions. Synthetic browser checks cover
+metric discovery, user ordering, drag completion and cancellation, responsive state
+continuity, document overflow, and console diagnostics. Private validation identified and
+closed an out-of-table drag-release defect and a report-wide rerender bottleneck without
+retaining portfolio identity, metric values, or profiling measurements in this public summary.
 
 The factor capability has synthetic analytics, source-adapter, API, persistence, and frontend
-regressions for direct/returns/unavailable evidence, exact per-factor weight, covered-only
-scores, policy/solver gates, source lineage, Tiingo formula minimums, FF identical-interval
-regressions, additive migrations, lifecycle polling, snapshot binding, and prior-model
-preservation. Live local probes also validated the current French archives, Tiingo universe,
-and configured Tiingo price path. These checks do not establish point-in-time SEC fundamentals,
+regressions for direct, returns-based, and unavailable evidence; per-factor coverage;
+policy/solver gates; lineage; formula minimums; additive migrations; lifecycle polling;
+snapshot binding; and prior-model preservation. Privacy-safe source probes validated the
+configured public-data adapters. These checks do not establish point-in-time fundamentals,
 fund look-through, an external normalization universe, completion sleeves, redistribution
 approval, factor covariance, or specific-risk evidence.
 
-The integrated six-view application passed `make check` on 2026-07-16 with 198 Python tests,
-93 frontend tests, lint, type, documentation, architecture, and production-build validation.
-The integration preserves the consumer shell and metric interaction model while retaining the
-new Risk, Factors, guardrail, historical-security, and passive-replica contracts from `main`.
-The Rebalance frontier was additionally exercised against a synthetic 319-return model with 40
-stable frontier points. Live checks covered scenario selection, linked metrics and allocations,
-Arrow-key inspection, 390/1280/1440 px responsive states, mobile overflow, and a clean console.
-The interactive portfolio-map revision was then exercised against a copied main database with
-provider access disabled: 74 modeled symbols retained 822 exact shared returns from March 30,
-2023 through July 14, 2026 at 73.1% portfolio coverage, with three younger holdings explicitly
-excluded. The response contained 41 selectable frontier targets, 160 deterministic feasible
-mixes, and current, minimum-variance, maximum-Sharpe, and risk-parity presets. Live checks
-selected cloud and curve points, drove linked allocation changes, used the keyboard range control,
-and selected risk parity. The chart measured 994 by 470 px at 1440 px and 339 by 380 px at 390 px;
-both had zero document overflow, the mobile preset rail remained horizontally operable, and the
-console contained no warnings or errors.
-The material near-history policy was then validated against the same copied main database.
-SEZL passed as a 25.9%-weight exception with 728 raw prices and 726 exact shared dates, retaining
-88.2% of the 823-date standard core. The resulting model covered 99.1% of portfolio value across
-75 symbols and 725 returns from August 18, 2023 through July 14, 2026. JSCIF and FLOC remained
-excluded because their 0.6% and 0.3% weights, 466 and 373 raw prices, and 464 and 371 shared dates
-failed the materiality, near-history, and core-retention gates.
-The Maximum-Sharpe return-view integration was browser-validated against the local `joint`
-portfolio with 75 modeled assets and 725 shared returns. One explicit annual view produced a
-complete 15-point posterior frontier, 100 deterministic feasible mixes, all four named portfolio
-presets, 75 posterior allocation rows, and a 200 local API response. The chart retained the
-41-point historical frontier behind a default-off comparison checkbox so its wider scale does
-not flatten the active posterior curve; active views survived a switch to risk parity, and the
-Maximum-Sharpe inspector provided a direct route back for editing. A direct
-three-view local API probe completed in about 1.9 seconds before the interactive point-count
-reduction; the reduced live curve keeps the same governed solves with less latency. At 390 px the
-document scroll width stayed below the viewport width, the editor remained internally bounded,
-and the browser console reported no warnings or errors. A later live comparison-toggle check
-showed the default posterior axis focused at roughly 3.3%-10.3%; enabling historical comparison
-expanded it to roughly -17%-189.4%, and disabling comparison restored the focused scale.
-The CSV and Codex follow-on was then exercised against the same 75-asset local model. A two-row
-CSV imported one SEZL view at 24% expected annual return and custom 75% confidence, triggered the
-existing posterior update, and preserved blank rows as no-view assets. Work in Codex created an
-owner-only two-hour temporary worksheet and editable deep-link prompt, retained a visible fallback
-link, accepted one token-scoped completion, surfaced `Codex draft ready`, and did not apply it until
-the explicit investor action. At 390 px the utility rail stacked without document overflow
-(`375 px` scroll width inside a `390 px` viewport), and the browser console had zero warnings or
-errors.
+The integrated application passes the repository harness, including lint, type,
+documentation, architecture, Python, frontend, and production-build validation. Synthetic and
+copied-private-database browser checks cover the complete Risk, Factors, Rebalance,
+Black-Litterman, passive-replica, CSV, and Codex-handoff workflows at desktop and narrow
+widths. Public documentation records only the exercised behavior and gates; exact private
+symbols, counts, weights, dates, returns, portfolio names, and performance measurements remain
+outside Git.

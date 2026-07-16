@@ -1,9 +1,9 @@
 # Pre-publication privacy and security cleanup
 
-Status: Ready for implementation
+Status: Implemented and validated in worktree; awaiting promotion approval
 Started: 2026-07-16
 Source scan revision: `0bd481a63ffcc856670717d0b8268ad52e1beb70`
-Implementation baseline: `d9c3b22007a8e13474db7f1aa86177ac5f01c400`
+Implementation baseline: `e5cdc6c896fd080a913377c289f7a3c71c665eac`
 
 ## Outcome
 
@@ -122,19 +122,19 @@ same rewrite and verification process.
 
 ### Work package 0: Freeze the boundary and preserve recoverability
 
-- [ ] Attach this worktree to `codex/pre-publication-security-cleanup` from the current local
+- [x] Attach this worktree to `codex/pre-publication-security-cleanup` from the current local
   `main` tip. This is an implementation branch only, not a replacement public-history branch.
-- [ ] Keep all cleanup implementation, tests, documentation changes, and review fixes in this
+- [x] Keep all cleanup implementation, tests, documentation changes, and review fixes in this
   worktree until the worktree integration gate passes.
-- [ ] Record the starting local `main` commit in this plan and leave the primary `main`
+- [x] Record the starting local `main` commit in this plan and leave the primary `main`
   checkout unchanged during implementation.
-- [ ] Confirm again that no Git remote is configured.
-- [ ] Create an owner-only Git bundle outside the repository containing the current private
+- [x] Confirm again that no Git remote is configured.
+- [x] Create an owner-only Git bundle outside the repository containing the current private
   history, set it to mode `0600`, and record its checksum in a private handoff rather than in
   tracked documentation.
 - [ ] Record the pre-rewrite `main` commit subjects, parent relationships, author identities,
   timestamps, and touched paths in a private comparison manifest.
-- [ ] Inventory tracked files and candidate private-output names using filenames and metadata
+- [x] Inventory tracked files and candidate private-output names using filenames and metadata
   only; do not reopen or echo raw private Fidelity inputs.
 
 Acceptance:
@@ -147,11 +147,11 @@ Acceptance:
 
 ### Work package 1: Sanitize the tracked snapshot
 
-- [ ] Remove the executed feasibility notebook and both generated feasibility report
+- [x] Remove the executed feasibility notebook and both generated feasibility report
   artifacts from the tracked tree.
-- [ ] Preserve any generally useful methodology as ordinary documentation using synthetic
+- [x] Preserve any generally useful methodology as ordinary documentation using synthetic
   labels and examples; do not retain executed cells, source hashes, or live audit summaries.
-- [ ] Replace live account counts, coverage dates, holdings cases, fitted weights, solver
+- [x] Replace live account counts, coverage dates, holdings cases, fitted weights, solver
   outcomes, and capture results with synthetic or non-specific wording in:
   - `docs/exec-plans/active/codex-fidelity-import.md`
   - `docs/exec-plans/active/daily-return-etl.md`
@@ -165,11 +165,11 @@ Acceptance:
   - `docs/exec-plans/active/v1-mvp.md`
   - `docs/references/fidelity-daily-return-etl.md`
   - `.agents/skills/fidelity-positions-export/references/fidelity-positions-export.md`
-- [ ] Replace absolute home-directory and Downloads references in
+- [x] Replace absolute home-directory and Downloads references in
   `docs/references/joint-wros-methodology.md` with source-neutral provenance.
-- [ ] Replace machine-specific validation commands and dated private filename examples with
+- [x] Replace machine-specific validation commands and dated private filename examples with
   repository-relative commands and explicit placeholders.
-- [ ] Update `docs/SECURITY.md` to state that plans, notebooks, generated reports, screenshots,
+- [x] Update `docs/SECURITY.md` to state that plans, notebooks, generated reports, screenshots,
   diagnostics, and progress logs are subject to the same synthetic-only publication rule as
   fixtures.
 
@@ -184,21 +184,21 @@ Acceptance:
 
 ### Work package 2: Own the private-output boundary
 
-- [ ] Establish one repository convention, `.private/`, for optional local private outputs
+- [x] Establish one repository convention, `.private/`, for optional local private outputs
   and ignore it recursively. Continue to support destinations completely outside the
   repository.
-- [ ] Expand `.gitignore` for sanitized HAR captures, common Fidelity-derived output names,
+- [x] Expand `.gitignore` for sanitized HAR captures, common Fidelity-derived output names,
   temporary report outputs, and SQLite sidecar files without hiding synthetic fixtures.
-- [ ] Update the BalanceHistory, cash-flow, positions, and daily-return workflows so their
+- [x] Update the BalanceHistory, cash-flow, positions, and daily-return workflows so their
   examples target `.private/` or an explicit external private directory.
-- [ ] Before writing output, make each private-data CLI resolve its destination and reject
+- [x] Before writing output, make each private-data CLI resolve its destination and reject
   repository paths outside `.private/`.
-- [ ] Preserve atomic writes, no-overwrite defaults, and mode `0600`.
-- [ ] Make `PortfolioRepository` reject a configured in-repository database path that is not
+- [x] Preserve atomic writes, no-overwrite defaults, and mode `0600`.
+- [x] Make `PortfolioRepository` reject a configured in-repository database path that is not
   under `.private/` and not covered by the documented ignored SQLite convention.
-- [ ] Ensure newly created SQLite database, WAL, and shared-memory files are owner-only where
+- [x] Ensure newly created SQLite database, WAL, and shared-memory files are owner-only where
   the platform permits it.
-- [ ] Add synthetic tests for accepted external/private-root paths, rejected tracked paths,
+- [x] Add synthetic tests for accepted external/private-root paths, rejected tracked paths,
   existing-file behavior, and final permissions.
 
 Affected boundaries include:
@@ -220,11 +220,11 @@ Acceptance:
 
 ### Work package 3: Add a publication-safety harness
 
-- [ ] Add `scripts/check_publication_safety.py` and a `make publication-check` target.
-- [ ] Include the publication check in `make lint` and therefore `make check`.
-- [ ] Inspect only tracked repository content and metadata. The check must never traverse
-  ignored private directories or print matched financial values.
-- [ ] Detect at minimum:
+- [x] Add `scripts/check_publication_safety.py` and a `make publication-check` target.
+- [x] Include the publication check in `make lint` and therefore `make check`.
+- [x] Inspect tracked and non-ignored candidate repository content and metadata. The check
+  must never traverse ignored private directories or print matched financial values.
+- [x] Detect at minimum:
   - personal absolute paths;
   - the removed feasibility artifact paths;
   - committed notebook outputs or execution results;
@@ -232,9 +232,9 @@ Acceptance:
   - account-number-like values and obvious credential formats;
   - live-data phrases or source fingerprints identified by the cleanup inventory;
   - financial CSV, JSON, HAR, SQLite, and report artifacts outside approved synthetic paths.
-- [ ] Keep any necessary allowlist narrow, path-specific, documented, and synthetic.
-- [ ] Add synthetic positive and negative tests for the checker.
-- [ ] Ensure the existing GitHub workflow runs the new check through `make check`.
+- [x] Keep any necessary allowlist narrow, path-specific, documented, and synthetic.
+- [x] Add synthetic positive and negative tests for the checker.
+- [x] Ensure the existing GitHub workflow runs the new check through `make check`.
 
 Acceptance:
 
@@ -245,18 +245,18 @@ Acceptance:
 
 ### Work package 4: Harden the localhost application boundary
 
-- [ ] Add strict Host validation for `localhost`, `127.0.0.1`, and the supported IPv6 loopback
+- [x] Add strict Host validation for `localhost`, `127.0.0.1`, and the supported IPv6 loopback
   representation.
-- [ ] Add a small application-owned Origin policy for browser-originated state-changing
+- [x] Add a small application-owned Origin policy for browser-originated state-changing
   requests. Permit the documented local web origins and same-origin production requests;
   retain CLI requests that do not carry an Origin header.
-- [ ] Reject untrusted Host values before routing and reject untrusted browser origins before
+- [x] Reject untrusted Host values before routing and reject untrusted browser origins before
   mutation.
-- [ ] Keep the default API listener bound to loopback and document that changing the bind
+- [x] Keep the default API listener bound to loopback and document that changing the bind
   address is unsupported without an authenticated deployment boundary.
-- [ ] Add focused tests covering trusted local development, CLI imports, hostile Host values,
+- [x] Add focused tests covering trusted local development, CLI imports, hostile Host values,
   hostile Origin values, and unaffected read-only behavior.
-- [ ] Defer a per-run capability token unless packaging or a broader local distribution makes
+- [x] Defer a per-run capability token unless packaging or a broader local distribution makes
   Host/Origin enforcement insufficient.
 
 Acceptance:
@@ -268,14 +268,14 @@ Acceptance:
 
 ### Work package 5: Close the remaining concrete file/export paths
 
-- [ ] Resolve SPA fallback paths and prove the selected file remains under `apps/web/dist`
+- [x] Resolve SPA fallback paths and prove the selected file remains under `apps/web/dist`
   before returning a `FileResponse`; otherwise return the application index or a safe error.
-- [ ] Add traversal regression cases using encoded and unencoded path segments.
-- [ ] Add one CSV-cell escaping helper that prefixes values beginning with `=`, `+`, `-`, or
+- [x] Add traversal regression cases using encoded and unencoded path segments.
+- [x] Add one CSV-cell escaping helper that prefixes values beginning with `=`, `+`, `-`, or
   `@` before writing spreadsheet-consumable exports.
-- [ ] Apply the helper to untrusted text columns in the holdings CSV export and add regression
+- [x] Apply the helper to untrusted text columns in the holdings CSV export and add regression
   coverage.
-- [ ] Preserve ordinary symbol/name display and CSV structure for benign values.
+- [x] Preserve ordinary symbol/name display and CSV structure for benign values.
 
 Acceptance:
 
@@ -285,15 +285,15 @@ Acceptance:
 
 ### Work package 6: Worktree validation and promotion to local main
 
-- [ ] Run the focused privacy, Host/Origin, traversal, CSV, output-path, and permission tests.
-- [ ] Run `make publication-check`.
-- [ ] Run `make check`.
-- [ ] Start the application from this worktree and browser-smoke-test account setup with
+- [x] Run the focused privacy, Host/Origin, traversal, CSV, output-path, and permission tests.
+- [x] Run `make publication-check`.
+- [x] Run `make check`.
+- [x] Start the application from this worktree and browser-smoke-test account setup with
   synthetic inputs, dashboard navigation, holdings CSV download, ordinary SPA routes, and
   rejected hostile-path behavior.
-- [ ] Review this worktree's complete diff and tracked-file list before involving local
+- [x] Review this worktree's complete diff and tracked-file list before involving local
   `main`.
-- [ ] Refresh local `main`. If it advanced, merge or rebase those changes into this worktree,
+- [x] Refresh local `main`. If it advanced, merge or rebase those changes into this worktree,
   resolve conflicts here, and rerun every focused and complete validation step.
 - [ ] Present the validated worktree result to the user before promotion.
 - [ ] Promote the exact tested commit sequence to local `main` from the primary checkout,
@@ -399,11 +399,11 @@ Acceptance:
 
 ## Milestones
 
-- [ ] M1: Current tracked snapshot is sanitized.
-- [ ] M2: Private-output destinations and permissions are enforced.
-- [ ] M3: Publication-safety checks are part of the repository harness.
-- [ ] M4: Localhost Host/Origin regressions are closed in the worktree.
-- [ ] M5: SPA containment and CSV export regressions are closed in the worktree.
+- [x] M1: Current tracked snapshot is sanitized.
+- [x] M2: Private-output destinations and permissions are enforced.
+- [x] M3: Publication-safety checks are part of the repository harness.
+- [x] M4: Localhost Host/Origin regressions are closed in the worktree.
+- [x] M5: SPA containment and CSV export regressions are closed in the worktree.
 - [ ] M6: The complete worktree gate passes and the exact tested tree is promoted to local
   `main`.
 - [ ] M7: Rewritten `main` preserves useful history and passes full tree and per-commit
@@ -452,8 +452,8 @@ Acceptance:
 ## Progress log
 
 - 2026-07-16: Completed the capped deep security review at source revision `0bd481a`.
-- 2026-07-16: Fast-forwarded this worktree to current local `main` at `d9c3b22` and confirmed
-  that the publication artifacts, output-control gaps, and runtime boundaries remain present.
+- 2026-07-16: Fast-forwarded this worktree to local `main` at `d9c3b22`, then integrated the
+  subsequently advanced local `main` tip at `e5cdc6c` before implementation validation.
 - 2026-07-16: Created this execution plan. No cleanup implementation or GitHub push has
   occurred yet.
 - 2026-07-16: Revised the history strategy at the user's direction. The plan now preserves
@@ -461,6 +461,22 @@ Acceptance:
   public root history.
 - 2026-07-16: Added an explicit worktree-first integration gate. No cleanup implementation
   reaches local `main` until it has been completed and regression-tested in this worktree.
+- 2026-07-16: Created and verified an owner-only recovery bundle outside the repository. Its
+  location and checksum remain private and are not recorded in tracked files.
+- 2026-07-16: Removed the three Fidelity-derived publication artifacts, sanitized tracked
+  account-workflow documentation, and added `.private/` destination enforcement plus owner-only
+  file and SQLite permissions.
+- 2026-07-16: Added the publication-safety harness, strict local Host/Origin controls, SPA path
+  containment, and spreadsheet-safe CSV text handling with synthetic regression tests.
+- 2026-07-16: Focused Python and skill suites passed, including 44 combined API/privacy tests
+  and 23 private-ingestion skill tests. The repository harness passed with 223 Python tests,
+  93 frontend tests, lint, documentation, architecture, publication safety, and production
+  build checks.
+- 2026-07-16: Browser smoke testing passed for synthetic dashboard navigation, account setup,
+  holdings CSV download, narrow navigation, and hostile SPA path fallback. The browser console
+  reported zero errors and zero warnings. Live request probes rejected an untrusted Host with
+  HTTP 400 and an untrusted mutating Origin with HTTP 403 while trusted and originless local
+  requests returned HTTP 200.
 
 ## Validation commands
 

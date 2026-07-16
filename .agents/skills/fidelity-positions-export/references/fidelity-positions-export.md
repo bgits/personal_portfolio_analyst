@@ -7,9 +7,9 @@ public API and its labels or download placement may change.
 
 - The selected Portfolio account or account group determines the holdings included in the
   Positions view and downloaded file.
-- As observed on 2026-07-13, the populated Positions grid exposes a read-only `Download`
-  menu item inside the grid's actions/overflow menu. It produces a CSV of the currently
-  selected positions.
+- In the observed authenticated UI, the populated Positions grid exposes a read-only
+  `Download` menu item inside the grid's actions/overflow menu. It produces a CSV of the
+  currently selected positions.
 - The export can include a preamble before the actual header and may include total or pending
   rows that are not holdings.
 - Export only after verifying the selected account boundary and a populated positions table.
@@ -31,7 +31,7 @@ Rows that cannot provide a parseable market value become validation issues. Dupl
 are aggregated and disclosed. Missing cost basis remains unknown, never zero. Unsupported
 security types stay visible with an exclusion reason.
 
-The live 2026-07-13 export also demonstrated two boundary cases:
+Private validation demonstrated two boundary cases:
 
 - a short trailing summary row can omit the symbol field entirely and must be skipped; and
 - a symbol-like holding row can contain a placeholder current value. A nine-character

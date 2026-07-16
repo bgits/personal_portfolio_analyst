@@ -215,9 +215,9 @@ look-through, external-universe centering, and redistribution approval remain re
 
 - 2026-07-14: Audited the existing normalized factor contract, provider adapters, Fidelity
   security-type boundary, factor solver routing, and Factors unavailable state.
-- 2026-07-14: Audited the locally imported Joint portfolio for compilation prerequisites.
-  The audit found that raw brokerage security types cannot safely stand in for canonical
-  instrument kinds and that a production resolver must be part of compilation.
+- 2026-07-14: Audited a private validation portfolio for compilation prerequisites. The audit
+  confirmed that raw brokerage security types cannot safely stand in for canonical instrument
+  kinds and that a production resolver must be part of compilation.
 - 2026-07-14: Verified that the configured Tiingo EOD path can return price history but the
   current environment does not provide the complete fundamentals, normalization universe,
   fund coverage, completion sleeves, or redistribution review needed for a ten-factor model.

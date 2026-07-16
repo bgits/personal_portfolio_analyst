@@ -2,15 +2,25 @@ import asyncio
 import csv
 import io
 import json
+import re
 from contextlib import asynccontextmanager, suppress
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import (
+    BackgroundTasks,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Request,
+    UploadFile,
+)
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from portfolio_analyst import (
     apply_cash_flow_resolutions,
@@ -118,6 +128,15 @@ WEB_DIST = ROOT / "apps/web/dist"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_EVIDENCE_FILES = 20
 MAX_EVIDENCE_TOTAL_BYTES = 50 * 1024 * 1024
+TRUSTED_HOSTS = {"localhost", "127.0.0.1", "::1", "testserver"}
+TRUSTED_BROWSER_ORIGINS = {
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+    "http://[::1]:5173",
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+    "http://[::1]:8000",
+}
 repository = PortfolioRepository()
 benchmark_provider: BenchmarkPriceProvider | None = None
 security_history_provider: AdjustedCloseProvider | None = None
@@ -217,11 +236,42 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+    allow_origins=sorted(TRUSTED_BROWSER_ORIGINS),
     allow_credentials=False,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
+
+
+def _normalized_host(host_header: str) -> str | None:
+    value = host_header.strip().lower()
+    if value == "::1":
+        return value
+
+    ipv6_match = re.fullmatch(r"\[::1\](?::(\d{1,5}))?", value)
+    if ipv6_match:
+        port = ipv6_match.group(1)
+        return "::1" if port is None or int(port) <= 65535 else None
+
+    host_match = re.fullmatch(r"(localhost|127\.0\.0\.1|testserver)(?::(\d{1,5}))?", value)
+    if not host_match:
+        return None
+    port = host_match.group(2)
+    return host_match.group(1) if port is None or int(port) <= 65535 else None
+
+
+@app.middleware("http")
+async def enforce_local_request_boundary(request: Request, call_next):
+    if _normalized_host(request.headers.get("host", "")) not in TRUSTED_HOSTS:
+        return JSONResponse(status_code=400, content={"detail": "untrusted_host"})
+    origin = request.headers.get("origin")
+    if (
+        request.method in {"POST", "PUT", "PATCH", "DELETE"}
+        and origin is not None
+        and origin not in TRUSTED_BROWSER_ORIGINS
+    ):
+        return JSONResponse(status_code=403, content={"detail": "untrusted_origin"})
+    return await call_next(request)
 
 
 @app.get("/api/health")
@@ -1072,12 +1122,12 @@ def export_holdings(portfolio_id: str) -> StreamingResponse:
     for item in dashboard_data.holdings:
         writer.writerow(
             [
-                item.symbol,
-                item.name,
+                _spreadsheet_safe_cell(item.symbol),
+                _spreadsheet_safe_cell(item.name),
                 item.market_value,
                 item.weight,
                 item.risk_contribution,
-                item.security_type,
+                _spreadsheet_safe_cell(item.security_type),
             ]
         )
     return StreamingResponse(
@@ -1147,10 +1197,23 @@ def methodology() -> dict[str, object]:
     }
 
 
+def _spreadsheet_safe_cell(value: str) -> str:
+    if re.match(r"^\s*[=+\-@]", value):
+        return f"'{value}"
+    return value
+
+
+def _web_file_path(path: str) -> Path:
+    dist = WEB_DIST.resolve()
+    candidate = (dist / path).resolve()
+    if candidate.is_relative_to(dist) and candidate.is_file():
+        return candidate
+    return dist / "index.html"
+
+
 if WEB_DIST.is_dir():
     app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
     def web_app(path: str) -> FileResponse:
-        candidate = WEB_DIST / path
-        return FileResponse(candidate if candidate.is_file() else WEB_DIST / "index.html")
+        return FileResponse(_web_file_path(path))

@@ -82,9 +82,9 @@ customer output with owner-only permissions.
 
 ## Progress log
 
-- 2026-07-13: Confirmed the private validation inputs contain a complete ordered daily
-  value history and date-aligned flow candidates; unresolved candidates remain and must
-  block production output.
+- 2026-07-13: Confirmed with private validation inputs that a complete ordered daily value
+  history and date-aligned flow candidates reach the intended gates; unresolved candidates
+  remain blocking.
 - 2026-07-13: Created this execution plan before implementation.
 - 2026-07-13: Implemented typed daily-value and cash-flow ingestion, strict evidence
   gates, ordinary and daily Modified Dietz returns, cumulative wealth, annualized
@@ -93,12 +93,12 @@ customer output with owner-only permissions.
   `FLOW_REVIEW_COMPLETE=1` attestation.
 - 2026-07-13: Added ten synthetic daily-return and CLI tests. The complete harness passed
   with 27 Python tests and two frontend tests.
-- 2026-07-13: Ran the CLI against the private validation inputs. It recognized the full
-  value history, reported all unresolved candidates plus the missing review attestation,
-  exited blocked, and wrote no customer return file.
-- 2026-07-13: The user resolved the remaining boundary movements, including in-kind
-  security donations. A private daily return series was generated with the documented
-  date-level Modified Dietz treatment; no private values were written to the repository.
+- 2026-07-13: Ran the CLI against private validation inputs. It recognized the available
+  history, reported unresolved candidates and the missing review attestation, exited blocked,
+  and wrote no customer return file.
+- 2026-07-13: After the owner resolved every boundary movement, the workflow generated a
+  private daily return series with the documented date-level Modified Dietz treatment; no
+  private values were written to the repository.
 - 2026-07-13: Clarified that the percentage attached to Fidelity's Balance chart is
   balance growth, not a provider-return comparator. It is not a reconciliation gate for
   the cash-flow-adjusted daily series.

@@ -38,6 +38,12 @@ V1 is local-first and intended for private beta use.
   issue codes; they do not include holdings, balances, returns, cash-flow amounts,
   transaction descriptions, filenames, or private paths.
 - Synthetic fixtures are the only financial files committed to Git.
+- Plans, progress logs, notebooks, generated reports, screenshots, and diagnostics follow the
+  same publication rule as fixtures: examples must be synthetic and must not retain live
+  account-derived counts, dates, holdings cases, weights, hashes, filenames, or private paths.
+- Private brokerage inputs and derived outputs stay outside the repository or under the ignored
+  `.private/` directory. Repository CLIs reject other in-repository private-data paths before
+  reading or writing them.
 - Supplied customer factor workbooks, narratives, and derived customer profiles remain outside
   Git. Factor fixtures and demo profiles are synthetic and visibly illustrative.
 - `TIINGO_API_KEY` is a backend-only secret in the ignored repository-root `.env` file,
@@ -111,6 +117,16 @@ The local V1 has no user-authentication or tenant-isolation claim. Before any
 public multi-user deployment, add authenticated identities, per-tenant access
 checks, encrypted managed storage, retention controls, audit logs, rate limits,
 backup restoration tests, privacy terms, and an external security review.
+
+The supported local API listener is loopback-only. It rejects requests with untrusted Host
+values and rejects browser-originated state-changing requests from untrusted origins before
+routing or mutation. Documented loopback browser origins and originless local CLI requests
+remain supported. Binding the service to a non-loopback interface is unsupported without a
+separately reviewed authenticated deployment boundary.
+
+The single-page application fallback resolves candidate assets under `apps/web/dist` and
+returns the application index rather than serving a path that escapes that directory. CSV
+exports neutralize formula-shaped holding text before it reaches spreadsheet software.
 
 ## Product boundary
 
