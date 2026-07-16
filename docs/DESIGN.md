@@ -108,10 +108,12 @@ handoff occupies one inline strip: the pending state keeps a visible Open Codex 
 completed state says `Codex draft ready` and presents Apply and Dismiss. The asset ledger and
 frontier remain visually dominant.
 
-The historical curve stays graphite-dashed while the posterior frontier moves in green. Valid
-edits update after a short pause, retain the last complete curve while solving, and need no build
-button. Clearing restores history immediately. Narrow screens stack the chart and inspector,
-compress each asset into labeled pairs, and keep the asset ledger internally scrollable.
+The posterior frontier moves in green and owns the chart scale. A small unchecked comparison
+control in the chart key can add the graphite-dashed historical curve and expand the axes to both
+models. Valid edits update after a short pause, retain the last complete curve while solving, and
+need no build button. Clearing restores history immediately. Narrow screens stack the chart and
+inspector, compress each asset into labeled pairs, and keep the asset ledger internally
+scrollable.
 
 When historical
 security-return gates pass, Risk targets opens with one dominant risk-return map rather than a
@@ -155,6 +157,9 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
 - Return-view updates use one restrained curve and metric transition after the debounced posterior
   frontier arrives. Inputs stay editable, and the last complete curve remains visible while a
   replacement is running.
+- Historical comparison begins off. Its compact checkbox changes both curve visibility and chart
+  domain so the posterior frontier remains legible rather than flattened against a wider
+  historical range.
 - Return-view export does not change model state. Import replaces drafts only after complete-file
   validation. Work in Codex may attempt the desktop deep link after creating its temporary local
   worksheet, but retains a visible fallback link. Browser polling ends when the draft completes or
@@ -293,9 +298,9 @@ Motion is removed when the user requests reduced motion.
 - Tables remain the drill-down layer beneath chart-led summaries.
 - Efficient-frontier baseline labels always say historical arithmetic return or ex-post fit.
   Active Black-Litterman labels say posterior expected return or posterior Sharpe, and the
-  historical curve remains visually distinguishable by line style as well as color. Maximum
-  Sharpe is never styled as a recommendation, and proxy covariance never receives a decorative
-  return curve.
+  optional historical curve remains visually distinguishable by line style as well as color.
+  Maximum Sharpe is never styled as a recommendation, and proxy covariance never receives a
+  decorative return curve.
 - CSV and Codex utilities remain secondary to the return-view ledger. A completed Codex worksheet
   is labeled a draft, and Apply remains a local investor action rather than an agent completion
   step.
