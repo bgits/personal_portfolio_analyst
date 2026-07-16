@@ -927,6 +927,12 @@ def methodology() -> dict[str, object]:
             "Deterministic instantaneous current-snapshot shocks; not forecasts, "
             "probabilities, or trade instructions."
         ),
+        "efficient_frontier": (
+            "Same-window historical annualized arithmetic mean adjusted-close returns and "
+            "Ledoit-Wolf covariance, with long-only capped minimum-variance and ex-post "
+            "maximum-Sharpe scenarios using a fixed 4.00% annual risk-free assumption. "
+            "Historical fits are not expected-return forecasts or recommendations."
+        ),
         "performance": "Modified Dietz estimate when validated monthly history is supplied.",
         "daily_performance": (
             "Cash-flow-reviewed daily valuation returns with date-level Modified Dietz "
@@ -940,7 +946,12 @@ def methodology() -> dict[str, object]:
             "Versioned security-level style-factor proxy exposures. Weighted scores are not "
             "licensed MSCI Barra output, official z-scores, expected returns, or risk attribution."
         ),
-        "excluded": ["maximum Sharpe", "trade execution", "tax-lot optimization", "verified TWR"],
+        "excluded": [
+            "forward-looking return forecasts",
+            "trade execution",
+            "tax-lot optimization",
+            "verified TWR",
+        ],
     }
 
 

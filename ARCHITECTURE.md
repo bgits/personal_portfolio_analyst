@@ -126,6 +126,11 @@ Every dashboard metric belongs to a capability tier:
   matrix projection from analytics rather than rebuilding covariance in service or browser;
   an on-demand portfolio endpoint projects the same complete ordered matrix for the
   virtualized full-universe inspector
+- Historical efficient frontier: analytics reuses the eligible model's exact aligned simple-
+  return matrix for annualized arithmetic mean returns, constrained minimum-variance and
+  maximum-Sharpe targets, and sampled frontier points. The dashboard receives a typed projection;
+  service and React never recalculate returns, covariance, weights, or Sharpe. Proxy covariance
+  produces an explicit unavailable gate instead of an assumed return axis
 - Deterministic stress: instantaneous current-snapshot shocks over normalized modeled
   holdings, with unsupported value retained in the full-portfolio denominator and no
   probability, forecast, VaR, or trade contract

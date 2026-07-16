@@ -33,6 +33,7 @@ class RiskModel:
 @dataclass(frozen=True)
 class HistoricalRiskResult:
     model: RiskModel | None
+    return_observations: np.ndarray | None
     observations: int
     start_date: date | None
     end_date: date | None
@@ -210,6 +211,7 @@ def build_historical_risk_model(
     if len(selected) < 2:
         return HistoricalRiskResult(
             model=None,
+            return_observations=None,
             observations=0,
             start_date=None,
             end_date=None,
@@ -235,6 +237,7 @@ def build_historical_risk_model(
     model = _build_risk_model([holding for holding, _ in selected], covariance)
     return HistoricalRiskResult(
         model=model,
+        return_observations=returns,
         observations=len(returns),
         start_date=ordered_dates[1],
         end_date=ordered_dates[-1],

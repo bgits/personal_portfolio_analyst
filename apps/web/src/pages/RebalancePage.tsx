@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleAlert, SlidersHorizontal } from "lucide-react";
 import { runFactorRebalance } from "../api";
 import { OptimizationChart } from "../components/Charts";
+import { EfficientFrontierWorkspace } from "../components/rebalance/EfficientFrontierWorkspace";
 import { currency, percent } from "../lib/format";
 import type {
   DashboardData,
@@ -198,8 +199,8 @@ export function RebalancePage({ data }: { data: DashboardData }) {
 
   return (
     <div className="page-enter">
-      <section className="page-heading">
-        <div><span>Rebalance Lab</span><h1>Risk and factor guardrails</h1><p>Compare risk-model paths or run a least-change factor scenario. Nothing here is an executable trade instruction.</p></div>
+      <section className="page-heading page-heading--rebalance">
+        <div><span>Rebalance Lab</span><h1>Portfolio scenarios and guardrails</h1><p>Map historical risk-return tradeoffs or run a least-change factor scenario. Nothing here is an executable trade instruction.</p></div>
       </section>
       <div className="segmented-control rebalance-mode" role="radiogroup" aria-label="Rebalance analysis mode">
         <label><input disabled={scenarioBusy} type="radio" name="rebalance-mode" checked={mode === "risk"} onChange={() => setMode("risk")} /><span>Risk targets</span></label>
@@ -207,8 +208,22 @@ export function RebalancePage({ data }: { data: DashboardData }) {
       </div>
 
       {mode === "risk" ? (
-        selected ? (
+        data.efficient_frontier.available ? (
+          <EfficientFrontierWorkspace
+            key={`${data.portfolio.id}-${data.generated_at}`}
+            frontier={data.efficient_frontier}
+            risk={data.risk}
+          />
+        ) : selected ? (
           <>
+            <div className="frontier-unavailable" role="status">
+              <CircleAlert size={20} />
+              <div>
+                <span>Historical frontier unavailable</span>
+                <strong>Risk-only paths remain available.</strong>
+                <p>{data.efficient_frontier.detail}</p>
+              </div>
+            </div>
             <div className="segmented-control" role="radiogroup" aria-label="Optimization method">
               {data.optimizations.map((optimization) => (
                 <label key={optimization.method}>
@@ -219,7 +234,7 @@ export function RebalancePage({ data }: { data: DashboardData }) {
             </div>
             <section className="metric-strip metric-strip--compact">
               <div className="metric"><span>Method</span><strong>{selected.method.toUpperCase()}</strong><small>{selected.solver_success ? "Solver completed" : "Review required"}</small></div>
-              <div className="metric"><span>Modeled volatility</span><strong>{percent.format(selected.modeled_volatility)}</strong><small>Proxy covariance</small></div>
+              <div className="metric"><span>Modeled volatility</span><strong>{percent.format(selected.modeled_volatility)}</strong><small>{data.risk.evidence.status === "historical_adjusted_returns" ? "Historical covariance" : "Proxy covariance"}</small></div>
               <div className="metric"><span>One-way turnover</span><strong>{percent.format(selected.turnover)}</strong><small>Transition limit</small></div>
               <div className="metric"><span>Model scope</span><strong>Risk</strong><small>No expected-return objective</small></div>
             </section>

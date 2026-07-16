@@ -4,10 +4,15 @@ import numpy as np
 
 from portfolio_analyst.analysis.factors import analyze_factor_model
 from portfolio_analyst.analysis.optimization import (
+    FRONTIER_RISK_FREE_RATE,
+    efficient_frontier,
     equal_risk_contribution,
     hierarchical_risk_parity,
+    maximum_sharpe,
     minimum_variance,
+    portfolio_sharpe,
     portfolio_volatility,
+    position_weight_cap,
     transition_path,
 )
 from portfolio_analyst.analysis.passive_replica import unavailable_passive_replica
@@ -27,6 +32,9 @@ from portfolio_analyst.types import (
     ConcentrationSummary,
     DailyReturnSeries,
     DashboardData,
+    EfficientFrontierAnalysis,
+    EfficientFrontierPoint,
+    EfficientFrontierPortfolio,
     FactorModelEvidence,
     HistoryPeriod,
     Holding,
@@ -39,6 +47,10 @@ from portfolio_analyst.types import (
     SecurityPriceSeries,
     ValidationIssue,
     WeightTarget,
+)
+
+FRONTIER_RETURN_METHODOLOGY = (
+    "Same-window annualized arithmetic mean of Tiingo adjusted-close simple returns"
 )
 
 
@@ -76,6 +88,63 @@ def _optimization_result(
     )
 
 
+def _frontier_portfolio(
+    method: str,
+    label: str,
+    current: np.ndarray,
+    target: np.ndarray,
+    expected_returns: np.ndarray,
+    covariance: np.ndarray,
+    symbols: list[str],
+    modeled_value: float,
+    success: bool,
+    message: str,
+) -> EfficientFrontierPortfolio:
+    turnover = 0.5 * float(np.abs(target - current).sum())
+    targets = [
+        WeightTarget(
+            symbol=symbol,
+            current_weight=float(current[index]),
+            target_weight=float(target[index]),
+            change_weight=float(target[index] - current[index]),
+            change_value=float((target[index] - current[index]) * modeled_value),
+        )
+        for index, symbol in enumerate(symbols)
+    ]
+    return EfficientFrontierPortfolio(
+        method=method,
+        label=label,
+        modeled_volatility=portfolio_volatility(target, covariance),
+        annual_return=float(target @ expected_returns),
+        sharpe_ratio=portfolio_sharpe(
+            target,
+            expected_returns,
+            covariance,
+            FRONTIER_RISK_FREE_RATE,
+        ),
+        turnover=turnover,
+        solver_success=success,
+        solver_message=message,
+        target_weights=sorted(targets, key=lambda item: abs(item.change_weight), reverse=True),
+    )
+
+
+def _unavailable_frontier(
+    gate: str,
+    detail: str,
+    *,
+    historical_observations: int = 0,
+) -> EfficientFrontierAnalysis:
+    return EfficientFrontierAnalysis(
+        available=False,
+        gate=gate,
+        detail=detail,
+        return_methodology=FRONTIER_RETURN_METHODOLOGY,
+        risk_free_rate=FRONTIER_RISK_FREE_RATE,
+        observations=historical_observations,
+    )
+
+
 def build_dashboard(
     portfolio: PortfolioRecord,
     holdings: list[Holding],
@@ -98,6 +167,10 @@ def build_dashboard(
     model = None
     risk_summary: RiskSummary
     optimization_results: list[OptimizationResult] = []
+    frontier_analysis = _unavailable_frontier(
+        "risk_unavailable",
+        "Efficient-frontier analysis requires an available security risk model.",
+    )
     risk_by_symbol: dict[str, float] = {}
     volatility_by_symbol: dict[str, float] = {}
     modeled_capital_by_symbol: dict[str, float] = {}
@@ -248,6 +321,101 @@ def build_dashboard(
                     message,
                 )
             )
+        if historical.model is not None and historical.return_observations is not None:
+            expected_returns = (
+                historical.return_observations.mean(axis=0) * HISTORICAL_ANNUALIZATION_PERIODS
+            )
+            frontier_points, frontier_success, frontier_message = efficient_frontier(
+                expected_returns,
+                model.covariance,
+            )
+            minimum_target, minimum_success, minimum_message = minimum_variance(model.covariance)
+            sharpe_target, sharpe_success, sharpe_message = maximum_sharpe(
+                expected_returns,
+                model.covariance,
+            )
+            if frontier_success and minimum_success and sharpe_success:
+                frontier_analysis = EfficientFrontierAnalysis(
+                    available=True,
+                    gate="ready",
+                    detail=(
+                        "An ex-post constrained frontier from the same adjusted-return window "
+                        "as the historical covariance model; historical arithmetic returns are "
+                        "not forecasts."
+                    ),
+                    return_methodology=FRONTIER_RETURN_METHODOLOGY,
+                    risk_free_rate=FRONTIER_RISK_FREE_RATE,
+                    weight_cap=position_weight_cap(len(model.symbols)),
+                    start_date=historical.start_date,
+                    end_date=historical.end_date,
+                    observations=historical.observations,
+                    model=model_name,
+                    points=[
+                        EfficientFrontierPoint(
+                            volatility=point.volatility,
+                            annual_return=point.annual_return,
+                            sharpe_ratio=point.sharpe_ratio,
+                        )
+                        for point in frontier_points
+                    ],
+                    portfolios=[
+                        _frontier_portfolio(
+                            "current",
+                            "Current modeled portfolio",
+                            model.weights,
+                            model.weights,
+                            expected_returns,
+                            model.covariance,
+                            model.symbols,
+                            modeled_value,
+                            True,
+                            "Current modeled-universe allocation",
+                        ),
+                        _frontier_portfolio(
+                            "minimum_variance",
+                            "Minimum variance",
+                            model.weights,
+                            minimum_target,
+                            expected_returns,
+                            model.covariance,
+                            model.symbols,
+                            modeled_value,
+                            minimum_success,
+                            minimum_message,
+                        ),
+                        _frontier_portfolio(
+                            "maximum_sharpe",
+                            "Maximum Sharpe",
+                            model.weights,
+                            sharpe_target,
+                            expected_returns,
+                            model.covariance,
+                            model.symbols,
+                            modeled_value,
+                            sharpe_success,
+                            sharpe_message,
+                        ),
+                    ],
+                )
+            else:
+                frontier_analysis = _unavailable_frontier(
+                    (
+                        "insufficient_return_dispersion"
+                        if "do not span" in frontier_message
+                        else "solver_failed"
+                    ),
+                    frontier_message or minimum_message or sharpe_message,
+                    historical_observations=historical.observations,
+                )
+        else:
+            frontier_analysis = _unavailable_frontier(
+                "missing_historical_returns",
+                (
+                    "A return frontier and maximum-Sharpe scenario require at least two "
+                    "holdings that pass the shared historical adjusted-close gates. The "
+                    "existing risk-only paths remain available from the proxy covariance model."
+                ),
+            )
     except ValueError as exc:
         modeled_value = sum(item.market_value for item in positive if item.supported)
         coverage = modeled_value / total_value
@@ -267,6 +435,7 @@ def build_dashboard(
             matrix=None,
             stress_scenarios=[],
         )
+        frontier_analysis = _unavailable_frontier("risk_unavailable", str(exc))
 
     holding_metrics = [
         HoldingMetric(
@@ -410,6 +579,7 @@ def build_dashboard(
         holdings=sorted(holding_metrics, key=lambda item: item.market_value, reverse=True),
         allocation=allocation,
         optimizations=optimization_results,
+        efficient_frontier=frontier_analysis,
         factor_analysis=factor_analysis,
         performance=performance,
         daily_returns=daily_returns,
