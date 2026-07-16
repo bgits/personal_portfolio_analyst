@@ -9,10 +9,10 @@ import {
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
-  Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import type { ScatterPointItem } from "recharts";
 import { currency, percent } from "../../lib/format";
 import { chartTheme } from "../../lib/chartTheme";
 import type {
@@ -193,21 +193,29 @@ function resolveSelection(
   return presetTarget(portfolio);
 }
 
-interface TooltipPayload {
-  payload?: EfficientFrontierPoint & { label?: string };
+interface ChartTooltipPoint {
+  label?: string;
+  kind?: EfficientFrontierPoint["kind"];
+  annual_return: number;
+  volatility: number;
+  sharpe_ratio: number | null;
 }
 
-function FrontierTooltip({ active, payload }: { active?: boolean; payload?: TooltipPayload[] }) {
-  const point = payload?.[0]?.payload;
-  if (!active || !point) return null;
+interface HoveredChartPoint {
+  point: ChartTooltipPoint;
+  x: number;
+  y: number;
+}
+
+function FrontierTooltip({ point }: { point: ChartTooltipPoint }) {
   return (
-    <div className="frontier-tooltip">
+    <>
       <strong>{point.label ?? "Modeled portfolio"}</strong>
       <span>Historical return {percent.format(point.annual_return)}</span>
       <span>Modeled volatility {percent.format(point.volatility)}</span>
       <span>Sharpe {formatSharpe(point.sharpe_ratio)}</span>
       {point.kind && <small>Click to compare its target weights</small>}
-    </div>
+    </>
   );
 }
 
@@ -235,6 +243,7 @@ function EfficientFrontierChart({
   onSelectFeasible: (index: number) => void;
 }) {
   const reducedMotion = useReducedMotion();
+  const [hoveredPoint, setHoveredPoint] = useState<HoveredChartPoint | null>(null);
   const current = frontier.portfolios.find((portfolio) => portfolio.method === "current")!;
   const minimum = frontier.portfolios.find(
     (portfolio) => portfolio.method === "minimum_variance",
@@ -251,16 +260,22 @@ function EfficientFrontierChart({
     .filter((value): value is number => value != null);
   const minimumCloudSharpe = Math.min(...cloudSharpes);
   const maximumCloudSharpe = Math.max(...cloudSharpes);
-  const frontierData = frontier.points.map((point, pointIndex) => ({
-    ...point,
-    pointIndex,
-    label: `Efficient portfolio ${pointIndex + 1}`,
-  }));
-  const cloudData = frontier.feasible_portfolios.map((point, pointIndex) => ({
-    ...point,
-    pointIndex,
-    label: `Feasible portfolio ${pointIndex + 1}`,
-  }));
+  const frontierData = useMemo(
+    () => frontier.points.map((point, pointIndex) => ({
+      ...point,
+      pointIndex,
+      label: `Efficient portfolio ${pointIndex + 1}`,
+    })),
+    [frontier.points],
+  );
+  const cloudData = useMemo(
+    () => frontier.feasible_portfolios.map((point, pointIndex) => ({
+      ...point,
+      pointIndex,
+      label: `Feasible portfolio ${pointIndex + 1}`,
+    })),
+    [frontier.feasible_portfolios],
+  );
   const allPoints = [
     ...frontier.points,
     ...frontier.feasible_portfolios,
@@ -288,6 +303,19 @@ function EfficientFrontierChart({
     label: "Selected target",
   }];
 
+  function showPointTooltip(point: ScatterPointItem) {
+    if (!point.payload || point.cx == null || point.cy == null) return;
+    setHoveredPoint({
+      point: point.payload as ChartTooltipPoint,
+      x: point.cx,
+      y: point.cy,
+    });
+  }
+
+  function hidePointTooltip() {
+    setHoveredPoint(null);
+  }
+
   function handleScrubberKey(event: KeyboardEvent<HTMLInputElement>) {
     const keyMovement: Record<string, number> = {
       ArrowLeft: -1,
@@ -312,6 +340,7 @@ function EfficientFrontierChart({
         className="frontier-chart__canvas"
         role="img"
         aria-label="Historical efficient frontier with feasible portfolios, the current portfolio, minimum variance, maximum Sharpe, and risk parity targets by annualized modeled volatility and historical arithmetic return"
+        onMouseLeave={hidePointTooltip}
       >
         <ResponsiveContainer width="100%" height={470}>
           <ComposedChart
@@ -356,6 +385,8 @@ function EfficientFrontierChart({
               isAnimationActive={!reducedMotion}
               animationDuration={420}
               onClick={(point) => onSelectFeasible(Number(point.payload.pointIndex))}
+              onMouseEnter={showPointTooltip}
+              onMouseLeave={hidePointTooltip}
               className="frontier-cloud"
             >
               {cloudData.map((point) => (
@@ -384,6 +415,8 @@ function EfficientFrontierChart({
               stroke="transparent"
               shape="circle"
               onClick={(point) => onSelectFrontier(Number(point.payload.pointIndex))}
+              onMouseEnter={showPointTooltip}
+              onMouseLeave={hidePointTooltip}
               className="frontier-curve-targets"
               isAnimationActive={false}
             />
@@ -395,6 +428,8 @@ function EfficientFrontierChart({
               strokeWidth={2}
               shape="diamond"
               isAnimationActive={!reducedMotion}
+              onMouseEnter={showPointTooltip}
+              onMouseLeave={hidePointTooltip}
             >
               <LabelList dataKey="label" position="top" className="frontier-current-label" />
             </Scatter>
@@ -406,6 +441,8 @@ function EfficientFrontierChart({
               strokeWidth={3}
               shape="circle"
               isAnimationActive={!reducedMotion}
+              onMouseEnter={showPointTooltip}
+              onMouseLeave={hidePointTooltip}
             />
             <Scatter
               name="Maximum Sharpe"
@@ -415,6 +452,8 @@ function EfficientFrontierChart({
               strokeWidth={1.5}
               shape="star"
               isAnimationActive={!reducedMotion}
+              onMouseEnter={showPointTooltip}
+              onMouseLeave={hidePointTooltip}
             />
             <Scatter
               name="Risk parity"
@@ -424,6 +463,8 @@ function EfficientFrontierChart({
               strokeWidth={1.5}
               shape="triangle"
               isAnimationActive={!reducedMotion}
+              onMouseEnter={showPointTooltip}
+              onMouseLeave={hidePointTooltip}
             />
             {selected.method !== "current" && (
               <Scatter
@@ -435,11 +476,24 @@ function EfficientFrontierChart({
                 strokeWidth={2.5}
                 shape="circle"
                 isAnimationActive={!reducedMotion}
+                onMouseEnter={showPointTooltip}
+                onMouseLeave={hidePointTooltip}
               />
             )}
-            <Tooltip content={<FrontierTooltip />} cursor={{ stroke: chartTheme.grid }} />
           </ComposedChart>
         </ResponsiveContainer>
+        {hoveredPoint && (
+          <div
+            className="frontier-tooltip frontier-tooltip--point"
+            data-testid="frontier-point-tooltip"
+            style={{
+              "--frontier-tooltip-x": `${hoveredPoint.x}px`,
+              "--frontier-tooltip-y": `${hoveredPoint.y}px`,
+            } as CSSProperties}
+          >
+            <FrontierTooltip point={hoveredPoint.point} />
+          </div>
+        )}
       </div>
       <figcaption>
         <div className="frontier-legend" aria-label="Chart key">
