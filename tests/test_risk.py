@@ -10,6 +10,26 @@ from portfolio_analyst.analysis.risk import (
 from portfolio_analyst.types import BenchmarkPricePoint, Holding, SecurityPriceSeries
 
 
+def security_series(
+    symbol: str,
+    dates: list[date],
+    *,
+    daily_step: float = 0.2,
+) -> SecurityPriceSeries:
+    return SecurityPriceSeries(
+        symbol=symbol,
+        provider_symbol=symbol,
+        provider="tiingo",
+        points=[
+            BenchmarkPricePoint(
+                price_date=price_date,
+                adjusted_close=100 + daily_step * index,
+            )
+            for index, price_date in enumerate(dates)
+        ],
+    )
+
+
 def test_proxy_risk_model_exposes_interpretation_inputs() -> None:
     model = build_proxy_risk_model(
         [
@@ -173,6 +193,89 @@ def test_historical_risk_uses_exact_shared_adjusted_returns_and_shrinkage() -> N
     assert [item.symbol for item in result.exclusions] == ["CASH"]
 
 
+def test_historical_risk_includes_a_material_near_history_holding() -> None:
+    start = date(2024, 1, 1)
+    dates = [start + timedelta(days=index) for index in range(800)]
+
+    result = build_historical_risk_model(
+        [
+            Holding(symbol="CORE-A", name="Core A", quantity=1, market_value=45),
+            Holding(symbol="NEAR", name="Near", quantity=1, market_value=30),
+            Holding(symbol="CORE-B", name="Core B", quantity=1, market_value=25),
+        ],
+        [
+            security_series("CORE-A", dates, daily_step=0.21),
+            security_series("CORE-B", dates, daily_step=0.17),
+            security_series("NEAR", dates[-728:], daily_step=0.25),
+        ],
+        dates[-1],
+    )
+
+    assert result.model is not None
+    assert result.model.symbols == ["CORE-A", "NEAR", "CORE-B"]
+    assert result.observations == 727
+    assert result.start_date == dates[-727]
+    assert [item.symbol for item in result.history_exceptions] == ["NEAR"]
+    exception = result.history_exceptions[0]
+    assert exception.portfolio_weight == pytest.approx(0.30)
+    assert exception.price_observations == 728
+    assert exception.standard_price_observations == 757
+    assert exception.shared_price_observations == 728
+    assert not any(item.symbol == "NEAR" for item in result.exclusions)
+
+
+def test_historical_risk_rejects_a_low_weight_near_history_holding() -> None:
+    start = date(2024, 1, 1)
+    dates = [start + timedelta(days=index) for index in range(800)]
+
+    result = build_historical_risk_model(
+        [
+            Holding(symbol="CORE-A", name="Core A", quantity=1, market_value=60),
+            Holding(symbol="CORE-B", name="Core B", quantity=1, market_value=35),
+            Holding(symbol="SMALL", name="Small", quantity=1, market_value=5),
+        ],
+        [
+            security_series("CORE-A", dates, daily_step=0.21),
+            security_series("CORE-B", dates, daily_step=0.17),
+            security_series("SMALL", dates[-728:], daily_step=0.25),
+        ],
+        dates[-1],
+    )
+
+    assert result.model is not None
+    assert result.model.symbols == ["CORE-A", "CORE-B"]
+    assert result.history_exceptions == []
+    exclusion = next(item for item in result.exclusions if item.symbol == "SMALL")
+    assert "5.0% is below the 10% materiality threshold" in exclusion.reason
+
+
+def test_historical_risk_rejects_a_material_holding_that_overtruncates_the_core() -> None:
+    start = date(2024, 1, 1)
+    dates = [start + timedelta(days=index) for index in range(800)]
+    non_overlapping = [start - timedelta(days=index + 1) for index in range(60)]
+    near_dates = sorted([*non_overlapping, *dates[-650:]])
+
+    result = build_historical_risk_model(
+        [
+            Holding(symbol="CORE-A", name="Core A", quantity=1, market_value=40),
+            Holding(symbol="SHORT", name="Short", quantity=1, market_value=35),
+            Holding(symbol="CORE-B", name="Core B", quantity=1, market_value=25),
+        ],
+        [
+            security_series("CORE-A", dates, daily_step=0.21),
+            security_series("CORE-B", dates, daily_step=0.17),
+            security_series("SHORT", near_dates, daily_step=0.25),
+        ],
+        dates[-1],
+    )
+
+    assert result.model is not None
+    assert result.model.symbols == ["CORE-A", "CORE-B"]
+    assert result.history_exceptions == []
+    exclusion = next(item for item in result.exclusions if item.symbol == "SHORT")
+    assert "650 exact shared dates would retain less than 85%" in exclusion.reason
+
+
 def test_historical_risk_falls_back_when_two_assets_lack_common_history() -> None:
     as_of = date(2026, 7, 10)
     first_dates = [as_of - timedelta(days=799 - index) for index in range(800)]
@@ -205,5 +308,6 @@ def test_historical_risk_falls_back_when_two_assets_lack_common_history() -> Non
     assert result.return_observations is None
     assert result.failure_reason is not None
     assert any(
-        item.symbol == "BBB" and "shared price dates" in item.reason for item in result.exclusions
+        item.symbol == "BBB" and "exact-shared standard" in item.reason
+        for item in result.exclusions
     )

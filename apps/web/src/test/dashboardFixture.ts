@@ -51,6 +51,7 @@ export function dashboardFixture(): DashboardData {
           "Unsupported holdings, if present, are excluded from modeled variance and left unshocked in scenarios.",
         ],
         exclusions: [],
+        history_exceptions: [],
       },
       matrix: {
         symbols: ["AAA", "BBB"],

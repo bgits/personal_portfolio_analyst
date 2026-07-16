@@ -101,13 +101,13 @@ this preset as the existing equal-risk-contribution solve; hierarchical risk par
 the covariance-only fallback paths. The current portfolio remains the visually dominant graphite
 mark even when it is below the frontier or outside the capped feasible policy set.
 
-Historical covariance and return inputs now require a three-year exact-shared-history core
-instead of accepting a one-year core. The cache continues to request up to five calendar years
-in a single request per symbol and the model uses the longest common span available within that
-cache. A younger security that cannot meet the three-year gate is excluded visibly rather than
-shortening every modeled asset to one year or receiving imputed history. Extending the requested
-date range does not consume additional provider calls for symbols whose cache metadata already
-covers five years.
+Historical covariance and return inputs require a three-year exact-shared-history core instead
+of accepting a one-year core. The cache continues to request up to five calendar years in a
+single request per symbol and the model uses the longest common span available within that cache.
+A younger holding can join only through the disclosed material near-history exception: at least
+10% of portfolio value, at least 90% of the standard observations, and at least 85% retention of
+the core's exact shared dates. Other younger holdings remain visible exclusions rather than
+receiving imputed history.
 
 ### Revision milestones
 
@@ -243,6 +243,10 @@ covers five years.
   weight change with current weight and symbol tie-breakers, and expands every modeled target in
   a keyboard-focusable capped scroll region. The expanded state persists while the user compares
   presets and plotted points.
+- 2026-07-16: Added a material near-history exception without weakening the three-year core.
+  Two standard assets must first pass 757 exact shared prices. A shorter-history holding then
+  joins only at 10%+ portfolio weight, 90%+ standard observation coverage, and 85%+ core-date
+  retention. Exceptions are typed and disclosed in Risk and Rebalance evidence.
 
 ## Validation commands
 

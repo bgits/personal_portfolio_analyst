@@ -52,6 +52,11 @@ export function RiskEvidencePanel({
           items={risk.evidence.exclusions.map(({ symbol, reason }) => `${symbol} — ${reason}`)}
           emptyLabel="No supported positive-value asset was excluded by the historical model."
         />
+        <EvidenceList
+          label="Material history exceptions"
+          items={risk.evidence.history_exceptions.map(({ symbol, reason }) => `${symbol} — ${reason}`)}
+          emptyLabel="No holding used a shortened-history exception."
+        />
       </div>
     </section>
   );

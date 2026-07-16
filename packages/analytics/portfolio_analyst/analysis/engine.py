@@ -250,6 +250,14 @@ def build_dashboard(
                     "Tiingo split- and dividend-adjusted daily closes",
                     "Exact shared price dates ending at the portfolio snapshot",
                     "Current snapshot market values for eligible-universe weights",
+                    *(
+                        [
+                            "Material near-history exceptions that pass explicit weight, "
+                            "coverage, and shared-window retention gates"
+                        ]
+                        if historical.history_exceptions
+                        else []
+                    ),
                 ],
                 assumed_inputs=[
                     "Simple adjusted-close returns",
@@ -263,12 +271,28 @@ def build_dashboard(
                         "optimizer, and modeled-shock calculations rather than assigned "
                         "proxy rows."
                     ),
+                    *(
+                        [
+                            "A material holding may use less than the standard three-year "
+                            "history only when the typed near-history exception is disclosed."
+                        ]
+                        if historical.history_exceptions
+                        else []
+                    ),
                 ],
                 exclusions=historical.exclusions,
+                history_exceptions=historical.history_exceptions,
             )
             detail = (
                 "Ledoit-Wolf covariance from exact-calendar Tiingo adjusted daily returns, "
                 "annualized over 252 return periods."
+                + (
+                    " Material near-history exception: "
+                    + ", ".join(item.symbol for item in historical.history_exceptions)
+                    + "."
+                    if historical.history_exceptions
+                    else ""
+                )
             )
         else:
             fallback_limitations = [

@@ -261,6 +261,10 @@ an advanced reviewed-evidence path.
   drill-down. The default remains the 10 largest rows; the expanded, focusable scroll region
   exposes every modeled target, preserves sorting while scenarios change, and keeps excluded
   holdings visibly outside the model scope.
+- 2026-07-16: Added the typed material near-history exception to historical covariance and the
+  frontier. The 757-price standard core remains mandatory; a shorter-history holding joins only
+  at 10%+ portfolio weight, 90%+ standard-history coverage, and 85%+ core-date retention, with
+  the symbol and reason visible in Risk and Rebalance.
 
 - 2026-07-13: Reviewed the Joint WROS guide, validation bundle, shared discussion,
   Fidelity data routes, and OpenAI harness-engineering article.

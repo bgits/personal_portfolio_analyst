@@ -915,8 +915,9 @@ def methodology() -> dict[str, object]:
     return {
         "risk_model": "historical_shrinkage_v1 with proxy_covariance_v1 fallback",
         "risk_detail": (
-            "Up to five calendar years of Tiingo adjusted closes, exact shared-date simple "
-            "daily returns, Ledoit-Wolf covariance, and 252-period annualization."
+            "Up to five calendar years of Tiingo adjusted closes, a 757-price exact-shared "
+            "core, disclosed 10%-weight/90%-history/85%-date-retention material exceptions, "
+            "simple daily returns, Ledoit-Wolf covariance, and 252-period annualization."
         ),
         "risk_matrix": (
             "The exact historical or proxy correlation and annual decimal-return covariance "
@@ -928,8 +929,10 @@ def methodology() -> dict[str, object]:
             "probabilities, or trade instructions."
         ),
         "efficient_frontier": (
-            "Longest exact common window from a three-year minimum and five-year adjusted-close "
-            "cache, with annualized arithmetic mean returns and Ledoit-Wolf covariance. The "
+            "Longest exact common window from a three-year core and five-year adjusted-close "
+            "cache, including only disclosed material near-history exceptions that pass the "
+            "10% weight, 90% observation, and 85% core-date-retention gates. The "
+            "model uses annualized arithmetic mean returns and Ledoit-Wolf covariance. The "
             "long-only capped map includes minimum-variance, ex-post maximum-Sharpe, "
             "equal-risk-contribution risk parity, 41 frontier targets, and 160 deterministic "
             "feasible mixes using a fixed 4.00% annual risk-free assumption. "

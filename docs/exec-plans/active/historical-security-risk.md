@@ -46,11 +46,12 @@ gate. If fewer than two assets pass the common-history contract, the complete ex
   ignores prices after that date, so an older snapshot never sees future observations.
 - Cash is excluded because an equity/fund EOD price series is not an appropriate cash-return
   contract. Unsupported and non-positive holdings remain outside the model as today.
-- An asset needs at least 757 valid adjusted closes and a latest close within seven calendar
-  days of the snapshot. Assets are considered in descending current value and retained only
-  when adding them leaves at least 757 exact shared price dates. This yields at least 756
-  common simple daily returns, about three trading years, without look-ahead or imputation;
-  when the cache supports it, the model retains the longest exact common span up to five years.
+- Two assets must establish the standard core with at least 757 valid adjusted closes, a latest
+  close within seven calendar days of the snapshot, and at least 757 exact shared price dates.
+  A shorter-history asset may join only after that core passes, when it is at least 10% of total
+  positive portfolio value, has at least 90% of the 757-price standard, and preserves at least
+  85% of the core's exact shared dates. Every exception is typed and visible; there is still no
+  look-ahead or imputation. The model retains the longest exact common span up to five years.
 - The return matrix is ordered observations by assets. `LedoitWolf` estimates daily
   covariance; annual covariance is `daily_covariance * 252`. Correlation, volatility, risk
   contribution, portfolio volatility, and optimizer inputs all derive from the same annual
@@ -103,8 +104,9 @@ evidence block dynamically:
   availability.
 - Dashboard GET requests perform no third-party calls and remain deterministic when Tiingo
   is down.
-- Historical eligibility uses adjusted closes ending at the snapshot, exact shared dates,
-  at least 757 shared prices/756 returns, and no price or return imputation.
+- Historical eligibility uses adjusted closes ending at the snapshot, exact shared dates, a
+  757-price/756-return standard core, the governed material near-history exception when all
+  three gates pass, and no price or return imputation.
 - The emitted historical covariance matrix is finite, symmetric, positive semidefinite,
   annualized by 252, and identical to the matrix used for portfolio volatility, risk
   contribution, GMV, ERC, and HRP.

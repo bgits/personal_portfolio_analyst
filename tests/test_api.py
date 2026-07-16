@@ -158,6 +158,7 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert frontier["points"] == []
     assert frontier["portfolios"] == []
     assert len(evidence["exclusions"]) == 9
+    assert evidence["history_exceptions"] == []
     assert any(
         item["symbol"] == "SPAXX" and "Cash" in item["reason"] for item in evidence["exclusions"]
     )

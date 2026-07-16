@@ -103,9 +103,11 @@ efficient boundary, evidence interpretation, linked allocation changes, and the 
 boundary. Any cloud or frontier point is selectable and drives the same metrics, guide, copy,
 and allocation drill-down. That ledger leads with the 10 largest absolute changes, states the
 modeled and excluded counts, and offers one restrained disclosure into a focusable scroll region
-containing every modeled position. Green carries the frontier policy; near-black marks current;
-shape, outline, and labels distinguish named points without relying on color. Proxy-only state
-keeps the older risk paths and explains why no return axis exists.
+containing every modeled position. The evidence column and ledger summary separately name
+material near-history exceptions so a shortened series is never visually equivalent to the
+standard three-year core. Green carries the frontier policy; near-black marks current; shape,
+outline, and labels distinguish named points without relying on color. Proxy-only state keeps
+the older risk paths and explains why no return axis exists.
 
 Factor guardrails is a calm policy workspace rather than a control-card grid. Its reading order is
 scenario scope, fully covered factor selection, explicitly approved current or reviewed
