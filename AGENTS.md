@@ -17,6 +17,8 @@ the result without overstating the evidence.
 - Architecture and dependency rules: `ARCHITECTURE.md`
 - Visual and interaction direction: `docs/DESIGN.md`
 - Security and financial-data rules: `docs/SECURITY.md`
+- Pre-publication security cleanup plan:
+  `docs/exec-plans/active/pre-publication-security-cleanup.md`
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
 - Consumer-investor reskin plan: `docs/exec-plans/active/consumer-investor-reskin.md`
