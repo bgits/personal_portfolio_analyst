@@ -225,7 +225,28 @@
 - Sortino, Omega, rolling Sortino, time in market, Kelly, risk of ruin, and other Performance
   outputs dependent on target-return, exposure, or trade evidence remain unavailable until
   their typed contracts exist.
-- Maximum-Sharpe and expected-return optimization are outside V1.
+- The Rebalance efficient frontier is available only when `historical_shrinkage_v1` succeeds
+  with at least two assets and the exact aligned simple-return matrix remains finite. Proxy
+  covariance never receives invented expected returns or a maximum-Sharpe result.
+- The return input is the same-window annualized arithmetic mean of each security's adjusted-
+  close simple returns: `mean(daily returns) * 252`. It is labeled historical and ex-post, not
+  expected or forecast return. The curve and scenario points reuse the exact annualized Ledoit-
+  Wolf covariance matrix from Risk.
+- Frontier and target portfolios are fully invested, long-only, and use the existing governed
+  position cap: `min(100%, max(35%, 1 / asset_count + 5 percentage points))`. Current modeled-
+  universe weights remain an uncapped comparison point and may sit outside that feasible set.
+- The curve begins at constrained global minimum variance and requests 41 minimum-variance
+  solves across monotonically increasing target arithmetic returns through the capped maximum-
+  return portfolio. Failed, non-finite, underfilled, cap-breaking, or target-mismatched solves
+  are omitted; fewer than half the requested points makes the complete surface unavailable.
+- Maximum Sharpe maximizes `(annualized arithmetic return - 4.00%) / annualized modeled
+  volatility` under the same long-only cap and fixed risk-free assumption used elsewhere in the
+  product. It is a historical tangency fit, not a forward-looking recommendation. Insufficient
+  return dispersion or solver failure produces a typed unavailable gate.
+- Current, minimum-variance, and maximum-Sharpe projections include exact modeled volatility,
+  historical arithmetic return, Sharpe, full-target one-way turnover, and aligned current-to-
+  target weights and modeled-value changes. Taxes, tax lots, fees, spreads, liquidity, impact,
+  and execution are outside the contract.
 - `historical_factor_replica_v1` is a historical loading and holdout comparison, not a custom
   index, current-snapshot factor-score match, Barra output, factor-risk attribution, alpha,
   expected return, or product recommendation. CMA is labeled Investment and is never relabeled

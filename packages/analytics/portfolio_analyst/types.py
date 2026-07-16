@@ -290,6 +290,45 @@ class OptimizationResult(BaseModel):
     target_weights: list[WeightTarget]
 
 
+class EfficientFrontierPoint(BaseModel):
+    volatility: float
+    annual_return: float
+    sharpe_ratio: float | None
+
+
+class EfficientFrontierPortfolio(BaseModel):
+    method: Literal["current", "minimum_variance", "maximum_sharpe"]
+    label: str
+    modeled_volatility: float
+    annual_return: float
+    sharpe_ratio: float | None
+    turnover: float
+    solver_success: bool
+    solver_message: str
+    target_weights: list[WeightTarget]
+
+
+class EfficientFrontierAnalysis(BaseModel):
+    available: bool
+    gate: Literal[
+        "ready",
+        "missing_historical_returns",
+        "insufficient_return_dispersion",
+        "solver_failed",
+        "risk_unavailable",
+    ]
+    detail: str
+    return_methodology: str
+    risk_free_rate: float
+    weight_cap: float | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    observations: int = 0
+    model: str | None = None
+    points: list[EfficientFrontierPoint] = Field(default_factory=list)
+    portfolios: list[EfficientFrontierPortfolio] = Field(default_factory=list)
+
+
 class FactorExposureVector(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
 
@@ -1115,6 +1154,7 @@ class DashboardData(BaseModel):
     holdings: list[HoldingMetric]
     allocation: list[AllocationSlice]
     optimizations: list[OptimizationResult]
+    efficient_frontier: EfficientFrontierAnalysis
     factor_analysis: FactorAnalysis
     factor_compilation: FactorCompilation | None = None
     performance: PerformanceSummary

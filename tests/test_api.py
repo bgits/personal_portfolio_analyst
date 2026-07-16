@@ -152,6 +152,11 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert evidence["provider"] is None
     assert evidence["start_date"] is None
     assert evidence["shrinkage"] is None
+    frontier = payload["efficient_frontier"]
+    assert frontier["available"] is False
+    assert frontier["gate"] == "missing_historical_returns"
+    assert frontier["points"] == []
+    assert frontier["portfolios"] == []
     assert len(evidence["exclusions"]) == 9
     assert any(
         item["symbol"] == "SPAXX" and "Cash" in item["reason"] for item in evidence["exclusions"]
@@ -193,6 +198,8 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert methodology.status_code == 200
     assert "annual decimal-return covariance" in methodology.json()["risk_matrix"]
     assert "not forecasts" in methodology.json()["risk_stress_scenarios"]
+    assert "annualized arithmetic mean" in methodology.json()["efficient_frontier"]
+    assert "not expected-return forecasts" in methodology.json()["efficient_frontier"]
 
 
 def test_security_history_refresh_endpoint_returns_typed_provider_state(

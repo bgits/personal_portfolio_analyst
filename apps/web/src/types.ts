@@ -152,6 +152,44 @@ export interface OptimizationResult {
   target_weights: WeightTarget[];
 }
 
+export interface EfficientFrontierPoint {
+  volatility: number;
+  annual_return: number;
+  sharpe_ratio: number | null;
+}
+
+export interface EfficientFrontierPortfolio {
+  method: "current" | "minimum_variance" | "maximum_sharpe";
+  label: string;
+  modeled_volatility: number;
+  annual_return: number;
+  sharpe_ratio: number | null;
+  turnover: number;
+  solver_success: boolean;
+  solver_message: string;
+  target_weights: WeightTarget[];
+}
+
+export interface EfficientFrontierAnalysis {
+  available: boolean;
+  gate:
+    | "ready"
+    | "missing_historical_returns"
+    | "insufficient_return_dispersion"
+    | "solver_failed"
+    | "risk_unavailable";
+  detail: string;
+  return_methodology: string;
+  risk_free_rate: number;
+  weight_cap: number | null;
+  start_date: string | null;
+  end_date: string | null;
+  observations: number;
+  model: string | null;
+  points: EfficientFrontierPoint[];
+  portfolios: EfficientFrontierPortfolio[];
+}
+
 export type FactorKey =
   | "beta"
   | "size"
@@ -781,6 +819,7 @@ export interface DashboardData {
   holdings: HoldingMetric[];
   allocation: AllocationSlice[];
   optimizations: OptimizationResult[];
+  efficient_frontier: EfficientFrontierAnalysis;
   factor_analysis: FactorAnalysis;
   factor_compilation: FactorCompilation | null;
   passive_replica: PassiveReplicaAnalysis;

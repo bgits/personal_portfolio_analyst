@@ -28,7 +28,7 @@ an advanced reviewed-evidence path.
 - Public multi-user deployment
 - Trade execution
 - Exact TWR without sufficient evidence
-- Expected-return or maximum-Sharpe optimization
+- Forward-looking expected-return forecasts or unconstrained maximum-Sharpe recommendations
 - Licensed Barra claims or factor-risk attribution without covariance and specific-risk inputs
 
 ## Evidence and constraints
@@ -57,6 +57,9 @@ an advanced reviewed-evidence path.
 - [x] Upgrade eligible portfolios to the governed five-year Tiingo adjusted-return
   Ledoit-Wolf model defined in [`historical-security-risk.md`](historical-security-risk.md),
   retaining the explicit proxy fallback when common-history gates fail.
+- [x] Add the evidence-gated historical efficient frontier, current/minimum-variance/maximum-
+  Sharpe comparisons, and responsive linked allocation drill-down defined in
+  [`efficient-frontier-rebalance.md`](efficient-frontier-rebalance.md).
 - [x] Implement upload-first API and capability projection.
 - [x] Implement responsive summary-to-detail dashboard and print mode.
 - [x] Add plain-language, pointer- and keyboard-accessible definitions to the Risk summary
@@ -204,6 +207,10 @@ an advanced reviewed-evidence path.
   20 largest modeled positions, and disclose the modeled-value share shown without changing
   any risk or optimizer calculation. Expose the complete ordered matrix on demand through a
   searchable virtualized inspector rather than expanding the primary page.
+- 2026-07-15: Reuse the historical model's exact aligned return matrix for a constrained
+  efficient frontier and ex-post maximum-Sharpe fit. Use annualized arithmetic mean security
+  returns, the fixed 4.00% annual risk-free assumption, the existing long-only position cap,
+  and full targets; proxy covariance receives no return-axis fallback.
 - 2026-07-14: Add a separate `style_factor_proxy_v1` evidence contract for weighted
   security characteristics. Require complete positive-value coverage and evidence within 31
   calendar days, and block negative-value positions under the V1 long-only scope; do not infer
@@ -225,6 +232,17 @@ an advanced reviewed-evidence path.
   production release gates.
 
 ## Progress log
+
+- 2026-07-15: Added the typed historical efficient-frontier projection with 41 constrained
+  minimum-variance points, current/minimum-variance/maximum-Sharpe scenarios, exact turnover and
+  weight changes, solver and evidence gates, and proxy-only unavailable state. Rebalance now
+  renders the responsive risk-return map, scenario rail, keyboard/touch curve inspector, linked
+  allocation shifts, evidence context, reduced-motion behavior, and risk-only fallback.
+- 2026-07-15: The integrated frontier release passed `make check` with 181 Python and 86
+  frontend tests. Synthetic browser validation produced 319 aligned returns and 40 stable curve
+  points, exercised linked scenario selection and Arrow-key inspection, found no console
+  warnings or errors, and confirmed responsive behavior without document overflow at 390,
+  1280, and 1440 px.
 
 - 2026-07-13: Reviewed the Joint WROS guide, validation bundle, shared discussion,
   Fidelity data routes, and OpenAI harness-engineering article.

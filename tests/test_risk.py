@@ -158,6 +158,8 @@ def test_historical_risk_uses_exact_shared_adjusted_returns_and_shrinkage() -> N
     )
 
     assert result.model is not None
+    assert result.return_observations is not None
+    assert result.return_observations.shape == (269, 2)
     assert result.observations == 269
     assert result.start_date == dates[1]
     assert result.end_date == dates[-1]
@@ -198,6 +200,7 @@ def test_historical_risk_falls_back_when_two_assets_lack_common_history() -> Non
     )
 
     assert result.model is None
+    assert result.return_observations is None
     assert result.failure_reason is not None
     assert any(
         item.symbol == "BBB" and "shared price dates" in item.reason for item in result.exclusions

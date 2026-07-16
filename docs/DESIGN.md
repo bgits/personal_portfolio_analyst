@@ -95,8 +95,16 @@ score`, not `Resolved holdings`. Compact summary metrics use restrained help ico
 tooltips that open on hover, keyboard focus, or touch and dismiss on blur or Escape. Risk
 remains the separate `proxy_covariance_v1` surface and does not inherit factor-risk claims.
 
-Rebalance Lab keeps risk targets and Factor guardrails as two explicit modes. Factor
-guardrails is a calm policy workspace rather than a control-card grid. Its reading order is
+Rebalance Lab keeps risk targets and Factor guardrails as two explicit modes. When historical
+security-return gates pass, Risk targets opens with one dominant risk-return map rather than a
+metric-card grid. Its reading order is current/minimum-variance/maximum-Sharpe scenarios, four
+exact selected-point metrics, the responsive efficient frontier with current and target marks,
+evidence interpretation, linked allocation changes, and the analytical boundary. Green carries
+the selected frontier policy; near-black marks current; outlined green and a star distinguish
+minimum variance and maximum Sharpe without relying on color. Proxy-only state keeps the older
+risk paths and explains why no return axis exists.
+
+Factor guardrails is a calm policy workspace rather than a control-card grid. Its reading order is
 scenario scope, fully covered factor selection, explicitly approved current or reviewed
 destinations, optional classification constraints, limits, and factor bands. Included versus
 omitted evidence is more prominent than numeric solver controls. Placeholder classifications
@@ -116,6 +124,11 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   performance charts synchronize date hover where the charting surface supports it.
 - Dashboard's benchmark-capable decision summary uses a two-column first-screen grid. It
   collapses into one deliberate reading order on tablet and mobile.
+- Rebalance frontier scenario changes animate the selected underline, exact metrics, guide, and
+  allocation rails together. A range control provides one keyboard- and touch-operable path
+  through every sampled frontier portfolio, with an exact risk/return/Sharpe readout. On narrow
+  screens, scenario choices become an internally scrolling snap rail, the chart and evidence
+  stack, and allocation rows retain their paired values without document overflow.
 - Strategy Tear Sheet pairs its chart stack with the complete comparison catalog on wide
   screens. Narrow layouts preserve chart-first reading order, and wide tables scroll inside
   their own boundary rather than overflowing the document.
@@ -247,6 +260,9 @@ Motion is removed when the user requests reduced motion.
 - Factor scenario presets are labeled as illustrative starting points, not recommendations,
   and no result is styled as an order ticket or execution preview.
 - Tables remain the drill-down layer beneath chart-led summaries.
+- Efficient-frontier return labels always say historical arithmetic return or ex-post fit.
+  Maximum Sharpe is never styled as a recommendation, and proxy covariance never receives a
+  decorative return curve.
 - The complete Strategy Tear Sheet comparison catalog remains visible beside the charts on
   wide screens, preserves unavailable rows, and is not duplicated in Methodology. At narrow
   and print widths it follows cumulative performance in the actual DOM and visual order before

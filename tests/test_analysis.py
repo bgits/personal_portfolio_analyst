@@ -73,6 +73,10 @@ def test_dashboard_without_history_exposes_snapshot_but_not_performance() -> Non
     )
     assert all(result.turnover <= 0.270001 for result in dashboard.optimizations)
     assert all(result.solver_success for result in dashboard.optimizations)
+    assert dashboard.efficient_frontier.available is False
+    assert dashboard.efficient_frontier.gate == "missing_historical_returns"
+    assert dashboard.efficient_frontier.points == []
+    assert dashboard.efficient_frontier.portfolios == []
 
 
 def test_dashboard_uses_historical_covariance_for_risk_and_optimizers() -> None:
@@ -118,6 +122,32 @@ def test_dashboard_uses_historical_covariance_for_risk_and_optimizers() -> None:
     assert dashboard.risk.matrix is not None
     assert dashboard.risk.matrix.symbols == ["ONE", "TWO"]
     assert all(len(result.target_weights) == 2 for result in dashboard.optimizations)
+    frontier = dashboard.efficient_frontier
+    assert frontier.available is True
+    assert frontier.gate == "ready"
+    assert frontier.model == "historical_shrinkage_v1"
+    assert frontier.observations == 269
+    assert frontier.risk_free_rate == pytest.approx(0.04)
+    assert frontier.weight_cap == pytest.approx(0.55)
+    assert len(frontier.points) == 41
+    assert [portfolio.method for portfolio in frontier.portfolios] == [
+        "current",
+        "minimum_variance",
+        "maximum_sharpe",
+    ]
+    assert all(portfolio.solver_success for portfolio in frontier.portfolios)
+    current, minimum, maximum_sharpe = frontier.portfolios
+    assert current.turnover == 0
+    assert minimum.modeled_volatility == pytest.approx(frontier.points[0].volatility)
+    assert maximum_sharpe.sharpe_ratio is not None
+    assert maximum_sharpe.sharpe_ratio + 1e-7 >= max(
+        point.sharpe_ratio for point in frontier.points if point.sharpe_ratio is not None
+    )
+    assert all(
+        target.target_weight <= (frontier.weight_cap or 0) + 1e-7
+        for portfolio in frontier.portfolios[1:]
+        for target in portfolio.target_weights
+    )
     cash = next(item for item in dashboard.holdings if item.symbol == "CASH")
     assert cash.risk_contribution is None
     assert any(item.symbol == "CASH" for item in dashboard.risk.evidence.exclusions)

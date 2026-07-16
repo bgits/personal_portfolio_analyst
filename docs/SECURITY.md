@@ -56,6 +56,12 @@ V1 is local-first and intended for private beta use.
   numeric matrix values; it adds no provider call, raw response, credential, or persistence.
   Per-security Tiingo requests remain backend-only, sequential, quota-bounded, and
   cache-backed; responses and secrets never enter the API projection or logs.
+- The Rebalance efficient frontier is calculated in process from normalized cached adjusted
+  closes and the normalized current holdings projection. It adds no provider request, secret,
+  raw-response storage, scenario persistence, or browser-side financial calculation. The local
+  dashboard response may contain normalized symbols, scenario weights, modeled dollar changes,
+  sampled risk/return/Sharpe values, and sanitized evidence metadata; none of those values are
+  logged.
 - Passive-replica acquisition sends Tiingo only one governed catalog symbol and requested date
   interval at a time. The French source receives no portfolio input. Portfolio values, daily
   returns, holdings, quantities, weights, cost basis, identity, filenames, and paths remain
@@ -100,3 +106,5 @@ illustrative scenario inputs, not product recommendations or executable orders.
 The passive-replica catalog and fitted weights are research comparisons, not suitability
 determinations, recommendations, custom-index publication, or executable orders. Hosted or
 redistributed use requires separate provider, fund-name, index-name, and derived-data review.
+Historical frontier and maximum-Sharpe outputs are ex-post constrained scenarios, not expected-
+return forecasts, suitability determinations, personalized recommendations, or executable orders.
