@@ -13,8 +13,9 @@ from portfolio_analyst.types import (
 )
 
 RISK_MATRIX_DEFAULT_DISPLAY_LIMIT = 20
-HISTORICAL_MIN_PRICE_OBSERVATIONS = 253
 HISTORICAL_ANNUALIZATION_PERIODS = 252
+HISTORICAL_MIN_YEARS = 3
+HISTORICAL_MIN_PRICE_OBSERVATIONS = HISTORICAL_ANNUALIZATION_PERIODS * HISTORICAL_MIN_YEARS + 1
 HISTORICAL_MAX_ASOF_GAP_DAYS = 7
 
 
@@ -218,8 +219,9 @@ def build_historical_risk_model(
             shrinkage=None,
             exclusions=exclusions,
             failure_reason=(
-                "At least two non-cash assets with 253 exact shared adjusted-close dates "
-                "are required for historical covariance."
+                "At least two non-cash assets with "
+                f"{min_price_observations} exact shared adjusted-close dates are required "
+                f"for the {HISTORICAL_MIN_YEARS}-year historical covariance core."
             ),
         )
 

@@ -18,10 +18,10 @@ function frontierFixture() {
       ...data.risk.evidence,
       status: "historical_adjusted_returns",
       confidence: "medium",
-      security_return_observations: 504,
+      security_return_observations: 756,
       provider: "tiingo",
       estimator: "Ledoit-Wolf shrinkage",
-      start_date: "2024-07-01",
+      start_date: "2023-07-01",
       end_date: "2026-06-30",
       annualization_periods: 252,
       shrinkage: 0.12,
@@ -35,17 +35,29 @@ function frontierFixture() {
     return_methodology: "Same-window annualized arithmetic mean of Tiingo adjusted-close simple returns",
     risk_free_rate: 0.04,
     weight_cap: 0.55,
-    start_date: "2024-07-01",
+    start_date: "2023-07-01",
     end_date: "2026-06-30",
-    observations: 504,
+    observations: 756,
     model: "historical_shrinkage_v1",
+    symbols: ["AAA", "BBB"],
+    current_weights: [2 / 3, 1 / 3],
+    modeled_value: 90_000,
     points: [
-      { volatility: 0.12, annual_return: 0.09, sharpe_ratio: 0.42 },
-      { volatility: 0.13, annual_return: 0.105, sharpe_ratio: 0.50 },
-      { volatility: 0.15, annual_return: 0.13, sharpe_ratio: 0.60 },
-      { volatility: 0.18, annual_return: 0.16, sharpe_ratio: 0.67 },
-      { volatility: 0.22, annual_return: 0.19, sharpe_ratio: 0.68 },
+      { id: "frontier-1", kind: "frontier", volatility: 0.12, annual_return: 0.09, sharpe_ratio: 0.42, turnover: 0.2167, weights: [0.45, 0.55] },
+      { id: "frontier-2", kind: "frontier", volatility: 0.13, annual_return: 0.105, sharpe_ratio: 0.50, turnover: 0.1967, weights: [0.47, 0.53] },
+      { id: "frontier-3", kind: "frontier", volatility: 0.15, annual_return: 0.13, sharpe_ratio: 0.60, turnover: 0.1767, weights: [0.49, 0.51] },
+      { id: "frontier-4", kind: "frontier", volatility: 0.18, annual_return: 0.16, sharpe_ratio: 0.67, turnover: 0.1467, weights: [0.52, 0.48] },
+      { id: "frontier-5", kind: "frontier", volatility: 0.22, annual_return: 0.19, sharpe_ratio: 0.68, turnover: 0.1167, weights: [0.55, 0.45] },
     ],
+    feasible_portfolios: [{
+      id: "feasible-1",
+      kind: "feasible",
+      volatility: 0.17,
+      annual_return: 0.12,
+      sharpe_ratio: 0.47,
+      turnover: 0.0667,
+      weights: [0.6, 0.4],
+    }],
     portfolios: [
       {
         method: "current",
@@ -89,43 +101,63 @@ function frontierFixture() {
           { symbol: "BBB", current_weight: 1 / 3, target_weight: 0.45, change_weight: 0.1167, change_value: 10_500 },
         ],
       },
+      {
+        method: "risk_parity",
+        label: "Risk parity",
+        modeled_volatility: 0.145,
+        annual_return: 0.125,
+        sharpe_ratio: 0.59,
+        turnover: 0.1667,
+        solver_success: true,
+        solver_message: "Optimal",
+        target_weights: [
+          { symbol: "AAA", current_weight: 2 / 3, target_weight: 0.5, change_weight: -0.1667, change_value: -15_000 },
+          { symbol: "BBB", current_weight: 1 / 3, target_weight: 0.5, change_weight: 0.1667, change_value: 15_000 },
+        ],
+      },
     ],
   };
   return data;
 }
 
 describe("RebalancePage efficient frontier", () => {
-  it("compares current, minimum variance, and maximum Sharpe with linked allocation changes", () => {
+  it("compares current, minimum variance, maximum Sharpe, and risk parity with linked allocation changes", () => {
     render(<RebalancePage data={frontierFixture()} />);
 
     expect(screen.getByRole("heading", { name: "Where your portfolio sits" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /historical efficient frontier/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Current modeled portfolio/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("504 shared returns")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Current modeled portfolio/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("756 shared returns")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Current modeled weights" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: /Maximum Sharpe/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Maximum Sharpe/ }));
 
-    expect(screen.getByRole("tab", { name: /Maximum Sharpe/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("heading", { name: "What the full target changes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Maximum Sharpe/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: "How Maximum Sharpe changes the mix" })).toBeInTheDocument();
     expect(screen.getAllByText(/10,500/)).toHaveLength(2);
     expect(screen.getByText("Full target, before costs")).toBeInTheDocument();
     expect(screen.getByText(/Historical security returns are not broker-verified account returns/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Risk parity/ }));
+    expect(screen.getByRole("button", { name: /Risk parity/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: "How Risk parity changes the mix" })).toBeInTheDocument();
+    expect(screen.getAllByText(/15,000/)).toHaveLength(2);
   });
 
-  it("lets a keyboard-equivalent range control inspect every sampled frontier point", () => {
+  it("lets the range control select any frontier target and update allocation changes", () => {
     render(<RebalancePage data={frontierFixture()} />);
-    const scrubber = screen.getByRole("slider", { name: "Explore the efficient frontier" });
+    const scrubber = screen.getByRole("slider", { name: "Select a portfolio along the efficient frontier" });
 
     expect(scrubber).toHaveAttribute("max", "4");
-    fireEvent.change(scrubber, { target: { value: "3" } });
+    fireEvent.change(scrubber, { target: { value: "1" } });
 
-    expect(scrubber).toHaveAttribute("aria-valuetext", expect.stringContaining("Frontier portfolio 4 of 5"));
-    expect(screen.getByText("16%")).toBeInTheDocument();
+    expect(scrubber).toHaveAttribute("aria-valuetext", expect.stringContaining("Efficient portfolio 2 of 5"));
+    expect(screen.getByRole("heading", { name: "How Efficient portfolio 2 changes the mix" })).toBeInTheDocument();
+    expect(screen.getAllByText(/17,700/)).toHaveLength(2);
     fireEvent.keyDown(scrubber, { key: "Home" });
-    expect(scrubber).toHaveAttribute("aria-valuetext", expect.stringContaining("Frontier portfolio 1 of 5"));
+    expect(scrubber).toHaveAttribute("aria-valuetext", expect.stringContaining("Efficient portfolio 1 of 5"));
     fireEvent.keyDown(scrubber, { key: "ArrowRight" });
-    expect(scrubber).toHaveAttribute("aria-valuetext", expect.stringContaining("Frontier portfolio 2 of 5"));
+    expect(scrubber).toHaveAttribute("aria-valuetext", expect.stringContaining("Efficient portfolio 2 of 5"));
   });
 
   it("keeps explicit risk-only paths when historical return evidence is unavailable", () => {

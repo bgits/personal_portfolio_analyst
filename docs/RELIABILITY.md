@@ -31,9 +31,11 @@
   charts all use the validated aligned return pair and shared report interval; provider-cache
   availability alone cannot enable any comparison surface.
 - Historical security risk requests at most five calendar years ending at the snapshot and
-  never consumes a later cached price. A security needs 253 positive unique adjusted closes,
-  a latest close within seven calendar days, and exact shared dates with the selected
-  capital-prioritized universe. Prices and returns are never forward-filled or zero-filled.
+  never consumes a later cached price. A security needs 757 positive unique adjusted closes
+  (about three trading years), a latest close within seven calendar days, and exact shared
+  dates with the selected capital-prioritized universe. The model uses the longest common span
+  available within the five-year cache. Prices and returns are never forward-filled or
+  zero-filled.
 - Per-security Tiingo synchronization is sequential, cache-first, and request-budgeted.
   Provider, credential, symbol, quota, payload, and partial-refresh failures do not block the
   dashboard; they remain visible through proxy fallback evidence and asset exclusions.
@@ -45,7 +47,7 @@
 ## Historical risk model labels
 
 - The preferred covariance model is `historical_shrinkage_v1`; `proxy_covariance_v1` is the
-  atomic fallback when fewer than two non-cash assets have 253 exact shared price dates.
+  atomic fallback when fewer than two non-cash assets have 757 exact shared price dates.
 - Historical security returns are simple returns from Tiingo split- and dividend-adjusted
   closes. They are market-price returns, not broker-verified account returns.
 - Ledoit-Wolf estimates daily covariance over one observations-by-assets matrix. Covariance
@@ -232,7 +234,7 @@
   close simple returns: `mean(daily returns) * 252`. It is labeled historical and ex-post, not
   expected or forecast return. The curve and scenario points reuse the exact annualized Ledoit-
   Wolf covariance matrix from Risk.
-- Frontier and target portfolios are fully invested, long-only, and use the existing governed
+- Frontier, feasible-cloud, and target portfolios are fully invested, long-only, and use the existing governed
   position cap: `min(100%, max(35%, 1 / asset_count + 5 percentage points))`. Current modeled-
   universe weights remain an uncapped comparison point and may sit outside that feasible set.
 - The curve begins at constrained global minimum variance and requests 41 minimum-variance
@@ -243,7 +245,15 @@
   volatility` under the same long-only cap and fixed risk-free assumption used elsewhere in the
   product. It is a historical tangency fit, not a forward-looking recommendation. Insufficient
   return dispersion or solver failure produces a typed unavailable gate.
-- Current, minimum-variance, and maximum-Sharpe projections include exact modeled volatility,
+- Equal-risk-contribution risk parity minimizes dispersion in each asset's normalized variance
+  contribution under the same fully invested, long-only model. It is a covariance allocation,
+  not an expected-return forecast, and remains distinct from the hierarchical-risk-parity
+  fallback path.
+- Analytics deterministically samples 160 feasible portfolios across sparse and diversified
+  subsets of the capped simplex. Every point carries backend-computed risk, historical return,
+  Sharpe, turnover, and a compact weight vector aligned to the shared symbol axis; React only
+  selects and presents those values.
+- Current, minimum-variance, maximum-Sharpe, and risk-parity projections include exact modeled volatility,
   historical arithmetic return, Sharpe, full-target one-way turnover, and aligned current-to-
   target weights and modeled-value changes. Taxes, tax lots, fees, spreads, liquidity, impact,
   and execution are outside the contract.

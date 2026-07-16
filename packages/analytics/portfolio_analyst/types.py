@@ -291,13 +291,17 @@ class OptimizationResult(BaseModel):
 
 
 class EfficientFrontierPoint(BaseModel):
+    id: str
+    kind: Literal["frontier", "feasible"]
     volatility: float
     annual_return: float
     sharpe_ratio: float | None
+    turnover: float
+    weights: list[float]
 
 
 class EfficientFrontierPortfolio(BaseModel):
-    method: Literal["current", "minimum_variance", "maximum_sharpe"]
+    method: Literal["current", "minimum_variance", "maximum_sharpe", "risk_parity"]
     label: str
     modeled_volatility: float
     annual_return: float
@@ -325,8 +329,25 @@ class EfficientFrontierAnalysis(BaseModel):
     end_date: date | None = None
     observations: int = 0
     model: str | None = None
+    symbols: list[str] = Field(default_factory=list)
+    current_weights: list[float] = Field(default_factory=list)
+    modeled_value: float = 0
     points: list[EfficientFrontierPoint] = Field(default_factory=list)
+    feasible_portfolios: list[EfficientFrontierPoint] = Field(default_factory=list)
     portfolios: list[EfficientFrontierPortfolio] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_selectable_weights(self) -> "EfficientFrontierAnalysis":
+        if not self.available:
+            return self
+        if len(self.symbols) < 2 or len(self.current_weights) != len(self.symbols):
+            raise ValueError("Available frontier analysis requires an aligned symbol axis")
+        if self.modeled_value <= 0:
+            raise ValueError("Available frontier analysis requires positive modeled value")
+        for point in [*self.points, *self.feasible_portfolios]:
+            if len(point.weights) != len(self.symbols):
+                raise ValueError("Selectable frontier weights must align with the symbol axis")
+        return self
 
 
 class FactorExposureVector(BaseModel):

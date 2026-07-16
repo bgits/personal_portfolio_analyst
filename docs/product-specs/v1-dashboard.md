@@ -369,7 +369,7 @@ unscaled reference paths in either mode.
 | Capability | Required evidence |
 |---|---|
 | Allocation and concentration | Valid positions and positive total value |
-| Historical risk and transitions | At least two non-cash holdings with 253 exact shared adjusted-close dates; otherwise proxy fallback |
+| Historical risk and transitions | At least two non-cash holdings with 757 exact shared adjusted-close dates (about three trading years); otherwise proxy fallback |
 | Historical efficient frontier | Successful historical risk gate, finite same-window annualized arithmetic mean returns, sufficient return dispersion, and complete constrained solves |
 | Deterministic current-snapshot shocks | Available proxy risk and at least one modeled non-cash holding |
 | Automated factor compilation | Explicit user mutation, exact holdings fingerprint, backend Tiingo or configured normalized provider, typed source evidence, and atomic validation |
@@ -428,18 +428,21 @@ forecasts, probabilities, VaR, worst-case bounds, advice, or trade instructions.
 ### Historical efficient frontier
 
 Rebalance Lab uses the same exact shared adjusted-close return matrix as
-`historical_shrinkage_v1` to compare the current modeled portfolio with a fully invested,
-long-only minimum-variance target, a maximum-Sharpe target, and sampled minimum-variance
-portfolios across increasing historical arithmetic returns. Security mean simple returns are
-annualized by 252 and remain linear in portfolio weights. Sharpe uses the disclosed fixed 4.00%
-annual risk-free assumption. Every scenario target respects the existing diversified position
-cap; the current portfolio remains visible even when one of its weights exceeds that policy.
+`historical_shrinkage_v1` to compare the current modeled portfolio with fully invested,
+long-only minimum-variance, maximum-Sharpe, and equal-risk-contribution risk-parity targets,
+41 sampled minimum-variance portfolios across increasing historical arithmetic returns, and
+160 deterministic feasible portfolios below the efficient boundary. Security mean simple
+returns are annualized by 252 and remain linear in portfolio weights. Sharpe uses the disclosed
+fixed 4.00% annual risk-free assumption. Every generated target respects the existing
+diversified position cap; the current portfolio remains visible even when one of its weights
+exceeds that policy or it falls below the boundary.
 
-The interface labels the vertical axis `historical arithmetic return`, never expected return or
-forecast return. It exposes exact risk, return, Sharpe, one-way turnover, full current-to-target
-weight and modeled-value changes, return and covariance methodology, window dates, shared
-observations, coverage, and exclusions. The targets are ex-post analytical scenarios and omit
-taxes, tax lots, fees, spreads, liquidity, market impact, and execution.
+The interface labels the vertical axis `historical return`, never expected return or forecast
+return. Clicking any feasible or frontier point updates exact risk, return, Sharpe, one-way
+turnover, explanation, and full current-to-target weight and modeled-value changes. It also
+exposes return and covariance methodology, window dates, shared observations, coverage, and
+exclusions. The targets are ex-post analytical scenarios and omit taxes, tax lots, fees,
+spreads, liquidity, market impact, and execution.
 
 When only `proxy_covariance_v1` is available, the application does not invent a return axis or
 maximum-Sharpe portfolio. It keeps the existing covariance-only minimum-variance, equal-risk-
@@ -478,9 +481,10 @@ gate.
   represented capital share, window, estimator, observation count, and exclusions, exposes
   a searchable full-universe inspector, and never labels type-level fallback assumptions as
   historical asset co-movement.
-- Rebalance Lab exposes a same-window historical efficient frontier only when historical
-  security-return gates pass; current, minimum-variance, and maximum-Sharpe points reconcile to
-  the typed backend inputs, while proxy fallback never emits a plausible-looking return curve.
+- Rebalance Lab exposes a same-window historical portfolio map only when the three-year
+  security-return gate passes; current, minimum-variance, maximum-Sharpe, risk-parity, frontier,
+  and feasible points reconcile to typed backend weights, while proxy fallback never emits a
+  plausible-looking return curve.
 - Deterministic shocks reconcile to current normalized market values, keep unsupported
   positive-value holdings unshocked but in the denominator, and never use forecast,
   probability, VaR, or trade-instruction labels.

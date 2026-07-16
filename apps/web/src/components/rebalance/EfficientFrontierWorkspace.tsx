@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } 
 import { ArrowRight, CircleAlert } from "lucide-react";
 import {
   CartesianGrid,
+  Cell,
   ComposedChart,
+  LabelList,
   Line,
   ReferenceLine,
   ResponsiveContainer,
@@ -18,9 +20,28 @@ import type {
   EfficientFrontierPoint,
   EfficientFrontierPortfolio,
   RiskSummary,
+  WeightTarget,
 } from "../../types";
 
 type FrontierMethod = EfficientFrontierPortfolio["method"];
+type FrontierSelection =
+  | { kind: "preset"; method: FrontierMethod }
+  | { kind: "frontier"; index: number }
+  | { kind: "feasible"; index: number };
+
+interface SelectedTarget {
+  id: string;
+  kind: "preset" | "frontier" | "feasible";
+  method: FrontierMethod | null;
+  label: string;
+  eyebrow: string;
+  detail: string;
+  modeled_volatility: number;
+  annual_return: number;
+  sharpe_ratio: number | null;
+  turnover: number;
+  target_weights: WeightTarget[];
+}
 
 const scenarioCopy: Record<FrontierMethod, { eyebrow: string; detail: string }> = {
   current: {
@@ -34,6 +55,10 @@ const scenarioCopy: Record<FrontierMethod, { eyebrow: string; detail: string }> 
   maximum_sharpe: {
     eyebrow: "Best fitted tradeoff",
     detail: "The highest ex-post Sharpe fit under the same long-only position cap.",
+  },
+  risk_parity: {
+    eyebrow: "Balance risk",
+    detail: "An equal-risk-contribution mix under the same long-only position cap.",
   },
 };
 
@@ -70,7 +95,7 @@ function signedPercent(value: number) {
 
 function nearestPointIndex(
   points: EfficientFrontierPoint[],
-  portfolio: EfficientFrontierPortfolio,
+  portfolio: { modeled_volatility: number; annual_return: number },
 ) {
   const volatilitySpan = Math.max(
     Math.max(...points.map((point) => point.volatility))
@@ -97,6 +122,77 @@ function nearestPointIndex(
   return nearest;
 }
 
+function pointTarget(
+  frontier: EfficientFrontierAnalysis,
+  point: EfficientFrontierPoint,
+  index: number,
+): SelectedTarget {
+  const isFrontier = point.kind === "frontier";
+  const targetWeights = frontier.symbols.map((symbol, weightIndex) => {
+    const currentWeight = frontier.current_weights[weightIndex] ?? 0;
+    const targetWeight = point.weights[weightIndex] ?? 0;
+    const changeWeight = targetWeight - currentWeight;
+    return {
+      symbol,
+      current_weight: currentWeight,
+      target_weight: targetWeight,
+      change_weight: changeWeight,
+      change_value: changeWeight * frontier.modeled_value,
+    };
+  });
+  return {
+    id: point.id,
+    kind: point.kind,
+    method: null,
+    label: isFrontier ? `Efficient portfolio ${index + 1}` : `Feasible portfolio ${index + 1}`,
+    eyebrow: isFrontier ? "Selected on the frontier" : "Selected from the feasible set",
+    detail: isFrontier
+      ? "The minimum-volatility mix for this sampled historical return level."
+      : "A deterministic capped mix below the efficient boundary; compare its tradeoff with the frontier.",
+    modeled_volatility: point.volatility,
+    annual_return: point.annual_return,
+    sharpe_ratio: point.sharpe_ratio,
+    turnover: point.turnover,
+    target_weights: targetWeights,
+  };
+}
+
+function presetTarget(portfolio: EfficientFrontierPortfolio): SelectedTarget {
+  return {
+    id: `preset-${portfolio.method}`,
+    kind: "preset",
+    method: portfolio.method,
+    label: portfolio.label,
+    eyebrow: scenarioCopy[portfolio.method].eyebrow,
+    detail: scenarioCopy[portfolio.method].detail,
+    modeled_volatility: portfolio.modeled_volatility,
+    annual_return: portfolio.annual_return,
+    sharpe_ratio: portfolio.sharpe_ratio,
+    turnover: portfolio.turnover,
+    target_weights: portfolio.target_weights,
+  };
+}
+
+function resolveSelection(
+  frontier: EfficientFrontierAnalysis,
+  selection: FrontierSelection,
+): SelectedTarget {
+  if (selection.kind === "frontier") {
+    const index = Math.max(0, Math.min(frontier.points.length - 1, selection.index));
+    return pointTarget(frontier, frontier.points[index], index);
+  }
+  if (selection.kind === "feasible") {
+    const index = Math.max(
+      0,
+      Math.min(frontier.feasible_portfolios.length - 1, selection.index),
+    );
+    return pointTarget(frontier, frontier.feasible_portfolios[index], index);
+  }
+  const portfolio = frontier.portfolios.find((item) => item.method === selection.method)
+    ?? frontier.portfolios[0];
+  return presetTarget(portfolio);
+}
+
 interface TooltipPayload {
   payload?: EfficientFrontierPoint & { label?: string };
 }
@@ -106,24 +202,37 @@ function FrontierTooltip({ active, payload }: { active?: boolean; payload?: Tool
   if (!active || !point) return null;
   return (
     <div className="frontier-tooltip">
-      <strong>{point.label ?? "Efficient portfolio"}</strong>
+      <strong>{point.label ?? "Modeled portfolio"}</strong>
       <span>Historical return {percent.format(point.annual_return)}</span>
       <span>Modeled volatility {percent.format(point.volatility)}</span>
       <span>Sharpe {formatSharpe(point.sharpe_ratio)}</span>
+      {point.kind && <small>Click to compare its target weights</small>}
     </div>
   );
+}
+
+function cloudColor(value: number | null, minimum: number, maximum: number) {
+  if (value == null || maximum <= minimum) return "#aab8b1";
+  const ratio = Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
+  const start = [170, 184, 177];
+  const end = [43, 126, 91];
+  return `rgb(${start.map((channel, index) => Math.round(
+    channel + (end[index] - channel) * ratio,
+  )).join(", ")})`;
 }
 
 function EfficientFrontierChart({
   frontier,
   selected,
-  inspectedIndex,
-  onInspect,
+  curveIndex,
+  onSelectFrontier,
+  onSelectFeasible,
 }: {
   frontier: EfficientFrontierAnalysis;
-  selected: EfficientFrontierPortfolio;
-  inspectedIndex: number;
-  onInspect: (index: number) => void;
+  selected: SelectedTarget;
+  curveIndex: number;
+  onSelectFrontier: (index: number) => void;
+  onSelectFeasible: (index: number) => void;
 }) {
   const reducedMotion = useReducedMotion();
   const current = frontier.portfolios.find((portfolio) => portfolio.method === "current")!;
@@ -133,9 +242,28 @@ function EfficientFrontierChart({
   const maximumSharpe = frontier.portfolios.find(
     (portfolio) => portfolio.method === "maximum_sharpe",
   )!;
-  const inspected = frontier.points[inspectedIndex];
+  const riskParity = frontier.portfolios.find(
+    (portfolio) => portfolio.method === "risk_parity",
+  )!;
+  const curvePoint = frontier.points[curveIndex];
+  const cloudSharpes = frontier.feasible_portfolios
+    .map((point) => point.sharpe_ratio)
+    .filter((value): value is number => value != null);
+  const minimumCloudSharpe = Math.min(...cloudSharpes);
+  const maximumCloudSharpe = Math.max(...cloudSharpes);
+  const frontierData = frontier.points.map((point, pointIndex) => ({
+    ...point,
+    pointIndex,
+    label: `Efficient portfolio ${pointIndex + 1}`,
+  }));
+  const cloudData = frontier.feasible_portfolios.map((point, pointIndex) => ({
+    ...point,
+    pointIndex,
+    label: `Feasible portfolio ${pointIndex + 1}`,
+  }));
   const allPoints = [
     ...frontier.points,
+    ...frontier.feasible_portfolios,
     ...frontier.portfolios.map((portfolio) => ({
       volatility: portfolio.modeled_volatility,
       annual_return: portfolio.annual_return,
@@ -145,13 +273,19 @@ function EfficientFrontierChart({
   const maxVolatility = Math.max(...allPoints.map((point) => point.volatility));
   const minReturn = Math.min(...allPoints.map((point) => point.annual_return));
   const maxReturn = Math.max(...allPoints.map((point) => point.annual_return));
-  const volatilityPadding = Math.max((maxVolatility - minVolatility) * 0.14, 0.002);
-  const returnPadding = Math.max((maxReturn - minReturn) * 0.16, 0.01);
-  const scenarioPoints = (portfolio: EfficientFrontierPortfolio) => [{
+  const volatilityPadding = Math.max((maxVolatility - minVolatility) * 0.11, 0.002);
+  const returnPadding = Math.max((maxReturn - minReturn) * 0.13, 0.01);
+  const scenarioPoint = (portfolio: EfficientFrontierPortfolio, label = portfolio.label) => [{
     volatility: portfolio.modeled_volatility,
     annual_return: portfolio.annual_return,
     sharpe_ratio: portfolio.sharpe_ratio,
-    label: portfolio.label,
+    label,
+  }];
+  const selectedPoint = [{
+    volatility: selected.modeled_volatility,
+    annual_return: selected.annual_return,
+    sharpe_ratio: selected.sharpe_ratio,
+    label: "Selected target",
   }];
 
   function handleScrubberKey(event: KeyboardEvent<HTMLInputElement>) {
@@ -163,13 +297,13 @@ function EfficientFrontierChart({
     };
     if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
-      onInspect(event.key === "Home" ? 0 : frontier.points.length - 1);
+      onSelectFrontier(event.key === "Home" ? 0 : frontier.points.length - 1);
       return;
     }
     const movement = keyMovement[event.key];
     if (movement == null) return;
     event.preventDefault();
-    onInspect(Math.max(0, Math.min(frontier.points.length - 1, inspectedIndex + movement)));
+    onSelectFrontier(Math.max(0, Math.min(frontier.points.length - 1, curveIndex + movement)));
   }
 
   return (
@@ -177,12 +311,12 @@ function EfficientFrontierChart({
       <div
         className="frontier-chart__canvas"
         role="img"
-        aria-label="Historical efficient frontier comparing the current portfolio, minimum variance, and maximum Sharpe scenarios by annualized modeled volatility and historical arithmetic return"
+        aria-label="Historical efficient frontier with feasible portfolios, the current portfolio, minimum variance, maximum Sharpe, and risk parity targets by annualized modeled volatility and historical arithmetic return"
       >
-        <ResponsiveContainer width="100%" height={430}>
+        <ResponsiveContainer width="100%" height={470}>
           <ComposedChart
-            data={frontier.points}
-            margin={{ top: 24, right: 22, bottom: 20, left: 8 }}
+            data={frontierData}
+            margin={{ top: 36, right: 24, bottom: 22, left: 8 }}
           >
             <CartesianGrid stroke={chartTheme.grid} strokeDasharray="2 7" />
             <XAxis
@@ -192,7 +326,7 @@ function EfficientFrontierChart({
               tickFormatter={(value) => percent.format(Number(value))}
               tickLine={false}
               axisLine={false}
-              label={{ value: "Modeled annual volatility", position: "insideBottom", offset: -12 }}
+              label={{ value: "Modeled annual volatility", position: "insideBottom", offset: -14 }}
             />
             <YAxis
               type="number"
@@ -202,6 +336,7 @@ function EfficientFrontierChart({
               tickLine={false}
               axisLine={false}
               width={58}
+              label={{ value: "Historical return", angle: -90, position: "insideLeft" }}
             />
             {selected.method !== "current" && (
               <ReferenceLine
@@ -214,26 +349,58 @@ function EfficientFrontierChart({
                 strokeWidth={1.5}
               />
             )}
+            <Scatter
+              name="Feasible portfolios"
+              data={cloudData}
+              shape="circle"
+              isAnimationActive={!reducedMotion}
+              animationDuration={420}
+              onClick={(point) => onSelectFeasible(Number(point.payload.pointIndex))}
+              className="frontier-cloud"
+            >
+              {cloudData.map((point) => (
+                <Cell
+                  key={point.id}
+                  fill={cloudColor(point.sharpe_ratio, minimumCloudSharpe, maximumCloudSharpe)}
+                  fillOpacity={0.72}
+                  stroke="transparent"
+                />
+              ))}
+            </Scatter>
             <Line
               type="monotone"
               dataKey="annual_return"
               stroke={chartTheme.strategy}
               strokeWidth={4}
               dot={false}
-              activeDot={{ r: 6, fill: chartTheme.strategy, stroke: "#fff", strokeWidth: 2 }}
+              activeDot={false}
               isAnimationActive={!reducedMotion}
               animationDuration={520}
             />
             <Scatter
-              name="Current portfolio"
-              data={scenarioPoints(current)}
-              fill="#0b0f0c"
-              shape="diamond"
-              isAnimationActive={!reducedMotion}
+              name="Selectable frontier portfolios"
+              data={frontierData}
+              fill="transparent"
+              stroke="transparent"
+              shape="circle"
+              onClick={(point) => onSelectFrontier(Number(point.payload.pointIndex))}
+              className="frontier-curve-targets"
+              isAnimationActive={false}
             />
             <Scatter
+              name="Current portfolio"
+              data={scenarioPoint(current, "Your portfolio")}
+              fill="#0b0f0c"
+              stroke="#ffffff"
+              strokeWidth={2}
+              shape="diamond"
+              isAnimationActive={!reducedMotion}
+            >
+              <LabelList dataKey="label" position="top" className="frontier-current-label" />
+            </Scatter>
+            <Scatter
               name="Minimum variance"
-              data={scenarioPoints(minimum)}
+              data={scenarioPoint(minimum)}
               fill="#ffffff"
               stroke={chartTheme.strategy}
               strokeWidth={3}
@@ -242,7 +409,7 @@ function EfficientFrontierChart({
             />
             <Scatter
               name="Maximum Sharpe"
-              data={scenarioPoints(maximumSharpe)}
+              data={scenarioPoint(maximumSharpe)}
               fill={chartTheme.strategy}
               stroke="#ffffff"
               strokeWidth={1.5}
@@ -250,12 +417,26 @@ function EfficientFrontierChart({
               isAnimationActive={!reducedMotion}
             />
             <Scatter
-              name="Inspected frontier point"
-              data={[{ ...inspected, label: `Frontier portfolio ${inspectedIndex + 1}` }]}
-              fill={chartTheme.benchmark}
-              shape="cross"
-              isAnimationActive={false}
+              name="Risk parity"
+              data={scenarioPoint(riskParity)}
+              fill="#61736a"
+              stroke="#ffffff"
+              strokeWidth={1.5}
+              shape="triangle"
+              isAnimationActive={!reducedMotion}
             />
+            {selected.method !== "current" && (
+              <Scatter
+                name="Selected target"
+                data={selectedPoint}
+                fill="#ffffff"
+                fillOpacity={0.2}
+                stroke="#0b0f0c"
+                strokeWidth={2.5}
+                shape="circle"
+                isAnimationActive={!reducedMotion}
+              />
+            )}
             <Tooltip content={<FrontierTooltip />} cursor={{ stroke: chartTheme.grid }} />
           </ComposedChart>
         </ResponsiveContainer>
@@ -263,29 +444,32 @@ function EfficientFrontierChart({
       <figcaption>
         <div className="frontier-legend" aria-label="Chart key">
           <span><i className="frontier-key frontier-key--line" />Efficient frontier</span>
-          <span><i className="frontier-key frontier-key--current" />Current</span>
-          <span><i className="frontier-key frontier-key--minimum" />Minimum variance</span>
-          <span><i className="frontier-key frontier-key--sharpe" />Maximum Sharpe</span>
+          <span><i className="frontier-key frontier-key--cloud" />Feasible mixes · shade = Sharpe</span>
+          <span><i className="frontier-key frontier-key--current" />Your portfolio</span>
+          <span><i className="frontier-key frontier-key--target" />Selected target</span>
         </div>
+        <p className="frontier-chart-instruction">
+          Select any dot to apply its modeled weights below, or move along the efficient curve.
+        </p>
         <label className="frontier-scrubber" htmlFor="frontier-point-scrubber">
-          <span>Explore the curve</span>
+          <span>Select along the frontier</span>
           <input
             id="frontier-point-scrubber"
             type="range"
             min={0}
             max={frontier.points.length - 1}
-            value={inspectedIndex}
-            onChange={(event) => onInspect(Number(event.target.value))}
+            value={curveIndex}
+            onChange={(event) => onSelectFrontier(Number(event.target.value))}
             onKeyDown={handleScrubberKey}
-            aria-label="Explore the efficient frontier"
-            aria-valuetext={`Frontier portfolio ${inspectedIndex + 1} of ${frontier.points.length}: ${percent.format(inspected.annual_return)} historical return, ${percent.format(inspected.volatility)} modeled volatility, Sharpe ${formatSharpe(inspected.sharpe_ratio)}`}
+            aria-label="Select a portfolio along the efficient frontier"
+            aria-valuetext={`Efficient portfolio ${curveIndex + 1} of ${frontier.points.length}: ${percent.format(curvePoint.annual_return)} historical return, ${percent.format(curvePoint.volatility)} modeled volatility, Sharpe ${formatSharpe(curvePoint.sharpe_ratio)}`}
           />
           <output htmlFor="frontier-point-scrubber">
-            <b>{percent.format(inspected.annual_return)}</b> return
+            <b>{percent.format(curvePoint.annual_return)}</b> return
             <span>·</span>
-            <b>{percent.format(inspected.volatility)}</b> volatility
+            <b>{percent.format(curvePoint.volatility)}</b> volatility
             <span>·</span>
-            <b>{formatSharpe(inspected.sharpe_ratio)}</b> Sharpe
+            <b>{formatSharpe(curvePoint.sharpe_ratio)}</b> Sharpe
           </output>
         </label>
       </figcaption>
@@ -300,19 +484,23 @@ export function EfficientFrontierWorkspace({
   frontier: EfficientFrontierAnalysis;
   risk: RiskSummary;
 }) {
-  const [method, setMethod] = useState<FrontierMethod>("current");
-  const selected = frontier.portfolios.find((portfolio) => portfolio.method === method)
-    ?? frontier.portfolios[0];
   const current = frontier.portfolios.find((portfolio) => portfolio.method === "current")
     ?? frontier.portfolios[0];
-  const [inspectedIndex, setInspectedIndex] = useState(() =>
-    nearestPointIndex(frontier.points, selected),
+  const [selection, setSelection] = useState<FrontierSelection>({
+    kind: "preset",
+    method: "current",
+  });
+  const selected = useMemo(
+    () => resolveSelection(frontier, selection),
+    [frontier, selection],
   );
-
-  useEffect(() => {
-    setMethod("current");
-    setInspectedIndex(nearestPointIndex(frontier.points, current));
-  }, [current, frontier.points]);
+  const currentTarget = useMemo(() => presetTarget(current), [current]);
+  const curveIndex = useMemo(
+    () => selection.kind === "frontier"
+      ? Math.max(0, Math.min(frontier.points.length - 1, selection.index))
+      : nearestPointIndex(frontier.points, selected),
+    [frontier.points, selected, selection],
+  );
 
   const displayedTargets = useMemo(
     () => selected.target_weights
@@ -322,20 +510,32 @@ export function EfficientFrontierWorkspace({
     [selected],
   );
 
-  function selectScenario(nextMethod: FrontierMethod) {
-    const next = frontier.portfolios.find((portfolio) => portfolio.method === nextMethod);
-    if (!next) return;
-    setMethod(nextMethod);
-    setInspectedIndex(nearestPointIndex(frontier.points, next));
+  function selectScenario(method: FrontierMethod) {
+    const portfolio = frontier.portfolios.find((item) => item.method === method);
+    if (!portfolio) return;
+    setSelection({ kind: "preset", method });
   }
+
+  function selectFrontier(index: number) {
+    const bounded = Math.max(0, Math.min(frontier.points.length - 1, index));
+    setSelection({ kind: "frontier", index: bounded });
+  }
+
+  function selectFeasible(index: number) {
+    const bounded = Math.max(0, Math.min(frontier.feasible_portfolios.length - 1, index));
+    setSelection({ kind: "feasible", index: bounded });
+  }
+
+  const selectionIsCurrent = selected.method === "current";
+  const selectedScenarioMethod = selection.kind === "preset" ? selection.method : null;
 
   return (
     <section className="frontier-workspace" aria-labelledby="frontier-heading">
       <header className="frontier-header">
         <div>
-          <span>Historical risk-return map</span>
+          <span>Historical portfolio map</span>
           <h2 id="frontier-heading">Where your portfolio sits</h2>
-          <p>Compare the current modeled mix with full long-only targets. Return is a historical arithmetic fit—not a forecast.</p>
+          <p>Explore feasible mixes below the efficient boundary, then inspect the target weights for any selected point.</p>
         </div>
         <div className="frontier-model-status">
           <i aria-hidden="true" />
@@ -344,13 +544,12 @@ export function EfficientFrontierWorkspace({
         </div>
       </header>
 
-      <div className="frontier-scenarios" role="tablist" aria-label="Efficient frontier scenarios">
+      <div className="frontier-scenarios" role="group" aria-label="Portfolio scenario presets">
         {frontier.portfolios.map((portfolio) => (
           <button
             type="button"
-            role="tab"
-            aria-selected={portfolio.method === method}
-            className={portfolio.method === method ? "is-selected" : ""}
+            aria-pressed={portfolio.method === selectedScenarioMethod}
+            className={portfolio.method === selectedScenarioMethod ? "is-selected" : ""}
             key={portfolio.method}
             onClick={() => selectScenario(portfolio.method)}
           >
@@ -365,12 +564,12 @@ export function EfficientFrontierWorkspace({
         <div>
           <span>Historical return</span>
           <strong>{percent.format(selected.annual_return)}</strong>
-          <small>{signedPercent(selected.annual_return - current.annual_return)} vs current</small>
+          <small>{signedPercent(selected.annual_return - currentTarget.annual_return)} vs current</small>
         </div>
         <div>
           <span>Modeled volatility</span>
           <strong>{percent.format(selected.modeled_volatility)}</strong>
-          <small>{signedPercent(selected.modeled_volatility - current.modeled_volatility)} vs current</small>
+          <small>{signedPercent(selected.modeled_volatility - currentTarget.modeled_volatility)} vs current</small>
         </div>
         <div>
           <span>Ex-post Sharpe</span>
@@ -380,7 +579,7 @@ export function EfficientFrontierWorkspace({
         <div>
           <span>One-way turnover</span>
           <strong>{percent.format(selected.turnover)}</strong>
-          <small>{selected.method === "current" ? "No proposed change" : "Full target, before costs"}</small>
+          <small>{selectionIsCurrent ? "No proposed change" : "Full target, before costs"}</small>
         </div>
       </div>
 
@@ -388,13 +587,14 @@ export function EfficientFrontierWorkspace({
         <EfficientFrontierChart
           frontier={frontier}
           selected={selected}
-          inspectedIndex={inspectedIndex}
-          onInspect={setInspectedIndex}
+          curveIndex={curveIndex}
+          onSelectFrontier={selectFrontier}
+          onSelectFeasible={selectFeasible}
         />
         <aside className="frontier-explainer" aria-label="Efficient frontier evidence and interpretation">
-          <span>Selected scenario</span>
+          <span>{selected.eyebrow}</span>
           <h3>{selected.label}</h3>
-          <p>{scenarioCopy[selected.method].detail} {selected.method === "current" ? "It may sit outside the capped frontier policy." : "The dashed guide shows the move from the current modeled mix."}</p>
+          <p>{selected.detail} {selectionIsCurrent ? "It may sit below the frontier or outside the capped policy set." : "The dashed guide shows the move from your current modeled mix."}</p>
           <dl>
             <div><dt>Historical window</dt><dd>{formatDate(frontier.start_date)} – {formatDate(frontier.end_date)}</dd></div>
             <div><dt>Return input</dt><dd>Annualized arithmetic mean</dd></div>
@@ -411,9 +611,9 @@ export function EfficientFrontierWorkspace({
         <div className="frontier-allocation__heading">
           <div>
             <span>Allocation drill-down</span>
-            <h3 id="frontier-allocation-heading">{selected.method === "current" ? "Current modeled weights" : "What the full target changes"}</h3>
+            <h3 id="frontier-allocation-heading">{selectionIsCurrent ? "Current modeled weights" : `How ${selected.label} changes the mix`}</h3>
           </div>
-          <p>{selected.method === "current" ? "Choose another scenario to compare weights and modeled dollar changes." : `Largest changes across ${selected.target_weights.length} historically modeled holdings.`}</p>
+          <p>{selectionIsCurrent ? "Choose a preset or any plotted point to compare target weights and modeled dollar changes." : `Largest changes across ${selected.target_weights.length} historically modeled holdings.`}</p>
         </div>
         <div className="frontier-allocation-list">
           {displayedTargets.map((target) => {
