@@ -76,10 +76,12 @@ The chart includes:
 - responsive chart sizing, large tap targets, non-color labels, print-safe output, and reduced-
   motion behavior.
 
-Below the plot, a linked allocation comparison shows the largest current-to-target weight and
-dollar changes for the selected scenario. The full target is shown, not the existing 27%
-transition path, and its one-way turnover is explicit. Current portfolio selection shows no
-proposed changes.
+Below the plot, a linked allocation comparison shows the 10 largest current-to-target weight
+and dollar changes by default. A count-labeled disclosure expands every modeled position in the
+same deterministic sort order inside a keyboard-focusable scroll region; excluded holdings are
+counted explicitly because they do not receive model targets. The full target is shown, not the
+existing 27% transition path, and its one-way turnover is explicit. Current portfolio selection
+shows no proposed changes and uses current modeled weight as the tie-break sort.
 
 When historical-return evidence is unavailable, the page keeps the existing covariance-only
 risk paths and adds a clear frontier gate explaining that a return axis and maximum-Sharpe
@@ -161,6 +163,8 @@ covers five years.
 - The browser performs no covariance, expected-return, or optimization calculation.
 - Scenario selection updates the emphasized point, exact metrics, explanatory copy, and
   current-to-target weight/dollar changes without a network request.
+- The allocation drill-down shows the largest 10 positions by default and exposes every modeled
+  target through an explicit expanded scroll region without hiding the excluded-holding count.
 - The surface names historical arithmetic return, the fixed 4.00% risk-free assumption,
   historical date range, observations, covariance estimator, modeled coverage, exclusions,
   and long-only cap next to the result.
@@ -234,6 +238,11 @@ covers five years.
   ignores pointer events on the card, and leaves click selection unchanged. A frontend
   regression keeps the card mounted through pointer movement and dismisses it only on pointer
   leave.
+- 2026-07-16: Added complete allocation disclosure without turning the page into a 74-row default
+  view. The section now states its modeled and excluded counts, sorts scenario rows by absolute
+  weight change with current weight and symbol tie-breakers, and expands every modeled target in
+  a keyboard-focusable capped scroll region. The expanded state persists while the user compares
+  presets and plotted points.
 
 ## Validation commands
 

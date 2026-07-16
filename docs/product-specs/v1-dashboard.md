@@ -444,6 +444,11 @@ exposes return and covariance methodology, window dates, shared observations, co
 exclusions. The targets are ex-post analytical scenarios and omit taxes, tax lots, fees,
 spreads, liquidity, market impact, and execution.
 
+The allocation drill-down shows the 10 largest absolute changes by default and can expand every
+modeled position in the same sorted ledger. The expanded list is internally scrollable and
+keyboard focusable; the surface reports excluded holdings separately because the historical
+model cannot assign them target weights.
+
 When only `proxy_covariance_v1` is available, the application does not invent a return axis or
 maximum-Sharpe portfolio. It keeps the existing covariance-only minimum-variance, equal-risk-
 contribution, and hierarchical-risk-parity transition paths with an adjacent historical-return

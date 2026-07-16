@@ -257,6 +257,10 @@ an advanced reviewed-evidence path.
   a stable item-owned hover card for feasible and frontier points. The card no longer flickers
   when held over a dot, does not intercept pointer targeting, and retains the existing click and
   keyboard selection paths.
+- 2026-07-16: Added an explicit complete-position disclosure to the frontier allocation
+  drill-down. The default remains the 10 largest rows; the expanded, focusable scroll region
+  exposes every modeled target, preserves sorting while scenarios change, and keeps excluded
+  holdings visibly outside the model scope.
 
 - 2026-07-13: Reviewed the Joint WROS guide, validation bundle, shared discussion,
   Fidelity data routes, and OpenAI harness-engineering article.

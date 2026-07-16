@@ -6849,14 +6849,66 @@ td span {
   margin-bottom: 0;
 }
 
+.frontier-allocation__controls {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  max-width: 540px;
+}
+
 .frontier-allocation__heading p {
   max-width: 400px;
   font-size: 12px;
   text-align: right;
 }
 
+.frontier-allocation-toggle {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  padding: 4px 0 6px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: transparent;
+  color: var(--accent-dark);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.frontier-allocation-toggle:hover {
+  border-bottom-color: var(--accent);
+}
+
+.frontier-allocation-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.frontier-allocation-toggle svg {
+  transition: transform 180ms ease;
+}
+
+.frontier-allocation-toggle svg.is-expanded {
+  transform: rotate(180deg);
+}
+
 .frontier-allocation-list {
   border-top: 1px solid var(--line);
+}
+
+.frontier-allocation-list.is-expanded {
+  max-height: min(68vh, 720px);
+  padding-right: 12px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+
+.frontier-allocation-list:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
 }
 
 .frontier-allocation-row {
@@ -9528,6 +9580,11 @@ td span {
     max-width: none;
     text-align: left;
   }
+
+  .frontier-allocation__controls {
+    justify-items: start;
+    max-width: none;
+  }
 }
 
 @media (max-width: 560px) {
@@ -9645,6 +9702,16 @@ td span {
   .frontier-main-grid,
   .frontier-allocation {
     break-inside: avoid;
+  }
+
+  .frontier-allocation-toggle {
+    display: none !important;
+  }
+
+  .frontier-allocation-list.is-expanded {
+    max-height: none;
+    padding-right: 0;
+    overflow: visible;
   }
 
   .workspace {

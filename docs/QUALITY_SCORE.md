@@ -47,7 +47,7 @@ fund look-through, an external normalization universe, completion sleeves, redis
 approval, factor covariance, or specific-risk evidence.
 
 The integrated six-view application passed `make check` on 2026-07-16 with 183 Python tests,
-87 frontend tests, lint, type, documentation, architecture, and production-build validation.
+88 frontend tests, lint, type, documentation, architecture, and production-build validation.
 The integration preserves the consumer shell and metric interaction model while retaining the
 new Risk, Factors, guardrail, historical-security, and passive-replica contracts from `main`.
 The Rebalance frontier was additionally exercised against a synthetic 319-return model with 40
