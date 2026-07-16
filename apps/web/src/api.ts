@@ -148,12 +148,14 @@ export async function runFactorRebalance(
 export async function runBlackLitterman(
   portfolioId: string,
   request: BlackLittermanRequest,
+  signal?: AbortSignal,
 ): Promise<BlackLittermanAnalysis> {
   return json(
     await fetch(`${API_BASE}/api/portfolios/${portfolioId}/black-litterman`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
+      signal,
     }),
   );
 }

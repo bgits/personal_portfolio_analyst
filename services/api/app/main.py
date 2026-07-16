@@ -976,9 +976,10 @@ def methodology() -> dict[str, object]:
         "black_litterman": (
             "User-authored absolute annual return views are combined with a neutral 4.00% "
             "prior through the same historical Ledoit-Wolf covariance. Per-view Idzorek "
-            "confidence uses tau 0.05; posterior return and covariance feed the governed "
-            "long-only capped maximum-Sharpe solver. Views and results are ephemeral, and "
-            "the scenario is not an application forecast or recommendation."
+            "confidence uses tau 0.05; posterior return and covariance feed a governed "
+            "long-only capped frontier, deterministic feasible cloud, and named portfolio "
+            "presets. Views and results are ephemeral, and the scenario is not an application "
+            "forecast or recommendation."
         ),
         "performance": "Modified Dietz estimate when validated monthly history is supplied.",
         "daily_performance": (

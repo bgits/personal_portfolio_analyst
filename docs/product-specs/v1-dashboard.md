@@ -462,24 +462,32 @@ gate.
 
 ### User return views
 
-Rebalance Lab exposes a separate Return views mode only when the historical security-return gate
-passes. The investor can enter an absolute annual expected-return assumption for any subset of
-the modeled assets and select confidence for every entered view. Rows start blank, and blank
-assets have no direct view.
+When the historical security-return gate passes, selecting Maximum Sharpe opens a searchable
+Black-Litterman return-view inspector beside the efficient-frontier chart. The investor can enter
+an absolute annual expected-return assumption for any subset of modeled assets and select
+confidence for every entered view. Rows start blank, and blank assets have no direct view.
 
 Analytics combines those views with a neutral 4.00% annual prior using Black-Litterman posterior
 return and covariance. The neutral prior is explicit because the application does not hold a
 complete market-cap equilibrium universe and does not relabel current portfolio weights as market
 weights. Confidence uses the Idzorek uncertainty mapping with fixed `tau = 0.05`. The posterior
-feeds the same fully invested, long-only maximum-Sharpe solver and diversified position cap used
-by the historical portfolio map.
+feeds a complete fully invested, long-only posterior frontier under the same diversified position
+cap. The interactive response contains 15 sampled frontier targets, 100 deterministic feasible
+mixes, and posterior current, minimum-variance, maximum-Sharpe, and risk-parity projections.
 
-The interface shows current weight, user view, confidence, posterior return, target weight, and
-modeled-value change for every modeled asset, plus posterior portfolio return, volatility, Sharpe,
-and one-way turnover. It names the historical covariance window, observations, neutral prior,
-confidence method, cap, and exclusions. Submitted views and results are ephemeral and are not
-saved. They are user assumptions, not application forecasts, provider research, recommendations,
-or trade instructions.
+Valid changes automatically update after a 450 ms pause. The browser aborts superseded requests,
+guards against stale responses, and retains the last complete curve while a replacement is
+running. Clearing every view immediately restores the original historical frontier without an
+empty request. The chart keeps that historical frontier as a dashed reference and draws the active
+posterior frontier, feasible cloud, presets, metrics, and allocation drill-down from typed backend
+results. Return and Sharpe labels change from historical/ex-post to posterior/expected while views
+are active.
+
+The inspector shows current weight, user view, confidence, and latest posterior return for every
+modeled asset; the existing allocation ledger shows target weight and modeled-value change for the
+active selected portfolio. Submitted views and results are ephemeral and are not saved. They are
+user assumptions, not application forecasts, provider research, recommendations, or trade
+instructions.
 
 ## Views
 
@@ -518,9 +526,10 @@ or trade instructions.
   security-return gate passes; current, minimum-variance, maximum-Sharpe, risk-parity, frontier,
   and feasible points reconcile to typed backend weights, while proxy fallback never emits a
   plausible-looking return curve.
-- Rebalance Lab Return views remains blank by default, accepts only explicit modeled-symbol
-  assumptions and confidence, clears stale results after edits, and returns no allocation when
-  the historical gate, posterior solve, or capped optimizer fails.
+- Rebalance Lab's Maximum-Sharpe return-view inspector remains blank by default, accepts only
+  explicit modeled-symbol assumptions and confidence, automatically replaces stale posterior
+  frontiers after a debounce, and returns no adjusted target when the historical gate, posterior
+  solve, or capped frontier fails.
 - Deterministic shocks reconcile to current normalized market values, keep unsupported
   positive-value holdings unshocked but in the denominator, and never use forecast,
   probability, VaR, or trade-instruction labels.

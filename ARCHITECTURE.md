@@ -141,9 +141,10 @@ Every dashboard metric belongs to a capability tier:
 - User return views: a request-scoped Black-Litterman calculation accepts only explicit
   absolute annual return views and confidence for symbols inside the governed historical
   universe. Analytics uses a neutral 4.00% prior, Idzorek uncertainty, and the same historical
-  covariance to produce posterior returns and covariance before the existing capped long-only
-  maximum-Sharpe solve. The service loads normalized cached prices and never persists or logs
-  the submitted views or result; React performs no posterior or optimization calculation
+  covariance to produce posterior returns and covariance before a compact capped long-only
+  posterior frontier, feasible cloud, and named portfolio presets. The service loads normalized
+  cached prices and never persists or logs the submitted views or result; React performs no
+  posterior or optimization calculation
 - Deterministic stress: instantaneous current-snapshot shocks over normalized modeled
   holdings, with unsupported value retained in the full-portfolio denominator and no
   probability, forecast, VaR, or trade contract

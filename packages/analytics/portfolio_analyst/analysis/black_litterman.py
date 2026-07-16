@@ -1,28 +1,42 @@
 from datetime import date
+from typing import Literal
 
 import numpy as np
 
 from portfolio_analyst.analysis.optimization import (
     FRONTIER_RISK_FREE_RATE,
+    efficient_frontier,
+    equal_risk_contribution,
     maximum_sharpe,
+    minimum_variance,
     portfolio_sharpe,
     portfolio_volatility,
     position_weight_cap,
+    sample_feasible_portfolios,
 )
 from portfolio_analyst.analysis.risk import build_historical_risk_model
 from portfolio_analyst.types import (
     BlackLittermanAllocationRow,
     BlackLittermanAnalysis,
     BlackLittermanRequest,
+    EfficientFrontierAnalysis,
+    EfficientFrontierPoint,
+    EfficientFrontierPortfolio,
     Holding,
     SecurityPriceSeries,
+    WeightTarget,
 )
 
 BLACK_LITTERMAN_TAU = 0.05
+BLACK_LITTERMAN_FRONTIER_POINT_COUNT = 15
+BLACK_LITTERMAN_FEASIBLE_PORTFOLIO_COUNT = 100
 BLACK_LITTERMAN_METHODOLOGY = (
     "Black-Litterman absolute return views with a neutral risk-free prior, "
     "Idzorek confidence uncertainty, posterior covariance, and a capped long-only "
-    "maximum-Sharpe allocation"
+    "efficient frontier with named portfolio presets"
+)
+BLACK_LITTERMAN_RETURN_METHODOLOGY = (
+    "Black-Litterman posterior expected returns from user-authored absolute views"
 )
 
 
@@ -118,6 +132,233 @@ def _unavailable_analysis(
     )
 
 
+def _weight_targets(
+    symbols: list[str],
+    current: np.ndarray,
+    target: np.ndarray,
+    modeled_value: float,
+) -> list[WeightTarget]:
+    return sorted(
+        [
+            WeightTarget(
+                symbol=symbol,
+                current_weight=float(current[index]),
+                target_weight=float(target[index]),
+                change_weight=float(target[index] - current[index]),
+                change_value=float((target[index] - current[index]) * modeled_value),
+            )
+            for index, symbol in enumerate(symbols)
+        ],
+        key=lambda item: abs(item.change_weight),
+        reverse=True,
+    )
+
+
+def _frontier_portfolio(
+    method: Literal["current", "minimum_variance", "maximum_sharpe", "risk_parity"],
+    label: str,
+    current: np.ndarray,
+    target: np.ndarray,
+    expected_returns: np.ndarray,
+    covariance: np.ndarray,
+    symbols: list[str],
+    modeled_value: float,
+    success: bool,
+    message: str,
+) -> EfficientFrontierPortfolio:
+    return EfficientFrontierPortfolio(
+        method=method,
+        label=label,
+        modeled_volatility=portfolio_volatility(target, covariance),
+        annual_return=float(target @ expected_returns),
+        sharpe_ratio=portfolio_sharpe(
+            target,
+            expected_returns,
+            covariance,
+            FRONTIER_RISK_FREE_RATE,
+        ),
+        turnover=0.5 * float(np.abs(target - current).sum()),
+        solver_success=success,
+        solver_message=message,
+        target_weights=_weight_targets(symbols, current, target, modeled_value),
+    )
+
+
+def _frontier_point(
+    point_id: str,
+    kind: Literal["frontier", "feasible"],
+    current: np.ndarray,
+    target: np.ndarray,
+    expected_returns: np.ndarray,
+    covariance: np.ndarray,
+) -> EfficientFrontierPoint:
+    return EfficientFrontierPoint(
+        id=point_id,
+        kind=kind,
+        volatility=portfolio_volatility(target, covariance),
+        annual_return=float(target @ expected_returns),
+        sharpe_ratio=portfolio_sharpe(
+            target,
+            expected_returns,
+            covariance,
+            FRONTIER_RISK_FREE_RATE,
+        ),
+        turnover=0.5 * float(np.abs(target - current).sum()),
+        weights=target.astype(float).tolist(),
+    )
+
+
+def _posterior_frontier(
+    *,
+    symbols: list[str],
+    current_weights: np.ndarray,
+    expected_returns: np.ndarray,
+    covariance: np.ndarray,
+    modeled_value: float,
+    start_date: date | None,
+    end_date: date | None,
+    observations: int,
+    sharpe_target: np.ndarray,
+    sharpe_success: bool,
+    sharpe_message: str,
+) -> tuple[EfficientFrontierAnalysis | None, str]:
+    frontier_points, frontier_success, frontier_message = efficient_frontier(
+        expected_returns,
+        covariance,
+        points=BLACK_LITTERMAN_FRONTIER_POINT_COUNT,
+    )
+    minimum_target, minimum_success, minimum_message = minimum_variance(covariance)
+    risk_parity_target, risk_parity_success, risk_parity_message = equal_risk_contribution(
+        covariance
+    )
+    try:
+        feasible_points = sample_feasible_portfolios(
+            expected_returns,
+            covariance,
+            count=BLACK_LITTERMAN_FEASIBLE_PORTFOLIO_COUNT,
+        )
+        feasible_message = "Deterministic posterior feasible sample completed"
+    except ValueError as exc:
+        feasible_points = []
+        feasible_message = str(exc)
+
+    if not all(
+        (
+            frontier_success,
+            minimum_success,
+            sharpe_success,
+            risk_parity_success,
+            bool(feasible_points),
+        )
+    ):
+        failure = next(
+            message
+            for success, message in (
+                (frontier_success, frontier_message),
+                (minimum_success, minimum_message),
+                (sharpe_success, sharpe_message),
+                (risk_parity_success, risk_parity_message),
+                (bool(feasible_points), feasible_message),
+            )
+            if not success
+        )
+        return None, failure
+
+    return (
+        EfficientFrontierAnalysis(
+            available=True,
+            gate="ready",
+            detail=(
+                "A view-adjusted frontier from Black-Litterman posterior expected returns and "
+                "covariance. User inputs are assumptions, not application forecasts."
+            ),
+            return_methodology=BLACK_LITTERMAN_RETURN_METHODOLOGY,
+            risk_free_rate=FRONTIER_RISK_FREE_RATE,
+            weight_cap=position_weight_cap(len(symbols)),
+            start_date=start_date,
+            end_date=end_date,
+            observations=observations,
+            model="black_litterman_v1",
+            symbols=symbols,
+            current_weights=current_weights.astype(float).tolist(),
+            modeled_value=modeled_value,
+            points=[
+                _frontier_point(
+                    f"bl-frontier-{index + 1}",
+                    "frontier",
+                    current_weights,
+                    point.weights,
+                    expected_returns,
+                    covariance,
+                )
+                for index, point in enumerate(frontier_points)
+            ],
+            feasible_portfolios=[
+                _frontier_point(
+                    f"bl-feasible-{index + 1}",
+                    "feasible",
+                    current_weights,
+                    point.weights,
+                    expected_returns,
+                    covariance,
+                )
+                for index, point in enumerate(feasible_points)
+            ],
+            portfolios=[
+                _frontier_portfolio(
+                    "current",
+                    "Current modeled portfolio",
+                    current_weights,
+                    current_weights,
+                    expected_returns,
+                    covariance,
+                    symbols,
+                    modeled_value,
+                    True,
+                    "Current weights under posterior estimates",
+                ),
+                _frontier_portfolio(
+                    "minimum_variance",
+                    "Minimum variance",
+                    current_weights,
+                    minimum_target,
+                    expected_returns,
+                    covariance,
+                    symbols,
+                    modeled_value,
+                    minimum_success,
+                    minimum_message,
+                ),
+                _frontier_portfolio(
+                    "maximum_sharpe",
+                    "Maximum Sharpe",
+                    current_weights,
+                    sharpe_target,
+                    expected_returns,
+                    covariance,
+                    symbols,
+                    modeled_value,
+                    sharpe_success,
+                    sharpe_message,
+                ),
+                _frontier_portfolio(
+                    "risk_parity",
+                    "Risk parity",
+                    current_weights,
+                    risk_parity_target,
+                    expected_returns,
+                    covariance,
+                    symbols,
+                    modeled_value,
+                    risk_parity_success,
+                    risk_parity_message,
+                ),
+            ],
+        ),
+        "Black-Litterman posterior frontier completed",
+    )
+
+
 def analyze_black_litterman(
     holdings: list[Holding],
     security_prices: list[SecurityPriceSeries],
@@ -193,6 +434,27 @@ def analyze_black_litterman(
         for holding in holdings
         if holding.market_value > 0 and holding.symbol in symbol_indices
     )
+    posterior_frontier, frontier_message = _posterior_frontier(
+        symbols=model.symbols,
+        current_weights=model.weights,
+        expected_returns=posterior_returns,
+        covariance=posterior_covariance,
+        modeled_value=modeled_value,
+        start_date=historical.start_date,
+        end_date=historical.end_date,
+        observations=historical.observations,
+        sharpe_target=target,
+        sharpe_success=success,
+        sharpe_message=message,
+    )
+    if posterior_frontier is None:
+        return _unavailable_analysis(
+            "solver_failed",
+            "The posterior estimates did not produce a complete interactive frontier.",
+            solver_message=frontier_message,
+            request=request,
+            historical=historical,
+        )
     view_by_symbol = {view.symbol: view for view in request.views}
     allocations = [
         BlackLittermanAllocationRow(
@@ -238,7 +500,8 @@ def analyze_black_litterman(
         ),
         turnover=turnover,
         solver_success=True,
-        solver_message=message,
+        solver_message=frontier_message,
+        frontier=posterior_frontier,
         allocations=allocations,
         exclusions=historical.exclusions,
         history_exceptions=historical.history_exceptions,

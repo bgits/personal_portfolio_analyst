@@ -142,6 +142,10 @@ def test_black_litterman_endpoint_uses_cached_history_and_ephemeral_views(
     assert payload["gate"] == "ready"
     assert payload["view_count"] == 2
     assert payload["observations"] == 799
+    assert payload["frontier"]["available"] is True
+    assert payload["frontier"]["model"] == "black_litterman_v1"
+    assert len(payload["frontier"]["points"]) == 15
+    assert len(payload["frontier"]["feasible_portfolios"]) == 100
     assert sum(row["target_weight"] for row in payload["allocations"]) == pytest.approx(1)
     assert all(row["prior_return"] == pytest.approx(0.04) for row in payload["allocations"])
     assert dashboard.status_code == 200

@@ -1,6 +1,6 @@
 # User return views with Black-Litterman allocation
 
-Status: Complete
+Status: Superseded by `black-litterman-frontier-integration.md`
 Started: 2026-07-16
 
 ## Outcome
