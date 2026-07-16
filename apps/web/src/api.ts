@@ -1,4 +1,6 @@
 import type {
+  BlackLittermanAnalysis,
+  BlackLittermanRequest,
   CashFlowResolution,
   CashFlowReviewPreview,
   DashboardData,
@@ -7,6 +9,9 @@ import type {
   FactorTransitionResult,
   PassiveReplicaCompilation,
   PortfolioRecord,
+  ReturnViewHandoffCreateResult,
+  ReturnViewHandoffStatus,
+  ReturnViewImportResult,
   RiskMatrix,
   SecurityHistorySyncResult,
 } from "./types";
@@ -140,6 +145,61 @@ export async function runFactorRebalance(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(policy),
     }),
+  );
+}
+
+export async function runBlackLitterman(
+  portfolioId: string,
+  request: BlackLittermanRequest,
+  signal?: AbortSignal,
+): Promise<BlackLittermanAnalysis> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/black-litterman`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    }),
+  );
+}
+
+export async function importBlackLittermanViews(
+  portfolioId: string,
+  file: File,
+): Promise<ReturnViewImportResult> {
+  const body = new FormData();
+  body.append("file", file);
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/black-litterman/views/import`, {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
+export async function createReturnViewHandoff(
+  portfolioId: string,
+  request: BlackLittermanRequest & { browser_origin: string },
+): Promise<ReturnViewHandoffCreateResult> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/black-litterman/handoffs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    }),
+  );
+}
+
+export async function fetchReturnViewHandoff(
+  portfolioId: string,
+  handoffId: string,
+  signal?: AbortSignal,
+): Promise<ReturnViewHandoffStatus> {
+  return json(
+    await fetch(
+      `${API_BASE}/api/portfolios/${portfolioId}/black-litterman/handoffs/${handoffId}`,
+      { signal },
+    ),
   );
 }
 

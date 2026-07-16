@@ -206,6 +206,85 @@ export interface EfficientFrontierAnalysis {
   portfolios: EfficientFrontierPortfolio[];
 }
 
+export interface BlackLittermanView {
+  symbol: string;
+  expected_return: number;
+  confidence: number;
+}
+
+export interface BlackLittermanRequest {
+  views: BlackLittermanView[];
+}
+
+export interface ReturnViewImportResult {
+  row_count: number;
+  view_count: number;
+  views: BlackLittermanView[];
+  warnings: string[];
+}
+
+export interface ReturnViewHandoffCreateResult {
+  handoff_id: string;
+  status: "pending";
+  codex_url: string;
+  expires_at: string;
+  row_count: number;
+  view_count: number;
+}
+
+export interface ReturnViewHandoffStatus {
+  handoff_id: string;
+  status: "pending" | "completed";
+  expires_at: string;
+  row_count: number;
+  view_count: number;
+  views: BlackLittermanView[];
+  warnings: string[];
+  detail: string;
+}
+
+export interface BlackLittermanAllocationRow {
+  symbol: string;
+  current_weight: number;
+  prior_return: number;
+  view_return: number | null;
+  confidence: number | null;
+  posterior_return: number;
+  target_weight: number;
+  change_weight: number;
+  change_value: number;
+}
+
+export interface BlackLittermanAnalysis {
+  available: boolean;
+  gate:
+    | "ready"
+    | "missing_historical_returns"
+    | "insufficient_view_signal"
+    | "solver_failed";
+  detail: string;
+  methodology: string;
+  risk_free_rate: number;
+  tau: number;
+  weight_cap: number | null;
+  start_date: string | null;
+  end_date: string | null;
+  observations: number;
+  model: string | null;
+  modeled_value: number;
+  view_count: number;
+  posterior_expected_return: number | null;
+  modeled_volatility: number | null;
+  sharpe_ratio: number | null;
+  turnover: number;
+  solver_success: boolean;
+  solver_message: string;
+  frontier: EfficientFrontierAnalysis | null;
+  allocations: BlackLittermanAllocationRow[];
+  exclusions: RiskEvidence["exclusions"];
+  history_exceptions: RiskEvidence["history_exceptions"];
+}
+
 export type FactorKey =
   | "beta"
   | "size"

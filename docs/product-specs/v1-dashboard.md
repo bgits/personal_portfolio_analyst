@@ -460,6 +460,50 @@ maximum-Sharpe portfolio. It keeps the existing covariance-only minimum-variance
 contribution, and hierarchical-risk-parity transition paths with an adjacent historical-return
 gate.
 
+### User return views
+
+When the historical security-return gate passes, selecting Maximum Sharpe opens a searchable
+Black-Litterman return-view inspector beside the efficient-frontier chart. The investor can enter
+an absolute annual expected-return assumption for any subset of modeled assets and select
+confidence for every entered view. Rows start blank, and blank assets have no direct view.
+
+Analytics combines those views with a neutral 4.00% annual prior using Black-Litterman posterior
+return and covariance. The neutral prior is explicit because the application does not hold a
+complete market-cap equilibrium universe and does not relabel current portfolio weights as market
+weights. Confidence uses the Idzorek uncertainty mapping with fixed `tau = 0.05`. The posterior
+feeds a complete fully invested, long-only posterior frontier under the same diversified position
+cap. The interactive response contains 15 sampled frontier targets, 100 deterministic feasible
+mixes, and posterior current, minimum-variance, maximum-Sharpe, and risk-parity projections.
+
+Valid changes automatically update after a 450 ms pause. The browser aborts superseded requests,
+guards against stale responses, and retains the last complete curve while a replacement is
+running. Clearing every view immediately restores the original historical frontier without an
+empty request. The chart draws the active posterior frontier, feasible cloud, presets, metrics,
+and allocation drill-down from typed backend results. Historical comparison is off by default so
+its wider return range cannot compress the posterior curve. A `Show historical frontier`
+checkbox adds the dashed reference and expands the chart domain to both models. Return and Sharpe
+labels change from historical/ex-post to posterior/expected while views are active.
+
+The inspector shows current weight, user view, confidence, and latest posterior return for every
+modeled asset; the existing allocation ledger shows target weight and modeled-value change for the
+active selected portfolio. Submitted views and results are ephemeral and are not saved. They are
+user assumptions, not application forecasts, provider research, recommendations, or trade
+instructions.
+
+For large modeled universes, the inspector can export a complete `return-views.csv` worksheet and
+import the completed file. The portable columns are symbol, name, current-weight percent,
+expected-return percent, confidence percent, rationale, source URL, and as-of date. Only expected
+return and confidence enter analytics. Blank expected-return cells remain no-view rows. Import
+validates the complete file against the active modeled universe before replacing browser drafts;
+it never partially applies valid rows from an invalid file.
+
+`Work in Codex` creates an explicit two-hour local handoff containing the same CSV, then opens
+Codex desktop with an editable prefilled prompt. The prompt asks Codex to work with the investor,
+forbids invented returns, and contains a scoped localhost completion request plus instructions for
+returning to Rebalance Lab. The original browser polls only while that handoff is pending. A
+completed file appears as `Codex draft ready` and still requires the investor to click Apply before
+the existing debounced Black-Litterman request runs. Codex cannot approve or apply assumptions.
+
 ## Views
 
 - Dashboard
@@ -473,7 +517,8 @@ gate.
 
 - Brokerage login automation
 - Trading or order generation
-- Forward-looking expected-return forecasts or unconstrained maximum-Sharpe recommendations
+- Application-generated forward-looking expected-return forecasts or unconstrained
+  maximum-Sharpe recommendations; explicit user-authored return assumptions remain supported
 - Licensed Barra claims
 - Factor-risk attribution without factor covariance and security-specific risk
 - Public multi-tenant hosting
@@ -496,6 +541,15 @@ gate.
   security-return gate passes; current, minimum-variance, maximum-Sharpe, risk-parity, frontier,
   and feasible points reconcile to typed backend weights, while proxy fallback never emits a
   plausible-looking return curve.
+- Rebalance Lab's Maximum-Sharpe return-view inspector remains blank by default, accepts only
+  explicit modeled-symbol assumptions and confidence, automatically replaces stale posterior
+  frontiers after a debounce, and returns no adjusted target when the historical gate, posterior
+  solve, or capped frontier fails. The adjusted frontier owns the chart scale by default; the
+  historical curve and combined scale appear only after an explicit comparison checkbox.
+- Return-view CSV import rejects unknown or duplicate symbols, missing columns, excessive rows or
+  direct views, invalid percentages, non-UTF-8 or oversized files, and never partially changes
+  browser drafts. Codex handoffs accept only loopback browser origins, use an expiring scoped
+  token, return a draft rather than an approved model, and write no return-view state to SQLite.
 - Deterministic shocks reconcile to current normalized market values, keep unsupported
   positive-value holdings unshocked but in the denominator, and never use forecast,
   probability, VaR, or trade-instruction labels.

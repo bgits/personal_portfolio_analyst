@@ -360,6 +360,102 @@ class EfficientFrontierAnalysis(BaseModel):
         return self
 
 
+class BlackLittermanView(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    symbol: str = Field(min_length=1, max_length=32)
+    expected_return: float = Field(ge=-1, le=3)
+    confidence: float = Field(default=0.60, ge=0.01, le=0.99)
+
+    @field_validator("symbol")
+    @classmethod
+    def normalize_symbol(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        if not normalized:
+            raise ValueError("View symbol is required")
+        return normalized
+
+
+class BlackLittermanRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    views: list[BlackLittermanView] = Field(min_length=1, max_length=100)
+
+    @field_validator("views")
+    @classmethod
+    def validate_unique_symbols(
+        cls,
+        value: list[BlackLittermanView],
+    ) -> list[BlackLittermanView]:
+        symbols = [view.symbol for view in value]
+        if len(symbols) != len(set(symbols)):
+            raise ValueError("Black-Litterman view symbols must be unique")
+        return value
+
+
+class BlackLittermanAllocationRow(BaseModel):
+    symbol: str
+    current_weight: float
+    prior_return: float
+    view_return: float | None = None
+    confidence: float | None = None
+    posterior_return: float
+    target_weight: float
+    change_weight: float
+    change_value: float
+
+
+class BlackLittermanAnalysis(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    available: bool
+    gate: Literal[
+        "ready",
+        "missing_historical_returns",
+        "insufficient_view_signal",
+        "solver_failed",
+    ]
+    detail: str
+    methodology: str
+    risk_free_rate: float
+    tau: float
+    weight_cap: float | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    observations: int = 0
+    model: str | None = None
+    modeled_value: float = 0
+    view_count: int = 0
+    posterior_expected_return: float | None = None
+    modeled_volatility: float | None = None
+    sharpe_ratio: float | None = None
+    turnover: float = 0
+    solver_success: bool = False
+    solver_message: str
+    frontier: EfficientFrontierAnalysis | None = None
+    allocations: list[BlackLittermanAllocationRow] = Field(default_factory=list)
+    exclusions: list[RiskAssetExclusion] = Field(default_factory=list)
+    history_exceptions: list[RiskHistoryException] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_available_result(self) -> "BlackLittermanAnalysis":
+        if not self.available:
+            if self.allocations or self.frontier is not None:
+                raise ValueError(
+                    "Unavailable Black-Litterman analysis cannot include allocations or a frontier"
+                )
+            return self
+        if (
+            not self.solver_success
+            or not self.allocations
+            or self.modeled_value <= 0
+            or self.frontier is None
+            or not self.frontier.available
+        ):
+            raise ValueError("Available Black-Litterman analysis requires a solved allocation")
+        return self
+
+
 class FactorExposureVector(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
 

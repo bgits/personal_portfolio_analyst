@@ -1,10 +1,22 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runFactorRebalance } from "../api";
+import {
+  createReturnViewHandoff,
+  fetchReturnViewHandoff,
+  importBlackLittermanViews,
+  runBlackLitterman,
+  runFactorRebalance,
+} from "../api";
 import { dashboardFixture } from "../test/dashboardFixture";
 import { RebalancePage } from "./RebalancePage";
 
-vi.mock("../api", () => ({ runFactorRebalance: vi.fn() }));
+vi.mock("../api", () => ({
+  createReturnViewHandoff: vi.fn(),
+  fetchReturnViewHandoff: vi.fn(),
+  importBlackLittermanViews: vi.fn(),
+  runBlackLitterman: vi.fn(),
+  runFactorRebalance: vi.fn(),
+}));
 vi.mock("recharts", () => {
   interface MockPoint {
     label?: string;
@@ -21,6 +33,9 @@ vi.mock("recharts", () => {
 
   const Container = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
   const Empty = () => null;
+  const Line = ({ name }: { name?: string }) => (
+    name ? <div data-testid={`chart-line-${name}`}>{name}</div> : null
+  );
   const Scatter = ({
     name,
     data = [],
@@ -59,7 +74,7 @@ vi.mock("recharts", () => {
     ComposedChart: Container,
     LabelList: Empty,
     Legend: Empty,
-    Line: Empty,
+    Line,
     ReferenceLine: Empty,
     ResponsiveContainer: Container,
     Scatter,
@@ -69,7 +84,10 @@ vi.mock("recharts", () => {
   };
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function frontierFixture() {
   const data = dashboardFixture();
@@ -515,6 +533,284 @@ describe("RebalancePage factor guardrails", () => {
       completion_destination_symbols: ["BBB"],
       sector_constraint_enabled: false,
       theme_constraint_enabled: false,
+    });
+  });
+});
+
+describe("RebalancePage Maximum Sharpe return views", () => {
+  beforeEach(() => {
+    vi.mocked(createReturnViewHandoff).mockReset();
+    vi.mocked(fetchReturnViewHandoff).mockReset();
+    vi.mocked(importBlackLittermanViews).mockReset();
+    vi.mocked(runBlackLitterman).mockReset();
+  });
+
+  it("updates the efficient frontier from explicit asset views and clears back to history", async () => {
+    const data = frontierFixture();
+    const adjustedFrontier = {
+      ...data.efficient_frontier,
+      detail: "View-adjusted frontier from user-authored assumptions.",
+      return_methodology: "Black-Litterman posterior expected returns",
+      model: "black_litterman_v1",
+      points: data.efficient_frontier.points.map((point, index) => ({
+        ...point,
+        id: `bl-${point.id}`,
+        annual_return: [0.07, 0.082, 0.094, 0.105, 0.115][index] ?? point.annual_return,
+      })),
+      feasible_portfolios: data.efficient_frontier.feasible_portfolios.map((point) => ({
+        ...point,
+        id: `bl-${point.id}`,
+        annual_return: 0.088,
+      })),
+      portfolios: data.efficient_frontier.portfolios.map((portfolio) => {
+        if (portfolio.method === "current") {
+          return { ...portfolio, annual_return: 0.09, sharpe_ratio: 0.34 };
+        }
+        if (portfolio.method === "minimum_variance") {
+          return { ...portfolio, annual_return: 0.07, sharpe_ratio: 0.25 };
+        }
+        if (portfolio.method === "maximum_sharpe") {
+          return {
+            ...portfolio,
+            annual_return: 0.115,
+            modeled_volatility: 0.145,
+            sharpe_ratio: 0.52,
+          };
+        }
+        return { ...portfolio, annual_return: 0.092, sharpe_ratio: 0.36 };
+      }),
+    };
+    vi.mocked(runBlackLitterman).mockResolvedValue({
+      available: true,
+      gate: "ready",
+      detail: "User-authored views were blended through historical covariance.",
+      methodology: "Black-Litterman absolute return views",
+      risk_free_rate: 0.04,
+      tau: 0.05,
+      weight_cap: 0.55,
+      start_date: "2023-07-01",
+      end_date: "2026-06-30",
+      observations: 756,
+      model: "historical_shrinkage_v1",
+      modeled_value: 90_000,
+      view_count: 1,
+      posterior_expected_return: 0.115,
+      modeled_volatility: 0.145,
+      sharpe_ratio: 0.52,
+      turnover: 0.1167,
+      solver_success: true,
+      solver_message: "Optimization terminated successfully",
+      frontier: adjustedFrontier,
+      allocations: [
+        {
+          symbol: "AAA",
+          current_weight: 2 / 3,
+          prior_return: 0.04,
+          view_return: 0.18,
+          confidence: 0.8,
+          posterior_return: 0.148,
+          target_weight: 0.55,
+          change_weight: -0.1167,
+          change_value: -10_500,
+        },
+        {
+          symbol: "BBB",
+          current_weight: 1 / 3,
+          prior_return: 0.04,
+          view_return: null,
+          confidence: null,
+          posterior_return: 0.067,
+          target_weight: 0.45,
+          change_weight: 0.1167,
+          change_value: 10_500,
+        },
+      ],
+      exclusions: data.risk.evidence.exclusions,
+      history_exceptions: data.risk.evidence.history_exceptions,
+    });
+
+    render(<RebalancePage data={data} />);
+    expect(screen.queryByRole("radio", { name: "Return views" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Maximum Sharpe/i }));
+
+    const returnInput = screen.getByLabelText("AAA annual expected return percent");
+    const confidence = screen.getByLabelText("AAA view confidence");
+    expect(confidence).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Build allocation" })).not.toBeInTheDocument();
+
+    fireEvent.change(returnInput, { target: { value: "18" } });
+    fireEvent.change(confidence, { target: { value: "0.8" } });
+
+    await waitFor(() => expect(runBlackLitterman).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(runBlackLitterman).mock.calls[0][0]).toBe(data.portfolio.id);
+    expect(vi.mocked(runBlackLitterman).mock.calls[0][1]).toEqual({
+        views: [{ symbol: "AAA", expected_return: 0.18, confidence: 0.8 }],
+    });
+    expect(vi.mocked(runBlackLitterman).mock.calls[0][2]).toBeInstanceOf(AbortSignal);
+    expect(screen.getAllByText("Posterior expected return").length).toBeGreaterThan(0);
+    expect(screen.getByText("11.5%")).toBeInTheDocument();
+    expect(screen.getByText("14.8% posterior")).toBeInTheDocument();
+    expect(screen.getByText(/inputs stay local and are not saved/i)).toBeInTheDocument();
+    const historicalToggle = screen.getByRole("checkbox", {
+      name: "Show historical frontier",
+    });
+    expect(historicalToggle).not.toBeChecked();
+    expect(screen.queryByTestId("chart-line-Historical frontier")).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /View-adjusted efficient frontier with feasible/ }))
+      .toBeInTheDocument();
+
+    fireEvent.click(historicalToggle);
+    expect(historicalToggle).toBeChecked();
+    expect(screen.getByTestId("chart-line-Historical frontier")).toBeInTheDocument();
+    expect(screen.getByRole("img", {
+      name: /View-adjusted efficient frontier with a dashed historical reference/,
+    })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(returnInput).toHaveValue(null);
+    expect(screen.getByText("Historical return")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Show historical frontier" }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByText("11.5%")).not.toBeInTheDocument();
+    expect(runBlackLitterman).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not expose return views when the historical frontier is unavailable", () => {
+    render(<RebalancePage data={dashboardFixture()} />);
+
+    expect(screen.getByText(/Risk transitions require at least two supported/)).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Return views" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/annual expected return percent/i)).not.toBeInTheDocument();
+  });
+
+  it("imports a complete CSV draft and updates the frontier from its direct views", async () => {
+    const data = frontierFixture();
+    vi.mocked(importBlackLittermanViews).mockResolvedValue({
+      row_count: 2,
+      view_count: 1,
+      views: [{ symbol: "AAA", expected_return: 0.175, confidence: 0.75 }],
+      warnings: [],
+    });
+    vi.mocked(runBlackLitterman).mockResolvedValue({
+      available: false,
+      gate: "solver_failed",
+      detail: "Synthetic import request reached analytics.",
+      methodology: "Black-Litterman absolute return views",
+      risk_free_rate: 0.04,
+      tau: 0.05,
+      weight_cap: 0.55,
+      start_date: "2023-07-01",
+      end_date: "2026-06-30",
+      observations: 756,
+      model: "historical_shrinkage_v1",
+      modeled_value: 90_000,
+      view_count: 1,
+      posterior_expected_return: null,
+      modeled_volatility: null,
+      sharpe_ratio: null,
+      turnover: 0,
+      solver_success: false,
+      solver_message: "Synthetic",
+      frontier: null,
+      allocations: [],
+      exclusions: [],
+      history_exceptions: [],
+    });
+
+    render(<RebalancePage data={data} />);
+    fireEvent.click(screen.getByRole("button", { name: /Maximum Sharpe/i }));
+    fireEvent.change(screen.getByLabelText("Choose return-view CSV"), {
+      target: {
+        files: [new File(["synthetic"], "return-views.csv", { type: "text/csv" })],
+      },
+    });
+
+    await waitFor(() => expect(importBlackLittermanViews).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("AAA annual expected return percent")).toHaveValue(17.5);
+    expect(screen.getByLabelText("AAA view confidence")).toHaveValue("0.75");
+    expect(screen.getByRole("option", { name: "Custom · 75%" })).toBeInTheDocument();
+    await waitFor(() => expect(runBlackLitterman).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(runBlackLitterman).mock.calls[0][1]).toEqual({
+      views: [{ symbol: "AAA", expected_return: 0.175, confidence: 0.75 }],
+    });
+  });
+
+  it("opens an editable Codex handoff and requires Apply before using its draft", async () => {
+    const data = frontierFixture();
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    vi.mocked(createReturnViewHandoff).mockResolvedValue({
+      handoff_id: "handoff-1",
+      status: "pending",
+      codex_url: "codex://threads/new?path=%2Ftmp%2Fhandoff",
+      expires_at: "2026-07-16T16:00:00Z",
+      row_count: 2,
+      view_count: 0,
+    });
+    vi.mocked(fetchReturnViewHandoff).mockResolvedValue({
+      handoff_id: "handoff-1",
+      status: "completed",
+      expires_at: "2026-07-16T16:00:00Z",
+      row_count: 2,
+      view_count: 1,
+      views: [{ symbol: "BBB", expected_return: 0.21, confidence: 0.85 }],
+      warnings: [],
+      detail: "Codex draft ready for investor review.",
+    });
+    vi.mocked(runBlackLitterman).mockResolvedValue({
+      available: false,
+      gate: "solver_failed",
+      detail: "Synthetic Codex draft reached analytics.",
+      methodology: "Black-Litterman absolute return views",
+      risk_free_rate: 0.04,
+      tau: 0.05,
+      weight_cap: 0.55,
+      start_date: "2023-07-01",
+      end_date: "2026-06-30",
+      observations: 756,
+      model: "historical_shrinkage_v1",
+      modeled_value: 90_000,
+      view_count: 1,
+      posterior_expected_return: null,
+      modeled_volatility: null,
+      sharpe_ratio: null,
+      turnover: 0,
+      solver_success: false,
+      solver_message: "Synthetic",
+      frontier: null,
+      allocations: [],
+      exclusions: [],
+      history_exceptions: [],
+    });
+
+    render(<RebalancePage data={data} />);
+    fireEvent.click(screen.getByRole("button", { name: /Maximum Sharpe/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Work in Codex" }));
+
+    await waitFor(() => expect(createReturnViewHandoff).toHaveBeenCalledWith(
+      data.portfolio.id,
+      { views: [], browser_origin: window.location.origin },
+    ));
+    expect(open).toHaveBeenCalledWith(
+      "codex://threads/new?path=%2Ftmp%2Fhandoff",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    expect(screen.getByRole("link", { name: "Open Codex" })).toHaveAttribute(
+      "href",
+      "codex://threads/new?path=%2Ftmp%2Fhandoff",
+    );
+    expect(runBlackLitterman).not.toHaveBeenCalled();
+    await waitFor(
+      () => expect(screen.getByText(/Codex draft ready · 1 direct view/)).toBeInTheDocument(),
+      { timeout: 3_000 },
+    );
+    expect(runBlackLitterman).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply draft" }));
+    expect(screen.getByLabelText("BBB annual expected return percent")).toHaveValue(21);
+    await waitFor(() => expect(runBlackLitterman).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(runBlackLitterman).mock.calls[0][1]).toEqual({
+      views: [{ symbol: "BBB", expected_return: 0.21, confidence: 0.85 }],
     });
   });
 });

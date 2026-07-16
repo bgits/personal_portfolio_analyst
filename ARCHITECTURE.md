@@ -64,6 +64,10 @@ The structural rule is checked by `scripts/check_architecture.py`.
 
 - SQLite is the V1 system of record for normalized portfolios and analysis inputs.
 - Raw uploads are parsed in memory and discarded.
+- Return-view CSV import follows that in-memory boundary. An explicit Codex return-view handoff
+  may instead create one owner-readable temporary worksheet plus metadata outside SQLite for no
+  more than two hours. The metadata stores a token digest rather than the completion token;
+  expiry removes the directory.
 - Raw Fidelity Activity exports may be previewed through the local API for conservative
   candidate classification. The preview and submitted resolution map are ephemeral and are
   not stored as source evidence.
@@ -138,6 +142,15 @@ Every dashboard metric belongs to a capability tier:
   ordered symbol axis; service and React never recalculate returns, covariance, optimization,
   or Sharpe. Proxy covariance produces an explicit unavailable gate instead of an assumed
   return axis
+- User return views: a request-scoped Black-Litterman calculation accepts only explicit
+  absolute annual return views and confidence for symbols inside the governed historical
+  universe. Analytics uses a neutral 4.00% prior, Idzorek uncertainty, and the same historical
+  covariance to produce posterior returns and covariance before a compact capped long-only
+  posterior frontier, feasible cloud, and named portfolio presets. The service loads normalized
+  cached prices and never persists or logs the submitted views or result; React performs no
+  posterior or optimization calculation. CSV parsing and the expiring Codex handoff remain
+  service-boundary concerns. Both return normalized typed views to React, and only the investor's
+  Apply action can feed a completed handoff into analytics
 - Deterministic stress: instantaneous current-snapshot shocks over normalized modeled
   holdings, with unsupported value retained in the full-portfolio denominator and no
   probability, forecast, VaR, or trade contract
@@ -204,6 +217,13 @@ FastAPI, or SQLite. Dashboard and status GET requests remain cache-only.
 - Full risk matrix: `GET /api/portfolios/{id}/risk-matrix` computes the complete typed
   presentation projection on demand; the normal dashboard response remains capped at the
   top-20 display projection.
+- Return-view CSV import:
+  `POST /api/portfolios/{id}/black-litterman/views/import`
+- Codex return-view handoff: create with
+  `POST /api/portfolios/{id}/black-litterman/handoffs`, poll with
+  `GET /api/portfolios/{id}/black-litterman/handoffs/{handoff_id}`, and complete with the scoped
+  token at
+  `POST /api/portfolios/{id}/black-litterman/handoffs/{handoff_id}/complete`
 - Factor evidence attachment: `POST /api/portfolios/{portfolio_id}/factor-model`
 - Automated factor compilation: `POST /api/portfolios/{portfolio_id}/factor-compilations`
 - Latest compilation state: `GET /api/portfolios/{portfolio_id}/factor-compilations/latest`
