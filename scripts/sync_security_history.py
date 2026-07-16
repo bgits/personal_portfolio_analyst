@@ -2,8 +2,10 @@
 import argparse
 import json
 
+from app.market_data.quota import TiingoQuotaCoordinator
 from app.market_data.security_history import (
     SecurityHistoryConfig,
+    security_history_provider_from_env,
     sync_security_history_cache,
 )
 from app.repo import PortfolioRepository
@@ -35,6 +37,7 @@ def main() -> None:
         config,
         repository.get_holdings(portfolio.id),
         portfolio.snapshot_date,
+        provider=security_history_provider_from_env(TiingoQuotaCoordinator(repository)),
         force=args.force,
         retry_failures=True,
     )

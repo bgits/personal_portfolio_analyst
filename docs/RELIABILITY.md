@@ -303,10 +303,23 @@
 - Tiingo refresh runs at startup, after reviewed imports, or through an explicit mutation.
   Dashboard GET requests never call the provider. Provider, credential, quota, payload, and
   coverage failures leave the benchmark unavailable without blocking the dashboard.
-- Passive-replica price acquisition is sequential and cache-first. A fresh complete symbol
-  range produces zero upstream calls; stale complete ranges refresh only the correction tail,
-  and incomplete ranges fetch the required span. Replica runs carry leases and conditional
-  stage transitions. Completion atomically replaces the stored result; failures persist a
-  sanitized issue and preserve any prior ready replica. Dashboard GET requests never start or
-  resume replica work. A read may derive missing comparison statistics from a legacy ready
-  replica's stored paths; this performs no network request and no database write.
+- Tiingo API calls reserve capacity in one SQLite-backed Eastern hourly/daily request ledger.
+  The ledger survives restarts and coordinates benchmark, security-history, public-factor, and
+  replica requests across local API processes. A local limit defers before HTTP; an upstream 429
+  records the authoritative cooldown when the key was also used elsewhere.
+- Passive-replica price acquisition is sequential and cache-first. Fresh complete ranges use no
+  upstream call. Missing ranges are fetched before stale complete correction tails. Each
+  successful symbol is checkpointed to the compilation, so later TTL expiry cannot re-fetch it
+  while that same run remains unfinished.
+- A quota-limited replica becomes nonterminal `paused` work with its original compilation ID,
+  sanitized issue, progress counts, public proxy checkpoints, and `next_retry_at`. It releases
+  its worker lease and resumes serially after the cooldown, including after API restart. Startup
+  gives due replica work a chance to resume before routine benchmark and security-history sync.
+  Completion still requires every governed candidate and atomically replaces the stored result;
+  terminal failures preserve any prior ready replica.
+- Validated public-factor prices are cached by symbol and range. A repeated factor compilation
+  reuses fresh complete rows, stale complete rows refresh only their correction tail, and every
+  cached adjusted close is also available to the benchmark/replica cache.
+- Dashboard and status GET requests never start or resume provider work. A read may derive
+  missing comparison statistics from a legacy ready replica's stored paths; this performs no
+  network request and no database write.

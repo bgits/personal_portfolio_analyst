@@ -275,7 +275,7 @@ def test_tiingo_configuration_selects_public_source_compiler(tmp_path, monkeypat
     monkeypatch.setattr(
         api_main,
         "public_source_factor_provider_from_env",
-        lambda: public_provider,
+        lambda *_: public_provider,
     )
     monkeypatch.delenv("PORTFOLIO_FACTOR_PROVIDER_URL", raising=False)
     monkeypatch.setenv("TIINGO_API_KEY", "backend-only-test-key")

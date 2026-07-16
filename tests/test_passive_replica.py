@@ -1,3 +1,4 @@
+import asyncio
 import json
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
@@ -10,6 +11,7 @@ from app import main as api_main
 from app.factor_data.provider import FactorProviderError
 from app.factor_data.public_sources import PublicFactorDataset
 from app.market_data.cache import AdjustedCloseCachePolicy, sync_adjusted_close_cache
+from app.market_data.tiingo import MarketDataProviderError
 from app.passive_replica.catalog import (
     PASSIVE_REPLICA_CATALOG,
     PASSIVE_REPLICA_CATALOG_VERSION,
@@ -418,6 +420,34 @@ class _CatalogPriceProvider:
         return points
 
 
+class _RateLimitedCatalogPriceProvider(_CatalogPriceProvider):
+    def __init__(
+        self,
+        prices: dict[str, list[BenchmarkPricePoint]],
+        *,
+        fail_symbol: str,
+    ) -> None:
+        super().__init__(prices)
+        self.fail_symbol = fail_symbol
+        self.failures_remaining = 1
+
+    def fetch_adjusted_closes(
+        self,
+        symbol: str,
+        start_date: date,
+        end_date: date,
+    ) -> list[BenchmarkPricePoint]:
+        if symbol == self.fail_symbol and self.failures_remaining:
+            self.calls.append(symbol)
+            self.failures_remaining -= 1
+            raise MarketDataProviderError(
+                "provider_rate_limited",
+                "Synthetic provider quota reached.",
+                retry_at=datetime.now(UTC) + timedelta(hours=1),
+            )
+        return super().fetch_adjusted_closes(symbol, start_date, end_date)
+
+
 class _SyntheticFactorSource:
     def __init__(self, factors: list[PublicFactorObservation]) -> None:
         self.factors = factors
@@ -494,6 +524,96 @@ def test_api_compiles_persists_and_reuses_cached_candidate_prices(tmp_path, monk
     assert second.status_code == 202
     assert second_latest.json()["status"] == "ready"
     assert provider.calls == [item.symbol for item in PASSIVE_REPLICA_CATALOG]
+
+
+def test_rate_limited_replica_resumes_same_compilation_without_refetching_checkpoints(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    series, prices, factors = _synthetic_replica_inputs()
+    repository = PortfolioRepository(tmp_path / "replica-resume.sqlite3")
+    repository.ensure_schema()
+    portfolio_id = _api_portfolio(repository, series)
+    provider = _RateLimitedCatalogPriceProvider(prices, fail_symbol="IVE")
+    monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(api_main, "passive_replica_price_provider", provider)
+    monkeypatch.setattr(
+        api_main,
+        "passive_replica_factor_source",
+        _SyntheticFactorSource(factors),
+    )
+    monkeypatch.setattr(api_main, "benchmark_provider", None)
+    monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+
+    with TestClient(api_main.app) as client:
+        response = client.post(f"/api/portfolios/{portfolio_id}/passive-replica-compilations")
+        paused = client.get(
+            f"/api/portfolios/{portfolio_id}/passive-replica-compilations/latest"
+        ).json()
+
+    assert response.status_code == 202
+    assert paused["status"] == "paused"
+    assert paused["issue"]["code"] == "provider_rate_limited"
+    assert paused["progress"]["completed_symbol_ids"] == ["SPY", "IWM"]
+    assert paused["progress"]["active_symbol"] == "IVE"
+    compilation_id = paused["id"]
+
+    with sqlite3.connect(repository.path) as connection:
+        connection.execute(
+            "UPDATE passive_replica_compilations SET next_retry_at = ? WHERE id = ?",
+            ((datetime.now(UTC) - timedelta(seconds=1)).isoformat(), compilation_id),
+        )
+    asyncio.run(api_main._resume_due_passive_replica_compilations())
+
+    completed = repository.get_passive_replica_compilation(compilation_id)
+    assert completed is not None
+    assert completed.status == "ready"
+    assert completed.progress.completed_symbols == len(PASSIVE_REPLICA_CATALOG)
+    assert provider.calls.count("SPY") == 1
+    assert provider.calls.count("IWM") == 1
+    assert provider.calls.count("IVE") == 2
+
+
+def test_replica_requests_missing_symbols_before_refreshing_stale_complete_ranges(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    series, prices, factors = _synthetic_replica_inputs()
+    repository = PortfolioRepository(tmp_path / "replica-missing-first.sqlite3")
+    repository.ensure_schema()
+    portfolio_id = _api_portfolio(repository, series)
+    fetch_start = (series.start_date or date(2024, 1, 2)) - timedelta(days=10)
+    seed = _CatalogPriceProvider(prices)
+    repository.upsert_market_prices(
+        "SPY",
+        "tiingo",
+        seed.fetch_adjusted_closes("SPY", fetch_start, series.end_date or fetch_start),
+    )
+    with sqlite3.connect(repository.path) as connection:
+        connection.execute(
+            "UPDATE benchmark_prices SET fetched_at = ? WHERE symbol = 'SPY'",
+            ((datetime.now(UTC) - timedelta(days=2)).isoformat(),),
+        )
+    provider = _RateLimitedCatalogPriceProvider(prices, fail_symbol="IWM")
+    monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(api_main, "passive_replica_price_provider", provider)
+    monkeypatch.setattr(
+        api_main,
+        "passive_replica_factor_source",
+        _SyntheticFactorSource(factors),
+    )
+    monkeypatch.setattr(api_main, "benchmark_provider", None)
+    monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+
+    with TestClient(api_main.app) as client:
+        client.post(f"/api/portfolios/{portfolio_id}/passive-replica-compilations")
+        paused = client.get(
+            f"/api/portfolios/{portfolio_id}/passive-replica-compilations/latest"
+        ).json()
+
+    assert paused["status"] == "paused"
+    assert provider.calls == ["IWM"]
+    assert paused["progress"]["completed_symbols"] == 0
 
 
 def test_dashboard_projects_v2_replica_volatility_match_without_provider_or_write(

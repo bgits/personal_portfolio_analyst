@@ -145,8 +145,37 @@
 }
 
 .passive-replica-stages li.is-active,
-.passive-replica-stages li.is-complete {
+.passive-replica-stages li.is-complete,
+.passive-replica-stages li.is-paused {
   color: var(--accent-dark);
+}
+
+.passive-replica-stages li.is-paused {
+  background: color-mix(in srgb, var(--warning) 7%, transparent);
+  color: var(--warning);
+}
+
+.passive-replica-run__progress {
+  display: flex;
+  gap: 10px 16px;
+  align-items: baseline;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.passive-replica-run__progress span {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.passive-replica-run__progress strong {
+  color: var(--accent-dark);
+  font-size: 14px;
+}
+
+.passive-replica-run__progress small:last-child {
+  margin-left: auto;
 }
 
 .passive-replica-run__issue,

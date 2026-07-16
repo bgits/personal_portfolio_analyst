@@ -98,6 +98,8 @@ an advanced reviewed-evidence path.
 - [x] Add an explicit historical factor-loading passive replica with a governed ETF-proxy
   catalog, shared cache-first adjusted-close acquisition, deterministic train/holdout solve,
   durable lifecycle, and Performance comparison under `passive-factor-replica.md`.
+- [x] Make Tiingo acquisition quota-aware and the passive replica checkpointed, pausable, and
+  automatically resumable under `tiingo-quota-resilience.md`.
 
 ## Acceptance criteria
 
@@ -131,7 +133,8 @@ an advanced reviewed-evidence path.
   is distinct from completion-sleeve-dependent rebalance-ready.
 - Passive-replica generation is an explicit daily-series-bound mutation. Selected weights are
   long-only, simple, trained before the holdout interval, and presented as research proxies;
-  dashboard reads are provider-free and failed refreshes preserve the prior valid result.
+  dashboard reads are provider-free, quota pauses retain the same run and its symbol progress,
+  and failed refreshes preserve the prior valid result.
 - At least one current anonymized Fidelity positions export passes validation and
   any format differences are captured in fixtures and parser tests.
 
@@ -380,6 +383,11 @@ an advanced reviewed-evidence path.
   workspace. Functional contracts from `main` remain intact; the consumer navigation, typography,
   decision hierarchy, responsive metric rail, and drag interaction remain the presentation layer.
   The combined `make check` passed with 173 Python tests, 82 frontend tests, and a production build.
+- 2026-07-15: Completed `tiingo-quota-resilience.md`. All application-owned Tiingo workflows now
+  share a persisted request ledger; factor prices are reusable; passive-replica acquisition is
+  missing-first, checkpointed, pausable, and automatically resumable as the same compilation.
+  The Factors UI exposes durable progress and retry timing. `make check` passed with 178 Python
+  tests, 83 frontend tests, and a production build.
 
 ## Validation commands
 

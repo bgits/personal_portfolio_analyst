@@ -46,6 +46,7 @@ V1 is local-first and intended for private beta use.
 - Raw Tiingo price and universe responses and French ZIP/CSV archives are discarded after
   bounded validation. SQLite may store normalized public
   benchmark/security symbols, price dates, adjusted closes, request status, and timestamps,
+  validated factor-price fields, per-provider request-window counts and cooldown timestamps,
   plus validated per-factor estimates and lineage, but never the API key or upstream bodies.
 - Risk explanation and deterministic shocks operate only on the normalized in-process
   holdings projection. They add no raw-input storage, scenario persistence, provider call,
@@ -62,6 +63,9 @@ V1 is local-first and intended for private beta use.
   selected proxy weights, factor loadings, full-history and holdout diagnostics, comparison
   paths, the daily-rebalanced return convention, and sanitized lifecycle metadata; raw upstream
   responses remain discarded.
+- Quota checkpoints contain no holding symbols, portfolio identifiers, account values, returns,
+  credentials, authorization headers, or provider response bodies. Replica progress may contain
+  only the public governed ETF symbols already disclosed by the versioned catalog.
 - The advanced factor boundary is a local normalized CSV, not licensed provider evidence.
   User-controlled model lineage cannot label this proxy licensed, official, historical, MSCI,
   or Barra output. Automated compilation adds a configurable remote provider boundary but does

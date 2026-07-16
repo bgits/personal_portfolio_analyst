@@ -1,10 +1,16 @@
-from datetime import date
+from datetime import date, datetime
 from math import isfinite
 from typing import Protocol
 from urllib.parse import quote
 
 import httpx
 from portfolio_analyst.types import BenchmarkPricePoint
+
+from app.market_data.quota import (
+    ProviderQuotaDeferred,
+    ProviderRequestGate,
+    next_hourly_retry_at,
+)
 
 
 class AdjustedCloseProvider(Protocol):
@@ -19,10 +25,17 @@ class AdjustedCloseProvider(Protocol):
 
 
 class MarketDataProviderError(RuntimeError):
-    def __init__(self, code: str, detail: str) -> None:
+    def __init__(
+        self,
+        code: str,
+        detail: str,
+        *,
+        retry_at: datetime | None = None,
+    ) -> None:
         super().__init__(detail)
         self.code = code
         self.detail = detail
+        self.retry_at = retry_at
 
 
 class TiingoAdjustedCloseProvider:
@@ -35,6 +48,7 @@ class TiingoAdjustedCloseProvider:
         base_url: str = "https://api.tiingo.com",
         client: httpx.Client | None = None,
         timeout_seconds: float = 20.0,
+        request_gate: ProviderRequestGate | None = None,
     ) -> None:
         if not api_key.strip():
             raise ValueError("Tiingo API key is required")
@@ -42,6 +56,7 @@ class TiingoAdjustedCloseProvider:
         self._base_url = base_url.rstrip("/")
         self._client = client
         self._timeout_seconds = timeout_seconds
+        self._request_gate = request_gate
 
     def fetch_adjusted_closes(
         self,
@@ -67,6 +82,15 @@ class TiingoAdjustedCloseProvider:
             },
             "timeout": self._timeout_seconds,
         }
+        if self._request_gate is not None:
+            try:
+                self._request_gate.acquire("adjusted_close")
+            except ProviderQuotaDeferred as exc:
+                raise MarketDataProviderError(
+                    "provider_rate_limited",
+                    "Tiingo request capacity is reserved until the next quota window.",
+                    retry_at=exc.retry_at,
+                ) from exc
         try:
             if self._client is None:
                 with httpx.Client(follow_redirects=False) as client:
@@ -95,9 +119,15 @@ class TiingoAdjustedCloseProvider:
                 "Tiingo does not provide the requested market symbol.",
             )
         if response.status_code == 429:
+            retry_at = (
+                self._request_gate.defer(response.headers)
+                if self._request_gate is not None
+                else next_hourly_retry_at()
+            )
             raise MarketDataProviderError(
                 "provider_rate_limited",
                 "Tiingo rate-limited the price-history refresh.",
+                retry_at=retry_at,
             )
         if response.status_code >= 400:
             raise MarketDataProviderError(

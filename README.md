@@ -26,7 +26,11 @@ For the configured daily benchmark, copy `.env.example` to the ignored root `.en
 `TIINGO_API_KEY`, and keep the file mode `0600`. `make dev` loads the key only into backend
 processes. The default benchmark is the `SPY` ETF proxy; change
 `PORTFOLIO_BENCHMARK_SYMBOL` and `PORTFOLIO_BENCHMARK_NAME` to use another reviewed Tiingo
-symbol.
+symbol. The application coordinates its Tiingo work with persisted conservative Starter limits
+of 50 requests per hour and 1,000 per day. If the configured key has a higher provider allowance,
+set `PORTFOLIO_TIINGO_HOURLY_REQUEST_LIMIT` and `PORTFOLIO_TIINGO_DAILY_REQUEST_LIMIT` to the
+matching account limits; an upstream rate-limit response still pauses new work until its retry
+window.
 
 Refresh the normalized benchmark cache without restarting the app with:
 

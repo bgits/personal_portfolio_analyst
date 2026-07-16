@@ -73,10 +73,19 @@ The structural rule is checked by `scripts/check_architecture.py`.
 - V1 market caches store only normalized portfolio/provider symbols, provider, price date,
   adjusted close, request status, and timestamps in SQLite. Raw provider responses and API
   credentials are never persisted there.
+- Validated public-factor price fields use a separate normalized SQLite cache for close,
+  adjusted close, volume, dividend cash, split factor, and fetch time. Its adjusted closes also
+  seed the shared benchmark/replica cache, so a later workflow does not download the same public
+  history again. Raw Tiingo rows remain outside the persistence boundary.
+- Tiingo request coordination stores only provider name, Eastern hourly/daily window starts,
+  request counts, a sanitized cooldown, and update time. An atomic request reservation is shared
+  by API lifecycle refreshes, explicit harnesses, factor prices, and passive-replica prices, so
+  restarts and concurrent local API processes do not reset the application's quota accounting.
 - The normalized adjusted-close cache is shared by the configured benchmark and the governed
   passive-replica catalog. Replica acquisition is sequential and cache-first; its durable run
   record stores only provider/catalog lineage, a daily-series fingerprint, lifecycle state,
-  and a sanitized issue. A ready result atomically stores selected proxy weights, historical
+  completed public proxy symbols, aggregate cache/fetch progress, a retry time, and a sanitized
+  issue. A ready result atomically stores selected proxy weights, historical
   factor loadings, train/holdout dates, full-history and holdout diagnostics, the explicit
   daily-rebalanced return convention, and cumulative comparison paths.
   A failed refresh never deletes the prior ready result.
@@ -163,9 +172,12 @@ abandoned, and prevents a late provider response from reviving a terminal job.
 
 Passive-replica generation follows the same explicit-mutation rule with its own lifecycle and
 daily-series fingerprint. Service adapters acquire cache-normalized adjusted closes and typed
-public-factor observations. Deterministic analytics performs common-interval alignment,
-regression, subset selection, constrained optimization, and holdout validation without
-importing HTTP, FastAPI, or SQLite. Dashboard GET requests remain cache-only.
+public-factor observations. A quota-limited run becomes `paused`, releases its worker lease,
+retains per-symbol checkpoints, and is resumed by the API-process coordinator after its
+persisted retry time. Multiple processes may observe due work, but the conditional claim lets
+only one continue it. Deterministic analytics performs common-interval alignment, regression,
+subset selection, constrained optimization, and holdout validation without importing HTTP,
+FastAPI, or SQLite. Dashboard and status GET requests remain cache-only.
 
 ## Runtime
 
@@ -193,4 +205,9 @@ importing HTTP, FastAPI, or SQLite. Dashboard GET requests remain cache-only.
   `PORTFOLIO_FACTOR_PROVIDER_TOKEN`; HTTPS is required except for loopback development.
 - Public-source factor configuration: backend-only `TIINGO_API_KEY`; the French factor-return
   archives and Tiingo supported-ticker list are fetched without portfolio values or identity.
+- Quota configuration: `PORTFOLIO_TIINGO_HOURLY_REQUEST_LIMIT` defaults to `50`,
+  `PORTFOLIO_TIINGO_DAILY_REQUEST_LIMIT` defaults to `1000`, and
+  `PORTFOLIO_TIINGO_RESET_GRACE_SECONDS` defaults to `5`. These conservative local limits may
+  be raised only to match the configured Tiingo account; an upstream 429 still establishes the
+  authoritative cooldown.
 - API contract: FastAPI OpenAPI document at `/docs` in development.

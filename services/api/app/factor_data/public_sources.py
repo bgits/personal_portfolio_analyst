@@ -41,6 +41,11 @@ from app.factor_data.provider import (
     FactorProviderError,
     FactorProviderRequest,
 )
+from app.market_data.quota import (
+    ProviderQuotaDeferred,
+    ProviderRequestGate,
+)
+from app.repo import PortfolioRepository
 
 TIINGO_SOURCE_LABEL = "Tiingo end-of-day market data"
 TIINGO_SOURCE_VERSION = "tiingo_eod_v1"
@@ -68,6 +73,9 @@ MAX_ARCHIVE_MEMBER_BYTES = 8 * 1024 * 1024
 PUBLIC_SOURCE_TIMEOUT_SECONDS = 20.0
 PUBLIC_SOURCE_DEADLINE_SECONDS = 90.0
 PRICE_LOOKBACK_DAYS = 800
+FACTOR_PRICE_CACHE_TTL_HOURS = 12
+FACTOR_PRICE_CORRECTION_WINDOW_DAYS = 10
+FACTOR_PRICE_END_TOLERANCE_DAYS = 4
 
 
 @dataclass(frozen=True)
@@ -193,6 +201,7 @@ class TiingoFactorPriceSource:
         client: httpx.Client,
         base_url: str = TIINGO_BASE_URL,
         timeout_seconds: float = PUBLIC_SOURCE_TIMEOUT_SECONDS,
+        request_gate: ProviderRequestGate | None = None,
     ) -> None:
         if not api_key.strip():
             raise ValueError("Tiingo API key is required")
@@ -200,6 +209,7 @@ class TiingoFactorPriceSource:
         self._client = client
         self._base_url = base_url.rstrip("/")
         self._timeout_seconds = timeout_seconds
+        self._request_gate = request_gate
 
     def fetch_daily_prices(
         self,
@@ -209,24 +219,38 @@ class TiingoFactorPriceSource:
     ) -> list[MarketObservation]:
         if end_date < start_date:
             raise ValueError("Factor price end date must not precede the start date")
-        content, _ = _bounded_response(
-            self._client,
-            method="GET",
-            url=f"{self._base_url}/tiingo/daily/{quote(symbol, safe='')}/prices",
-            headers={
-                "Authorization": f"Token {self._api_key}",
-                "Accept": "application/json",
-            },
-            params={
-                "startDate": start_date.isoformat(),
-                "endDate": end_date.isoformat(),
-                "format": "json",
-                "resampleFreq": "daily",
-            },
-            timeout_seconds=self._timeout_seconds,
-            max_response_bytes=MAX_TIINGO_PRICE_BYTES,
-            source_name="Tiingo",
-        )
+        if self._request_gate is not None:
+            try:
+                self._request_gate.acquire("factor_price")
+            except ProviderQuotaDeferred as exc:
+                raise FactorProviderError(
+                    "provider_rate_limited",
+                    f"Tiingo request capacity is reserved until {exc.retry_at.isoformat()}.",
+                    retryable=True,
+                ) from exc
+        try:
+            content, _ = _bounded_response(
+                self._client,
+                method="GET",
+                url=f"{self._base_url}/tiingo/daily/{quote(symbol, safe='')}/prices",
+                headers={
+                    "Authorization": f"Token {self._api_key}",
+                    "Accept": "application/json",
+                },
+                params={
+                    "startDate": start_date.isoformat(),
+                    "endDate": end_date.isoformat(),
+                    "format": "json",
+                    "resampleFreq": "daily",
+                },
+                timeout_seconds=self._timeout_seconds,
+                max_response_bytes=MAX_TIINGO_PRICE_BYTES,
+                source_name="Tiingo",
+            )
+        except FactorProviderError as exc:
+            if exc.code == "provider_rate_limited" and self._request_gate is not None:
+                self._request_gate.defer()
+            raise
         try:
             payload = json.loads(content)
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
@@ -280,6 +304,61 @@ class TiingoFactorPriceSource:
                 "Tiingo returned duplicate factor price dates.",
             )
         return points
+
+
+class CachedFactorPriceSource:
+    def __init__(
+        self,
+        repository: PortfolioRepository,
+        upstream: FactorPriceSource,
+        *,
+        provider: str = "tiingo",
+        ttl_hours: int = FACTOR_PRICE_CACHE_TTL_HOURS,
+        correction_window_days: int = FACTOR_PRICE_CORRECTION_WINDOW_DAYS,
+        end_tolerance_days: int = FACTOR_PRICE_END_TOLERANCE_DAYS,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._repository = repository
+        self._upstream = upstream
+        self._provider = provider
+        self._ttl_hours = ttl_hours
+        self._correction_window_days = correction_window_days
+        self._end_tolerance_days = end_tolerance_days
+        self._clock = clock
+
+    def fetch_daily_prices(
+        self,
+        symbol: str,
+        start_date: date,
+        end_date: date,
+    ) -> list[MarketObservation]:
+        metadata = self._repository.get_factor_market_price_cache_metadata(
+            symbol,
+            self._provider,
+        )
+        covers = bool(
+            metadata
+            and metadata["start_date"] <= start_date
+            and metadata["end_date"] >= end_date - timedelta(days=self._end_tolerance_days)
+        )
+        fresh = bool(
+            metadata and self._clock() - metadata["fetched_at"] <= timedelta(hours=self._ttl_hours)
+        )
+        if not covers or not fresh:
+            fetch_start = start_date
+            if covers and self._correction_window_days:
+                fetch_start = max(
+                    start_date,
+                    end_date - timedelta(days=self._correction_window_days),
+                )
+            points = self._upstream.fetch_daily_prices(symbol, fetch_start, end_date)
+            self._repository.upsert_factor_market_prices(symbol, self._provider, points)
+        return self._repository.get_factor_market_prices(
+            symbol,
+            self._provider,
+            start_date,
+            end_date,
+        )
 
 
 class TiingoInstrumentUniverseSource:
@@ -482,6 +561,8 @@ class PublicSourceFactorEvidenceProvider:
         max_workers: int = 4,
         monotonic: Callable[[], float] = time.monotonic,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        repository: PortfolioRepository | None = None,
+        request_gate: ProviderRequestGate | None = None,
     ) -> None:
         if not api_key.strip():
             raise ValueError("Tiingo API key is required")
@@ -497,6 +578,8 @@ class PublicSourceFactorEvidenceProvider:
         self._max_workers = max_workers
         self._monotonic = monotonic
         self._clock = clock
+        self._repository = repository
+        self._request_gate = request_gate
 
     def fetch_factor_model(self, request: FactorProviderRequest) -> FactorModelEvidence:
         stream_deadline = self._monotonic() + self._deadline_seconds
@@ -558,11 +641,20 @@ class PublicSourceFactorEvidenceProvider:
     ) -> FactorModelEvidence:
         self._check_deadline(deadline, cancelled)
         now = self._clock()
-        price_source = self._price_source or TiingoFactorPriceSource(
-            self._api_key,
-            client=client,
-            base_url=self._tiingo_base_url,
-        )
+        if self._price_source is not None:
+            price_source = self._price_source
+        else:
+            upstream_price_source = TiingoFactorPriceSource(
+                self._api_key,
+                client=client,
+                base_url=self._tiingo_base_url,
+                request_gate=self._request_gate,
+            )
+            price_source = (
+                CachedFactorPriceSource(self._repository, upstream_price_source)
+                if self._repository is not None
+                else upstream_price_source
+            )
         return_source = self._return_source or FrenchFactorReturnSource(
             client=client,
             clock=self._clock,
@@ -884,12 +976,20 @@ class PublicSourceFactorEvidenceProvider:
             )
 
 
-def public_source_factor_provider_from_env() -> PublicSourceFactorEvidenceProvider | None:
+def public_source_factor_provider_from_env(
+    repository: PortfolioRepository | None = None,
+    request_gate: ProviderRequestGate | None = None,
+) -> PublicSourceFactorEvidenceProvider | None:
     api_key = os.environ.get("TIINGO_API_KEY", "").strip()
     if not api_key:
         return None
     base_url = os.environ.get("TIINGO_BASE_URL", TIINGO_BASE_URL).strip()
-    return PublicSourceFactorEvidenceProvider(api_key, tiingo_base_url=base_url)
+    return PublicSourceFactorEvidenceProvider(
+        api_key,
+        tiingo_base_url=base_url,
+        repository=repository,
+        request_gate=request_gate,
+    )
 
 
 def _instrument_kind(security_type: str) -> InstrumentKind:

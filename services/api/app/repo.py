@@ -1,9 +1,11 @@
+from __future__ import annotations
+
 import json
 import os
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 from uuid import uuid4
 
 from portfolio_analyst.analysis.passive_replica import (
@@ -26,6 +28,7 @@ from portfolio_analyst.types import (
     PassiveReplicaAnalysis,
     PassiveReplicaCompilation,
     PassiveReplicaCompilationIssue,
+    PassiveReplicaCompilationProgress,
     PassiveReplicaCompilationStage,
     PortfolioRecord,
     SecurityFactorProfile,
@@ -34,6 +37,9 @@ from portfolio_analyst.types import (
 )
 
 from app.factor_data.fingerprint import holdings_fingerprint
+
+if TYPE_CHECKING:
+    from portfolio_analyst.analysis.factor_public_sources import MarketObservation
 
 
 class BenchmarkCacheMetadata(TypedDict):
@@ -52,6 +58,13 @@ class SecurityPriceSyncMetadata(TypedDict):
 
 
 MarketPriceCacheMetadata = BenchmarkCacheMetadata
+
+
+class ProviderRequestReservation(TypedDict):
+    permitted: bool
+    hourly_requests: int
+    daily_requests: int
+    retry_at: datetime | None
 
 
 class ActiveFactorCompilationError(RuntimeError):
@@ -182,6 +195,29 @@ class PortfolioRepository:
                 );
                 CREATE INDEX IF NOT EXISTS benchmark_prices_range_idx
                     ON benchmark_prices(symbol, provider, price_date);
+                CREATE TABLE IF NOT EXISTS factor_market_prices (
+                    symbol TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    price_date TEXT NOT NULL,
+                    close REAL NOT NULL CHECK(close > 0),
+                    adjusted_close REAL NOT NULL CHECK(adjusted_close > 0),
+                    volume REAL NOT NULL CHECK(volume >= 0),
+                    dividend_cash REAL NOT NULL CHECK(dividend_cash >= 0),
+                    split_factor REAL NOT NULL CHECK(split_factor > 0),
+                    fetched_at TEXT NOT NULL,
+                    PRIMARY KEY(symbol, provider, price_date)
+                );
+                CREATE INDEX IF NOT EXISTS factor_market_prices_range_idx
+                    ON factor_market_prices(symbol, provider, price_date);
+                CREATE TABLE IF NOT EXISTS provider_quota_windows (
+                    provider TEXT PRIMARY KEY,
+                    hourly_window_start TEXT NOT NULL,
+                    hourly_requests INTEGER NOT NULL CHECK(hourly_requests >= 0),
+                    daily_window_start TEXT NOT NULL,
+                    daily_requests INTEGER NOT NULL CHECK(daily_requests >= 0),
+                    blocked_until TEXT,
+                    updated_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS security_prices (
                     symbol TEXT NOT NULL,
                     provider_symbol TEXT NOT NULL,
@@ -272,6 +308,8 @@ class PortfolioRepository:
                     started_at TEXT,
                     completed_at TEXT,
                     issue_json TEXT,
+                    progress_json TEXT NOT NULL DEFAULT '{}',
+                    next_retry_at TEXT,
                     prior_result_preserved INTEGER NOT NULL DEFAULT 0,
                     lease_expires_at TEXT,
                     worker_token TEXT
@@ -280,7 +318,7 @@ class PortfolioRepository:
                     ON passive_replica_compilations(portfolio_id, requested_at DESC);
                 CREATE UNIQUE INDEX IF NOT EXISTS passive_replica_compilations_active_idx
                     ON passive_replica_compilations(portfolio_id)
-                    WHERE status IN ('queued', 'running');
+                    WHERE status IN ('queued', 'running', 'paused');
                 CREATE TABLE IF NOT EXISTS passive_replicas (
                     portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
                     compilation_id TEXT NOT NULL
@@ -314,6 +352,26 @@ class PortfolioRepository:
                 self._ensure_column(connection, "factor_models", column, declaration)
             for column in ("lease_expires_at", "worker_token"):
                 self._ensure_column(connection, "factor_compilations", column, "TEXT")
+            self._ensure_column(
+                connection,
+                "passive_replica_compilations",
+                "progress_json",
+                "TEXT NOT NULL DEFAULT '{}'",
+            )
+            self._ensure_column(
+                connection,
+                "passive_replica_compilations",
+                "next_retry_at",
+                "TEXT",
+            )
+            connection.execute("DROP INDEX IF EXISTS passive_replica_compilations_active_idx")
+            connection.execute(
+                """
+                CREATE UNIQUE INDEX passive_replica_compilations_active_idx
+                    ON passive_replica_compilations(portfolio_id)
+                    WHERE status IN ('queued', 'running', 'paused')
+                """
+            )
 
     @staticmethod
     def _ensure_column(
@@ -1322,6 +1380,231 @@ class PortfolioRepository:
             fetched_at=datetime.fromisoformat(row["fetched_at"]),
         )
 
+    def upsert_factor_market_prices(
+        self,
+        symbol: str,
+        provider: str,
+        points: list[MarketObservation],
+    ) -> None:
+        fetched_at = datetime.now(UTC).isoformat()
+        with self._connect() as connection:
+            connection.executemany(
+                """
+                INSERT INTO factor_market_prices (
+                    symbol, provider, price_date, close, adjusted_close, volume,
+                    dividend_cash, split_factor, fetched_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, provider, price_date) DO UPDATE SET
+                    close = excluded.close,
+                    adjusted_close = excluded.adjusted_close,
+                    volume = excluded.volume,
+                    dividend_cash = excluded.dividend_cash,
+                    split_factor = excluded.split_factor,
+                    fetched_at = excluded.fetched_at
+                """,
+                [
+                    (
+                        symbol,
+                        provider,
+                        point.observation_date.isoformat(),
+                        point.close,
+                        point.adjusted_close,
+                        point.volume,
+                        point.dividend_cash,
+                        point.split_factor,
+                        fetched_at,
+                    )
+                    for point in points
+                ],
+            )
+            connection.executemany(
+                """
+                INSERT INTO benchmark_prices (
+                    symbol, provider, price_date, adjusted_close, fetched_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, provider, price_date) DO UPDATE SET
+                    adjusted_close = excluded.adjusted_close,
+                    fetched_at = excluded.fetched_at
+                """,
+                [
+                    (
+                        symbol,
+                        provider,
+                        point.observation_date.isoformat(),
+                        point.adjusted_close,
+                        fetched_at,
+                    )
+                    for point in points
+                ],
+            )
+
+    def get_factor_market_prices(
+        self,
+        symbol: str,
+        provider: str,
+        start_date: date,
+        end_date: date,
+    ) -> list[MarketObservation]:
+        from portfolio_analyst.analysis.factor_public_sources import MarketObservation
+
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT price_date, close, adjusted_close, volume, dividend_cash, split_factor
+                FROM factor_market_prices
+                WHERE symbol = ? AND provider = ? AND price_date BETWEEN ? AND ?
+                ORDER BY price_date
+                """,
+                (symbol, provider, start_date.isoformat(), end_date.isoformat()),
+            ).fetchall()
+        return [
+            MarketObservation(
+                observation_date=date.fromisoformat(row["price_date"]),
+                close=row["close"],
+                adjusted_close=row["adjusted_close"],
+                volume=row["volume"],
+                dividend_cash=row["dividend_cash"],
+                split_factor=row["split_factor"],
+            )
+            for row in rows
+        ]
+
+    def get_factor_market_price_cache_metadata(
+        self,
+        symbol: str,
+        provider: str,
+    ) -> BenchmarkCacheMetadata | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT COUNT(*) AS observations, MIN(price_date) AS start_date,
+                    MAX(price_date) AS end_date, MAX(fetched_at) AS fetched_at
+                FROM factor_market_prices WHERE symbol = ? AND provider = ?
+                """,
+                (symbol, provider),
+            ).fetchone()
+        if not row or not row["observations"]:
+            return None
+        return BenchmarkCacheMetadata(
+            observations=row["observations"],
+            start_date=date.fromisoformat(row["start_date"]),
+            end_date=date.fromisoformat(row["end_date"]),
+            fetched_at=datetime.fromisoformat(row["fetched_at"]),
+        )
+
+    def reserve_provider_request(
+        self,
+        provider: str,
+        *,
+        hourly_window_start: datetime,
+        daily_window_start: datetime,
+        next_hourly_window: datetime,
+        next_daily_window: datetime,
+        hourly_limit: int,
+        daily_limit: int,
+        now: datetime,
+    ) -> ProviderRequestReservation:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM provider_quota_windows WHERE provider = ?",
+                (provider,),
+            ).fetchone()
+            hourly_requests = 0
+            daily_requests = 0
+            blocked_until: datetime | None = None
+            if row is not None:
+                if datetime.fromisoformat(row["hourly_window_start"]) == hourly_window_start:
+                    hourly_requests = row["hourly_requests"]
+                if datetime.fromisoformat(row["daily_window_start"]) == daily_window_start:
+                    daily_requests = row["daily_requests"]
+                if row["blocked_until"]:
+                    candidate = datetime.fromisoformat(row["blocked_until"])
+                    if candidate > now:
+                        blocked_until = candidate
+
+            retry_at = blocked_until
+            if retry_at is None and hourly_requests >= hourly_limit:
+                retry_at = next_hourly_window
+            if daily_requests >= daily_limit:
+                retry_at = max(retry_at or next_daily_window, next_daily_window)
+            permitted = retry_at is None
+            if permitted:
+                hourly_requests += 1
+                daily_requests += 1
+            connection.execute(
+                """
+                INSERT INTO provider_quota_windows (
+                    provider, hourly_window_start, hourly_requests, daily_window_start,
+                    daily_requests, blocked_until, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(provider) DO UPDATE SET
+                    hourly_window_start = excluded.hourly_window_start,
+                    hourly_requests = excluded.hourly_requests,
+                    daily_window_start = excluded.daily_window_start,
+                    daily_requests = excluded.daily_requests,
+                    blocked_until = excluded.blocked_until,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    provider,
+                    hourly_window_start.isoformat(),
+                    hourly_requests,
+                    daily_window_start.isoformat(),
+                    daily_requests,
+                    retry_at.isoformat() if retry_at else None,
+                    now.isoformat(),
+                ),
+            )
+        return ProviderRequestReservation(
+            permitted=permitted,
+            hourly_requests=hourly_requests,
+            daily_requests=daily_requests,
+            retry_at=retry_at,
+        )
+
+    def defer_provider_requests(
+        self,
+        provider: str,
+        retry_at: datetime,
+        *,
+        now: datetime,
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM provider_quota_windows WHERE provider = ?",
+                (provider,),
+            ).fetchone()
+            if row is None:
+                connection.execute(
+                    """
+                    INSERT INTO provider_quota_windows (
+                        provider, hourly_window_start, hourly_requests, daily_window_start,
+                        daily_requests, blocked_until, updated_at
+                    ) VALUES (?, ?, 0, ?, 0, ?, ?)
+                    """,
+                    (
+                        provider,
+                        now.isoformat(),
+                        now.isoformat(),
+                        retry_at.isoformat(),
+                        now.isoformat(),
+                    ),
+                )
+                return
+            existing = (
+                datetime.fromisoformat(row["blocked_until"]) if row["blocked_until"] else None
+            )
+            blocked_until = max(existing or retry_at, retry_at)
+            connection.execute(
+                """
+                UPDATE provider_quota_windows SET blocked_until = ?, updated_at = ?
+                WHERE provider = ?
+                """,
+                (blocked_until.isoformat(), now.isoformat(), provider),
+            )
+
     def upsert_security_prices(
         self,
         symbol: str,
@@ -1480,6 +1763,7 @@ class PortfolioRepository:
         provider: str,
         catalog_version: str,
         input_fingerprint: str,
+        progress: PassiveReplicaCompilationProgress,
     ) -> tuple[PassiveReplicaCompilation, bool]:
         compilation_id = str(uuid4())
         requested_at = datetime.now(UTC)
@@ -1496,7 +1780,7 @@ class PortfolioRepository:
             active = connection.execute(
                 """
                 SELECT * FROM passive_replica_compilations
-                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                WHERE portfolio_id = ? AND status IN ('queued', 'running', 'paused')
                 ORDER BY requested_at DESC LIMIT 1
                 """,
                 (portfolio_id,),
@@ -1508,8 +1792,11 @@ class PortfolioRepository:
                 INSERT INTO passive_replica_compilations (
                     id, portfolio_id, status, stage, provider, catalog_version,
                     input_fingerprint, requested_at, started_at, completed_at, issue_json,
-                    prior_result_preserved, lease_expires_at, worker_token
-                ) VALUES (?, ?, 'queued', 'queued', ?, ?, ?, ?, NULL, NULL, NULL, 0, ?, NULL)
+                    progress_json, next_retry_at, prior_result_preserved, lease_expires_at,
+                    worker_token
+                ) VALUES (
+                    ?, ?, 'queued', 'queued', ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL, 0, ?, NULL
+                )
                 """,
                 (
                     compilation_id,
@@ -1518,6 +1805,7 @@ class PortfolioRepository:
                     catalog_version,
                     input_fingerprint,
                     requested_at.isoformat(),
+                    progress.model_dump_json(),
                     lease_expires_at.isoformat(),
                 ),
             )
@@ -1537,16 +1825,20 @@ class PortfolioRepository:
             connection.execute("BEGIN IMMEDIATE")
             cursor = connection.execute(
                 """
-                UPDATE passive_replica_compilations SET status = 'running', started_at = ?,
-                    worker_token = ?, lease_expires_at = ?
-                WHERE id = ? AND status = 'queued' AND worker_token IS NULL
-                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
+                UPDATE passive_replica_compilations SET status = 'running',
+                    started_at = COALESCE(started_at, ?), worker_token = ?, lease_expires_at = ?,
+                    next_retry_at = NULL, issue_json = NULL
+                WHERE id = ? AND worker_token IS NULL AND (
+                    (status = 'queued' AND lease_expires_at IS NOT NULL AND lease_expires_at > ?)
+                    OR (status = 'paused' AND next_retry_at IS NOT NULL AND next_retry_at <= ?)
+                )
                 """,
                 (
                     now.isoformat(),
                     worker_token,
                     lease_expires_at.isoformat(),
                     compilation_id,
+                    now.isoformat(),
                     now.isoformat(),
                 ),
             )
@@ -1609,6 +1901,89 @@ class PortfolioRepository:
                 raise RuntimeError("Passive-replica compilation disappeared")
             return self._passive_replica_compilation(connection, updated)
 
+    def set_passive_replica_compilation_progress(
+        self,
+        compilation_id: str,
+        progress: PassiveReplicaCompilationProgress,
+        *,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation:
+        now = datetime.now(UTC)
+        lease_expires_at = now + timedelta(seconds=PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE passive_replica_compilations SET progress_json = ?, lease_expires_at = ?
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                """,
+                (
+                    progress.model_dump_json(),
+                    lease_expires_at.isoformat(),
+                    compilation_id,
+                    worker_token,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica progress changed before the checkpoint committed"
+                )
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Passive-replica compilation disappeared")
+            return self._passive_replica_compilation(connection, row)
+
+    def pause_passive_replica_compilation(
+        self,
+        compilation_id: str,
+        issue: PassiveReplicaCompilationIssue,
+        progress: PassiveReplicaCompilationProgress,
+        *,
+        retry_at: datetime,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation:
+        now = datetime.now(UTC)
+        if retry_at <= now:
+            retry_at = now + timedelta(seconds=1)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            prior = connection.execute(
+                "SELECT 1 FROM passive_replicas WHERE portfolio_id = "
+                "(SELECT portfolio_id FROM passive_replica_compilations WHERE id = ?)",
+                (compilation_id,),
+            ).fetchone()
+            cursor = connection.execute(
+                """
+                UPDATE passive_replica_compilations SET status = 'paused', stage = ?,
+                    completed_at = NULL, issue_json = ?, progress_json = ?, next_retry_at = ?,
+                    prior_result_preserved = ?, lease_expires_at = NULL, worker_token = NULL
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                """,
+                (
+                    issue.stage,
+                    issue.model_dump_json(),
+                    progress.model_dump_json(),
+                    retry_at.isoformat(),
+                    int(prior is not None),
+                    compilation_id,
+                    worker_token,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise PassiveReplicaCompilationTransitionError(
+                    "Passive-replica compilation changed before the pause committed"
+                )
+            row = connection.execute(
+                "SELECT * FROM passive_replica_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Passive-replica compilation disappeared")
+            return self._passive_replica_compilation(connection, row)
+
     def fail_passive_replica_compilation(
         self,
         compilation_id: str,
@@ -1629,7 +2004,7 @@ class PortfolioRepository:
                 """
                 UPDATE passive_replica_compilations SET status = ?, stage = ?, completed_at = ?,
                     issue_json = ?, prior_result_preserved = ?, lease_expires_at = NULL,
-                    worker_token = NULL
+                    worker_token = NULL, next_retry_at = NULL
                 WHERE id = ? AND status = 'running' AND worker_token = ?
                 """,
                 (
@@ -1700,7 +2075,7 @@ class PortfolioRepository:
                 """
                 UPDATE passive_replica_compilations SET status = 'ready', stage = 'complete',
                     completed_at = ?, issue_json = NULL, prior_result_preserved = 0,
-                    lease_expires_at = NULL, worker_token = NULL
+                    lease_expires_at = NULL, worker_token = NULL, next_retry_at = NULL
                 WHERE id = ? AND status = 'running' AND worker_token = ?
                 """,
                 (now.isoformat(), compilation_id, worker_token),
@@ -1728,6 +2103,23 @@ class PortfolioRepository:
                 (compilation_id,),
             ).fetchone()
             return self._passive_replica_compilation(connection, row) if row else None
+
+    def list_due_passive_replica_compilation_ids(
+        self,
+        *,
+        now: datetime | None = None,
+    ) -> list[str]:
+        current = now or datetime.now(UTC)
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT id FROM passive_replica_compilations
+                WHERE status = 'paused' AND next_retry_at IS NOT NULL AND next_retry_at <= ?
+                ORDER BY next_retry_at, requested_at
+                """,
+                (current.isoformat(),),
+            ).fetchall()
+        return [row["id"] for row in rows]
 
     def get_latest_passive_replica_compilation(
         self,
@@ -1807,6 +2199,9 @@ class PortfolioRepository:
             if row["issue_json"]
             else None
         )
+        progress = PassiveReplicaCompilationProgress.model_validate_json(
+            row["progress_json"] or "{}"
+        )
         current = connection.execute(
             "SELECT 1 FROM passive_replicas WHERE portfolio_id = ? AND compilation_id = ?",
             (row["portfolio_id"], row["id"]),
@@ -1825,6 +2220,10 @@ class PortfolioRepository:
                 datetime.fromisoformat(row["completed_at"]) if row["completed_at"] else None
             ),
             issue=issue,
+            progress=progress,
+            next_retry_at=(
+                datetime.fromisoformat(row["next_retry_at"]) if row["next_retry_at"] else None
+            ),
             prior_result_preserved=bool(row["prior_result_preserved"]),
             current_result=current is not None,
         )

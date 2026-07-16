@@ -2,7 +2,7 @@ import asyncio
 import csv
 import io
 import json
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -39,6 +39,7 @@ from portfolio_analyst.types import (
     PassiveReplicaCatalogItem,
     PassiveReplicaCompilation,
     PassiveReplicaCompilationIssue,
+    PassiveReplicaCompilationProgress,
     PortfolioRecord,
     RiskMatrix,
 )
@@ -73,10 +74,12 @@ from app.market_data.benchmarks import (
     sync_benchmark_cache,
     tiingo_provider_from_env,
 )
+from app.market_data.quota import TiingoQuotaCoordinator
 from app.market_data.security_history import (
     SecurityHistoryConfig,
     SecurityHistorySyncResult,
     load_cached_security_history,
+    security_history_provider_from_env,
     sync_security_history_cache,
 )
 from app.market_data.tiingo import AdjustedCloseProvider, BenchmarkPriceProvider
@@ -103,6 +106,37 @@ security_history_provider: AdjustedCloseProvider | None = None
 factor_evidence_provider: FactorEvidenceProvider | None = None
 passive_replica_price_provider: BenchmarkPriceProvider | None = None
 passive_replica_factor_source: ReplicaFactorSource | None = None
+
+
+def _tiingo_request_gate() -> TiingoQuotaCoordinator:
+    return TiingoQuotaCoordinator(repository)
+
+
+def _passive_replica_provider() -> BenchmarkPriceProvider | None:
+    return passive_replica_price_provider or tiingo_provider_from_env(_tiingo_request_gate())
+
+
+async def _resume_due_passive_replica_compilations() -> None:
+    compilation_ids = repository.list_due_passive_replica_compilation_ids()
+    if not compilation_ids:
+        return
+    provider = _passive_replica_provider()
+    if provider is None:
+        return
+    for compilation_id in compilation_ids:
+        await asyncio.to_thread(
+            run_passive_replica_compilation,
+            repository,
+            compilation_id,
+            provider,
+            passive_replica_factor_source,
+        )
+
+
+async def _passive_replica_resume_loop() -> None:
+    while True:
+        await _resume_due_passive_replica_compilations()
+        await asyncio.sleep(5)
 
 
 class CashFlowReviewCandidate(BaseModel):
@@ -142,11 +176,18 @@ async def lifespan(_: FastAPI):
         for portfolio in repository.list_portfolios():
             if portfolio.is_demo and repository.get_factor_model(portfolio.id) is None:
                 repository.replace_factor_model(portfolio.id, demo_factor_model())
+    await _resume_due_passive_replica_compilations()
     await asyncio.to_thread(_sync_benchmark, False)
     portfolios = repository.list_portfolios()
     if portfolios:
         await asyncio.to_thread(_sync_security_history, portfolios[0].id, False)
-    yield
+    resume_task = asyncio.create_task(_passive_replica_resume_loop())
+    try:
+        yield
+    finally:
+        resume_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await resume_task
 
 
 app = FastAPI(
@@ -188,7 +229,7 @@ def _sync_benchmark(force: bool) -> BenchmarkSyncResult:
     return sync_benchmark_cache(
         repository,
         config,
-        provider=benchmark_provider,
+        provider=benchmark_provider or tiingo_provider_from_env(_tiingo_request_gate()),
         force=force,
     )
 
@@ -235,7 +276,9 @@ def _sync_security_history(
         config,
         repository.get_holdings(portfolio_id),
         portfolio.snapshot_date,
-        provider=security_history_provider,
+        provider=(
+            security_history_provider or security_history_provider_from_env(_tiingo_request_gate())
+        ),
         force=force,
         retry_failures=retry_failures,
     )
@@ -337,7 +380,7 @@ def create_passive_replica_compilation(
         methodology="Unavailable",
         detail="No reviewed daily return history is attached.",
     )
-    provider = passive_replica_price_provider or tiingo_provider_from_env()
+    provider = _passive_replica_provider()
     compilation, created = repository.create_or_get_passive_replica_compilation(
         portfolio_id,
         provider=provider.provider_name if provider else "not_configured",
@@ -346,6 +389,7 @@ def create_passive_replica_compilation(
             series,
             PASSIVE_REPLICA_CATALOG_VERSION,
         ),
+        progress=PassiveReplicaCompilationProgress(total_symbols=len(PASSIVE_REPLICA_CATALOG)),
     )
     if not created:
         return compilation
@@ -426,7 +470,7 @@ def create_factor_compilation(
         provider = (
             factor_evidence_provider
             or factor_provider_from_env()
-            or public_source_factor_provider_from_env()
+            or public_source_factor_provider_from_env(repository, _tiingo_request_gate())
         )
     except FactorProviderError as exc:
         provider = None
