@@ -7,6 +7,8 @@ from scipy.spatial.distance import squareform
 
 FRONTIER_POINT_COUNT = 41
 FRONTIER_RISK_FREE_RATE = 0.04
+FEASIBLE_PORTFOLIO_COUNT = 160
+FEASIBLE_PORTFOLIO_SEED = 20_260_715
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,7 @@ def minimum_variance(covariance: np.ndarray) -> tuple[np.ndarray, bool, str]:
 def equal_risk_contribution(covariance: np.ndarray) -> tuple[np.ndarray, bool, str]:
     count = covariance.shape[0]
     initial = np.repeat(1.0 / count, count)
+    caps = _caps(count)
 
     def objective(weights: np.ndarray) -> float:
         variance = float(weights @ covariance @ weights)
@@ -65,7 +68,7 @@ def equal_risk_contribution(covariance: np.ndarray) -> tuple[np.ndarray, bool, s
         objective,
         initial,
         method="SLSQP",
-        bounds=[(1e-8, 1.0) for _ in range(count)],
+        bounds=[(1e-8, float(cap)) for cap in caps],
         constraints={"type": "eq", "fun": lambda weights: weights.sum() - 1.0},
         options={"ftol": 1e-12, "maxiter": 2_000},
     )
@@ -250,3 +253,64 @@ def efficient_frontier(
     if len(solutions) < max(3, points // 2):
         return [], False, "The solver could not establish a stable efficient frontier"
     return solutions, True, "Constrained efficient frontier completed"
+
+
+def sample_feasible_portfolios(
+    expected_returns: np.ndarray,
+    covariance: np.ndarray,
+    *,
+    risk_free_rate: float = FRONTIER_RISK_FREE_RATE,
+    count: int = FEASIBLE_PORTFOLIO_COUNT,
+    seed: int = FEASIBLE_PORTFOLIO_SEED,
+) -> list[FrontierSolution]:
+    covariance = np.asarray(covariance, dtype=float)
+    expected_returns = np.asarray(expected_returns, dtype=float)
+    asset_count = covariance.shape[0]
+    if covariance.shape != (asset_count, asset_count) or expected_returns.shape != (asset_count,):
+        raise ValueError("Expected returns and covariance must describe the same assets")
+    if asset_count < 2:
+        raise ValueError("At least two assets are required for feasible portfolio sampling")
+    if count < 1:
+        raise ValueError("At least one feasible portfolio is required")
+    if not np.isfinite(covariance).all() or not np.isfinite(expected_returns).all():
+        raise ValueError("Feasible portfolio inputs must be finite")
+
+    caps = _caps(asset_count)
+    random = np.random.default_rng(seed)
+    solutions: list[FrontierSolution] = []
+    # Sample both concentrated and diversified mixes so the chart shows the
+    # usable interior of the capped simplex instead of collapsing around the
+    # equal-weight portfolio when the modeled universe is large.
+    minimum_active = min(asset_count, max(2, int(np.ceil(1.0 / float(caps[0])))))
+    maximum_active = min(asset_count, 28)
+    active_span = maximum_active - minimum_active + 1
+    concentrations = (0.7, 1.0, 1.5, 2.5, 4.0)
+    maximum_attempts = max(10_000, count * 500)
+    for attempt in range(maximum_attempts):
+        concentration = concentrations[attempt % len(concentrations)]
+        active_count = minimum_active + (attempt % active_span)
+        active_indices = random.choice(asset_count, size=active_count, replace=False)
+        weights = np.zeros(asset_count, dtype=float)
+        weights[active_indices] = random.dirichlet(
+            np.full(active_count, concentration, dtype=float)
+        )
+        if np.any(weights - caps > 1e-10):
+            continue
+        solutions.append(
+            FrontierSolution(
+                weights=weights,
+                annual_return=float(weights @ expected_returns),
+                volatility=portfolio_volatility(weights, covariance),
+                sharpe_ratio=portfolio_sharpe(
+                    weights,
+                    expected_returns,
+                    covariance,
+                    risk_free_rate,
+                ),
+            )
+        )
+        if len(solutions) == count:
+            return solutions
+    raise ValueError(
+        f"Only {len(solutions)} of {count} capped feasible portfolios could be sampled"
+    )

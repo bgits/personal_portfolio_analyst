@@ -2,11 +2,13 @@ import numpy as np
 import pytest
 from portfolio_analyst.analysis.optimization import (
     efficient_frontier,
+    equal_risk_contribution,
     maximum_sharpe,
     minimum_variance,
     portfolio_sharpe,
     portfolio_volatility,
     position_weight_cap,
+    sample_feasible_portfolios,
 )
 
 
@@ -89,3 +91,41 @@ def test_efficient_frontier_rejects_an_undifferentiated_return_axis() -> None:
     assert frontier == []
     assert success is False
     assert "do not span" in message
+
+
+def test_feasible_portfolio_sample_is_deterministic_capped_and_reconciled() -> None:
+    expected_returns = np.asarray([0.08, 0.12, 0.18])
+    covariance = np.asarray(
+        [
+            [0.0225, 0.0040, 0.0060],
+            [0.0040, 0.0400, 0.0090],
+            [0.0060, 0.0090, 0.0900],
+        ]
+    )
+
+    first = sample_feasible_portfolios(expected_returns, covariance, count=80)
+    second = sample_feasible_portfolios(expected_returns, covariance, count=80)
+
+    assert len(first) == 80
+    cap = position_weight_cap(3)
+    for left, right in zip(first, second, strict=True):
+        np.testing.assert_allclose(left.weights, right.weights)
+        assert left.weights.sum() == pytest.approx(1.0)
+        assert np.all(left.weights >= 0)
+        assert np.all(left.weights <= cap + 1e-10)
+        assert left.annual_return == pytest.approx(float(left.weights @ expected_returns))
+        assert left.volatility == pytest.approx(portfolio_volatility(left.weights, covariance))
+        assert left.sharpe_ratio == pytest.approx(
+            portfolio_sharpe(left.weights, expected_returns, covariance)
+        )
+
+
+def test_equal_risk_contribution_respects_the_governed_position_cap() -> None:
+    covariance = np.diag([0.0001, 0.04, 0.09, 0.16])
+
+    weights, success, message = equal_risk_contribution(covariance)
+
+    assert success, message
+    assert weights.sum() == pytest.approx(1.0)
+    assert np.all(weights >= 0)
+    assert np.all(weights <= position_weight_cap(4) + 1e-8)

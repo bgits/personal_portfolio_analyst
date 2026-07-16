@@ -97,12 +97,13 @@ remains the separate `proxy_covariance_v1` surface and does not inherit factor-r
 
 Rebalance Lab keeps risk targets and Factor guardrails as two explicit modes. When historical
 security-return gates pass, Risk targets opens with one dominant risk-return map rather than a
-metric-card grid. Its reading order is current/minimum-variance/maximum-Sharpe scenarios, four
-exact selected-point metrics, the responsive efficient frontier with current and target marks,
-evidence interpretation, linked allocation changes, and the analytical boundary. Green carries
-the selected frontier policy; near-black marks current; outlined green and a star distinguish
-minimum variance and maximum Sharpe without relying on color. Proxy-only state keeps the older
-risk paths and explains why no return axis exists.
+metric-card grid. Its reading order is current/minimum-variance/maximum-Sharpe/risk-parity
+presets, four exact selected-point metrics, a quiet cloud of feasible portfolios beneath a crisp
+efficient boundary, evidence interpretation, linked allocation changes, and the analytical
+boundary. Any cloud or frontier point is selectable and drives the same metrics, guide, copy,
+and allocation drill-down. Green carries the frontier policy; near-black marks current; shape,
+outline, and labels distinguish named points without relying on color. Proxy-only state keeps
+the older risk paths and explains why no return axis exists.
 
 Factor guardrails is a calm policy workspace rather than a control-card grid. Its reading order is
 scenario scope, fully covered factor selection, explicitly approved current or reviewed

@@ -153,13 +153,17 @@ export interface OptimizationResult {
 }
 
 export interface EfficientFrontierPoint {
+  id: string;
+  kind: "frontier" | "feasible";
   volatility: number;
   annual_return: number;
   sharpe_ratio: number | null;
+  turnover: number;
+  weights: number[];
 }
 
 export interface EfficientFrontierPortfolio {
-  method: "current" | "minimum_variance" | "maximum_sharpe";
+  method: "current" | "minimum_variance" | "maximum_sharpe" | "risk_parity";
   label: string;
   modeled_volatility: number;
   annual_return: number;
@@ -186,7 +190,11 @@ export interface EfficientFrontierAnalysis {
   end_date: string | null;
   observations: number;
   model: string | null;
+  symbols: string[];
+  current_weights: number[];
+  modeled_value: number;
   points: EfficientFrontierPoint[];
+  feasible_portfolios: EfficientFrontierPoint[];
   portfolios: EfficientFrontierPortfolio[];
 }
 

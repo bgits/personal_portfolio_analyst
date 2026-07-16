@@ -1,15 +1,16 @@
 # Historical efficient frontier in Rebalance Lab
 
-Status: Implemented
+Status: Complete (interactive portfolio-map revision)
 Started: 2026-07-15
-Completed: 2026-07-15
+Revised: 2026-07-15
 
 ## Outcome
 
 Add a responsive, evidence-labeled efficient-frontier workspace to Rebalance Lab so an
-investor can compare the current modeled portfolio with a long-only minimum-variance
-portfolio and an ex-post maximum-Sharpe portfolio. The chart must make the risk/return
-tradeoff inspectable, link each selected scenario to its allocation changes, and preserve the
+investor can compare the current modeled portfolio with long-only minimum-variance, ex-post
+maximum-Sharpe, and equal-risk-contribution risk-parity portfolios, or inspect any of 41
+frontier targets and 160 deterministic feasible mixes. The chart must make the risk/return
+tradeoff inspectable, link every selected point to its allocation changes, and preserve the
 product boundary that a historical fit is neither an expected-return forecast nor an
 investment recommendation.
 
@@ -34,9 +35,10 @@ plausible-looking return frontier or maximum-Sharpe result.
 
 ## Evidence and constraints
 
-- Historical eligibility already requires at least two non-cash holdings with 253 exact shared
+- Historical eligibility requires at least two non-cash holdings with 757 exact shared
   adjusted-close dates, a recent as-of price, finite simple returns, and a valid Ledoit-Wolf
-  covariance estimate.
+  covariance estimate. Analytics retains the longest common span available within the five-year
+  cache.
 - The frontier reuses that exact observations-by-assets matrix. Security return estimates are
   annualized arithmetic means (`mean daily return * 252`), which are linear in portfolio
   weights but particularly sensitive to the selected historical window.
@@ -55,17 +57,20 @@ plausible-looking return frontier or maximum-Sharpe result.
 ## Interface contract
 
 Rebalance Lab's Risk targets mode opens with one dominant frontier workspace rather than a
-metric-card grid. A compact scenario rail selects Current portfolio, Minimum variance, or
-Maximum Sharpe. The selected point, metrics, and allocation change list update together.
+metric-card grid. A compact scenario rail selects Current portfolio, Minimum variance,
+Maximum Sharpe, or Risk parity. Selecting a preset, cloud point, curve point, or range-control
+position updates the emphasized point, metrics, explanation, guide, and allocation list
+together.
 
 The chart includes:
 
 - annualized modeled volatility on the horizontal axis and annualized historical arithmetic
   return on the vertical axis;
-- a continuous efficient-frontier line with visible minimum-variance and maximum-Sharpe marks;
+- a continuous efficient-frontier line above 160 quiet feasible-portfolio points, with visible
+  minimum-variance, maximum-Sharpe, and risk-parity marks;
 - a distinct current-portfolio mark connected to the selected scenario by a restrained guide;
-- pointer and keyboard inspection of sampled frontier portfolios with exact risk, return, and
-  Sharpe values;
+- pointer selection of feasible and frontier portfolios plus keyboard curve inspection, all
+  with exact risk, return, Sharpe, turnover, and backend-computed target weights;
 - an adjacent explanation of the selected point, historical window, observation count,
   covariance estimator, risk-free assumption, cap, coverage, and exclusions;
 - responsive chart sizing, large tap targets, non-color labels, print-safe output, and reduced-
@@ -79,6 +84,44 @@ proposed changes.
 When historical-return evidence is unavailable, the page keeps the existing covariance-only
 risk paths and adds a clear frontier gate explaining that a return axis and maximum-Sharpe
 portfolio cannot be derived from proxy assumptions.
+
+## Interactive portfolio-map revision
+
+The plot becomes a selectable map rather than a curve with a detached inspector. Analytics
+returns a deterministic sample of feasible, fully invested, long-only portfolios under the same
+position cap as the frontier. These points sit beneath the efficient boundary and carry their
+own backend-computed weights, risk, historical arithmetic return, Sharpe, and turnover. Clicking
+a feasible point or a sampled frontier point makes it the selected target and immediately drives
+the metrics, evidence copy, current-to-target guide, and allocation drill-down below.
+
+Risk parity joins Current, Minimum variance, and Maximum Sharpe as a named preset. V1 defines
+this preset as the existing equal-risk-contribution solve; hierarchical risk parity remains in
+the covariance-only fallback paths. The current portfolio remains the visually dominant graphite
+mark even when it is below the frontier or outside the capped feasible policy set.
+
+Historical covariance and return inputs now require a three-year exact-shared-history core
+instead of accepting a one-year core. The cache continues to request up to five calendar years
+in a single request per symbol and the model uses the longest common span available within that
+cache. A younger security that cannot meet the three-year gate is excluded visibly rather than
+shortening every modeled asset to one year or receiving imputed history. Extending the requested
+date range does not consume additional provider calls for symbols whose cache metadata already
+covers five years.
+
+### Revision milestones
+
+- [x] Raise the historical covariance gate to a three-year exact shared core while retaining
+  the existing five-year cache request and explicit exclusions.
+- [x] Add deterministic capped feasible-portfolio sampling and typed selectable weights for
+  frontier and cloud points.
+- [x] Add an equal-risk-contribution Risk parity preset to the frontier scenario contract.
+- [x] Replace the detached curve inspector with one shared selection model for presets, curve
+  points, and feasible portfolios.
+- [x] Recompose the chart as a quiet feasible cloud beneath a crisp frontier with a dominant
+  current point, clear selected-target guide, responsive hit targets, and non-color labels.
+- [x] Update analytics, API, frontend, product, reliability, security, design, quality, and
+  methodology tests and disclosures.
+- [x] Run `make check` and live-browser validation against a copied main database at desktop
+  and mobile widths without issuing provider requests.
 
 ## Milestones
 
@@ -140,6 +183,12 @@ portfolio cannot be derived from proxy assumptions.
   and inspection layer.
 - 2026-07-15: Show full scenario targets and exact one-way turnover in the frontier drill-down;
   retain the older 27% risk-only transition paths as an explicit fallback surface.
+- 2026-07-15: Raise the exact shared-history gate from 253 to 757 prices, use the longest common
+  span available from the existing five-year cache, and visibly exclude younger holdings rather
+  than shortening the model below three years or imputing prices.
+- 2026-07-15: Render a deterministic feasible cloud using sparse-to-diversified capped subsets
+  so a large modeled universe fills the risk-return map. Keep all calculations and complete
+  weight vectors in analytics; React only derives presentation deltas from the typed symbol axis.
 
 ## Progress log
 
@@ -162,6 +211,22 @@ portfolio cannot be derived from proxy assumptions.
   at 1440 px.
 - 2026-07-15: `make check` passed with 181 Python tests and 86 frontend tests, plus lint, type,
   documentation, architecture, and production-build validation.
+- 2026-07-15: Raised the historical core to 757 exact shared prices, added the deterministic
+  sparse-to-diversified 160-point feasible sample, exposed compact selectable weight vectors,
+  and added capped equal-risk-contribution risk parity. Rebuilt the browser workspace around one
+  shared selection model for four presets, 41 curve targets, 160 cloud points, metrics, guide,
+  evidence, and allocation deltas.
+- 2026-07-15: A copied main database with provider access disabled retained 74 modeled symbols,
+  822 returns from March 30, 2023 through July 14, 2026, 73.1% coverage, and three explicit
+  younger-history exclusions. Its 41 frontier targets, 160 feasible mixes, and four presets
+  produced a 1.44 MB dashboard response in 2.71 seconds.
+- 2026-07-15: Live-browser checks selected a feasible dot, a curve point, risk parity, and the
+  keyboard range-control endpoint; every action changed the linked allocation heading and values.
+  At 1440 px the plot measured 994 by 470 px; at 390 px it measured 339 by 380 px with an
+  operable horizontal preset rail. Both widths had zero document overflow and the console had no
+  warnings or errors.
+- 2026-07-15: The revision passed `make check` with 183 Python tests and 86 frontend tests, plus
+  Ruff, formatting, TypeScript, ESLint, documentation, architecture, and production-build gates.
 
 ## Validation commands
 

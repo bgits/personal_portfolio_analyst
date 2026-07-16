@@ -46,10 +46,11 @@ gate. If fewer than two assets pass the common-history contract, the complete ex
   ignores prices after that date, so an older snapshot never sees future observations.
 - Cash is excluded because an equity/fund EOD price series is not an appropriate cash-return
   contract. Unsupported and non-positive holdings remain outside the model as today.
-- An asset needs at least 253 valid adjusted closes and a latest close within seven calendar
+- An asset needs at least 757 valid adjusted closes and a latest close within seven calendar
   days of the snapshot. Assets are considered in descending current value and retained only
-  when adding them leaves at least 253 exact shared price dates. This yields at least 252
-  common simple daily returns without look-ahead or imputation.
+  when adding them leaves at least 757 exact shared price dates. This yields at least 756
+  common simple daily returns, about three trading years, without look-ahead or imputation;
+  when the cache supports it, the model retains the longest exact common span up to five years.
 - The return matrix is ordered observations by assets. `LedoitWolf` estimates daily
   covariance; annual covariance is `daily_covariance * 252`. Correlation, volatility, risk
   contribution, portfolio volatility, and optimizer inputs all derive from the same annual
@@ -103,7 +104,7 @@ evidence block dynamically:
 - Dashboard GET requests perform no third-party calls and remain deterministic when Tiingo
   is down.
 - Historical eligibility uses adjusted closes ending at the snapshot, exact shared dates,
-  at least 253 shared prices/252 returns, and no price or return imputation.
+  at least 757 shared prices/756 returns, and no price or return imputation.
 - The emitted historical covariance matrix is finite, symmetric, positive semidefinite,
   annualized by 252, and identical to the matrix used for portfolio volatility, risk
   contribution, GMV, ERC, and HRP.

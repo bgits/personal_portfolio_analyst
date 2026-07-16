@@ -7,9 +7,9 @@ Updated: 2026-07-15
 | Repository harness | A | Green one-command checks, CI, architecture and docs linters | Add release packaging |
 | Ingestion | B | Flexible Fidelity parsers, tested BalanceHistory JSON ingestion, strict reviewed factor CSVs, bounded Tiingo/French adapters, and a privacy-minimized normalized-provider boundary | Validate additional real exports and add governed point-in-time SEC and fund look-through adapters |
 | Data quality | B | Typed issues, duplicate and continuity checks, capability gates, tier/source/reason lineage, per-factor missing weight, snapshot fingerprints, additive migrations, and atomic prior-model preservation | Add statement PDF fixtures and validate an external normalization universe and direct fund coverage |
-| Analytics | B | Five-year Tiingo adjusted-return histories with exact-calendar gates, Ledoit-Wolf covariance, typed exclusions and proxy fallback, constrained historical efficient-frontier and ex-post maximum-Sharpe scenarios, complete matrix projections, deterministic shocks, paired benchmarks, direct price characteristics, FF loading fallbacks, partial-score gates, weighted exposures, and constrained complete-model transitions | Add rolling out-of-sample return and shrinkage validation, direct fundamentals, factor covariance, specific risk, and a sourced risk-free series |
+| Analytics | B | Up-to-five-year Tiingo adjusted-return histories with a three-year exact-calendar core, Ledoit-Wolf covariance, typed exclusions and proxy fallback, constrained historical efficient frontier, deterministic feasible cloud, ex-post maximum-Sharpe and equal-risk-contribution risk-parity scenarios, complete matrix projections, deterministic shocks, paired benchmarks, direct price characteristics, FF loading fallbacks, partial-score gates, weighted exposures, and constrained complete-model transitions | Add rolling out-of-sample return and shrinkage validation, direct fundamentals, factor covariance, specific risk, and a sourced risk-free series |
 | Performance | B | Daily reviewed NAV/flow returns, an aligned SPY proxy, atomic paired metrics/calendar/chart projections, and a disclosed 4% risk-free assumption | Replace the assumption with aligned risk-free data and add target-return inputs |
-| Dashboard | B | Six-view responsive surface whose default route leads with the governed active-versus-passive decision; dedicated Risk, Factors, and Rebalance views preserve full-matrix, historical frontier, linked scenario-allocation, compilation, and guardrail workflows; the detailed tear sheet combines searchable user-ordered benchmark metrics with full-period and held-out passive-replica comparisons while preserving narrow and print reading order | Complete cross-browser and assistive-technology audit |
+| Dashboard | B | Six-view responsive surface whose default route leads with the governed active-versus-passive decision; dedicated Risk, Factors, and Rebalance views preserve full-matrix, selectable historical portfolio-map, linked point-to-allocation, compilation, and guardrail workflows; the detailed tear sheet combines searchable user-ordered benchmark metrics with full-period and held-out passive-replica comparisons while preserving narrow and print reading order | Complete cross-browser and assistive-technology audit |
 | Security | C | Local-first; raw uploads and factor-provider responses are discarded, outbound factor requests are data-minimized, and normalized records persist | Provider processing terms, auth, tenant controls, and licensing review before hosting |
 | Reports | C | Print-ready dashboard | Server-side PDF artifact generation |
 
@@ -46,10 +46,19 @@ and configured Tiingo price path. These checks do not establish point-in-time SE
 fund look-through, an external normalization universe, completion sleeves, redistribution
 approval, factor covariance, or specific-risk evidence.
 
-The integrated six-view application passed `make check` on 2026-07-15 with 181 Python tests,
+The integrated six-view application passed `make check` on 2026-07-15 with 183 Python tests,
 86 frontend tests, lint, type, documentation, architecture, and production-build validation.
 The integration preserves the consumer shell and metric interaction model while retaining the
 new Risk, Factors, guardrail, historical-security, and passive-replica contracts from `main`.
 The Rebalance frontier was additionally exercised against a synthetic 319-return model with 40
 stable frontier points. Live checks covered scenario selection, linked metrics and allocations,
 Arrow-key inspection, 390/1280/1440 px responsive states, mobile overflow, and a clean console.
+The interactive portfolio-map revision was then exercised against a copied main database with
+provider access disabled: 74 modeled symbols retained 822 exact shared returns from March 30,
+2023 through July 14, 2026 at 73.1% portfolio coverage, with three younger holdings explicitly
+excluded. The response contained 41 selectable frontier targets, 160 deterministic feasible
+mixes, and current, minimum-variance, maximum-Sharpe, and risk-parity presets. Live checks
+selected cloud and curve points, drove linked allocation changes, used the keyboard range control,
+and selected risk parity. The chart measured 994 by 470 px at 1440 px and 339 by 380 px at 390 px;
+both had zero document overflow, the mobile preset rail remained horizontally operable, and the
+console contained no warnings or errors.

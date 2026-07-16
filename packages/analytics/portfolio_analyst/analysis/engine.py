@@ -13,6 +13,7 @@ from portfolio_analyst.analysis.optimization import (
     portfolio_sharpe,
     portfolio_volatility,
     position_weight_cap,
+    sample_feasible_portfolios,
     transition_path,
 )
 from portfolio_analyst.analysis.passive_replica import unavailable_passive_replica
@@ -126,6 +127,31 @@ def _frontier_portfolio(
         solver_success=success,
         solver_message=message,
         target_weights=sorted(targets, key=lambda item: abs(item.change_weight), reverse=True),
+    )
+
+
+def _frontier_point(
+    point_id: str,
+    kind: str,
+    current: np.ndarray,
+    target: np.ndarray,
+    expected_returns: np.ndarray,
+    covariance: np.ndarray,
+) -> EfficientFrontierPoint:
+    turnover = 0.5 * float(np.abs(target - current).sum())
+    return EfficientFrontierPoint(
+        id=point_id,
+        kind=kind,
+        volatility=portfolio_volatility(target, covariance),
+        annual_return=float(target @ expected_returns),
+        sharpe_ratio=portfolio_sharpe(
+            target,
+            expected_returns,
+            covariance,
+            FRONTIER_RISK_FREE_RATE,
+        ),
+        turnover=turnover,
+        weights=target.astype(float).tolist(),
     )
 
 
@@ -334,7 +360,25 @@ def build_dashboard(
                 expected_returns,
                 model.covariance,
             )
-            if frontier_success and minimum_success and sharpe_success:
+            risk_parity_target, risk_parity_success, risk_parity_message = equal_risk_contribution(
+                model.covariance
+            )
+            try:
+                feasible_points = sample_feasible_portfolios(
+                    expected_returns,
+                    model.covariance,
+                )
+                feasible_message = "Deterministic feasible portfolio sample completed"
+            except ValueError as exc:
+                feasible_points = []
+                feasible_message = str(exc)
+            if (
+                frontier_success
+                and minimum_success
+                and sharpe_success
+                and risk_parity_success
+                and feasible_points
+            ):
                 frontier_analysis = EfficientFrontierAnalysis(
                     available=True,
                     gate="ready",
@@ -350,13 +394,30 @@ def build_dashboard(
                     end_date=historical.end_date,
                     observations=historical.observations,
                     model=model_name,
+                    symbols=model.symbols,
+                    current_weights=model.weights.astype(float).tolist(),
+                    modeled_value=modeled_value,
                     points=[
-                        EfficientFrontierPoint(
-                            volatility=point.volatility,
-                            annual_return=point.annual_return,
-                            sharpe_ratio=point.sharpe_ratio,
+                        _frontier_point(
+                            f"frontier-{index + 1}",
+                            "frontier",
+                            model.weights,
+                            point.weights,
+                            expected_returns,
+                            model.covariance,
                         )
-                        for point in frontier_points
+                        for index, point in enumerate(frontier_points)
+                    ],
+                    feasible_portfolios=[
+                        _frontier_point(
+                            f"feasible-{index + 1}",
+                            "feasible",
+                            model.weights,
+                            point.weights,
+                            expected_returns,
+                            model.covariance,
+                        )
+                        for index, point in enumerate(feasible_points)
                     ],
                     portfolios=[
                         _frontier_portfolio(
@@ -395,16 +456,42 @@ def build_dashboard(
                             sharpe_success,
                             sharpe_message,
                         ),
+                        _frontier_portfolio(
+                            "risk_parity",
+                            "Risk parity",
+                            model.weights,
+                            risk_parity_target,
+                            expected_returns,
+                            model.covariance,
+                            model.symbols,
+                            modeled_value,
+                            risk_parity_success,
+                            risk_parity_message,
+                        ),
                     ],
                 )
             else:
+                frontier_failure = next(
+                    (
+                        message
+                        for success, message in [
+                            (frontier_success, frontier_message),
+                            (minimum_success, minimum_message),
+                            (sharpe_success, sharpe_message),
+                            (risk_parity_success, risk_parity_message),
+                            (bool(feasible_points), feasible_message),
+                        ]
+                        if not success
+                    ),
+                    "The efficient-frontier workspace could not be established.",
+                )
                 frontier_analysis = _unavailable_frontier(
                     (
                         "insufficient_return_dispersion"
-                        if "do not span" in frontier_message
+                        if "do not span" in frontier_failure
                         else "solver_failed"
                     ),
-                    frontier_message or minimum_message or sharpe_message,
+                    frontier_failure,
                     historical_observations=historical.observations,
                 )
         else:

@@ -178,7 +178,11 @@ export function dashboardFixture(): DashboardData {
       end_date: null,
       observations: 0,
       model: null,
+      symbols: [],
+      current_weights: [],
+      modeled_value: 0,
       points: [],
+      feasible_portfolios: [],
       portfolios: [],
     },
     factor_analysis: {

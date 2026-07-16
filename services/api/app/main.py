@@ -928,9 +928,11 @@ def methodology() -> dict[str, object]:
             "probabilities, or trade instructions."
         ),
         "efficient_frontier": (
-            "Same-window historical annualized arithmetic mean adjusted-close returns and "
-            "Ledoit-Wolf covariance, with long-only capped minimum-variance and ex-post "
-            "maximum-Sharpe scenarios using a fixed 4.00% annual risk-free assumption. "
+            "Longest exact common window from a three-year minimum and five-year adjusted-close "
+            "cache, with annualized arithmetic mean returns and Ledoit-Wolf covariance. The "
+            "long-only capped map includes minimum-variance, ex-post maximum-Sharpe, "
+            "equal-risk-contribution risk parity, 41 frontier targets, and 160 deterministic "
+            "feasible mixes using a fixed 4.00% annual risk-free assumption. "
             "Historical fits are not expected-return forecasts or recommendations."
         ),
         "performance": "Modified Dietz estimate when validated monthly history is supplied.",

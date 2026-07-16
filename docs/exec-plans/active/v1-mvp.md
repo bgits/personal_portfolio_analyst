@@ -57,8 +57,9 @@ an advanced reviewed-evidence path.
 - [x] Upgrade eligible portfolios to the governed five-year Tiingo adjusted-return
   Ledoit-Wolf model defined in [`historical-security-risk.md`](historical-security-risk.md),
   retaining the explicit proxy fallback when common-history gates fail.
-- [x] Add the evidence-gated historical efficient frontier, current/minimum-variance/maximum-
-  Sharpe comparisons, and responsive linked allocation drill-down defined in
+- [x] Add the evidence-gated historical portfolio map, current/minimum-variance/maximum-
+  Sharpe/risk-parity comparisons, selectable feasible cloud and frontier targets, and
+  responsive linked allocation drill-down defined in
   [`efficient-frontier-rebalance.md`](efficient-frontier-rebalance.md).
 - [x] Implement upload-first API and capability projection.
 - [x] Implement responsive summary-to-detail dashboard and print mode.
@@ -211,6 +212,10 @@ an advanced reviewed-evidence path.
   efficient frontier and ex-post maximum-Sharpe fit. Use annualized arithmetic mean security
   returns, the fixed 4.00% annual risk-free assumption, the existing long-only position cap,
   and full targets; proxy covariance receives no return-axis fallback.
+- 2026-07-15: Require a three-year exact-shared-history core while retaining the longest common
+  span available from the five-year cache. Add a deterministic 160-point feasible cloud,
+  equal-risk-contribution risk parity, and one shared browser selection that links every preset,
+  cloud point, and frontier target to its backend-computed allocation changes.
 - 2026-07-14: Add a separate `style_factor_proxy_v1` evidence contract for weighted
   security characteristics. Require complete positive-value coverage and evidence within 31
   calendar days, and block negative-value positions under the V1 long-only scope; do not infer
@@ -243,6 +248,11 @@ an advanced reviewed-evidence path.
   points, exercised linked scenario selection and Arrow-key inspection, found no console
   warnings or errors, and confirmed responsive behavior without document overflow at 390,
   1280, and 1440 px.
+- 2026-07-15: The portfolio-map revision passed `make check` with 183 Python and 86 frontend
+  tests. A copied main database retained 822 exact shared returns over more than three years,
+  produced 41 frontier targets and 160 selectable feasible mixes without provider calls, and
+  linked cloud, curve, range-control, and risk-parity selections to backend-computed allocation
+  changes. Browser validation had zero overflow at 1440 and 390 px and a clean console.
 
 - 2026-07-13: Reviewed the Joint WROS guide, validation bundle, shared discussion,
   Fidelity data routes, and OpenAI harness-engineering article.

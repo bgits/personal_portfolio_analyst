@@ -126,7 +126,7 @@ def test_risk_matrix_rejects_non_positive_asset_limit() -> None:
 
 def test_historical_risk_uses_exact_shared_adjusted_returns_and_shrinkage() -> None:
     start = date(2025, 1, 1)
-    dates = [start + timedelta(days=index) for index in range(270)]
+    dates = [start + timedelta(days=index) for index in range(800)]
 
     def series(symbol: str, drift: float, wave: float) -> SecurityPriceSeries:
         price = 100.0
@@ -159,8 +159,8 @@ def test_historical_risk_uses_exact_shared_adjusted_returns_and_shrinkage() -> N
 
     assert result.model is not None
     assert result.return_observations is not None
-    assert result.return_observations.shape == (269, 2)
-    assert result.observations == 269
+    assert result.return_observations.shape == (799, 2)
+    assert result.observations == 799
     assert result.start_date == dates[1]
     assert result.end_date == dates[-1]
     assert result.shrinkage is not None and 0 <= result.shrinkage <= 1
@@ -175,8 +175,10 @@ def test_historical_risk_uses_exact_shared_adjusted_returns_and_shrinkage() -> N
 
 def test_historical_risk_falls_back_when_two_assets_lack_common_history() -> None:
     as_of = date(2026, 7, 10)
-    first_dates = [date(2025, 1, 1) + timedelta(days=index) for index in range(253)]
-    second_dates = [date(2025, 10, 1) + timedelta(days=index) for index in range(253)]
+    first_dates = [as_of - timedelta(days=799 - index) for index in range(800)]
+    second_dates = [
+        first_dates[0] - timedelta(days=57 - index) for index in range(57)
+    ] + first_dates[-700:]
 
     def series(symbol: str, dates: list[date]) -> SecurityPriceSeries:
         return SecurityPriceSeries(
