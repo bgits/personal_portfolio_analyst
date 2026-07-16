@@ -7,6 +7,8 @@ owns the decision you need.
 - `product-specs/v1-dashboard.md`: supported users, inputs, outputs, and gates
 - `DESIGN.md`: visual thesis, content plan, and interaction thesis
 - `SECURITY.md`: private financial-data rules
+- `exec-plans/active/pre-publication-security-cleanup.md`: tracked-data sanitization,
+  private-output containment, clean public Git history, and local-service hardening plan
 - `RELIABILITY.md`: analytical and runtime guardrails
 - `QUALITY_SCORE.md`: current quality grade and gaps
 - `PLANS.md`: how execution plans are written and maintained
