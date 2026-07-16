@@ -250,6 +250,40 @@
   volatility` under the same long-only cap and fixed risk-free assumption used elsewhere in the
   product. It is a historical tangency fit, not a forward-looking recommendation. Insufficient
   return dispersion or solver failure produces a typed unavailable gate.
+- The Maximum-Sharpe Black-Litterman view editor is available only when the same
+  `historical_shrinkage_v1` matrix passes. The application accepts one unique absolute annual
+  return view per modeled symbol, from -100% through +300%, plus confidence from 1% through 99%.
+  It never auto-fills a view or accepts an excluded symbol.
+- The Black-Litterman prior is a neutral 4.00% annual return for every modeled asset. This avoids
+  mislabeling current portfolio weights as market weights when a complete market-cap equilibrium
+  universe is unavailable. View uncertainty uses the Idzorek mapping with fixed `tau = 0.05`;
+  omitted assets receive no direct picking-matrix row but may move through covariance.
+- Posterior return and covariance use stable linear solves rather than explicit matrix inversion.
+  The posterior feeds 15 interactive frontier solves, 100 deterministic feasible mixes, and
+  current, minimum-variance, maximum-Sharpe, and risk-parity projections under the same long-only
+  full-investment position cap. Singular, non-finite, flat-signal, underfilled, cap-breaking, or
+  incomplete frontier solves return no adjusted target.
+- Valid browser edits debounce for 450 ms. An incrementing request identity and abort signal keep
+  superseded responses from replacing newer assumptions; the last complete frontier remains
+  visible while a replacement runs. Clearing all views restores history without issuing an
+  invalid empty-view request.
+- An active posterior frontier derives its default chart domain only from posterior points,
+  feasible mixes, and named posterior portfolios. Historical points enter the chart domain only
+  when the investor enables `Show historical frontier`; hiding that comparison removes both the
+  dashed curve and its scale influence.
+- Return-view requests and results are ephemeral. They do not change the dashboard projection,
+  historical evidence, stored portfolio, or provider cache.
+- Return-view CSV requires unique headers and symbols, the `symbol`, `expected_return_pct`, and
+  `confidence_pct` columns, no more than 250 modeled rows or 100 direct views, expected returns
+  from -100% through +300%, and confidence from 1% through 99%. Blank returns remain no-view rows;
+  blank confidence on a direct view uses 60%. Unknown, duplicate, malformed, oversized, or
+  partially valid files fail before browser drafts change.
+- Codex handoffs use the same validated CSV contract, a two-hour expiry, an owner-only temporary
+  directory, a portfolio-scoped UUID, and a random completion token whose digest is stored.
+  Status remains pending until one authenticated complete file passes validation. A second
+  completion, wrong portfolio, wrong token, remote callback origin, expired handoff, or malformed
+  file cannot create a ready draft. Ready drafts do not run analytics until the investor applies
+  them.
 - Equal-risk-contribution risk parity minimizes dispersion in each asset's normalized variance
   contribution under the same fully invested, long-only model. It is a covariance allocation,
   not an expected-return forecast, and remains distinct from the hierarchical-risk-parity

@@ -28,7 +28,8 @@ an advanced reviewed-evidence path.
 - Public multi-user deployment
 - Trade execution
 - Exact TWR without sufficient evidence
-- Forward-looking expected-return forecasts or unconstrained maximum-Sharpe recommendations
+- Application-generated forward-looking expected-return forecasts or unconstrained
+  maximum-Sharpe recommendations; user-authored assumptions remain explicit scenario inputs
 - Licensed Barra claims or factor-risk attribution without covariance and specific-risk inputs
 
 ## Evidence and constraints
@@ -61,6 +62,9 @@ an advanced reviewed-evidence path.
   Sharpe/risk-parity comparisons, selectable feasible cloud and frontier targets, and
   responsive linked allocation drill-down defined in
   [`efficient-frontier-rebalance.md`](efficient-frontier-rebalance.md).
+- [x] Add request-scoped absolute return views, Idzorek confidence, Black-Litterman posterior
+  estimates, and a capped long-only target-allocation ledger under
+  [`black-litterman-rebalance.md`](black-litterman-rebalance.md).
 - [x] Implement upload-first API and capability projection.
 - [x] Implement responsive summary-to-detail dashboard and print mode.
 - [x] Add plain-language, pointer- and keyboard-accessible definitions to the Risk summary
@@ -132,6 +136,9 @@ an advanced reviewed-evidence path.
   expected returns, or factor-risk shares.
 - Factor guardrail targets are long-only, normalized, satisfy all submitted caps, bands, core,
   and turnover constraints, and contain no plausible target when the solve fails.
+- Black-Litterman scenarios start blank, use only explicit user-authored annual return views,
+  stay gated on historical covariance, produce capped long-only normalized targets, and persist
+  neither the submitted views nor result.
 - Automated factor compilation is an explicit snapshot-bound mutation; dashboard reads remain
   provider-free, incomplete or stale results never replace a valid model, and analysis-ready
   is distinct from completion-sleeve-dependent rebalance-ready.
@@ -216,6 +223,12 @@ an advanced reviewed-evidence path.
   span available from the five-year cache. Add a deterministic 160-point feasible cloud,
   equal-risk-contribution risk parity, and one shared browser selection that links every preset,
   cloud point, and frontier target to its backend-computed allocation changes.
+- 2026-07-16: Add Return views as a third Rebalance mode. Use a neutral 4.00% prior, absolute
+  user views, Idzorek confidence, `tau = 0.05`, posterior covariance, and the existing capped
+  long-only maximum-Sharpe solver. Keep inputs and outputs request-scoped and ephemeral.
+- 2026-07-16: Supersede the separate Return views mode with a Maximum-Sharpe inspector inside the
+  efficient-frontier workspace. Recompute a compact posterior frontier and named presets after a
+  debounce, retain the historical curve as a dashed reference, and keep views ephemeral.
 - 2026-07-14: Add a separate `style_factor_proxy_v1` evidence contract for weighted
   security characteristics. Require complete positive-value coverage and evidence within 31
   calendar days, and block negative-value positions under the V1 long-only scope; do not infer
@@ -265,6 +278,13 @@ an advanced reviewed-evidence path.
   frontier. The 757-price standard core remains mandatory; a shorter-history holding joins only
   at 10%+ portfolio weight, 90%+ standard-history coverage, and 85%+ core-date retention, with
   the symbol and reason visible in Risk and Rebalance.
+- 2026-07-16: Added the blank-by-default Return views ledger, per-asset confidence, typed local
+  API, deterministic Black-Litterman posterior calculation, capped target allocation, stale-
+  result clearing, responsive paired-row layout, and explicit privacy and non-recommendation
+  disclosures.
+- 2026-07-16: Integrated that ledger into Maximum Sharpe, replaced explicit build with debounced
+  stale-safe updates, extended the typed response to a complete posterior frontier, overlaid the
+  historical curve, retained active views across presets, and removed the standalone mode.
 
 - 2026-07-13: Reviewed the Joint WROS guide, validation bundle, shared discussion,
   Fidelity data routes, and OpenAI harness-engineering article.

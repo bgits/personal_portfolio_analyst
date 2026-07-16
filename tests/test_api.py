@@ -1,16 +1,20 @@
 import csv
 import io
 import json
-from datetime import date
+import re
+from datetime import date, timedelta
 from decimal import Decimal
+from math import sin
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from app import main as api_main
 from app.demo import demo_factor_model
 from app.repo import PortfolioRepository
+from app.return_view_handoffs import ReturnViewHandoffStore
 from fastapi.testclient import TestClient
-from portfolio_analyst.types import Holding
+from portfolio_analyst.types import BenchmarkPricePoint, Holding
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -85,6 +89,132 @@ def test_full_risk_matrix_endpoint_preserves_the_risk_availability_gate(
 
     assert response.status_code == 409
     assert response.json() == {"detail": "Risk matrix is unavailable for this portfolio"}
+
+
+def test_black_litterman_endpoint_uses_cached_history_and_ephemeral_views(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    repository.ensure_schema()
+    snapshot_date = date(2026, 7, 13)
+    record = repository.create_portfolio(
+        "Synthetic Black-Litterman test",
+        "Synthetic fixture",
+        snapshot_date,
+        [
+            Holding(symbol="ONE", name="One", quantity=1, market_value=70),
+            Holding(symbol="TWO", name="Two", quantity=1, market_value=30),
+        ],
+        [],
+        [],
+    )
+    for symbol, phase in (("ONE", 0.0), ("TWO", 1.7)):
+        value = 100.0
+        points = []
+        for index in range(800):
+            value *= 1 + 0.0004 + 0.002 * sin(index / 9 + phase)
+            points.append(
+                BenchmarkPricePoint(
+                    price_date=snapshot_date - timedelta(days=799 - index),
+                    adjusted_close=value,
+                )
+            )
+        repository.upsert_security_prices(symbol, symbol, "tiingo", points)
+    monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(
+        api_main,
+        "return_view_handoff_store",
+        ReturnViewHandoffStore(tmp_path / "return-view-handoffs"),
+    )
+
+    with TestClient(api_main.app) as client:
+        response = client.post(
+            f"/api/portfolios/{record.id}/black-litterman",
+            json={
+                "views": [
+                    {"symbol": "ONE", "expected_return": 0.18, "confidence": 0.8},
+                    {"symbol": "TWO", "expected_return": 0.08, "confidence": 0.55},
+                ]
+            },
+        )
+        dashboard = client.get(f"/api/portfolios/{record.id}/dashboard")
+        unknown = client.post(
+            f"/api/portfolios/{record.id}/black-litterman",
+            json={"views": [{"symbol": "UNKNOWN", "expected_return": 0.12, "confidence": 0.6}]},
+        )
+        imported = client.post(
+            f"/api/portfolios/{record.id}/black-litterman/views/import",
+            files={
+                "file": (
+                    "return-views.csv",
+                    ("symbol,expected_return_pct,confidence_pct\nONE,17.5,75\nTWO,,\n"),
+                    "text/csv",
+                )
+            },
+        )
+        handoff = client.post(
+            f"/api/portfolios/{record.id}/black-litterman/handoffs",
+            json={
+                "browser_origin": "http://127.0.0.1:5173",
+                "views": [{"symbol": "ONE", "expected_return": 0.175, "confidence": 0.75}],
+            },
+        )
+        handoff_payload = handoff.json()
+        prompt = parse_qs(urlsplit(handoff_payload["codex_url"]).query)["prompt"][0]
+        token_match = re.search(
+            r"X-Return-View-Handoff-Token: ([A-Za-z0-9_-]+)",
+            prompt,
+        )
+        assert token_match is not None
+        completed = client.post(
+            (
+                f"/api/portfolios/{record.id}/black-litterman/handoffs/"
+                f"{handoff_payload['handoff_id']}/complete"
+            ),
+            headers={"X-Return-View-Handoff-Token": token_match.group(1)},
+            files={
+                "file": (
+                    "return-views.csv",
+                    ("symbol,expected_return_pct,confidence_pct\nONE,19,85\nTWO,,\n"),
+                    "text/csv",
+                )
+            },
+        )
+        handoff_status = client.get(
+            f"/api/portfolios/{record.id}/black-litterman/handoffs/{handoff_payload['handoff_id']}"
+        )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["available"] is True
+    assert payload["gate"] == "ready"
+    assert payload["view_count"] == 2
+    assert payload["observations"] == 799
+    assert payload["frontier"]["available"] is True
+    assert payload["frontier"]["model"] == "black_litterman_v1"
+    assert len(payload["frontier"]["points"]) == 15
+    assert len(payload["frontier"]["feasible_portfolios"]) == 100
+    assert sum(row["target_weight"] for row in payload["allocations"]) == pytest.approx(1)
+    assert all(row["prior_return"] == pytest.approx(0.04) for row in payload["allocations"])
+    assert dashboard.status_code == 200
+    assert "black_litterman" not in dashboard.json()
+    assert unknown.status_code == 422
+    assert "UNKNOWN" in unknown.json()["detail"]
+    assert imported.status_code == 200
+    assert imported.json()["views"] == [
+        {"symbol": "ONE", "expected_return": 0.175, "confidence": 0.75}
+    ]
+    assert handoff.status_code == 200
+    assert handoff_payload["status"] == "pending"
+    assert "codex://threads/new?" in handoff_payload["codex_url"]
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "completed"
+    assert completed.json()["view_count"] == 1
+    assert handoff_status.status_code == 200
+    assert handoff_status.json()["views"] == [
+        {"symbol": "ONE", "expected_return": 0.19, "confidence": 0.85}
+    ]
 
 
 def factor_profile_csv() -> bytes:
@@ -201,6 +331,8 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert "not forecasts" in methodology.json()["risk_stress_scenarios"]
     assert "annualized arithmetic mean" in methodology.json()["efficient_frontier"]
     assert "not expected-return forecasts" in methodology.json()["efficient_frontier"]
+    assert "User-authored absolute annual return views" in methodology.json()["black_litterman"]
+    assert "ephemeral" in methodology.json()["black_litterman"]
 
 
 def test_security_history_refresh_endpoint_returns_typed_provider_state(

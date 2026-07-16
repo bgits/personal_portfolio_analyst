@@ -200,7 +200,7 @@ export function RebalancePage({ data }: { data: DashboardData }) {
   return (
     <div className="page-enter">
       <section className="page-heading page-heading--rebalance">
-        <div><span>Rebalance Lab</span><h1>Portfolio scenarios and guardrails</h1><p>Map historical risk-return tradeoffs or run a least-change factor scenario. Nothing here is an executable trade instruction.</p></div>
+        <div><span>Rebalance Lab</span><h1>Portfolio scenarios and guardrails</h1><p>Map historical risk-return tradeoffs, refine Maximum Sharpe with your own return views, or run a least-change factor scenario. Nothing here is an executable trade instruction.</p></div>
       </section>
       <div className="segmented-control rebalance-mode" role="radiogroup" aria-label="Rebalance analysis mode">
         <label><input disabled={scenarioBusy} type="radio" name="rebalance-mode" checked={mode === "risk"} onChange={() => setMode("risk")} /><span>Risk targets</span></label>
@@ -211,7 +211,9 @@ export function RebalancePage({ data }: { data: DashboardData }) {
         data.efficient_frontier.available ? (
           <EfficientFrontierWorkspace
             key={`${data.portfolio.id}-${data.generated_at}`}
+            portfolioId={data.portfolio.id}
             frontier={data.efficient_frontier}
+            holdings={data.holdings}
             risk={data.risk}
           />
         ) : selected ? (
