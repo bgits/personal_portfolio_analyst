@@ -253,6 +253,10 @@ an advanced reviewed-evidence path.
   produced 41 frontier targets and 160 selectable feasible mixes without provider calls, and
   linked cloud, curve, range-control, and risk-parity selections to backend-computed allocation
   changes. Browser validation had zero overflow at 1440 and 390 px and a clean console.
+- 2026-07-16: Replaced the portfolio map's incompatible axis-mode `ComposedChart` tooltip with
+  a stable item-owned hover card for feasible and frontier points. The card no longer flickers
+  when held over a dot, does not intercept pointer targeting, and retains the existing click and
+  keyboard selection paths.
 
 - 2026-07-13: Reviewed the Joint WROS guide, validation bundle, shared discussion,
   Fidelity data routes, and OpenAI harness-engineering article.

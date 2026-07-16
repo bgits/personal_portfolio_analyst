@@ -5,6 +5,69 @@ import { dashboardFixture } from "../test/dashboardFixture";
 import { RebalancePage } from "./RebalancePage";
 
 vi.mock("../api", () => ({ runFactorRebalance: vi.fn() }));
+vi.mock("recharts", () => {
+  interface MockPoint {
+    label?: string;
+    pointIndex?: number;
+  }
+
+  interface MockScatterProps {
+    name?: string;
+    data?: MockPoint[];
+    onClick?: (point: { payload: MockPoint }) => void;
+    onMouseEnter?: (point: { payload: MockPoint; cx: number; cy: number }) => void;
+    onMouseLeave?: () => void;
+  }
+
+  const Container = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
+  const Empty = () => null;
+  const Scatter = ({
+    name,
+    data = [],
+    onClick,
+    onMouseEnter,
+    onMouseLeave,
+  }: MockScatterProps) => {
+    if (name !== "Feasible portfolios" && name !== "Selectable frontier portfolios") {
+      return null;
+    }
+    return (
+      <div data-series={name}>
+        {data.map((point, index) => (
+          <button
+            aria-label={`Inspect ${point.label ?? `${name} ${index + 1}`}`}
+            key={`${name}-${point.pointIndex ?? index}`}
+            onClick={() => onClick?.({ payload: point })}
+            onMouseEnter={() => onMouseEnter?.({
+              payload: point,
+              cx: 120 + index,
+              cy: 140 + index,
+            })}
+            onMouseLeave={() => onMouseLeave?.()}
+            type="button"
+          />
+        ))}
+      </div>
+    );
+  };
+
+  return {
+    Bar: Empty,
+    BarChart: Container,
+    CartesianGrid: Empty,
+    Cell: Empty,
+    ComposedChart: Container,
+    LabelList: Empty,
+    Legend: Empty,
+    Line: Empty,
+    ReferenceLine: Empty,
+    ResponsiveContainer: Container,
+    Scatter,
+    Tooltip: Empty,
+    XAxis: Empty,
+    YAxis: Empty,
+  };
+});
 
 afterEach(cleanup);
 
@@ -158,6 +221,22 @@ describe("RebalancePage efficient frontier", () => {
     expect(scrubber).toHaveAttribute("aria-valuetext", expect.stringContaining("Efficient portfolio 1 of 5"));
     fireEvent.keyDown(scrubber, { key: "ArrowRight" });
     expect(scrubber).toHaveAttribute("aria-valuetext", expect.stringContaining("Efficient portfolio 2 of 5"));
+  });
+
+  it("keeps a point tooltip readable until the pointer leaves that point", () => {
+    render(<RebalancePage data={frontierFixture()} />);
+    const point = screen.getByRole("button", { name: "Inspect Feasible portfolio 1" });
+
+    fireEvent.mouseEnter(point);
+
+    const tooltip = screen.getByTestId("frontier-point-tooltip");
+    expect(tooltip).toHaveTextContent("Feasible portfolio 1");
+    expect(tooltip).toHaveTextContent("Historical return 12%");
+    fireEvent.mouseMove(point);
+    expect(screen.getByTestId("frontier-point-tooltip")).toBe(tooltip);
+
+    fireEvent.mouseLeave(point);
+    expect(screen.queryByTestId("frontier-point-tooltip")).not.toBeInTheDocument();
   });
 
   it("keeps explicit risk-only paths when historical return evidence is unavailable", () => {

@@ -6598,6 +6598,7 @@ td span {
 }
 
 .frontier-chart__canvas {
+  position: relative;
   min-width: 0;
   overflow: hidden;
   border-radius: 14px;
@@ -6621,6 +6622,14 @@ td span {
   border-radius: 10px;
   background: rgb(255 255 255 / 96%);
   box-shadow: 0 14px 35px rgb(17 28 19 / 12%);
+}
+
+.frontier-tooltip--point {
+  position: absolute;
+  z-index: 4;
+  top: clamp(12px, calc(var(--frontier-tooltip-y) - 56px), calc(100% - 128px));
+  left: clamp(12px, calc(var(--frontier-tooltip-x) + 14px), calc(100% - 218px));
+  pointer-events: none;
 }
 
 .frontier-tooltip strong {

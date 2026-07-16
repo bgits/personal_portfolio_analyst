@@ -227,6 +227,13 @@ covers five years.
   warnings or errors.
 - 2026-07-15: The revision passed `make check` with 183 Python tests and 86 frontend tests, plus
   Ruff, formatting, TypeScript, ESLint, documentation, architecture, and production-build gates.
+- 2026-07-16: Fixed feasible-point hover flicker at the chart-library boundary. Recharts
+  `ComposedChart` exposes an axis-mode tooltip, which could not hold an item-level active state
+  for cloud points whose x-values differ from the frontier series. The chart now owns a stable
+  point-hover card positioned from the scatter coordinates, memoizes the plotted point arrays,
+  ignores pointer events on the card, and leaves click selection unchanged. A frontend
+  regression keeps the card mounted through pointer movement and dismisses it only on pointer
+  leave.
 
 ## Validation commands
 
