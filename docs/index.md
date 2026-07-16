@@ -13,6 +13,8 @@ owns the decision you need.
 - `exec-plans/active/v1-mvp.md`: current implementation plan
 - `exec-plans/active/factor-exposure-rebalance.md`: normalized style-factor evidence,
   weighted exposures, and factor-guardrail transition plan
+- `exec-plans/active/black-litterman-rebalance.md`: user-authored absolute return views,
+  confidence-aware Black-Litterman posterior estimates, and constrained target allocation
 - `exec-plans/active/factor-automation.md`: generation-first factor compilation, governed
   provider and privacy boundary, snapshot binding, atomic attachment, and release gates
 - `exec-plans/active/tiered-factor-evidence.md`: direct, returns-based, provided, and

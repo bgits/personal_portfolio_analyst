@@ -63,6 +63,11 @@ V1 is local-first and intended for private beta use.
   may contain normalized symbols, compact scenario weight vectors, modeled dollar changes,
   sampled risk/return/Sharpe values, and sanitized evidence metadata; none of those values are
   logged.
+- Rebalance Return views accepts normalized symbols, annual return assumptions, and confidence
+  percentages only in a local request body. The service combines them in process with normalized
+  cached covariance inputs and returns posterior estimates and target weights to the same
+  browser. Views and results are not persisted, logged, sent to a provider, or included in
+  dashboard reads.
 - Passive-replica acquisition sends Tiingo only one governed catalog symbol and requested date
   interval at a time. The French source receives no portfolio input. Portfolio values, daily
   returns, holdings, quantities, weights, cost basis, identity, filenames, and paths remain
@@ -109,3 +114,6 @@ determinations, recommendations, custom-index publication, or executable orders.
 redistributed use requires separate provider, fund-name, index-name, and derived-data review.
 Historical frontier and maximum-Sharpe outputs are ex-post constrained scenarios, not expected-
 return forecasts, suitability determinations, personalized recommendations, or executable orders.
+Black-Litterman outputs are user-assumption scenarios, not application forecasts, provider
+research, suitability determinations, personalized recommendations, or executable orders. Blank
+assets have no direct view, and the application never generates or auto-fills expected returns.
