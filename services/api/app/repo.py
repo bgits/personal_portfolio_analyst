@@ -12,6 +12,11 @@ from portfolio_analyst.analysis.passive_replica import (
     passive_replica_comparison_metrics,
     passive_replica_with_derived_volatility_match,
 )
+from portfolio_analyst.private_paths import (
+    PrivatePathError,
+    secure_file_mode,
+    validate_private_path,
+)
 from portfolio_analyst.types import (
     BenchmarkPricePoint,
     DailyReturnPoint,
@@ -100,15 +105,31 @@ LEGACY_REBALANCE_FACTOR_ISSUE_CODES = {"completion_sleeves_unavailable"}
 class PortfolioRepository:
     def __init__(self, path: str | Path | None = None) -> None:
         configured = path or os.environ.get("PORTFOLIO_DATABASE_PATH", "data/app.sqlite3")
-        self.path = Path(configured)
+        try:
+            self.path = validate_private_path(
+                configured,
+                label="portfolio_database",
+                allow_ignored_sqlite=True,
+            )
+        except PrivatePathError as exc:
+            raise ValueError(str(exc)) from exc
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
+    def _secure_database_files(self) -> None:
+        secure_file_mode(self.path)
+        secure_file_mode(f"{self.path}-wal")
+        secure_file_mode(f"{self.path}-shm")
+
     def _connect(self) -> sqlite3.Connection:
+        if not self.path.exists():
+            descriptor = os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600)
+            os.close(descriptor)
         connection = sqlite3.connect(self.path)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("PRAGMA journal_mode = WAL")
         connection.execute("PRAGMA busy_timeout = 5000")
+        self._secure_database_files()
         return connection
 
     def ensure_schema(self) -> None:

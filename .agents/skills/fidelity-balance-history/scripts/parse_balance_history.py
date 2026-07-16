@@ -19,6 +19,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "packages" / "analytics"))
+
+from portfolio_analyst.private_paths import (  # noqa: E402
+    PrivatePathError,
+    validate_private_path,
+)
+
 
 class ParseError(ValueError):
     """Raised when input cannot be validated as BalanceHistory data."""
@@ -241,6 +249,10 @@ def extract(payload: Any) -> tuple[str, int, int, list[tuple[date, float]], bool
 
 
 def write_csv(path: Path, rows: list[tuple[date, float]], overwrite: bool) -> None:
+    try:
+        path = validate_private_path(path, label="balance_history_output")
+    except PrivatePathError as exc:
+        raise ParseError(str(exc)) from exc
     if path.exists() and not overwrite:
         raise ParseError("output already exists; pass --overwrite to replace it")
     if not path.parent.exists():
@@ -291,6 +303,10 @@ def load_payload(input_path: Path | None, clipboard: bool) -> tuple[Any, bool]:
 
     if not clipboard:
         assert input_path is not None
+        try:
+            input_path = validate_private_path(input_path, label="balance_history_input")
+        except PrivatePathError as exc:
+            raise ParseError(str(exc)) from exc
         with input_path.open("r", encoding="utf-8") as handle:
             return json.load(handle), False
 

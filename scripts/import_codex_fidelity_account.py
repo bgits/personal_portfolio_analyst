@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import httpx
+from portfolio_analyst.private_paths import PrivatePathError, validate_private_path
 
 MAX_INPUT_BYTES = 10 * 1024 * 1024
 
@@ -29,6 +30,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _validate_input(path: Path, label: str) -> str | None:
+    try:
+        path = validate_private_path(path, label=f"{label}_input")
+    except PrivatePathError as exc:
+        return str(exc)
     if path.suffix.lower() != ".csv":
         return f"{label}_must_be_csv"
     try:

@@ -39,6 +39,26 @@ def test_cli_blocks_before_network_without_review_confirmation(tmp_path, capsys)
     }
 
 
+def test_cli_rejects_private_input_inside_repository(capsys) -> None:
+    with patch.object(cli.httpx, "post") as post:
+        result = cli.main(
+            [
+                str(ROOT / "positions.csv"),
+                str(ROOT / "values.csv"),
+                str(ROOT / "flows.csv"),
+                "--name",
+                "Fixture",
+            ]
+        )
+
+    assert result == 2
+    assert post.called is False
+    assert json.loads(capsys.readouterr().out) == {
+        "error": "positions_input_must_be_outside_repository_or_under_private",
+        "status": "error",
+    }
+
+
 def test_cli_success_diagnostics_exclude_customer_values(tmp_path, capsys) -> None:
     positions = _private_csv(tmp_path / "positions.csv", "Symbol,Current Value\nAAA,987654\n")
     values = _private_csv(

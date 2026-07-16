@@ -18,6 +18,7 @@ from portfolio_analyst.ingest.daily_history import (
     parse_cash_flow_candidates,
     parse_daily_account_values,
 )
+from portfolio_analyst.private_paths import PrivatePathError, validate_private_path
 from portfolio_analyst.types import DailyReturnSeries
 
 OUTPUT_FIELDS = [
@@ -126,13 +127,16 @@ def _diagnostics(series: DailyReturnSeries, *, output_written: bool) -> dict:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        value_content = _read_private_input(args.balance_csv, "balance")
-        flow_content = _read_private_input(args.cash_flow_csv, "cash_flow")
+        balance_csv = validate_private_path(args.balance_csv, label="balance_input")
+        cash_flow_csv = validate_private_path(args.cash_flow_csv, label="cash_flow_input")
+        output = validate_private_path(args.output, label="daily_return_output")
+        value_content = _read_private_input(balance_csv, "balance")
+        flow_content = _read_private_input(cash_flow_csv, "cash_flow")
         values, value_issues = parse_daily_account_values(
             value_content, max_calendar_gap_days=args.max_calendar_gap_days
         )
         candidates, flow_issues = parse_cash_flow_candidates(flow_content)
-    except ValueError as exc:
+    except (PrivatePathError, ValueError) as exc:
         print(json.dumps({"status": "error", "error": str(exc)}, sort_keys=True))
         return 2
 
@@ -148,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        write_private_series(args.output, series, overwrite=args.overwrite)
+        write_private_series(output, series, overwrite=args.overwrite)
     except FileExistsError:
         print(json.dumps({"status": "error", "error": "output_exists"}, sort_keys=True))
         return 3

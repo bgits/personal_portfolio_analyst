@@ -9,6 +9,7 @@ import io
 import json
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import call, patch
 
@@ -66,6 +67,17 @@ class ParseBalanceHistoryTests(unittest.TestCase):
         self.assertEqual(records[0], ["date", "account_value"])
         self.assertNotIn("return", records[0])
         self.assertEqual(records[-1], ["2024-01-04", "990"])
+
+    def test_output_inside_repository_is_rejected(self) -> None:
+        with self.assertRaisesRegex(
+            parser.ParseError,
+            "balance_history_output_must_be_outside_repository_or_under_private",
+        ):
+            parser.write_csv(
+                parser.ROOT / "unsafe-balance-history.csv",
+                [(date(2024, 1, 2), 1000.0), (date(2024, 1, 3), 1010.0)],
+                overwrite=False,
+            )
 
     def test_har_selects_longest_balance_history_response(self) -> None:
         short = response(

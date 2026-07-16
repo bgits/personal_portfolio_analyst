@@ -1,0 +1,144 @@
+# Security and privacy
+
+V1 is local-first and intended for private beta use.
+
+## Data handling
+
+- Brokerage credentials and MFA codes are never collected.
+- Uploads are parsed in memory and are not persisted as raw files.
+- Only normalized portfolio, market, and model records are stored in SQLite.
+- A factor-profile CSV is parsed in memory and discarded. After portfolio-level quality gates
+  pass, SQLite may atomically replace its normalized model lineage, security classifications,
+  style-exposure vectors, and governed completion-sleeve profiles because they are required
+  for later dashboard reads and scenarios. Rejected evidence never replaces a valid model.
+- A remote normalized factor provider receives only symbol, display name, brokerage security
+  type, requested as-of date, and non-financial protocol metadata. The in-process public-source
+  compiler sends Tiingo one normalized symbol and date interval per request; the French factor-
+  return archive and Tiingo universe requests contain no portfolio data. No upstream receives
+  quantity, weight, value, cost basis, account identity, returns, transactions, filenames,
+  private paths, or sleeve allocations. Tiingo and a remote provider can still learn the held
+  symbol set, so processing and retention terms require review before hosted release.
+- A completed import may store normalized account values, daily return points, and
+  methodology, but not pasted Fidelity responses, activity descriptions, or account
+  identifiers.
+- Full account numbers are neither required nor stored.
+- Logs must not include pasted responses, uploaded rows, or statement contents.
+- Logs must not include factor-profile rows, per-security factor exposures, classifications,
+  target weights, or modeled dollar transitions.
+- Factor-compilation logs are limited to compilation IDs, lifecycle states, stage names,
+  counts, sanitized issue codes, provider/formula identifiers, and timestamps. The local
+  status response may add one normalized symbol to an actionable per-holding issue, but it and
+  the logs do not include outbound holding payloads, names, raw response bodies, provider error
+  bodies, authorization headers, credentials, values, weights, or cost basis.
+- The local cash-flow preview may return a candidate date, signed amount, generic rule, and
+  suggested direction to the same browser for explicit review. It never returns source
+  descriptions or account identifiers, and neither the preview nor its resolution map is
+  logged or persisted.
+- Codex and API diagnostics are limited to status, counts, date ranges, methodology, and
+  issue codes; they do not include holdings, balances, returns, cash-flow amounts,
+  transaction descriptions, filenames, or private paths.
+- Synthetic fixtures are the only financial files committed to Git.
+- Plans, progress logs, notebooks, generated reports, screenshots, and diagnostics follow the
+  same publication rule as fixtures: examples must be synthetic and must not retain live
+  account-derived counts, dates, holdings cases, weights, hashes, filenames, or private paths.
+- Private brokerage inputs and derived outputs stay outside the repository or under the ignored
+  `.private/` directory. Repository CLIs reject other in-repository private-data paths before
+  reading or writing them.
+- Supplied customer factor workbooks, narratives, and derived customer profiles remain outside
+  Git. Factor fixtures and demo profiles are synthetic and visibly illustrative.
+- `TIINGO_API_KEY` is a backend-only secret in the ignored repository-root `.env` file,
+  which must remain mode `0600`. It is sent in an authorization header and must never use a
+  `VITE_` prefix, enter browser code, appear in URLs, or be logged or returned.
+- Raw Tiingo price and universe responses and French ZIP/CSV archives are discarded after
+  bounded validation. SQLite may store normalized public
+  benchmark/security symbols, price dates, adjusted closes, request status, and timestamps,
+  validated factor-price fields, per-provider request-window counts and cooldown timestamps,
+  plus validated per-factor estimates and lineage, but never the API key or upstream bodies.
+- Risk explanation and deterministic shocks operate only on the normalized in-process
+  holdings projection. They add no raw-input storage, scenario persistence, provider call,
+  browser secret, or financial-data logging surface.
+- The dashboard Risk matrix is a capped projection of the normalized historical or proxy
+  model. Its on-demand full-universe endpoint returns only normalized model symbols and
+  numeric matrix values; it adds no provider call, raw response, credential, or persistence.
+  Per-security Tiingo requests remain backend-only, sequential, quota-bounded, and
+  cache-backed; responses and secrets never enter the API projection or logs.
+- The Rebalance portfolio map is calculated in process from normalized cached adjusted closes
+  and the normalized current holdings projection. Its 41 frontier targets, 160 deterministic
+  feasible mixes, and risk-parity preset add no provider request, secret, raw-response storage,
+  scenario persistence, or browser-side financial calculation. The local dashboard response
+  may contain normalized symbols, compact scenario weight vectors, modeled dollar changes,
+  sampled risk/return/Sharpe values, and sanitized evidence metadata; none of those values are
+  logged.
+- Rebalance's Maximum-Sharpe view editor accepts normalized symbols, annual return assumptions,
+  and confidence percentages only in a local request body. The service combines them in process
+  with normalized cached covariance inputs and returns posterior estimates, a compact posterior
+  frontier, portfolio presets, and target weights to the same browser. Views and results are not
+  persisted, logged, sent to a provider, or included in dashboard reads.
+- Return-view CSV uploads are capped at 1 MB, parsed in memory, validated atomically against the
+  active modeled universe, and discarded. Spreadsheet-sensitive exported text is guarded.
+  `Work in Codex` is an explicit local exception to the raw-file rule: it writes one worksheet and
+  sanitized metadata under an owner-only temporary directory for at most two hours. The handoff
+  accepts only `http://127.0.0.1` or `http://localhost` browser origins, stores only a one-way
+  completion-token digest, requires the scoped token in a header, fails closed on expiry,
+  portfolio mismatch, replay, or invalid symbols, and never writes rows, tokens, or drafts to
+  SQLite. The prefilled prompt tells Codex not to invent returns and cannot apply the completed
+  draft.
+- Passive-replica acquisition sends Tiingo only one governed catalog symbol and requested date
+  interval at a time. The French source receives no portfolio input. Portfolio values, daily
+  returns, holdings, quantities, weights, cost basis, identity, filenames, and paths remain
+  local. SQLite may retain normalized adjusted closes, a one-way daily-series fingerprint,
+  selected proxy weights, factor loadings, full-history and holdout diagnostics, comparison
+  paths, the daily-rebalanced return convention, and sanitized lifecycle metadata; raw upstream
+  responses remain discarded.
+- Quota checkpoints contain no holding symbols, portfolio identifiers, account values, returns,
+  credentials, authorization headers, or provider response bodies. Replica progress may contain
+  only the public governed ETF symbols already disclosed by the versioned catalog.
+- The advanced factor boundary is a local normalized CSV, not licensed provider evidence.
+  User-controlled model lineage cannot label this proxy licensed, official, historical, MSCI,
+  or Barra output. Automated compilation adds a configurable remote provider boundary but does
+  not itself establish a production source or license.
+- `PORTFOLIO_FACTOR_PROVIDER_URL` and `PORTFOLIO_FACTOR_PROVIDER_TOKEN` are backend-only
+  environment values. The provider URL must be HTTPS except for explicit loopback development
+  and cannot contain credentials, a fragment, or a query string. Redirects are disabled,
+  request time and response size are bounded, authorization uses a header rather than a query
+  string, and neither value may use a `VITE_` prefix, enter browser code, or be logged or
+  returned.
+- Raw factor-provider responses are discarded after typed validation. Only sanitized
+  compilation metadata and a validated complete or explicitly partial normalized model may
+  persist. A separately reviewed retention and license contract is required before raw-source
+  retention.
+- Tiingo EOD configuration supports local direct price characteristics but does not establish
+  fundamentals entitlement, fund look-through, or derived-data redistribution rights. Tiingo,
+  French-library, SEC, and any provider terms must be reviewed for the intended deployment.
+
+## Deployment boundary
+
+The local V1 has no user-authentication or tenant-isolation claim. Before any
+public multi-user deployment, add authenticated identities, per-tenant access
+checks, encrypted managed storage, retention controls, audit logs, rate limits,
+backup restoration tests, privacy terms, and an external security review.
+
+The supported local API listener is loopback-only. It rejects requests with untrusted Host
+values and rejects browser-originated state-changing requests from untrusted origins before
+routing or mutation. Documented loopback browser origins and originless local CLI requests
+remain supported. Binding the service to a non-loopback interface is unsupported without a
+separately reviewed authenticated deployment boundary.
+
+The single-page application fallback resolves candidate assets under `apps/web/dist` and
+returns the application index rather than serving a path that escapes that directory. CSV
+exports neutralize formula-shaped holding text before it reaches spreadsheet software.
+
+## Product boundary
+
+The application is analytical decision support. It does not execute trades and
+does not claim personalized investment advice. Public launch requires legal and
+market-data and factor-model licensing review. Factor targets and completion sleeves are
+illustrative scenario inputs, not product recommendations or executable orders.
+The passive-replica catalog and fitted weights are research comparisons, not suitability
+determinations, recommendations, custom-index publication, or executable orders. Hosted or
+redistributed use requires separate provider, fund-name, index-name, and derived-data review.
+Historical frontier and maximum-Sharpe outputs are ex-post constrained scenarios, not expected-
+return forecasts, suitability determinations, personalized recommendations, or executable orders.
+Black-Litterman outputs are user-assumption scenarios, not application forecasts, provider
+research, suitability determinations, personalized recommendations, or executable orders. Blank
+assets have no direct view, and the application never generates or auto-fills expected returns.
