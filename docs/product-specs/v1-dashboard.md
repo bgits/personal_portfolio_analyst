@@ -489,6 +489,20 @@ active selected portfolio. Submitted views and results are ephemeral and are not
 user assumptions, not application forecasts, provider research, recommendations, or trade
 instructions.
 
+For large modeled universes, the inspector can export a complete `return-views.csv` worksheet and
+import the completed file. The portable columns are symbol, name, current-weight percent,
+expected-return percent, confidence percent, rationale, source URL, and as-of date. Only expected
+return and confidence enter analytics. Blank expected-return cells remain no-view rows. Import
+validates the complete file against the active modeled universe before replacing browser drafts;
+it never partially applies valid rows from an invalid file.
+
+`Work in Codex` creates an explicit two-hour local handoff containing the same CSV, then opens
+Codex desktop with an editable prefilled prompt. The prompt asks Codex to work with the investor,
+forbids invented returns, and contains a scoped localhost completion request plus instructions for
+returning to Rebalance Lab. The original browser polls only while that handoff is pending. A
+completed file appears as `Codex draft ready` and still requires the investor to click Apply before
+the existing debounced Black-Litterman request runs. Codex cannot approve or apply assumptions.
+
 ## Views
 
 - Dashboard
@@ -530,6 +544,10 @@ instructions.
   explicit modeled-symbol assumptions and confidence, automatically replaces stale posterior
   frontiers after a debounce, and returns no adjusted target when the historical gate, posterior
   solve, or capped frontier fails.
+- Return-view CSV import rejects unknown or duplicate symbols, missing columns, excessive rows or
+  direct views, invalid percentages, non-UTF-8 or oversized files, and never partially changes
+  browser drafts. Codex handoffs accept only loopback browser origins, use an expiring scoped
+  token, return a draft rather than an approved model, and write no return-view state to SQLite.
 - Deterministic shocks reconcile to current normalized market values, keep unsupported
   positive-value holdings unshocked but in the denominator, and never use forecast,
   probability, VaR, or trade-instruction labels.

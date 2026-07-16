@@ -6,16 +6,38 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { CircleAlert, Eraser, Search } from "lucide-react";
-import { runBlackLitterman } from "../../api";
+import {
+  Bot,
+  Check,
+  CircleAlert,
+  Download,
+  Eraser,
+  ExternalLink,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
+import {
+  createReturnViewHandoff,
+  fetchReturnViewHandoff,
+  importBlackLittermanViews,
+  runBlackLitterman,
+} from "../../api";
 import { percent } from "../../lib/format";
+import {
+  buildReturnViewsCsv,
+  downloadReturnViewsCsv,
+} from "../../lib/returnViewsCsv";
 import type {
   BlackLittermanAnalysis,
+  BlackLittermanView,
   EfficientFrontierAnalysis,
   HoldingMetric,
+  ReturnViewHandoffCreateResult,
 } from "../../types";
 
 const UPDATE_DELAY_MS = 450;
+const HANDOFF_POLL_DELAY_MS = 1_500;
 const CONFIDENCE_OPTIONS = [
   { value: 0.40, label: "Low · 40%" },
   { value: 0.60, label: "Medium · 60%" },
@@ -26,6 +48,13 @@ const CONFIDENCE_OPTIONS = [
 interface ViewDraft {
   expectedReturn: string;
   confidence: number;
+}
+
+interface ActiveHandoff extends Omit<ReturnViewHandoffCreateResult, "status"> {
+  status: "pending" | "completed";
+  views: BlackLittermanView[];
+  warnings: string[];
+  detail: string;
 }
 
 export interface FrontierViewState {
@@ -63,6 +92,13 @@ export function BlackLittermanViewEditor({
     () => initialDrafts(frontier.symbols),
   );
   const [search, setSearch] = useState("");
+  const [transferBusy, setTransferBusy] = useState<"import" | "codex" | null>(null);
+  const [transferNotice, setTransferNotice] = useState<{
+    message: string;
+    error: boolean;
+  } | null>(null);
+  const [handoff, setHandoff] = useState<ActiveHandoff | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
   const requestId = useRef(0);
   const activeController = useRef<AbortController | null>(null);
   const settledAnalysis = useRef<BlackLittermanAnalysis | null>(state.analysis);
@@ -115,6 +151,9 @@ export function BlackLittermanViewEditor({
     requestId.current += 1;
     setDrafts(initialDrafts(frontier.symbols));
     setSearch("");
+    setTransferBusy(null);
+    setTransferNotice(null);
+    setHandoff(null);
     settledAnalysis.current = null;
     onStateChange({
       analysis: null,
@@ -204,6 +243,48 @@ export function BlackLittermanViewEditor({
     };
   }, [inputIssue, onStateChange, parsedViews, portfolioId]);
 
+  useEffect(() => {
+    if (!handoff || handoff.status !== "pending") return;
+    let active = true;
+    const controller = new AbortController();
+    const poll = async () => {
+      try {
+        const next = await fetchReturnViewHandoff(
+          portfolioId,
+          handoff.handoff_id,
+          controller.signal,
+        );
+        if (!active || next.status !== "completed") return;
+        setHandoff((current) => current?.handoff_id === next.handoff_id
+          ? {
+            ...current,
+            status: "completed",
+            row_count: next.row_count,
+            view_count: next.view_count,
+            views: next.views,
+            warnings: next.warnings,
+            detail: next.detail,
+          }
+          : current);
+        setTransferNotice(null);
+      } catch (reason) {
+        if (!active || controller.signal.aborted) return;
+        setTransferNotice({
+          message: reason instanceof Error
+            ? reason.message
+            : "Could not check the Codex handoff.",
+          error: true,
+        });
+      }
+    };
+    const timer = window.setInterval(() => void poll(), HANDOFF_POLL_DELAY_MS);
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [handoff, portfolioId]);
+
   function updateReturn(symbol: string, expectedReturn: string) {
     setDrafts((current) => ({
       ...current,
@@ -223,6 +304,122 @@ export function BlackLittermanViewEditor({
     requestId.current += 1;
     settledAnalysis.current = null;
     setDrafts(initialDrafts(frontier.symbols));
+  }
+
+  function applyViews(views: BlackLittermanView[]) {
+    const bySymbol = new Map(views.map((view) => [view.symbol, view]));
+    setDrafts(Object.fromEntries(frontier.symbols.map((symbol) => {
+      const view = bySymbol.get(symbol);
+      return [
+        symbol,
+        {
+          expectedReturn: view
+            ? Number((view.expected_return * 100).toFixed(6)).toString()
+            : "",
+          confidence: view?.confidence ?? 0.60,
+        } satisfies ViewDraft,
+      ];
+    })));
+  }
+
+  function exportViews() {
+    const content = buildReturnViewsCsv(frontier.symbols.map((symbol, index) => {
+      const draft = drafts[symbol];
+      const holding = holdingBySymbol.get(symbol);
+      return {
+        symbol,
+        name: holding?.name ?? "Modeled holding",
+        currentWeight: frontier.current_weights[index] ?? 0,
+        expectedReturnPct: draft?.expectedReturn ?? "",
+        confidencePct: draft?.expectedReturn.trim()
+          ? Number((draft.confidence * 100).toFixed(6)).toString()
+          : "",
+      };
+    }));
+    downloadReturnViewsCsv(content);
+    setTransferNotice({
+      message: `Exported ${frontier.symbols.length} modeled assets to return-views.csv.`,
+      error: false,
+    });
+  }
+
+  async function importViews(file: File) {
+    setTransferBusy("import");
+    setTransferNotice(null);
+    try {
+      const result = await importBlackLittermanViews(portfolioId, file);
+      applyViews(result.views);
+      const warning = result.warnings[0] ? ` ${result.warnings[0]}.` : "";
+      setTransferNotice({
+        message: (
+          `Imported ${result.view_count} direct `
+          + `${result.view_count === 1 ? "view" : "views"} from ${result.row_count} rows.`
+          + warning
+        ),
+        error: false,
+      });
+    } catch (reason) {
+      setTransferNotice({
+        message: reason instanceof Error
+          ? reason.message
+          : "The return-view CSV could not be imported.",
+        error: true,
+      });
+    } finally {
+      setTransferBusy(null);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  async function startCodexHandoff() {
+    if (inputIssue) {
+      setTransferNotice({ message: inputIssue, error: true });
+      return;
+    }
+    setTransferBusy("codex");
+    setTransferNotice(null);
+    try {
+      const next = await createReturnViewHandoff(portfolioId, {
+        views: parsedViews,
+        browser_origin: window.location.origin,
+      });
+      setHandoff({
+        ...next,
+        status: "pending",
+        views: [],
+        warnings: [],
+        detail: "Waiting for Codex to submit a completed return-view CSV.",
+      });
+      setTransferNotice({
+        message: "Codex opened with an editable prompt and a temporary return-view CSV.",
+        error: false,
+      });
+      window.open(next.codex_url, "_blank", "noopener,noreferrer");
+    } catch (reason) {
+      setTransferNotice({
+        message: reason instanceof Error
+          ? reason.message
+          : "The Codex handoff could not be created.",
+        error: true,
+      });
+    } finally {
+      setTransferBusy(null);
+    }
+  }
+
+  function applyCodexDraft() {
+    if (!handoff || handoff.status !== "completed") return;
+    applyViews(handoff.views);
+    const warning = handoff.warnings[0] ? ` ${handoff.warnings[0]}.` : "";
+    setTransferNotice({
+      message: (
+        `Applied ${handoff.view_count} Codex-prepared `
+        + `${handoff.view_count === 1 ? "view" : "views"} for local review.`
+        + warning
+      ),
+      error: false,
+    });
+    setHandoff(null);
   }
 
   const status = state.error
@@ -258,6 +455,93 @@ export function BlackLittermanViewEditor({
         covariance can still move their posterior return.
       </p>
 
+      <div className="frontier-views__tools" aria-label="Return-view file and Codex tools">
+        <button type="button" onClick={exportViews}>
+          <Download size={14} aria-hidden="true" />
+          Export CSV
+        </button>
+        <button
+          type="button"
+          disabled={transferBusy !== null}
+          onClick={() => fileInput.current?.click()}
+        >
+          <Upload size={14} aria-hidden="true" />
+          {transferBusy === "import" ? "Importing…" : "Import CSV"}
+        </button>
+        <input
+          ref={fileInput}
+          className="sr-only"
+          type="file"
+          accept=".csv,text/csv"
+          aria-label="Choose return-view CSV"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void importViews(file);
+          }}
+        />
+        <button
+          type="button"
+          className="is-codex"
+          disabled={transferBusy !== null || Boolean(inputIssue)}
+          onClick={() => void startCodexHandoff()}
+        >
+          <Bot size={15} aria-hidden="true" />
+          {transferBusy === "codex" ? "Preparing…" : "Work in Codex"}
+        </button>
+      </div>
+
+      {handoff && (
+        <div
+          className={`frontier-views__handoff is-${handoff.status}`}
+          role="status"
+          aria-live="polite"
+        >
+          {handoff.status === "completed"
+            ? <Check size={17} aria-hidden="true" />
+            : <Bot size={17} aria-hidden="true" />}
+          <div>
+            <strong>
+              {handoff.status === "completed"
+                ? `Codex draft ready · ${handoff.view_count} direct ${
+                  handoff.view_count === 1 ? "view" : "views"
+                }`
+                : "Waiting for Codex"}
+            </strong>
+            <small>
+              {handoff.status === "completed"
+                ? "Review the prepared assumptions, then apply them to update the frontier."
+                : "The original browser is checking for the completed CSV. Files expire in two hours."}
+            </small>
+          </div>
+          <div className="frontier-views__handoff-actions">
+            {handoff.status === "completed" ? (
+              <button type="button" onClick={applyCodexDraft}>
+                <Check size={13} aria-hidden="true" />
+                Apply draft
+              </button>
+            ) : (
+              <a href={handoff.codex_url} target="_blank" rel="noreferrer">
+                <ExternalLink size={13} aria-hidden="true" />
+                Open Codex
+              </a>
+            )}
+            <button type="button" onClick={() => setHandoff(null)}>
+              <X size={13} aria-hidden="true" />
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {transferNotice && (
+        <p
+          className={`frontier-views__transfer${transferNotice.error ? " is-error" : ""}`}
+          role={transferNotice.error ? "alert" : "status"}
+        >
+          {transferNotice.message}
+        </p>
+      )}
+
       <div
         className={`frontier-views__status${state.error ? " is-error" : ""}`}
         aria-live="polite"
@@ -268,7 +552,9 @@ export function BlackLittermanViewEditor({
         <small>
           {state.busy && state.analysis
             ? "Showing the last complete curve while this update runs."
-            : "Inputs stay local and are not saved."}
+            : handoff
+              ? "The temporary Codex file expires in two hours; model inputs are not saved."
+              : "Inputs stay local and are not saved."}
         </small>
       </div>
 
@@ -333,6 +619,13 @@ export function BlackLittermanViewEditor({
                   onChange={(event) => updateConfidence(symbol, Number(event.target.value))}
                   value={draft?.confidence ?? 0.60}
                 >
+                  {!CONFIDENCE_OPTIONS.some(
+                    (option) => option.value === (draft?.confidence ?? 0.60),
+                  ) && (
+                    <option value={draft?.confidence}>
+                      Custom · {Math.round((draft?.confidence ?? 0.60) * 10000) / 100}%
+                    </option>
+                  )}
                   {CONFIDENCE_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
                   ))}

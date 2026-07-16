@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -99,6 +99,19 @@ from app.passive_replica.orchestration import (
     run_passive_replica_compilation,
 )
 from app.repo import ActiveFactorCompilationError, PortfolioRepository
+from app.return_view_handoffs import (
+    MAX_RETURN_VIEW_CSV_BYTES,
+    HandoffAuthorizationError,
+    HandoffConflictError,
+    HandoffExpiredError,
+    HandoffNotFoundError,
+    ReturnViewHandoffCreateResult,
+    ReturnViewHandoffRequest,
+    ReturnViewHandoffStatus,
+    ReturnViewHandoffStore,
+    ReturnViewImportResult,
+    parse_return_view_csv,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 WEB_DIST = ROOT / "apps/web/dist"
@@ -111,6 +124,7 @@ security_history_provider: AdjustedCloseProvider | None = None
 factor_evidence_provider: FactorEvidenceProvider | None = None
 passive_replica_price_provider: BenchmarkPriceProvider | None = None
 passive_replica_factor_source: ReplicaFactorSource | None = None
+return_view_handoff_store = ReturnViewHandoffStore()
 
 
 def _tiingo_request_gate() -> TiingoQuotaCoordinator:
@@ -630,6 +644,134 @@ def black_litterman_rebalance(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+def _return_view_universe(portfolio_id: str) -> tuple[DashboardData, dict[str, str]]:
+    dashboard_data = _dashboard(portfolio_id)
+    frontier = dashboard_data.efficient_frontier
+    if not frontier.available:
+        raise HTTPException(
+            status_code=409,
+            detail="Return-view files require an available historical efficient frontier",
+        )
+    names = {holding.symbol: holding.name for holding in dashboard_data.holdings}
+    return dashboard_data, names
+
+
+async def _read_return_view_csv(upload: UploadFile) -> str:
+    if not upload.filename or not upload.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Return views must be a CSV file")
+    content = await upload.read(MAX_RETURN_VIEW_CSV_BYTES + 1)
+    if len(content) > MAX_RETURN_VIEW_CSV_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Return-view CSV exceeds the 1 MB limit",
+        )
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Return-view CSV must be UTF-8 text",
+        ) from exc
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/black-litterman/views/import",
+    response_model=ReturnViewImportResult,
+)
+async def import_black_litterman_views(
+    portfolio_id: str,
+    file: Annotated[UploadFile, File()],
+) -> ReturnViewImportResult:
+    dashboard_data, _ = _return_view_universe(portfolio_id)
+    content = await _read_return_view_csv(file)
+    try:
+        return parse_return_view_csv(
+            content,
+            allowed_symbols=dashboard_data.efficient_frontier.symbols,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/black-litterman/handoffs",
+    response_model=ReturnViewHandoffCreateResult,
+)
+def create_black_litterman_handoff(
+    portfolio_id: str,
+    request: ReturnViewHandoffRequest,
+) -> ReturnViewHandoffCreateResult:
+    dashboard_data, names = _return_view_universe(portfolio_id)
+    frontier = dashboard_data.efficient_frontier
+    try:
+        return return_view_handoff_store.create(
+            portfolio_id=portfolio_id,
+            browser_origin=request.browser_origin,
+            symbols=frontier.symbols,
+            names=names,
+            current_weights=frontier.current_weights,
+            views=request.views,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get(
+    "/api/portfolios/{portfolio_id}/black-litterman/handoffs/{handoff_id}",
+    response_model=ReturnViewHandoffStatus,
+)
+def black_litterman_handoff_status(
+    portfolio_id: str,
+    handoff_id: str,
+) -> ReturnViewHandoffStatus:
+    try:
+        return return_view_handoff_store.status(
+            portfolio_id=portfolio_id,
+            handoff_id=handoff_id,
+        )
+    except HandoffExpiredError as exc:
+        raise HTTPException(status_code=410, detail=str(exc)) from exc
+    except HandoffNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/black-litterman/handoffs/{handoff_id}/complete",
+    response_model=ReturnViewHandoffStatus,
+)
+async def complete_black_litterman_handoff(
+    portfolio_id: str,
+    handoff_id: str,
+    file: Annotated[UploadFile, File()],
+    handoff_token: Annotated[
+        str,
+        Header(
+            alias="X-Return-View-Handoff-Token",
+            min_length=20,
+            max_length=200,
+        ),
+    ],
+) -> ReturnViewHandoffStatus:
+    content = await _read_return_view_csv(file)
+    try:
+        return return_view_handoff_store.complete(
+            portfolio_id=portfolio_id,
+            handoff_id=handoff_id,
+            token=handoff_token,
+            content=content,
+        )
+    except HandoffAuthorizationError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except HandoffConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except HandoffExpiredError as exc:
+        raise HTTPException(status_code=410, detail=str(exc)) from exc
+    except HandoffNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.post("/api/portfolios/import", response_model=DashboardData)
 async def import_portfolio(
     name: Annotated[str, Form(min_length=1, max_length=100)],
@@ -978,8 +1120,10 @@ def methodology() -> dict[str, object]:
             "prior through the same historical Ledoit-Wolf covariance. Per-view Idzorek "
             "confidence uses tau 0.05; posterior return and covariance feed a governed "
             "long-only capped frontier, deterministic feasible cloud, and named portfolio "
-            "presets. Views and results are ephemeral, and the scenario is not an application "
-            "forecast or recommendation."
+            "presets. A validated CSV or expiring loopback-only Codex handoff may prepare the "
+            "same typed views, but a completed handoff remains a draft until the investor "
+            "applies it. Views and results are ephemeral, and the scenario is not an "
+            "application forecast or recommendation."
         ),
         "performance": "Modified Dietz estimate when validated monthly history is supplied.",
         "daily_performance": (

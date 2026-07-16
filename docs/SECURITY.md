@@ -68,6 +68,15 @@ V1 is local-first and intended for private beta use.
   with normalized cached covariance inputs and returns posterior estimates, a compact posterior
   frontier, portfolio presets, and target weights to the same browser. Views and results are not
   persisted, logged, sent to a provider, or included in dashboard reads.
+- Return-view CSV uploads are capped at 1 MB, parsed in memory, validated atomically against the
+  active modeled universe, and discarded. Spreadsheet-sensitive exported text is guarded.
+  `Work in Codex` is an explicit local exception to the raw-file rule: it writes one worksheet and
+  sanitized metadata under an owner-only temporary directory for at most two hours. The handoff
+  accepts only `http://127.0.0.1` or `http://localhost` browser origins, stores only a one-way
+  completion-token digest, requires the scoped token in a header, fails closed on expiry,
+  portfolio mismatch, replay, or invalid symbols, and never writes rows, tokens, or drafts to
+  SQLite. The prefilled prompt tells Codex not to invent returns and cannot apply the completed
+  draft.
 - Passive-replica acquisition sends Tiingo only one governed catalog symbol and requested date
   interval at a time. The French source receives no portfolio input. Portfolio values, daily
   returns, holdings, quantities, weights, cost basis, identity, filenames, and paths remain

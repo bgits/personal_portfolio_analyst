@@ -146,6 +146,9 @@ rail states how many views are active and offers a direct Maximum-Sharpe edit ac
   opportunity set, so the adjusted frontier remains the coherent comparison surface.
 - 2026-07-16: Use a searchable internal inspector for large portfolios rather than rendering a
   full-page asset ledger.
+- 2026-07-16: Keep large-universe CSV and Codex assistance as a service-boundary follow-on under
+  [`codex-return-view-handoff.md`](codex-return-view-handoff.md); it prepares drafts without
+  changing the posterior calculation or investor-approval boundary.
 
 ## Progress log
 

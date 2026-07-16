@@ -1,15 +1,18 @@
 import csv
 import io
 import json
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 from math import sin
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from app import main as api_main
 from app.demo import demo_factor_model
 from app.repo import PortfolioRepository
+from app.return_view_handoffs import ReturnViewHandoffStore
 from fastapi.testclient import TestClient
 from portfolio_analyst.types import BenchmarkPricePoint, Holding
 
@@ -119,6 +122,11 @@ def test_black_litterman_endpoint_uses_cached_history_and_ephemeral_views(
             )
         repository.upsert_security_prices(symbol, symbol, "tiingo", points)
     monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(
+        api_main,
+        "return_view_handoff_store",
+        ReturnViewHandoffStore(tmp_path / "return-view-handoffs"),
+    )
 
     with TestClient(api_main.app) as client:
         response = client.post(
@@ -134,6 +142,47 @@ def test_black_litterman_endpoint_uses_cached_history_and_ephemeral_views(
         unknown = client.post(
             f"/api/portfolios/{record.id}/black-litterman",
             json={"views": [{"symbol": "UNKNOWN", "expected_return": 0.12, "confidence": 0.6}]},
+        )
+        imported = client.post(
+            f"/api/portfolios/{record.id}/black-litterman/views/import",
+            files={
+                "file": (
+                    "return-views.csv",
+                    ("symbol,expected_return_pct,confidence_pct\nONE,17.5,75\nTWO,,\n"),
+                    "text/csv",
+                )
+            },
+        )
+        handoff = client.post(
+            f"/api/portfolios/{record.id}/black-litterman/handoffs",
+            json={
+                "browser_origin": "http://127.0.0.1:5173",
+                "views": [{"symbol": "ONE", "expected_return": 0.175, "confidence": 0.75}],
+            },
+        )
+        handoff_payload = handoff.json()
+        prompt = parse_qs(urlsplit(handoff_payload["codex_url"]).query)["prompt"][0]
+        token_match = re.search(
+            r"X-Return-View-Handoff-Token: ([A-Za-z0-9_-]+)",
+            prompt,
+        )
+        assert token_match is not None
+        completed = client.post(
+            (
+                f"/api/portfolios/{record.id}/black-litterman/handoffs/"
+                f"{handoff_payload['handoff_id']}/complete"
+            ),
+            headers={"X-Return-View-Handoff-Token": token_match.group(1)},
+            files={
+                "file": (
+                    "return-views.csv",
+                    ("symbol,expected_return_pct,confidence_pct\nONE,19,85\nTWO,,\n"),
+                    "text/csv",
+                )
+            },
+        )
+        handoff_status = client.get(
+            f"/api/portfolios/{record.id}/black-litterman/handoffs/{handoff_payload['handoff_id']}"
         )
 
     assert response.status_code == 200, response.text
@@ -152,6 +201,20 @@ def test_black_litterman_endpoint_uses_cached_history_and_ephemeral_views(
     assert "black_litterman" not in dashboard.json()
     assert unknown.status_code == 422
     assert "UNKNOWN" in unknown.json()["detail"]
+    assert imported.status_code == 200
+    assert imported.json()["views"] == [
+        {"symbol": "ONE", "expected_return": 0.175, "confidence": 0.75}
+    ]
+    assert handoff.status_code == 200
+    assert handoff_payload["status"] == "pending"
+    assert "codex://threads/new?" in handoff_payload["codex_url"]
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "completed"
+    assert completed.json()["view_count"] == 1
+    assert handoff_status.status_code == 200
+    assert handoff_status.json()["views"] == [
+        {"symbol": "ONE", "expected_return": 0.19, "confidence": 0.85}
+    ]
 
 
 def factor_profile_csv() -> bytes:

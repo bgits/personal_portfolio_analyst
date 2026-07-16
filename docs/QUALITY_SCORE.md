@@ -9,8 +9,8 @@ Updated: 2026-07-16
 | Data quality | B | Typed issues, duplicate and continuity checks, capability gates, tier/source/reason lineage, per-factor missing weight, snapshot fingerprints, additive migrations, and atomic prior-model preservation | Add statement PDF fixtures and validate an external normalization universe and direct fund coverage |
 | Analytics | B | Up-to-five-year Tiingo adjusted-return histories with a three-year exact-calendar core, typed material near-history exceptions, Ledoit-Wolf covariance, explicit exclusions and proxy fallback, constrained historical efficient frontier, deterministic feasible cloud, ex-post maximum-Sharpe and equal-risk-contribution risk-parity scenarios, request-scoped Black-Litterman absolute views with Idzorek confidence and posterior covariance, complete matrix projections, deterministic shocks, paired benchmarks, direct price characteristics, FF loading fallbacks, partial-score gates, weighted exposures, and constrained complete-model transitions | Add rolling out-of-sample return and shrinkage validation, relative-view support, direct fundamentals, factor covariance, specific risk, and a sourced risk-free series |
 | Performance | B | Daily reviewed NAV/flow returns, an aligned SPY proxy, atomic paired metrics/calendar/chart projections, and a disclosed 4% risk-free assumption | Replace the assumption with aligned risk-free data and add target-return inputs |
-| Dashboard | B | Six-view responsive surface whose default route leads with the governed active-versus-passive decision; dedicated Risk, Factors, and Rebalance views preserve full-matrix, selectable historical portfolio-map, Maximum-Sharpe return-view editing with historical/posterior overlays, linked point-to-allocation, compilation, and guardrail workflows; the detailed tear sheet combines searchable user-ordered benchmark metrics with full-period and held-out passive-replica comparisons while preserving narrow and print reading order | Complete cross-browser and assistive-technology audit |
-| Security | C | Local-first; raw uploads and factor-provider responses are discarded, outbound factor requests are data-minimized, and normalized records persist | Provider processing terms, auth, tenant controls, and licensing review before hosting |
+| Dashboard | B | Six-view responsive surface whose default route leads with the governed active-versus-passive decision; dedicated Risk, Factors, and Rebalance views preserve full-matrix, selectable historical portfolio-map, Maximum-Sharpe return-view editing with historical/posterior overlays, CSV portability, an explicit review-before-apply Codex handoff, linked point-to-allocation, compilation, and guardrail workflows; the detailed tear sheet combines searchable user-ordered benchmark metrics with full-period and held-out passive-replica comparisons while preserving narrow and print reading order | Complete cross-browser and assistive-technology audit |
+| Security | C | Local-first; raw uploads and factor-provider responses are discarded, outbound factor requests are data-minimized, normalized records persist, and temporary Codex return-view handoffs are loopback-only, owner-readable, token-scoped, and expiring | Provider processing terms, auth, tenant controls, and licensing review before hosting |
 | Reports | C | Print-ready dashboard | Server-side PDF artifact generation |
 
 Grades describe the current repository, not planned work. Update this table when
@@ -46,8 +46,8 @@ and configured Tiingo price path. These checks do not establish point-in-time SE
 fund look-through, an external normalization universe, completion sleeves, redistribution
 approval, factor covariance, or specific-risk evidence.
 
-The integrated six-view application passed `make check` on 2026-07-16 with 193 Python tests,
-90 frontend tests, lint, type, documentation, architecture, and production-build validation.
+The integrated six-view application passed `make check` on 2026-07-16 with 198 Python tests,
+93 frontend tests, lint, type, documentation, architecture, and production-build validation.
 The integration preserves the consumer shell and metric interaction model while retaining the
 new Risk, Factors, guardrail, historical-security, and passive-replica contracts from `main`.
 The Rebalance frontier was additionally exercised against a synthetic 319-return model with 40
@@ -78,3 +78,11 @@ three-view local API probe completed in about 1.9 seconds before the interactive
 reduction; the reduced live curve keeps the same governed solves with less latency. At 390 px the
 document scroll width stayed below the viewport width, the editor remained internally bounded,
 and the browser console reported no warnings or errors.
+The CSV and Codex follow-on was then exercised against the same 75-asset local model. A two-row
+CSV imported one SEZL view at 24% expected annual return and custom 75% confidence, triggered the
+existing posterior update, and preserved blank rows as no-view assets. Work in Codex created an
+owner-only two-hour temporary worksheet and editable deep-link prompt, retained a visible fallback
+link, accepted one token-scoped completion, surfaced `Codex draft ready`, and did not apply it until
+the explicit investor action. At 390 px the utility rail stacked without document overflow
+(`375 px` scroll width inside a `390 px` viewport), and the browser console had zero warnings or
+errors.

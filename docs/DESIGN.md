@@ -102,6 +102,12 @@ confidence, and posterior return fit inside a bounded asset ledger; target weigh
 changes remain in the shared allocation drill-down. User assumptions remain visually and verbally
 distinct from historical evidence and are never presented as application forecasts.
 
+One quiet utility rail sits beneath the inspector explanation. Export CSV, Import CSV, and Work in
+Codex use compact line-separated actions rather than cards or a modal. A pending or completed Codex
+handoff occupies one inline strip: the pending state keeps a visible Open Codex fallback, while the
+completed state says `Codex draft ready` and presents Apply and Dismiss. The asset ledger and
+frontier remain visually dominant.
+
 The historical curve stays graphite-dashed while the posterior frontier moves in green. Valid
 edits update after a short pause, retain the last complete curve while solving, and need no build
 button. Clearing restores history immediately. Narrow screens stack the chart and inspector,
@@ -149,6 +155,11 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
 - Return-view updates use one restrained curve and metric transition after the debounced posterior
   frontier arrives. Inputs stay editable, and the last complete curve remains visible while a
   replacement is running.
+- Return-view export does not change model state. Import replaces drafts only after complete-file
+  validation. Work in Codex may attempt the desktop deep link after creating its temporary local
+  worksheet, but retains a visible fallback link. Browser polling ends when the draft completes or
+  the inspector unmounts; applying the draft is the only action that feeds it into the existing
+  debounced posterior update.
 - Strategy Tear Sheet pairs its chart stack with the complete comparison catalog on wide
   screens. Narrow layouts preserve chart-first reading order, and wide tables scroll inside
   their own boundary rather than overflowing the document.
@@ -285,6 +296,9 @@ Motion is removed when the user requests reduced motion.
   historical curve remains visually distinguishable by line style as well as color. Maximum
   Sharpe is never styled as a recommendation, and proxy covariance never receives a decorative
   return curve.
+- CSV and Codex utilities remain secondary to the return-view ledger. A completed Codex worksheet
+  is labeled a draft, and Apply remains a local investor action rather than an agent completion
+  step.
 - The complete Strategy Tear Sheet comparison catalog remains visible beside the charts on
   wide screens, preserves unavailable rows, and is not duplicated in Methodology. At narrow
   and print widths it follows cumulative performance in the actual DOM and visual order before
