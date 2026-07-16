@@ -1,6 +1,6 @@
 # Pre-publication privacy and security cleanup
 
-Status: Implemented and validated in worktree; awaiting promotion approval
+Status: Promoted and validated on local main; history rewrite pending
 Started: 2026-07-16
 Source scan revision: `0bd481a63ffcc856670717d0b8268ad52e1beb70`
 Implementation baseline: `e5cdc6c896fd080a913377c289f7a3c71c665eac`
@@ -295,11 +295,11 @@ Acceptance:
   `main`.
 - [x] Refresh local `main`. If it advanced, merge or rebase those changes into this worktree,
   resolve conflicts here, and rerun every focused and complete validation step.
-- [ ] Present the validated worktree result to the user before promotion.
-- [ ] Promote the exact tested commit sequence to local `main` from the primary checkout,
+- [x] Present the validated worktree result to the user before promotion.
+- [x] Promote the exact tested commit sequence to local `main` from the primary checkout,
   preferring a fast-forward when possible and otherwise preserving the cleanup commits through
   a normal merge.
-- [ ] Rerun `make publication-check` and `make check` on local `main` after promotion to prove
+- [x] Rerun `make publication-check` and `make check` on local `main` after promotion to prove
   the primary checkout matches the tested result.
 
 Acceptance:
@@ -404,7 +404,7 @@ Acceptance:
 - [x] M3: Publication-safety checks are part of the repository harness.
 - [x] M4: Localhost Host/Origin regressions are closed in the worktree.
 - [x] M5: SPA containment and CSV export regressions are closed in the worktree.
-- [ ] M6: The complete worktree gate passes and the exact tested tree is promoted to local
+- [x] M6: The complete worktree gate passes and the exact tested tree is promoted to local
   `main`.
 - [ ] M7: Rewritten `main` preserves useful history and passes full tree and per-commit
   privacy verification.
@@ -477,6 +477,13 @@ Acceptance:
   reported zero errors and zero warnings. Live request probes rejected an untrusted Host with
   HTTP 400 and an untrusted mutating Origin with HTTP 403 while trusted and originless local
   requests returned HTTP 200.
+- 2026-07-16: The user successfully tested the cleanup branch against a private copy of the
+  local-main database and approved promotion.
+- 2026-07-16: Fast-forwarded local `main` from `e5cdc6c` to the tested cleanup commit
+  `849c872`. Reran the complete harness from the primary checkout using a separate temporary
+  database: publication safety, lint, documentation, architecture, 223 Python tests, 23
+  private-ingestion skill tests, 93 frontend tests, and the production build all passed. The
+  real local-main database was not opened or modified during this validation.
 
 ## Validation commands
 
@@ -499,8 +506,6 @@ without copying any matched secret or private value into tracked text.
 - GitHub owner, repository name, and private/public visibility
 - User confirmation of the public Git author name and whether to use a GitHub no-reply email
 - Any local branch or tag, beyond `main`, that must be preserved and independently sanitized
-- User-selected owner-only location for the private history bundle
-- Explicit approval before promoting the validated worktree commit sequence to local `main`
 - Explicit approval before adopting the rewritten repository as the canonical local checkout
 - Explicit approval before deleting or archiving the original local repository and worktrees
 - Explicit approval before adding a remote or pushing rewritten `main`
