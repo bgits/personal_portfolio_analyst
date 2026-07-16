@@ -33,6 +33,9 @@ vi.mock("recharts", () => {
 
   const Container = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
   const Empty = () => null;
+  const Line = ({ name }: { name?: string }) => (
+    name ? <div data-testid={`chart-line-${name}`}>{name}</div> : null
+  );
   const Scatter = ({
     name,
     data = [],
@@ -71,7 +74,7 @@ vi.mock("recharts", () => {
     ComposedChart: Container,
     LabelList: Empty,
     Legend: Empty,
-    Line: Empty,
+    Line,
     ReferenceLine: Empty,
     ResponsiveContainer: Container,
     Scatter,
@@ -648,10 +651,26 @@ describe("RebalancePage Maximum Sharpe return views", () => {
     expect(screen.getByText("11.5%")).toBeInTheDocument();
     expect(screen.getByText("14.8% posterior")).toBeInTheDocument();
     expect(screen.getByText(/inputs stay local and are not saved/i)).toBeInTheDocument();
+    const historicalToggle = screen.getByRole("checkbox", {
+      name: "Show historical frontier",
+    });
+    expect(historicalToggle).not.toBeChecked();
+    expect(screen.queryByTestId("chart-line-Historical frontier")).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /View-adjusted efficient frontier with feasible/ }))
+      .toBeInTheDocument();
+
+    fireEvent.click(historicalToggle);
+    expect(historicalToggle).toBeChecked();
+    expect(screen.getByTestId("chart-line-Historical frontier")).toBeInTheDocument();
+    expect(screen.getByRole("img", {
+      name: /View-adjusted efficient frontier with a dashed historical reference/,
+    })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(returnInput).toHaveValue(null);
     expect(screen.getByText("Historical return")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Show historical frontier" }))
+      .not.toBeInTheDocument();
     expect(screen.queryByText("11.5%")).not.toBeInTheDocument();
     expect(runBlackLitterman).toHaveBeenCalledTimes(1);
   });

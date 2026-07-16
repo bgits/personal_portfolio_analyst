@@ -7516,6 +7516,29 @@ td span {
   font-weight: 650;
 }
 
+.frontier-history-toggle {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.frontier-history-toggle input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.frontier-history-toggle:has(input:focus-visible) {
+  color: var(--ink);
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .frontier-key {
   display: inline-block;
   width: 9px;

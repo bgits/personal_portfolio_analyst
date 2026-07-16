@@ -266,6 +266,7 @@ function EfficientFrontierChart({
 }) {
   const reducedMotion = useReducedMotion();
   const adjusted = historicalFrontier !== null;
+  const [showHistoricalFrontier, setShowHistoricalFrontier] = useState(false);
   const [hoveredPoint, setHoveredPoint] = useState<HoveredChartPoint | null>(null);
   const current = frontier.portfolios.find((portfolio) => portfolio.method === "current")!;
   const minimum = frontier.portfolios.find(
@@ -299,6 +300,11 @@ function EfficientFrontierChart({
     })) ?? [],
     [historicalFrontier],
   );
+
+  useEffect(() => {
+    if (!adjusted) setShowHistoricalFrontier(false);
+  }, [adjusted]);
+
   const cloudData = useMemo(
     () => frontier.feasible_portfolios.map((point, pointIndex) => ({
       ...point,
@@ -314,7 +320,7 @@ function EfficientFrontierChart({
       volatility: portfolio.modeled_volatility,
       annual_return: portfolio.annual_return,
     })),
-    ...historicalData,
+    ...(showHistoricalFrontier ? historicalData : []),
   ];
   const minVolatility = Math.min(...allPoints.map((point) => point.volatility));
   const maxVolatility = Math.max(...allPoints.map((point) => point.volatility));
@@ -371,7 +377,7 @@ function EfficientFrontierChart({
       <div
         className="frontier-chart__canvas"
         role="img"
-        aria-label={`${adjusted ? "View-adjusted efficient frontier with a dashed historical reference" : "Historical efficient frontier"} with feasible portfolios, the current portfolio, minimum variance, maximum Sharpe, and risk parity targets by annualized modeled volatility and ${adjusted ? "posterior expected" : "historical arithmetic"} return`}
+        aria-label={`${adjusted ? "View-adjusted efficient frontier" : "Historical efficient frontier"}${adjusted && showHistoricalFrontier ? " with a dashed historical reference" : ""} with feasible portfolios, the current portfolio, minimum variance, maximum Sharpe, and risk parity targets by annualized modeled volatility and ${adjusted ? "posterior expected" : "historical arithmetic"} return`}
         onMouseLeave={hidePointTooltip}
       >
         <ResponsiveContainer width="100%" height={470}>
@@ -434,7 +440,7 @@ function EfficientFrontierChart({
                 />
               ))}
             </Scatter>
-            {adjusted && (
+            {adjusted && showHistoricalFrontier && (
               <Line
                 name="Historical frontier"
                 data={historicalData}
@@ -549,7 +555,17 @@ function EfficientFrontierChart({
       <figcaption>
         <div className="frontier-legend" aria-label="Chart key">
           <span><i className="frontier-key frontier-key--line" />{adjusted ? "View-adjusted frontier" : "Historical frontier"}</span>
-          {adjusted && <span><i className="frontier-key frontier-key--historical" />Historical frontier</span>}
+          {adjusted && (
+            <label className="frontier-history-toggle">
+              <input
+                type="checkbox"
+                checked={showHistoricalFrontier}
+                onChange={(event) => setShowHistoricalFrontier(event.target.checked)}
+              />
+              <i className="frontier-key frontier-key--historical" aria-hidden="true" />
+              Show historical frontier
+            </label>
+          )}
           <span><i className="frontier-key frontier-key--cloud" />Feasible mixes · shade = Sharpe</span>
           <span><i className="frontier-key frontier-key--current" />Your portfolio</span>
           <span><i className="frontier-key frontier-key--target" />Selected target</span>

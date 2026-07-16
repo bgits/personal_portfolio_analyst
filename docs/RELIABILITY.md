@@ -267,6 +267,10 @@
   superseded responses from replacing newer assumptions; the last complete frontier remains
   visible while a replacement runs. Clearing all views restores history without issuing an
   invalid empty-view request.
+- An active posterior frontier derives its default chart domain only from posterior points,
+  feasible mixes, and named posterior portfolios. Historical points enter the chart domain only
+  when the investor enables `Show historical frontier`; hiding that comparison removes both the
+  dashed curve and its scale influence.
 - Return-view requests and results are ephemeral. They do not change the dashboard projection,
   historical evidence, stored portfolio, or provider cache.
 - Return-view CSV requires unique headers and symbols, the `symbol`, `expected_return_pct`, and

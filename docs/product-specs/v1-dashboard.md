@@ -478,10 +478,11 @@ mixes, and posterior current, minimum-variance, maximum-Sharpe, and risk-parity 
 Valid changes automatically update after a 450 ms pause. The browser aborts superseded requests,
 guards against stale responses, and retains the last complete curve while a replacement is
 running. Clearing every view immediately restores the original historical frontier without an
-empty request. The chart keeps that historical frontier as a dashed reference and draws the active
-posterior frontier, feasible cloud, presets, metrics, and allocation drill-down from typed backend
-results. Return and Sharpe labels change from historical/ex-post to posterior/expected while views
-are active.
+empty request. The chart draws the active posterior frontier, feasible cloud, presets, metrics,
+and allocation drill-down from typed backend results. Historical comparison is off by default so
+its wider return range cannot compress the posterior curve. A `Show historical frontier`
+checkbox adds the dashed reference and expands the chart domain to both models. Return and Sharpe
+labels change from historical/ex-post to posterior/expected while views are active.
 
 The inspector shows current weight, user view, confidence, and latest posterior return for every
 modeled asset; the existing allocation ledger shows target weight and modeled-value change for the
@@ -543,7 +544,8 @@ the existing debounced Black-Litterman request runs. Codex cannot approve or app
 - Rebalance Lab's Maximum-Sharpe return-view inspector remains blank by default, accepts only
   explicit modeled-symbol assumptions and confidence, automatically replaces stale posterior
   frontiers after a debounce, and returns no adjusted target when the historical gate, posterior
-  solve, or capped frontier fails.
+  solve, or capped frontier fails. The adjusted frontier owns the chart scale by default; the
+  historical curve and combined scale appear only after an explicit comparison checkbox.
 - Return-view CSV import rejects unknown or duplicate symbols, missing columns, excessive rows or
   direct views, invalid percentages, non-UTF-8 or oversized files, and never partially changes
   browser drafts. Codex handoffs accept only loopback browser origins, use an expiring scoped

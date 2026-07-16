@@ -72,12 +72,15 @@ The Maximum-Sharpe return-view integration was browser-validated against the loc
 portfolio with 75 modeled assets and 725 shared returns. One explicit annual view produced a
 complete 15-point posterior frontier, 100 deterministic feasible mixes, all four named portfolio
 presets, 75 posterior allocation rows, and a 200 local API response. The chart retained the
-41-point historical frontier as a dashed reference, active views survived a switch to risk
-parity, and the Maximum-Sharpe inspector provided a direct route back for editing. A direct
+41-point historical frontier behind a default-off comparison checkbox so its wider scale does
+not flatten the active posterior curve; active views survived a switch to risk parity, and the
+Maximum-Sharpe inspector provided a direct route back for editing. A direct
 three-view local API probe completed in about 1.9 seconds before the interactive point-count
 reduction; the reduced live curve keeps the same governed solves with less latency. At 390 px the
 document scroll width stayed below the viewport width, the editor remained internally bounded,
-and the browser console reported no warnings or errors.
+and the browser console reported no warnings or errors. A later live comparison-toggle check
+showed the default posterior axis focused at roughly 3.3%-10.3%; enabling historical comparison
+expanded it to roughly -17%-189.4%, and disabling comparison restored the focused scale.
 The CSV and Codex follow-on was then exercised against the same 75-asset local model. A two-row
 CSV imported one SEZL view at 24% expected annual return and custom 75% confidence, triggered the
 existing posterior update, and preserved blank rows as no-view assets. Work in Codex created an

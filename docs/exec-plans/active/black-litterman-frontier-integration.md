@@ -8,9 +8,10 @@ Started: 2026-07-16
 Integrate user-authored return views directly into Rebalance Lab's efficient-frontier workspace.
 Maximum Sharpe becomes the entry point for editing absolute annual return views and confidence
 for every historically modeled asset. After a short debounce, analytics returns a complete
-Black-Litterman posterior frontier and portfolio presets. The chart overlays that view-adjusted
-frontier on the original historical frontier so the investor can see how assumptions move the
-risk-return opportunity set and allocation.
+Black-Litterman posterior frontier and portfolio presets. The chart focuses on the view-adjusted
+frontier by default and offers the original historical frontier as an opt-in comparison so the
+investor can inspect how assumptions move the risk-return opportunity set without compressing
+the active curve.
 
 This plan supersedes the standalone Return views mode delivered under
 [`black-litterman-rebalance.md`](black-litterman-rebalance.md). The analytics and privacy
@@ -48,17 +49,17 @@ contract from that plan remains; the navigation, interaction, and result project
 
 ## Visual thesis
 
-One chart, two evidence layers: the historical frontier stays quiet and graphite-dashed while the
-view-adjusted frontier moves in green. Maximum Sharpe opens a compact assumption inspector beside
-the chart, preserving the frontier as the dominant visual and using dividers, search, and a
-scrolling ledger instead of a second dashboard surface.
+One chart, one dominant model: the view-adjusted frontier owns the canvas in green. A compact
+checkbox can add the historical frontier as a graphite-dashed comparison layer. Maximum Sharpe
+opens a compact assumption inspector beside the chart, preserving the frontier as the dominant
+visual and using dividers, search, and a scrolling ledger instead of a second dashboard surface.
 
 ## Content plan
 
 1. Existing Rebalance heading and two modes: Risk targets and Factor guardrails
 2. Historical scenario rail with Maximum Sharpe labeled as the return-view entry point
 3. Exact selected-portfolio metrics whose return language changes with the active model
-4. Frontier chart with historical reference and view-adjusted overlay
+4. Frontier chart with the view-adjusted model and an optional historical comparison
 5. Maximum-Sharpe assumption inspector with search, annual return, confidence, posterior status,
    and clear action
 6. Existing allocation drill-down driven by the active frontier
@@ -72,6 +73,9 @@ scrolling ledger instead of a second dashboard surface.
   ready, and animate the adjusted frontier and linked metrics into their new positions.
 - Clearing views removes the adjusted overlay immediately. Switching to another preset keeps
   active views and shows a compact route back to Maximum Sharpe for editing.
+- Historical comparison is off when an adjusted frontier first appears. Enabling it adds the
+  dashed curve and expands the axes to include both models; disabling it restores the focused
+  posterior scale.
 
 ## Interface contract
 
@@ -88,7 +92,9 @@ The standalone `Return views` radio is removed. Selecting Maximum Sharpe exposes
 Inputs update after a 450 ms pause. The adjusted response contains a complete
 `EfficientFrontierAnalysis` using Black-Litterman posterior returns and covariance. The chart:
 
-- keeps the original historical frontier as a dashed graphite reference;
+- shows only the view-adjusted frontier by default and derives its axes from that active model;
+- offers a `Show historical frontier` checkbox that adds the dashed graphite reference and its
+  values to the chart domain;
 - draws the view-adjusted frontier in green with its own feasible cloud and presets;
 - changes the vertical-axis, tooltip, summary, and Sharpe labels from historical/ex-post language
   to posterior/expected language while views are active;
@@ -106,6 +112,8 @@ rail states how many views are active and offers a direct Maximum-Sharpe edit ac
 - [x] Record the integrated visual, interaction, analytics, latency, and privacy contract.
 - [x] Extend Black-Litterman analytics and API output with a complete posterior frontier.
 - [x] Add dynamic return semantics and a historical-reference overlay to the chart.
+- [x] Make historical comparison opt-in so it cannot compress the active posterior frontier by
+  default.
 - [x] Build the debounced searchable Maximum-Sharpe view inspector with stale-request protection.
 - [x] Remove the standalone Return views mode and obsolete full-page component.
 - [x] Update analytics, API, frontend, product, design, reliability, security, quality, and plan
@@ -123,8 +131,8 @@ rail states how many views are active and offers a direct Maximum-Sharpe edit ac
 - Clearing all views restores the original frontier immediately and issues no empty-view request.
 - The adjusted frontier uses posterior return and covariance for current, minimum-variance,
   maximum-Sharpe, risk-parity, sampled frontier, and feasible portfolio metrics.
-- The chart simultaneously distinguishes the historical and adjusted frontier through line style,
-  label, and color rather than color alone.
+- The chart defaults to the adjusted frontier's own scale. When historical comparison is enabled,
+  it distinguishes the two curves through line style, label, and color rather than color alone.
 - Active return labels say posterior or expected return; historical baseline labels remain
   historical and ex-post.
 - All adjusted weights remain finite, fully invested, long-only, and within the governed cap.
@@ -140,6 +148,9 @@ rail states how many views are active and offers a direct Maximum-Sharpe edit ac
   return-sensitive Maximum-Sharpe workflow.
 - 2026-07-16: Overlay the historical frontier instead of replacing it so the effect of the
   investor's assumptions is visually inspectable.
+- 2026-07-16: Keep that comparison available but off by default. A materially wider historical
+  return range can flatten the posterior frontier and make the active opportunity set harder to
+  read.
 - 2026-07-16: Recompute posterior covariance and the complete frontier in Python; React owns only
   drafts, debounce, request lifecycle, selection, and rendering.
 - 2026-07-16: Retain active views when switching presets. A posterior covariance affects the
@@ -169,7 +180,14 @@ rail states how many views are active and offers a direct Maximum-Sharpe edit ac
   presets. Browser checks exercised search, a live SEZL view, the updating and settled states,
   the historical overlay, risk-parity retention, desktop rendering, 390 px paired-row rendering,
   zero horizontal overflow, a 200 POST response, and zero console warnings or errors.
-- 2026-07-16: `make check` passed with 193 Python tests and 90 frontend tests, plus Ruff,
+- 2026-07-16: Changed the historical curve to an unchecked chart-key control. Hidden historical
+  points no longer enter the volatility or return domains; checking the control adds both the
+  dashed curve and its comparison scale.
+- 2026-07-16: Live `joint`-portfolio validation showed a focused 3.3%-10.3% posterior-return axis
+  with comparison off. Enabling the checkbox added the dashed curve and expanded the axis to
+  roughly -17%-189.4%; disabling it restored the focused scale. The console had no warnings or
+  errors.
+- 2026-07-16: `make check` passed with 198 Python tests and 93 frontend tests, plus Ruff,
   formatting, TypeScript, ESLint, documentation, architecture, and the production build.
 
 ## Validation commands
