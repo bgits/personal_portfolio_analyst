@@ -250,6 +250,20 @@
   volatility` under the same long-only cap and fixed risk-free assumption used elsewhere in the
   product. It is a historical tangency fit, not a forward-looking recommendation. Insufficient
   return dispersion or solver failure produces a typed unavailable gate.
+- Black-Litterman Return views is available only when the same
+  `historical_shrinkage_v1` matrix passes. The application accepts one unique absolute annual
+  return view per modeled symbol, from -100% through +300%, plus confidence from 1% through 99%.
+  It never auto-fills a view or accepts an excluded symbol.
+- The Black-Litterman prior is a neutral 4.00% annual return for every modeled asset. This avoids
+  mislabeling current portfolio weights as market weights when a complete market-cap equilibrium
+  universe is unavailable. View uncertainty uses the Idzorek mapping with fixed `tau = 0.05`;
+  omitted assets receive no direct picking-matrix row but may move through covariance.
+- Posterior return and covariance use stable linear solves rather than explicit matrix inversion.
+  The posterior feeds the existing maximum-Sharpe solver under the same long-only full-investment
+  position cap. Singular, non-finite, flat-signal, underfilled, cap-breaking, or failed solves
+  return no target weights.
+- Return-view requests and results are ephemeral. They do not change the dashboard projection,
+  historical evidence, stored portfolio, or provider cache.
 - Equal-risk-contribution risk parity minimizes dispersion in each asset's normalized variance
   contribution under the same fully invested, long-only model. It is a covariance allocation,
   not an expected-return forecast, and remains distinct from the hierarchical-risk-parity

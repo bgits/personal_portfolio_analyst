@@ -95,7 +95,16 @@ score`, not `Resolved holdings`. Compact summary metrics use restrained help ico
 tooltips that open on hover, keyboard focus, or touch and dismiss on blur or Escape. Risk
 remains the separate `proxy_covariance_v1` surface and does not inherit factor-risk claims.
 
-Rebalance Lab keeps risk targets and Factor guardrails as two explicit modes. When historical
+Rebalance Lab keeps Risk targets, Return views, and Factor guardrails as three explicit modes.
+Return views is a calm belief-entry ledger rather than a parameter-card grid: current weight,
+blank-by-default annual return, confidence, posterior return, target weight, and modeled-value
+change read left to right on desktop and in labeled pairs on narrow screens. The assumptions
+strip names the neutral prior, modeled universe, view count, and position cap before the ledger.
+Editing any submitted view clears the stale result; an explicit build action reveals posterior
+metrics and target values together. User assumptions remain visually and verbally distinct from
+historical evidence and are never presented as application forecasts.
+
+When historical
 security-return gates pass, Risk targets opens with one dominant risk-return map rather than a
 metric-card grid. Its reading order is current/minimum-variance/maximum-Sharpe/risk-parity
 presets, four exact selected-point metrics, a quiet cloud of feasible portfolios beneath a crisp
@@ -134,6 +143,9 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   through every sampled frontier portfolio, with an exact risk/return/Sharpe readout. On narrow
   screens, scenario choices become an internally scrolling snap rail, the chart and evidence
   stack, and allocation rows retain their paired values without document overflow.
+- Return-view results use one restrained fade-and-rise for the posterior summary and target
+  columns. Inputs stay editable, and changing a return or confidence removes stale output until
+  the user explicitly rebuilds the allocation.
 - Strategy Tear Sheet pairs its chart stack with the complete comparison catalog on wide
   screens. Narrow layouts preserve chart-first reading order, and wide tables scroll inside
   their own boundary rather than overflowing the document.

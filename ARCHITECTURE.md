@@ -138,6 +138,12 @@ Every dashboard metric belongs to a capability tier:
   ordered symbol axis; service and React never recalculate returns, covariance, optimization,
   or Sharpe. Proxy covariance produces an explicit unavailable gate instead of an assumed
   return axis
+- User return views: a request-scoped Black-Litterman calculation accepts only explicit
+  absolute annual return views and confidence for symbols inside the governed historical
+  universe. Analytics uses a neutral 4.00% prior, Idzorek uncertainty, and the same historical
+  covariance to produce posterior returns and covariance before the existing capped long-only
+  maximum-Sharpe solve. The service loads normalized cached prices and never persists or logs
+  the submitted views or result; React performs no posterior or optimization calculation
 - Deterministic stress: instantaneous current-snapshot shocks over normalized modeled
   holdings, with unsupported value retained in the full-portfolio denominator and no
   probability, forecast, VaR, or trade contract

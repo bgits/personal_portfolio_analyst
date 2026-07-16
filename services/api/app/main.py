@@ -25,10 +25,13 @@ from portfolio_analyst import (
     parse_fidelity_positions,
     parse_monthly_history,
 )
+from portfolio_analyst.analysis.black_litterman import analyze_black_litterman
 from portfolio_analyst.analysis.factors import analyze_factor_model, optimize_factor_transition
 from portfolio_analyst.ingest.fidelity_activity import CashFlowResolution
 from portfolio_analyst.types import (
     BenchmarkSeries,
+    BlackLittermanAnalysis,
+    BlackLittermanRequest,
     DailyReturnSeries,
     DashboardData,
     FactorCompilation,
@@ -36,12 +39,14 @@ from portfolio_analyst.types import (
     FactorCompilationProgress,
     FactorPolicy,
     FactorTransitionResult,
+    Holding,
     PassiveReplicaCatalogItem,
     PassiveReplicaCompilation,
     PassiveReplicaCompilationIssue,
     PassiveReplicaCompilationProgress,
     PortfolioRecord,
     RiskMatrix,
+    SecurityPriceSeries,
 )
 from pydantic import BaseModel
 
@@ -295,16 +300,7 @@ def _dashboard(
     daily_returns = repository.get_daily_returns(portfolio_id)
     benchmark = _load_benchmark(daily_returns) if daily_returns else None
     holdings = repository.get_holdings(portfolio_id)
-    try:
-        security_config = SecurityHistoryConfig.from_env()
-        security_prices = load_cached_security_history(
-            repository,
-            security_config,
-            holdings,
-            portfolio.snapshot_date,
-        )
-    except ValueError:
-        security_prices = []
+    security_prices = _load_security_prices(portfolio, holdings)
     result = build_dashboard(
         portfolio,
         holdings,
@@ -326,6 +322,22 @@ def _dashboard(
             "passive_replica_catalog": list(PASSIVE_REPLICA_CATALOG),
         }
     )
+
+
+def _load_security_prices(
+    portfolio: PortfolioRecord,
+    holdings: list[Holding],
+) -> list[SecurityPriceSeries]:
+    try:
+        security_config = SecurityHistoryConfig.from_env()
+        return load_cached_security_history(
+            repository,
+            security_config,
+            holdings,
+            portfolio.snapshot_date,
+        )
+    except ValueError:
+        return []
 
 
 @app.get("/api/portfolios/{portfolio_id}/dashboard", response_model=DashboardData)
@@ -593,6 +605,29 @@ def factor_rebalance(portfolio_id: str, policy: FactorPolicy) -> FactorTransitio
         repository.get_factor_model(portfolio_id),
         policy,
     )
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/black-litterman",
+    response_model=BlackLittermanAnalysis,
+)
+def black_litterman_rebalance(
+    portfolio_id: str,
+    request: BlackLittermanRequest,
+) -> BlackLittermanAnalysis:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    holdings = repository.get_holdings(portfolio_id)
+    try:
+        return analyze_black_litterman(
+            holdings,
+            _load_security_prices(portfolio, holdings),
+            portfolio.snapshot_date,
+            request,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/api/portfolios/import", response_model=DashboardData)
@@ -937,6 +972,13 @@ def methodology() -> dict[str, object]:
             "equal-risk-contribution risk parity, 41 frontier targets, and 160 deterministic "
             "feasible mixes using a fixed 4.00% annual risk-free assumption. "
             "Historical fits are not expected-return forecasts or recommendations."
+        ),
+        "black_litterman": (
+            "User-authored absolute annual return views are combined with a neutral 4.00% "
+            "prior through the same historical Ledoit-Wolf covariance. Per-view Idzorek "
+            "confidence uses tau 0.05; posterior return and covariance feed the governed "
+            "long-only capped maximum-Sharpe solver. Views and results are ephemeral, and "
+            "the scenario is not an application forecast or recommendation."
         ),
         "performance": "Modified Dietz estimate when validated monthly history is supplied.",
         "daily_performance": (

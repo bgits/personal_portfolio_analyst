@@ -1,10 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runFactorRebalance } from "../api";
+import { runBlackLitterman, runFactorRebalance } from "../api";
 import { dashboardFixture } from "../test/dashboardFixture";
 import { RebalancePage } from "./RebalancePage";
 
-vi.mock("../api", () => ({ runFactorRebalance: vi.fn() }));
+vi.mock("../api", () => ({
+  runBlackLitterman: vi.fn(),
+  runFactorRebalance: vi.fn(),
+}));
 vi.mock("recharts", () => {
   interface MockPoint {
     label?: string;
@@ -516,5 +519,97 @@ describe("RebalancePage factor guardrails", () => {
       sector_constraint_enabled: false,
       theme_constraint_enabled: false,
     });
+  });
+});
+
+describe("RebalancePage return views", () => {
+  beforeEach(() => vi.mocked(runBlackLitterman).mockReset());
+
+  it("submits explicit asset views and clears stale results when an input changes", async () => {
+    const data = frontierFixture();
+    vi.mocked(runBlackLitterman).mockResolvedValue({
+      available: true,
+      gate: "ready",
+      detail: "User-authored views were blended through historical covariance.",
+      methodology: "Black-Litterman absolute return views",
+      risk_free_rate: 0.04,
+      tau: 0.05,
+      weight_cap: 0.55,
+      start_date: "2023-07-01",
+      end_date: "2026-06-30",
+      observations: 756,
+      model: "historical_shrinkage_v1",
+      modeled_value: 90_000,
+      view_count: 1,
+      posterior_expected_return: 0.115,
+      modeled_volatility: 0.145,
+      sharpe_ratio: 0.52,
+      turnover: 0.1167,
+      solver_success: true,
+      solver_message: "Optimization terminated successfully",
+      allocations: [
+        {
+          symbol: "AAA",
+          current_weight: 2 / 3,
+          prior_return: 0.04,
+          view_return: 0.18,
+          confidence: 0.8,
+          posterior_return: 0.148,
+          target_weight: 0.55,
+          change_weight: -0.1167,
+          change_value: -10_500,
+        },
+        {
+          symbol: "BBB",
+          current_weight: 1 / 3,
+          prior_return: 0.04,
+          view_return: null,
+          confidence: null,
+          posterior_return: 0.067,
+          target_weight: 0.45,
+          change_weight: 0.1167,
+          change_value: 10_500,
+        },
+      ],
+      exclusions: data.risk.evidence.exclusions,
+      history_exceptions: data.risk.evidence.history_exceptions,
+    });
+
+    render(<RebalancePage data={data} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Return views" }));
+
+    const returnInput = screen.getByLabelText("AAA annual expected return percent");
+    const confidence = screen.getByLabelText("AAA view confidence");
+    expect(confidence).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Build allocation" })).toBeDisabled();
+
+    fireEvent.change(returnInput, { target: { value: "18" } });
+    fireEvent.change(confidence, { target: { value: "0.8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build allocation" }));
+
+    await waitFor(() => expect(runBlackLitterman).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(runBlackLitterman).mock.calls[0]).toEqual([
+      data.portfolio.id,
+      {
+        views: [{ symbol: "AAA", expected_return: 0.18, confidence: 0.8 }],
+      },
+    ]);
+    expect(screen.getAllByText("Posterior return").length).toBeGreaterThan(0);
+    expect(screen.getByText("11.5%")).toBeInTheDocument();
+    expect(screen.getByText("−$10,500")).toBeInTheDocument();
+    expect(screen.getByText(/views stay local and are not saved/i)).toBeInTheDocument();
+
+    fireEvent.change(returnInput, { target: { value: "16" } });
+    expect(screen.queryByText("11.5%")).not.toBeInTheDocument();
+    expect(screen.getAllByText("After solve")).toHaveLength(2);
+  });
+
+  it("keeps return views gated when historical covariance is unavailable", () => {
+    render(<RebalancePage data={dashboardFixture()} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Return views" }));
+
+    expect(screen.getByText("Historical covariance required")).toBeInTheDocument();
+    expect(screen.getByText(/proxy covariance is not used/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Build allocation" })).not.toBeInTheDocument();
   });
 });

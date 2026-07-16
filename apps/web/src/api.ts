@@ -1,4 +1,6 @@
 import type {
+  BlackLittermanAnalysis,
+  BlackLittermanRequest,
   CashFlowResolution,
   CashFlowReviewPreview,
   DashboardData,
@@ -139,6 +141,19 @@ export async function runFactorRebalance(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(policy),
+    }),
+  );
+}
+
+export async function runBlackLitterman(
+  portfolioId: string,
+  request: BlackLittermanRequest,
+): Promise<BlackLittermanAnalysis> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/black-litterman`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
     }),
   );
 }
