@@ -269,6 +269,17 @@
   invalid empty-view request.
 - Return-view requests and results are ephemeral. They do not change the dashboard projection,
   historical evidence, stored portfolio, or provider cache.
+- Return-view CSV requires unique headers and symbols, the `symbol`, `expected_return_pct`, and
+  `confidence_pct` columns, no more than 250 modeled rows or 100 direct views, expected returns
+  from -100% through +300%, and confidence from 1% through 99%. Blank returns remain no-view rows;
+  blank confidence on a direct view uses 60%. Unknown, duplicate, malformed, oversized, or
+  partially valid files fail before browser drafts change.
+- Codex handoffs use the same validated CSV contract, a two-hour expiry, an owner-only temporary
+  directory, a portfolio-scoped UUID, and a random completion token whose digest is stored.
+  Status remains pending until one authenticated complete file passes validation. A second
+  completion, wrong portfolio, wrong token, remote callback origin, expired handoff, or malformed
+  file cannot create a ready draft. Ready drafts do not run analytics until the investor applies
+  them.
 - Equal-risk-contribution risk parity minimizes dispersion in each asset's normalized variance
   contribution under the same fully invested, long-only model. It is a covariance allocation,
   not an expected-return forecast, and remains distinct from the hierarchical-risk-parity

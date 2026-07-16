@@ -216,6 +216,33 @@ export interface BlackLittermanRequest {
   views: BlackLittermanView[];
 }
 
+export interface ReturnViewImportResult {
+  row_count: number;
+  view_count: number;
+  views: BlackLittermanView[];
+  warnings: string[];
+}
+
+export interface ReturnViewHandoffCreateResult {
+  handoff_id: string;
+  status: "pending";
+  codex_url: string;
+  expires_at: string;
+  row_count: number;
+  view_count: number;
+}
+
+export interface ReturnViewHandoffStatus {
+  handoff_id: string;
+  status: "pending" | "completed";
+  expires_at: string;
+  row_count: number;
+  view_count: number;
+  views: BlackLittermanView[];
+  warnings: string[];
+  detail: string;
+}
+
 export interface BlackLittermanAllocationRow {
   symbol: string;
   current_weight: number;
