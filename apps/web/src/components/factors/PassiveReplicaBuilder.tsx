@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
+  Clock3,
   Circle,
   CircleAlert,
   ExternalLink,
@@ -33,21 +34,29 @@ const STAGES: Array<[PassiveReplicaCompilationStage, string]> = [
 const STAGE_INDEX = new Map(STAGES.map(([stage], index) => [stage, index]));
 
 function isActive(compilation: PassiveReplicaCompilation | null): boolean {
-  return compilation?.status === "queued" || compilation?.status === "running";
+  return compilation?.status === "queued"
+    || compilation?.status === "running"
+    || compilation?.status === "paused";
 }
 
 function isAbortError(reason: unknown): boolean {
   return reason instanceof DOMException && reason.name === "AbortError";
 }
 
-function waitForPoll(signal: AbortSignal): Promise<void> {
+function waitForPoll(signal: AbortSignal, delay: number): Promise<void> {
   return new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(resolve, 750);
+    const timeout = window.setTimeout(resolve, delay);
     signal.addEventListener("abort", () => {
       window.clearTimeout(timeout);
       reject(new DOMException("Aborted", "AbortError"));
     }, { once: true });
   });
+}
+
+function pollDelay(compilation: PassiveReplicaCompilation): number {
+  if (compilation.status !== "paused" || !compilation.next_retry_at) return 750;
+  const untilRetry = new Date(compilation.next_retry_at).getTime() - Date.now();
+  return Math.min(15_000, Math.max(1_000, untilRetry));
 }
 
 export function PassiveReplicaBuilder({
@@ -73,7 +82,7 @@ export function PassiveReplicaBuilder({
     let current = initial;
     setCompilation(current);
     while (isActive(current)) {
-      await waitForPoll(signal);
+      await waitForPoll(signal, pollDelay(current));
       current = await fetchPassiveReplicaCompilation(current.id, signal);
       if (request !== requestRef.current || current.portfolio_id !== portfolioId) return;
       setCompilation(current);
@@ -135,8 +144,11 @@ export function PassiveReplicaBuilder({
 
   const currentStage = STAGE_INDEX.get(compilation?.stage ?? "queued") ?? 0;
   const unavailable = !data.daily_returns.available;
+  const paused = compilation?.status === "paused";
   const statusLabel = compilation?.status === "ready"
     ? "Replica ready"
+    : paused
+      ? "Waiting for quota reset"
     : compilation?.status === "blocked"
       ? "Needs attention"
       : compilation?.status === "failed"
@@ -159,8 +171,8 @@ export function PassiveReplicaBuilder({
           disabled={busy || unavailable}
           onClick={() => void handleBuild()}
         >
-          {busy ? <LoaderCircle className="factor-spin" size={16} /> : <RefreshCw size={16} />}
-          {busy ? "Fitting passive replica…" : data.passive_replica.available ? "Refit passive replica" : "Build passive replica"}
+          {paused ? <Clock3 size={16} /> : busy ? <LoaderCircle className="factor-spin" size={16} /> : <RefreshCw size={16} />}
+          {paused ? "Waiting for quota reset" : busy ? "Fitting passive replica…" : data.passive_replica.available ? "Refit passive replica" : "Build passive replica"}
         </button>
       </div>
 
@@ -183,15 +195,26 @@ export function PassiveReplicaBuilder({
           <ol className="passive-replica-stages" aria-label="Passive replica generation stages">
             {STAGES.map(([stage, label], index) => {
               const complete = compilation.status === "ready" || index < currentStage;
-              const active = isActive(compilation) && index === currentStage;
+              const active = compilation.status !== "paused" && isActive(compilation) && index === currentStage;
+              const waiting = compilation.status === "paused" && index === currentStage;
               return (
-                <li className={complete ? "is-complete" : active ? "is-active" : ""} key={stage}>
-                  {complete ? <Check size={14} /> : active ? <LoaderCircle className="factor-spin" size={14} /> : <Circle size={10} />}
+                <li className={complete ? "is-complete" : active ? "is-active" : waiting ? "is-paused" : ""} key={stage}>
+                  {complete ? <Check size={14} /> : active ? <LoaderCircle className="factor-spin" size={14} /> : waiting ? <Clock3 size={14} /> : <Circle size={10} />}
                   <span>{label}</span>
                 </li>
               );
             })}
           </ol>
+        )}
+        {compilation && compilation.progress.total_symbols > 0 && (
+          <div className="passive-replica-run__progress" role="status">
+            <span>Proxy prices</span>
+            <strong>{compilation.progress.completed_symbols} of {compilation.progress.total_symbols}</strong>
+            <small>{compilation.progress.cached_symbols} reused · {compilation.progress.fetched_symbols} fetched</small>
+            {paused && compilation.next_retry_at && (
+              <small>Resumes automatically after {shortDateTime(compilation.next_retry_at)}</small>
+            )}
+          </div>
         )}
         {compilation?.issue && (
           <div className="passive-replica-run__issue" role="status">

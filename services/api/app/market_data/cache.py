@@ -5,7 +5,7 @@ from typing import Literal
 from portfolio_analyst.types import BenchmarkPricePoint
 
 from app.market_data.tiingo import BenchmarkPriceProvider
-from app.repo import PortfolioRepository
+from app.repo import MarketPriceCacheMetadata, PortfolioRepository
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,35 @@ class AdjustedCloseCacheResult:
     fetched_end_date: date | None = None
 
 
+@dataclass(frozen=True)
+class AdjustedCloseCacheState:
+    covers: bool
+    fresh: bool
+    metadata: MarketPriceCacheMetadata | None
+
+
+def adjusted_close_cache_state(
+    repository: PortfolioRepository,
+    symbol: str,
+    *,
+    start_date: date,
+    end_date: date,
+    policy: AdjustedCloseCachePolicy,
+    now: datetime | None = None,
+) -> AdjustedCloseCacheState:
+    metadata = repository.get_market_price_cache_metadata(symbol, policy.provider)
+    covers = bool(
+        metadata
+        and metadata["start_date"] <= start_date
+        and metadata["end_date"] >= end_date - timedelta(days=policy.end_tolerance_days)
+    )
+    fresh = bool(
+        metadata
+        and (now or datetime.now(UTC)) - metadata["fetched_at"] <= timedelta(hours=policy.ttl_hours)
+    )
+    return AdjustedCloseCacheState(covers=covers, fresh=fresh, metadata=metadata)
+
+
 def sync_adjusted_close_cache(
     repository: PortfolioRepository,
     provider: BenchmarkPriceProvider,
@@ -48,16 +77,15 @@ def sync_adjusted_close_cache(
     if end_date < start_date:
         raise ValueError("Adjusted-close cache end date must not precede the start date")
     policy = policy or AdjustedCloseCachePolicy(provider=provider.provider_name)
-    metadata = repository.get_market_price_cache_metadata(symbol, policy.provider)
-    cache_covers = bool(
-        metadata
-        and metadata["start_date"] <= start_date
-        and metadata["end_date"] >= end_date - timedelta(days=policy.end_tolerance_days)
+    state = adjusted_close_cache_state(
+        repository,
+        symbol,
+        start_date=start_date,
+        end_date=end_date,
+        policy=policy,
     )
-    cache_fresh = bool(
-        metadata and datetime.now(UTC) - metadata["fetched_at"] <= timedelta(hours=policy.ttl_hours)
-    )
-    if not force and cache_covers and cache_fresh and metadata:
+    metadata = state.metadata
+    if not force and state.covers and state.fresh and metadata:
         return AdjustedCloseCacheResult(
             status="cached",
             symbol=symbol,
@@ -67,7 +95,7 @@ def sync_adjusted_close_cache(
         )
 
     fetch_start = start_date
-    if cache_covers and not force and policy.correction_window_days:
+    if state.covers and not force and policy.correction_window_days:
         fetch_start = max(start_date, end_date - timedelta(days=policy.correction_window_days))
     points = provider.fetch_adjusted_closes(symbol, fetch_start, end_date)
     repository.upsert_market_prices(symbol, policy.provider, points)

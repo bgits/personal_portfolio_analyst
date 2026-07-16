@@ -174,6 +174,10 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   not a product grid. A ready run shows selected weights and the held-out path on Factors and
   directs the user to Performance for deeper diagnostics; a failed refresh states when the
   prior validated result remains visible.
+- Quota waiting is not styled as failure. A paused replica keeps its action locked, replaces the
+  stage spinner with a clock, shows completed/total proxy prices plus reused/fetched counts, and
+  names the automatic retry time. Client polling slows during a long cooldown and returns to the
+  active cadence as that time approaches.
 - The Performance replica section leads with the holdout question and dates, not the solver.
   Weights, factor differences, and methodology follow the path comparison. Residual return is
   never promoted as alpha, and every completed result retains the research-only, no-trade,

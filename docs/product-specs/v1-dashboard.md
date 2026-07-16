@@ -196,7 +196,17 @@ Catalog `us_equity_index_proxies_v1` contains SPY, IWM, IVE, IVW, QUAL, MTUM, US
 Catalog identity, sponsor, exposure-purpose text, and official product URL are versioned code;
 the application does not store or imply live fee, yield, rating, liquidity, or suitability
 claims. Candidate prices reuse the normalized adjusted-close cache. A fresh complete range
-causes no Tiingo request, and symbols refresh sequentially when stale or incomplete.
+causes no Tiingo request, and symbols refresh sequentially when stale or incomplete. Missing
+ranges lead stale correction-tail refreshes. Successful symbols are checkpointed to the durable
+compilation, so its later retries never reacquire them even when the ordinary cache TTL expires.
+
+Tiingo requests across benchmark, security history, public-source factor prices, and replica
+prices share a persisted hourly/daily request ledger. A replica that exhausts local capacity or
+receives an upstream 429 becomes `paused`, exposes completed/total, reused/fetched counts and a
+retry time, then resumes automatically as the same compilation after the cooldown. A paused run
+remains the portfolio's one active replica mutation; another build click cannot create a
+competing run. Validated public-factor price fields are also range-cached and their adjusted
+closes seed the normalized benchmark/replica cache.
 
 At least 252 common public-factor intervals are required. The earliest 75% form training and
 the latest 25% form a holdout of at least 63 observations. Selected weights are long-only,

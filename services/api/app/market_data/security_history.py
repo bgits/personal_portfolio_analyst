@@ -7,6 +7,7 @@ from typing import Literal
 from portfolio_analyst.types import Holding, SecurityPriceSeries
 from pydantic import BaseModel
 
+from app.market_data.quota import ProviderRequestGate
 from app.market_data.tiingo import (
     AdjustedCloseProvider,
     MarketDataProviderError,
@@ -74,12 +75,14 @@ def provider_symbol(symbol: str) -> str:
     return TIINGO_SYMBOL_OVERRIDES.get(normalized, normalized)
 
 
-def security_history_provider_from_env() -> TiingoAdjustedCloseProvider | None:
+def security_history_provider_from_env(
+    request_gate: ProviderRequestGate | None = None,
+) -> TiingoAdjustedCloseProvider | None:
     api_key = os.environ.get("TIINGO_API_KEY", "").strip()
     if not api_key:
         return None
     base_url = os.environ.get("TIINGO_BASE_URL", "https://api.tiingo.com").strip()
-    return TiingoAdjustedCloseProvider(api_key, base_url=base_url)
+    return TiingoAdjustedCloseProvider(api_key, base_url=base_url, request_gate=request_gate)
 
 
 def _eligible_holdings(holdings: list[Holding]) -> list[Holding]:

@@ -12,6 +12,7 @@ from portfolio_analyst.types import BenchmarkSeries, DailyReturnSeries
 from pydantic import BaseModel
 
 from app.market_data.cache import AdjustedCloseCachePolicy, sync_adjusted_close_cache
+from app.market_data.quota import ProviderRequestGate
 from app.market_data.tiingo import (
     BenchmarkPriceProvider,
     BenchmarkProviderError,
@@ -75,12 +76,14 @@ def _integer_env(name: str, default: int, minimum: int, maximum: int) -> int:
     return value
 
 
-def tiingo_provider_from_env() -> TiingoBenchmarkProvider | None:
+def tiingo_provider_from_env(
+    request_gate: ProviderRequestGate | None = None,
+) -> TiingoBenchmarkProvider | None:
     api_key = os.environ.get("TIINGO_API_KEY", "").strip()
     if not api_key:
         return None
     base_url = os.environ.get("TIINGO_BASE_URL", "https://api.tiingo.com").strip()
-    return TiingoBenchmarkProvider(api_key, base_url=base_url)
+    return TiingoBenchmarkProvider(api_key, base_url=base_url, request_gate=request_gate)
 
 
 def sync_benchmark_cache(

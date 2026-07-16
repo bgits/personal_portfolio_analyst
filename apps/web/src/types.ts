@@ -373,6 +373,7 @@ export type PassiveReplicaGate =
 export type PassiveReplicaCompilationStatus =
   | "queued"
   | "running"
+  | "paused"
   | "ready"
   | "blocked"
   | "failed";
@@ -486,6 +487,15 @@ export interface PassiveReplicaCompilationIssue {
   retryable: boolean;
 }
 
+export interface PassiveReplicaCompilationProgress {
+  total_symbols: number;
+  completed_symbols: number;
+  cached_symbols: number;
+  fetched_symbols: number;
+  active_symbol: string | null;
+  completed_symbol_ids: string[];
+}
+
 export interface PassiveReplicaCompilation {
   id: string;
   portfolio_id: string;
@@ -498,6 +508,8 @@ export interface PassiveReplicaCompilation {
   started_at: string | null;
   completed_at: string | null;
   issue: PassiveReplicaCompilationIssue | null;
+  progress: PassiveReplicaCompilationProgress;
+  next_retry_at: string | null;
   prior_result_preserved: boolean;
   current_result: boolean;
 }

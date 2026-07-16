@@ -107,7 +107,14 @@ PassiveReplicaGate = Literal[
     "source_unavailable",
     "solver_failed",
 ]
-PassiveReplicaCompilationStatus = Literal["queued", "running", "ready", "blocked", "failed"]
+PassiveReplicaCompilationStatus = Literal[
+    "queued",
+    "running",
+    "paused",
+    "ready",
+    "blocked",
+    "failed",
+]
 PassiveReplicaCompilationStage = Literal[
     "queued",
     "market_data",
@@ -920,6 +927,29 @@ class PassiveReplicaCompilationIssue(BaseModel):
     retryable: bool = False
 
 
+class PassiveReplicaCompilationProgress(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    total_symbols: int = Field(default=0, ge=0, le=50)
+    completed_symbols: int = Field(default=0, ge=0, le=50)
+    cached_symbols: int = Field(default=0, ge=0, le=50)
+    fetched_symbols: int = Field(default=0, ge=0, le=50)
+    active_symbol: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9.-]{0,14}$")
+    completed_symbol_ids: list[str] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def validate_progress(self) -> "PassiveReplicaCompilationProgress":
+        if len(self.completed_symbol_ids) != len(set(self.completed_symbol_ids)):
+            raise ValueError("Passive-replica progress cannot contain duplicate symbols")
+        if self.completed_symbols != len(self.completed_symbol_ids):
+            raise ValueError("Passive-replica completed count must match its symbol checkpoint")
+        if self.cached_symbols + self.fetched_symbols != self.completed_symbols:
+            raise ValueError("Passive-replica cache and fetch counts must equal completed symbols")
+        if self.completed_symbols > self.total_symbols:
+            raise ValueError("Passive-replica progress cannot exceed the proxy catalog")
+        return self
+
+
 class PassiveReplicaCompilation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -934,6 +964,10 @@ class PassiveReplicaCompilation(BaseModel):
     started_at: datetime | None = None
     completed_at: datetime | None = None
     issue: PassiveReplicaCompilationIssue | None = None
+    progress: PassiveReplicaCompilationProgress = Field(
+        default_factory=PassiveReplicaCompilationProgress
+    )
+    next_retry_at: datetime | None = None
     prior_result_preserved: bool = False
     current_result: bool = False
 

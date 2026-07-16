@@ -9,7 +9,10 @@ from portfolio_analyst.analysis.passive_replica import (
     PassiveReplicaError,
     build_passive_replica,
 )
-from portfolio_analyst.types import PassiveReplicaCompilationIssue
+from portfolio_analyst.types import (
+    PassiveReplicaCompilationIssue,
+    PassiveReplicaCompilationProgress,
+)
 
 from app.factor_data.provider import FactorProviderError
 from app.factor_data.public_sources import (
@@ -18,9 +21,11 @@ from app.factor_data.public_sources import (
 )
 from app.market_data.cache import (
     AdjustedCloseCachePolicy,
+    adjusted_close_cache_state,
     load_adjusted_close_cache,
     sync_adjusted_close_cache,
 )
+from app.market_data.quota import next_hourly_retry_at
 from app.market_data.tiingo import BenchmarkPriceProvider, BenchmarkProviderError
 from app.passive_replica.catalog import (
     PASSIVE_REPLICA_CATALOG,
@@ -92,6 +97,26 @@ def _factor_dataset(source: ReplicaFactorSource | None) -> PublicFactorDataset:
         return FrenchFactorReturnSource(client=client).fetch_daily_factors()
 
 
+def _checkpoint(
+    progress: PassiveReplicaCompilationProgress,
+    symbol: str,
+    *,
+    cached: bool,
+) -> PassiveReplicaCompilationProgress:
+    if symbol in progress.completed_symbol_ids:
+        return progress.model_copy(update={"active_symbol": None})
+    completed = [*progress.completed_symbol_ids, symbol]
+    return progress.model_copy(
+        update={
+            "completed_symbols": len(completed),
+            "cached_symbols": progress.cached_symbols + int(cached),
+            "fetched_symbols": progress.fetched_symbols + int(not cached),
+            "active_symbol": None,
+            "completed_symbol_ids": completed,
+        }
+    )
+
+
 def run_passive_replica_compilation(
     repository: PortfolioRepository,
     compilation_id: str,
@@ -104,6 +129,7 @@ def run_passive_replica_compilation(
     compilation = repository.get_passive_replica_compilation(compilation_id)
     if compilation is None:
         return
+    progress = compilation.progress
     current_stage = "market_data"
     try:
         series = repository.get_daily_returns(compilation.portfolio_id)
@@ -136,9 +162,48 @@ def run_passive_replica_compilation(
             correction_window_days=REPLICA_PRICE_LOOKBACK_DAYS,
             end_tolerance_days=4,
         )
-        candidate_prices = {}
-        for candidate in PASSIVE_REPLICA_CATALOG:
-            sync_adjusted_close_cache(
+        completed = set(progress.completed_symbol_ids)
+        pending = [
+            candidate for candidate in PASSIVE_REPLICA_CATALOG if candidate.symbol not in completed
+        ]
+        states = {
+            candidate.symbol: adjusted_close_cache_state(
+                repository,
+                candidate.symbol,
+                start_date=fetch_start,
+                end_date=series.end_date,
+                policy=cache_policy,
+            )
+            for candidate in pending
+        }
+
+        for candidate in pending:
+            state = states[candidate.symbol]
+            if not (state.covers and state.fresh):
+                continue
+            progress = _checkpoint(progress, candidate.symbol, cached=True)
+            repository.set_passive_replica_compilation_progress(
+                compilation_id,
+                progress,
+                worker_token=worker_token,
+            )
+
+        missing = [candidate for candidate in pending if not states[candidate.symbol].covers]
+        stale = [
+            candidate
+            for candidate in pending
+            if states[candidate.symbol].covers and not states[candidate.symbol].fresh
+        ]
+        for candidate in [*missing, *stale]:
+            if candidate.symbol in progress.completed_symbol_ids:
+                continue
+            progress = progress.model_copy(update={"active_symbol": candidate.symbol})
+            repository.set_passive_replica_compilation_progress(
+                compilation_id,
+                progress,
+                worker_token=worker_token,
+            )
+            result = sync_adjusted_close_cache(
                 repository,
                 price_provider,
                 candidate.symbol,
@@ -146,13 +211,29 @@ def run_passive_replica_compilation(
                 series.end_date,
                 policy=cache_policy,
             )
-            candidate_prices[candidate.symbol] = load_adjusted_close_cache(
+            progress = _checkpoint(
+                progress,
+                candidate.symbol,
+                cached=result.status == "cached",
+            )
+            repository.set_passive_replica_compilation_progress(
+                compilation_id,
+                progress,
+                worker_token=worker_token,
+            )
+
+        if progress.completed_symbols != len(PASSIVE_REPLICA_CATALOG):
+            raise RuntimeError("Passive-replica market-data checkpoint is incomplete")
+        candidate_prices = {
+            candidate.symbol: load_adjusted_close_cache(
                 repository,
                 candidate.symbol,
                 price_provider.provider_name,
                 fetch_start,
                 series.end_date,
             )
+            for candidate in PASSIVE_REPLICA_CATALOG
+        }
 
         current_stage = "factor_alignment"
         repository.set_passive_replica_compilation_stage(
@@ -221,6 +302,26 @@ def run_passive_replica_compilation(
             worker_token=worker_token,
         )
     except BenchmarkProviderError as exc:
+        if exc.code == "provider_rate_limited":
+            try:
+                repository.pause_passive_replica_compilation(
+                    compilation_id,
+                    PassiveReplicaCompilationIssue(
+                        code=exc.code,
+                        message=(
+                            "Tiingo request capacity is paused. This run will resume "
+                            "automatically after the next quota window."
+                        ),
+                        stage=current_stage,
+                        retryable=True,
+                    ),
+                    progress,
+                    retry_at=exc.retry_at or next_hourly_retry_at(),
+                    worker_token=worker_token,
+                )
+            except PassiveReplicaCompilationTransitionError:
+                return
+            return
         _fail(
             repository,
             compilation_id,

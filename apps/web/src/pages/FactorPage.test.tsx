@@ -163,6 +163,15 @@ describe("FactorPage", () => {
       started_at: "2026-07-15T14:00:01Z",
       completed_at: "2026-07-15T14:00:02Z",
       issue: null,
+      progress: {
+        total_symbols: 8,
+        completed_symbols: 8,
+        cached_symbols: 1,
+        fetched_symbols: 7,
+        active_symbol: null,
+        completed_symbol_ids: ["SPY", "IWM", "IVE", "IVW", "QUAL", "MTUM", "USMV", "VYM"],
+      },
+      next_retry_at: null,
       prior_result_preserved: false,
       current_result: true,
     };
@@ -711,6 +720,46 @@ describe("FactorPage", () => {
     await waitFor(() => expect(fetchFactorCompilation).toHaveBeenCalledWith("compilation-1", expect.any(AbortSignal)), { timeout: 2_000 });
     await waitFor(() => expect(fetchDashboard).toHaveBeenCalledWith("portfolio-1", expect.any(AbortSignal)));
     expect(onData).toHaveBeenCalledWith(refreshed);
+  });
+
+  it("shows durable proxy progress and locks the action while quota-paused", () => {
+    const data = dashboardFixture();
+    data.passive_replica_compilation = {
+      id: "replica-paused",
+      portfolio_id: data.portfolio.id,
+      status: "paused",
+      stage: "market_data",
+      provider: "tiingo_french_public",
+      catalog_version: "us_equity_index_proxies_v1",
+      input_fingerprint: "daily-fingerprint",
+      requested_at: "2026-07-15T23:32:00Z",
+      started_at: "2026-07-15T23:32:01Z",
+      completed_at: null,
+      issue: {
+        code: "provider_rate_limited",
+        message: "Tiingo request capacity is paused.",
+        stage: "market_data",
+        retryable: true,
+      },
+      progress: {
+        total_symbols: 8,
+        completed_symbols: 2,
+        cached_symbols: 1,
+        fetched_symbols: 1,
+        active_symbol: "IVE",
+        completed_symbol_ids: ["SPY", "IWM"],
+      },
+      next_retry_at: "2026-07-16T00:00:05Z",
+      prior_result_preserved: false,
+      current_result: false,
+    };
+
+    render(<FactorPage data={data} onData={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Waiting for quota reset" })).toBeDisabled();
+    expect(screen.getByText("2 of 8")).toBeInTheDocument();
+    expect(screen.getByText("1 reused · 1 fetched")).toBeInTheDocument();
+    expect(screen.getByText(/Resumes automatically after/)).toBeInTheDocument();
   });
 
   it("cancels an in-flight generation request when the portfolio changes", async () => {
