@@ -250,7 +250,7 @@
   volatility` under the same long-only cap and fixed risk-free assumption used elsewhere in the
   product. It is a historical tangency fit, not a forward-looking recommendation. Insufficient
   return dispersion or solver failure produces a typed unavailable gate.
-- Black-Litterman Return views is available only when the same
+- The Maximum-Sharpe Black-Litterman view editor is available only when the same
   `historical_shrinkage_v1` matrix passes. The application accepts one unique absolute annual
   return view per modeled symbol, from -100% through +300%, plus confidence from 1% through 99%.
   It never auto-fills a view or accepts an excluded symbol.
@@ -259,9 +259,14 @@
   universe is unavailable. View uncertainty uses the Idzorek mapping with fixed `tau = 0.05`;
   omitted assets receive no direct picking-matrix row but may move through covariance.
 - Posterior return and covariance use stable linear solves rather than explicit matrix inversion.
-  The posterior feeds the existing maximum-Sharpe solver under the same long-only full-investment
-  position cap. Singular, non-finite, flat-signal, underfilled, cap-breaking, or failed solves
-  return no target weights.
+  The posterior feeds 15 interactive frontier solves, 100 deterministic feasible mixes, and
+  current, minimum-variance, maximum-Sharpe, and risk-parity projections under the same long-only
+  full-investment position cap. Singular, non-finite, flat-signal, underfilled, cap-breaking, or
+  incomplete frontier solves return no adjusted target.
+- Valid browser edits debounce for 450 ms. An incrementing request identity and abort signal keep
+  superseded responses from replacing newer assumptions; the last complete frontier remains
+  visible while a replacement runs. Clearing all views restores history without issuing an
+  invalid empty-view request.
 - Return-view requests and results are ephemeral. They do not change the dashboard projection,
   historical evidence, stored portfolio, or provider cache.
 - Equal-risk-contribution risk parity minimizes dispersion in each asset's normalized variance

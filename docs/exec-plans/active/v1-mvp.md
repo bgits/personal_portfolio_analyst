@@ -226,6 +226,9 @@ an advanced reviewed-evidence path.
 - 2026-07-16: Add Return views as a third Rebalance mode. Use a neutral 4.00% prior, absolute
   user views, Idzorek confidence, `tau = 0.05`, posterior covariance, and the existing capped
   long-only maximum-Sharpe solver. Keep inputs and outputs request-scoped and ephemeral.
+- 2026-07-16: Supersede the separate Return views mode with a Maximum-Sharpe inspector inside the
+  efficient-frontier workspace. Recompute a compact posterior frontier and named presets after a
+  debounce, retain the historical curve as a dashed reference, and keep views ephemeral.
 - 2026-07-14: Add a separate `style_factor_proxy_v1` evidence contract for weighted
   security characteristics. Require complete positive-value coverage and evidence within 31
   calendar days, and block negative-value positions under the V1 long-only scope; do not infer
@@ -279,6 +282,9 @@ an advanced reviewed-evidence path.
   API, deterministic Black-Litterman posterior calculation, capped target allocation, stale-
   result clearing, responsive paired-row layout, and explicit privacy and non-recommendation
   disclosures.
+- 2026-07-16: Integrated that ledger into Maximum Sharpe, replaced explicit build with debounced
+  stale-safe updates, extended the typed response to a complete posterior frontier, overlaid the
+  historical curve, retained active views across presets, and removed the standalone mode.
 
 - 2026-07-13: Reviewed the Joint WROS guide, validation bundle, shared discussion,
   Fidelity data routes, and OpenAI harness-engineering article.

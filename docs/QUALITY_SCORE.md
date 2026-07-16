@@ -9,7 +9,7 @@ Updated: 2026-07-16
 | Data quality | B | Typed issues, duplicate and continuity checks, capability gates, tier/source/reason lineage, per-factor missing weight, snapshot fingerprints, additive migrations, and atomic prior-model preservation | Add statement PDF fixtures and validate an external normalization universe and direct fund coverage |
 | Analytics | B | Up-to-five-year Tiingo adjusted-return histories with a three-year exact-calendar core, typed material near-history exceptions, Ledoit-Wolf covariance, explicit exclusions and proxy fallback, constrained historical efficient frontier, deterministic feasible cloud, ex-post maximum-Sharpe and equal-risk-contribution risk-parity scenarios, request-scoped Black-Litterman absolute views with Idzorek confidence and posterior covariance, complete matrix projections, deterministic shocks, paired benchmarks, direct price characteristics, FF loading fallbacks, partial-score gates, weighted exposures, and constrained complete-model transitions | Add rolling out-of-sample return and shrinkage validation, relative-view support, direct fundamentals, factor covariance, specific risk, and a sourced risk-free series |
 | Performance | B | Daily reviewed NAV/flow returns, an aligned SPY proxy, atomic paired metrics/calendar/chart projections, and a disclosed 4% risk-free assumption | Replace the assumption with aligned risk-free data and add target-return inputs |
-| Dashboard | B | Six-view responsive surface whose default route leads with the governed active-versus-passive decision; dedicated Risk, Factors, and Rebalance views preserve full-matrix, selectable historical portfolio-map, blank-by-default return-view allocation, linked point-to-allocation, compilation, and guardrail workflows; the detailed tear sheet combines searchable user-ordered benchmark metrics with full-period and held-out passive-replica comparisons while preserving narrow and print reading order | Complete cross-browser and assistive-technology audit |
+| Dashboard | B | Six-view responsive surface whose default route leads with the governed active-versus-passive decision; dedicated Risk, Factors, and Rebalance views preserve full-matrix, selectable historical portfolio-map, Maximum-Sharpe return-view editing with historical/posterior overlays, linked point-to-allocation, compilation, and guardrail workflows; the detailed tear sheet combines searchable user-ordered benchmark metrics with full-period and held-out passive-replica comparisons while preserving narrow and print reading order | Complete cross-browser and assistive-technology audit |
 | Security | C | Local-first; raw uploads and factor-provider responses are discarded, outbound factor requests are data-minimized, and normalized records persist | Provider processing terms, auth, tenant controls, and licensing review before hosting |
 | Reports | C | Print-ready dashboard | Server-side PDF artifact generation |
 
@@ -68,8 +68,13 @@ SEZL passed as a 25.9%-weight exception with 728 raw prices and 726 exact shared
 75 symbols and 725 returns from August 18, 2023 through July 14, 2026. JSCIF and FLOC remained
 excluded because their 0.6% and 0.3% weights, 466 and 373 raw prices, and 464 and 371 shared dates
 failed the materiality, near-history, and core-retention gates.
-The Return views release was browser-validated against a synthetic three-asset model with 799
-shared returns. Three explicit annual views with distinct confidence levels produced posterior
-returns, covariance-aware capped targets, exact modeled-value changes, and a 200 local API
-response. Editing a view removed stale results. The 390 px layout had no document overflow, and
-desktop and mobile console checks reported no warnings or errors.
+The Maximum-Sharpe return-view integration was browser-validated against the local `joint`
+portfolio with 75 modeled assets and 725 shared returns. One explicit annual view produced a
+complete 15-point posterior frontier, 100 deterministic feasible mixes, all four named portfolio
+presets, 75 posterior allocation rows, and a 200 local API response. The chart retained the
+41-point historical frontier as a dashed reference, active views survived a switch to risk
+parity, and the Maximum-Sharpe inspector provided a direct route back for editing. A direct
+three-view local API probe completed in about 1.9 seconds before the interactive point-count
+reduction; the reduced live curve keeps the same governed solves with less latency. At 390 px the
+document scroll width stayed below the viewport width, the editor remained internally bounded,
+and the browser console reported no warnings or errors.

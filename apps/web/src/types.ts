@@ -252,6 +252,7 @@ export interface BlackLittermanAnalysis {
   turnover: number;
   solver_success: boolean;
   solver_message: string;
+  frontier: EfficientFrontierAnalysis | null;
   allocations: BlackLittermanAllocationRow[];
   exclusions: RiskEvidence["exclusions"];
   history_exceptions: RiskEvidence["history_exceptions"];

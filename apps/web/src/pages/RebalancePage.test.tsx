@@ -522,11 +522,44 @@ describe("RebalancePage factor guardrails", () => {
   });
 });
 
-describe("RebalancePage return views", () => {
+describe("RebalancePage Maximum Sharpe return views", () => {
   beforeEach(() => vi.mocked(runBlackLitterman).mockReset());
 
-  it("submits explicit asset views and clears stale results when an input changes", async () => {
+  it("updates the efficient frontier from explicit asset views and clears back to history", async () => {
     const data = frontierFixture();
+    const adjustedFrontier = {
+      ...data.efficient_frontier,
+      detail: "View-adjusted frontier from user-authored assumptions.",
+      return_methodology: "Black-Litterman posterior expected returns",
+      model: "black_litterman_v1",
+      points: data.efficient_frontier.points.map((point, index) => ({
+        ...point,
+        id: `bl-${point.id}`,
+        annual_return: [0.07, 0.082, 0.094, 0.105, 0.115][index] ?? point.annual_return,
+      })),
+      feasible_portfolios: data.efficient_frontier.feasible_portfolios.map((point) => ({
+        ...point,
+        id: `bl-${point.id}`,
+        annual_return: 0.088,
+      })),
+      portfolios: data.efficient_frontier.portfolios.map((portfolio) => {
+        if (portfolio.method === "current") {
+          return { ...portfolio, annual_return: 0.09, sharpe_ratio: 0.34 };
+        }
+        if (portfolio.method === "minimum_variance") {
+          return { ...portfolio, annual_return: 0.07, sharpe_ratio: 0.25 };
+        }
+        if (portfolio.method === "maximum_sharpe") {
+          return {
+            ...portfolio,
+            annual_return: 0.115,
+            modeled_volatility: 0.145,
+            sharpe_ratio: 0.52,
+          };
+        }
+        return { ...portfolio, annual_return: 0.092, sharpe_ratio: 0.36 };
+      }),
+    };
     vi.mocked(runBlackLitterman).mockResolvedValue({
       available: true,
       gate: "ready",
@@ -547,6 +580,7 @@ describe("RebalancePage return views", () => {
       turnover: 0.1167,
       solver_success: true,
       solver_message: "Optimization terminated successfully",
+      frontier: adjustedFrontier,
       allocations: [
         {
           symbol: "AAA",
@@ -576,40 +610,40 @@ describe("RebalancePage return views", () => {
     });
 
     render(<RebalancePage data={data} />);
-    fireEvent.click(screen.getByRole("radio", { name: "Return views" }));
+    expect(screen.queryByRole("radio", { name: "Return views" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Maximum Sharpe/i }));
 
     const returnInput = screen.getByLabelText("AAA annual expected return percent");
     const confidence = screen.getByLabelText("AAA view confidence");
     expect(confidence).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Build allocation" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Build allocation" })).not.toBeInTheDocument();
 
     fireEvent.change(returnInput, { target: { value: "18" } });
     fireEvent.change(confidence, { target: { value: "0.8" } });
-    fireEvent.click(screen.getByRole("button", { name: "Build allocation" }));
 
     await waitFor(() => expect(runBlackLitterman).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(runBlackLitterman).mock.calls[0]).toEqual([
-      data.portfolio.id,
-      {
+    expect(vi.mocked(runBlackLitterman).mock.calls[0][0]).toBe(data.portfolio.id);
+    expect(vi.mocked(runBlackLitterman).mock.calls[0][1]).toEqual({
         views: [{ symbol: "AAA", expected_return: 0.18, confidence: 0.8 }],
-      },
-    ]);
-    expect(screen.getAllByText("Posterior return").length).toBeGreaterThan(0);
+    });
+    expect(vi.mocked(runBlackLitterman).mock.calls[0][2]).toBeInstanceOf(AbortSignal);
+    expect(screen.getAllByText("Posterior expected return").length).toBeGreaterThan(0);
     expect(screen.getByText("11.5%")).toBeInTheDocument();
-    expect(screen.getByText("−$10,500")).toBeInTheDocument();
-    expect(screen.getByText(/views stay local and are not saved/i)).toBeInTheDocument();
+    expect(screen.getByText("14.8% posterior")).toBeInTheDocument();
+    expect(screen.getByText(/inputs stay local and are not saved/i)).toBeInTheDocument();
 
-    fireEvent.change(returnInput, { target: { value: "16" } });
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(returnInput).toHaveValue(null);
+    expect(screen.getByText("Historical return")).toBeInTheDocument();
     expect(screen.queryByText("11.5%")).not.toBeInTheDocument();
-    expect(screen.getAllByText("After solve")).toHaveLength(2);
+    expect(runBlackLitterman).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps return views gated when historical covariance is unavailable", () => {
+  it("does not expose return views when the historical frontier is unavailable", () => {
     render(<RebalancePage data={dashboardFixture()} />);
-    fireEvent.click(screen.getByRole("radio", { name: "Return views" }));
 
-    expect(screen.getByText("Historical covariance required")).toBeInTheDocument();
-    expect(screen.getByText(/proxy covariance is not used/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Build allocation" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Risk transitions require at least two supported/)).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Return views" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/annual expected return percent/i)).not.toBeInTheDocument();
   });
 });

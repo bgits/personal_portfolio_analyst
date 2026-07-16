@@ -100,6 +100,25 @@ def test_black_litterman_analysis_returns_a_capped_long_only_target() -> None:
     assert result.modeled_value == pytest.approx(100)
     assert {row.symbol for row in result.allocations} == {"ONE", "TWO"}
     assert all(row.prior_return == pytest.approx(0.04) for row in result.allocations)
+    assert result.frontier is not None
+    assert result.frontier.available is True
+    assert result.frontier.model == "black_litterman_v1"
+    assert result.frontier.return_methodology.startswith("Black-Litterman posterior")
+    assert len(result.frontier.points) == 15
+    assert len(result.frontier.feasible_portfolios) == 100
+    assert {portfolio.method for portfolio in result.frontier.portfolios} == {
+        "current",
+        "minimum_variance",
+        "maximum_sharpe",
+        "risk_parity",
+    }
+    adjusted_maximum_sharpe = next(
+        portfolio
+        for portfolio in result.frontier.portfolios
+        if portfolio.method == "maximum_sharpe"
+    )
+    assert adjusted_maximum_sharpe.annual_return == pytest.approx(result.posterior_expected_return)
+    assert adjusted_maximum_sharpe.modeled_volatility == pytest.approx(result.modeled_volatility)
 
 
 def test_black_litterman_keeps_unviewed_assets_in_the_posterior_universe() -> None:
@@ -149,4 +168,5 @@ def test_black_litterman_is_gated_without_historical_covariance() -> None:
 
     assert result.available is False
     assert result.gate == "missing_historical_returns"
+    assert result.frontier is None
     assert result.allocations == []

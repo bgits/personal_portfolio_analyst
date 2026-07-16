@@ -16,12 +16,17 @@ import type { ScatterPointItem } from "recharts";
 import { currency, percent } from "../../lib/format";
 import { chartTheme } from "../../lib/chartTheme";
 import type {
+  HoldingMetric,
   EfficientFrontierAnalysis,
   EfficientFrontierPoint,
   EfficientFrontierPortfolio,
   RiskSummary,
   WeightTarget,
 } from "../../types";
+import {
+  BlackLittermanViewEditor,
+  type FrontierViewState,
+} from "./BlackLittermanViewEditor";
 
 type FrontierMethod = EfficientFrontierPortfolio["method"];
 type FrontierSelection =
@@ -128,6 +133,7 @@ function pointTarget(
   index: number,
 ): SelectedTarget {
   const isFrontier = point.kind === "frontier";
+  const isAdjusted = frontier.model === "black_litterman_v1";
   const targetWeights = frontier.symbols.map((symbol, weightIndex) => {
     const currentWeight = frontier.current_weights[weightIndex] ?? 0;
     const targetWeight = point.weights[weightIndex] ?? 0;
@@ -147,8 +153,8 @@ function pointTarget(
     label: isFrontier ? `Efficient portfolio ${index + 1}` : `Feasible portfolio ${index + 1}`,
     eyebrow: isFrontier ? "Selected on the frontier" : "Selected from the feasible set",
     detail: isFrontier
-      ? "The minimum-volatility mix for this sampled historical return level."
-      : "A deterministic capped mix below the efficient boundary; compare its tradeoff with the frontier.",
+      ? `The minimum-volatility mix for this sampled ${isAdjusted ? "posterior expected" : "historical"} return level.`
+      : `A deterministic capped mix below the ${isAdjusted ? "view-adjusted" : "historical"} efficient boundary; compare its tradeoff with the frontier.`,
     modeled_volatility: point.volatility,
     annual_return: point.annual_return,
     sharpe_ratio: point.sharpe_ratio,
@@ -157,14 +163,22 @@ function pointTarget(
   };
 }
 
-function presetTarget(portfolio: EfficientFrontierPortfolio): SelectedTarget {
+function presetTarget(
+  portfolio: EfficientFrontierPortfolio,
+  adjusted = false,
+): SelectedTarget {
+  const copy = scenarioCopy[portfolio.method];
   return {
     id: `preset-${portfolio.method}`,
     kind: "preset",
     method: portfolio.method,
     label: portfolio.label,
-    eyebrow: scenarioCopy[portfolio.method].eyebrow,
-    detail: scenarioCopy[portfolio.method].detail,
+    eyebrow: adjusted && portfolio.method === "maximum_sharpe"
+      ? "Your return-view tradeoff"
+      : copy.eyebrow,
+    detail: adjusted && portfolio.method === "maximum_sharpe"
+      ? "The highest posterior Sharpe tradeoff after blending your annual return views through the historical risk model."
+      : copy.detail,
     modeled_volatility: portfolio.modeled_volatility,
     annual_return: portfolio.annual_return,
     sharpe_ratio: portfolio.sharpe_ratio,
@@ -190,7 +204,7 @@ function resolveSelection(
   }
   const portfolio = frontier.portfolios.find((item) => item.method === selection.method)
     ?? frontier.portfolios[0];
-  return presetTarget(portfolio);
+  return presetTarget(portfolio, frontier.model === "black_litterman_v1");
 }
 
 interface ChartTooltipPoint {
@@ -207,13 +221,19 @@ interface HoveredChartPoint {
   y: number;
 }
 
-function FrontierTooltip({ point }: { point: ChartTooltipPoint }) {
+function FrontierTooltip({
+  point,
+  adjusted,
+}: {
+  point: ChartTooltipPoint;
+  adjusted: boolean;
+}) {
   return (
     <>
       <strong>{point.label ?? "Modeled portfolio"}</strong>
-      <span>Historical return {percent.format(point.annual_return)}</span>
+      <span>{adjusted ? "Posterior expected return" : "Historical return"} {percent.format(point.annual_return)}</span>
       <span>Modeled volatility {percent.format(point.volatility)}</span>
-      <span>Sharpe {formatSharpe(point.sharpe_ratio)}</span>
+      <span>{adjusted ? "Posterior Sharpe" : "Ex-post Sharpe"} {formatSharpe(point.sharpe_ratio)}</span>
       {point.kind && <small>Click to compare its target weights</small>}
     </>
   );
@@ -231,18 +251,21 @@ function cloudColor(value: number | null, minimum: number, maximum: number) {
 
 function EfficientFrontierChart({
   frontier,
+  historicalFrontier,
   selected,
   curveIndex,
   onSelectFrontier,
   onSelectFeasible,
 }: {
   frontier: EfficientFrontierAnalysis;
+  historicalFrontier: EfficientFrontierAnalysis | null;
   selected: SelectedTarget;
   curveIndex: number;
   onSelectFrontier: (index: number) => void;
   onSelectFeasible: (index: number) => void;
 }) {
   const reducedMotion = useReducedMotion();
+  const adjusted = historicalFrontier !== null;
   const [hoveredPoint, setHoveredPoint] = useState<HoveredChartPoint | null>(null);
   const current = frontier.portfolios.find((portfolio) => portfolio.method === "current")!;
   const minimum = frontier.portfolios.find(
@@ -268,6 +291,14 @@ function EfficientFrontierChart({
     })),
     [frontier.points],
   );
+  const historicalData = useMemo(
+    () => historicalFrontier?.points.map((point, pointIndex) => ({
+      ...point,
+      pointIndex,
+      label: `Historical efficient portfolio ${pointIndex + 1}`,
+    })) ?? [],
+    [historicalFrontier],
+  );
   const cloudData = useMemo(
     () => frontier.feasible_portfolios.map((point, pointIndex) => ({
       ...point,
@@ -283,6 +314,7 @@ function EfficientFrontierChart({
       volatility: portfolio.modeled_volatility,
       annual_return: portfolio.annual_return,
     })),
+    ...historicalData,
   ];
   const minVolatility = Math.min(...allPoints.map((point) => point.volatility));
   const maxVolatility = Math.max(...allPoints.map((point) => point.volatility));
@@ -339,7 +371,7 @@ function EfficientFrontierChart({
       <div
         className="frontier-chart__canvas"
         role="img"
-        aria-label="Historical efficient frontier with feasible portfolios, the current portfolio, minimum variance, maximum Sharpe, and risk parity targets by annualized modeled volatility and historical arithmetic return"
+        aria-label={`${adjusted ? "View-adjusted efficient frontier with a dashed historical reference" : "Historical efficient frontier"} with feasible portfolios, the current portfolio, minimum variance, maximum Sharpe, and risk parity targets by annualized modeled volatility and ${adjusted ? "posterior expected" : "historical arithmetic"} return`}
         onMouseLeave={hidePointTooltip}
       >
         <ResponsiveContainer width="100%" height={470}>
@@ -365,7 +397,11 @@ function EfficientFrontierChart({
               tickLine={false}
               axisLine={false}
               width={58}
-              label={{ value: "Historical return", angle: -90, position: "insideLeft" }}
+              label={{
+                value: adjusted ? "Posterior expected return" : "Historical return",
+                angle: -90,
+                position: "insideLeft",
+              }}
             />
             {selected.method !== "current" && (
               <ReferenceLine
@@ -398,7 +434,22 @@ function EfficientFrontierChart({
                 />
               ))}
             </Scatter>
+            {adjusted && (
+              <Line
+                name="Historical frontier"
+                data={historicalData}
+                type="monotone"
+                dataKey="annual_return"
+                stroke={chartTheme.benchmark}
+                strokeDasharray="6 8"
+                strokeWidth={2}
+                dot={false}
+                activeDot={false}
+                isAnimationActive={false}
+              />
+            )}
             <Line
+              name={adjusted ? "View-adjusted frontier" : "Historical frontier"}
               type="monotone"
               dataKey="annual_return"
               stroke={chartTheme.strategy}
@@ -491,13 +542,14 @@ function EfficientFrontierChart({
               "--frontier-tooltip-y": `${hoveredPoint.y}px`,
             } as CSSProperties}
           >
-            <FrontierTooltip point={hoveredPoint.point} />
+            <FrontierTooltip point={hoveredPoint.point} adjusted={adjusted} />
           </div>
         )}
       </div>
       <figcaption>
         <div className="frontier-legend" aria-label="Chart key">
-          <span><i className="frontier-key frontier-key--line" />Efficient frontier</span>
+          <span><i className="frontier-key frontier-key--line" />{adjusted ? "View-adjusted frontier" : "Historical frontier"}</span>
+          {adjusted && <span><i className="frontier-key frontier-key--historical" />Historical frontier</span>}
           <span><i className="frontier-key frontier-key--cloud" />Feasible mixes · shade = Sharpe</span>
           <span><i className="frontier-key frontier-key--current" />Your portfolio</span>
           <span><i className="frontier-key frontier-key--target" />Selected target</span>
@@ -516,7 +568,7 @@ function EfficientFrontierChart({
             onChange={(event) => onSelectFrontier(Number(event.target.value))}
             onKeyDown={handleScrubberKey}
             aria-label="Select a portfolio along the efficient frontier"
-            aria-valuetext={`Efficient portfolio ${curveIndex + 1} of ${frontier.points.length}: ${percent.format(curvePoint.annual_return)} historical return, ${percent.format(curvePoint.volatility)} modeled volatility, Sharpe ${formatSharpe(curvePoint.sharpe_ratio)}`}
+            aria-valuetext={`Efficient portfolio ${curveIndex + 1} of ${frontier.points.length}: ${percent.format(curvePoint.annual_return)} ${adjusted ? "posterior expected" : "historical"} return, ${percent.format(curvePoint.volatility)} modeled volatility, Sharpe ${formatSharpe(curvePoint.sharpe_ratio)}`}
           />
           <output htmlFor="frontier-point-scrubber">
             <b>{percent.format(curvePoint.annual_return)}</b> return
@@ -532,32 +584,52 @@ function EfficientFrontierChart({
 }
 
 export function EfficientFrontierWorkspace({
+  portfolioId,
   frontier,
+  holdings,
   risk,
 }: {
+  portfolioId: string;
   frontier: EfficientFrontierAnalysis;
+  holdings: HoldingMetric[];
   risk: RiskSummary;
 }) {
-  const current = frontier.portfolios.find((portfolio) => portfolio.method === "current")
-    ?? frontier.portfolios[0];
+  const [viewState, setViewState] = useState<FrontierViewState>({
+    analysis: null,
+    viewCount: 0,
+    busy: false,
+    error: null,
+  });
+  const adjustedFrontier = viewState.analysis?.frontier?.available
+    ? viewState.analysis.frontier
+    : null;
+  const activeFrontier = adjustedFrontier ?? frontier;
+  const current = activeFrontier.portfolios.find(
+    (portfolio) => portfolio.method === "current",
+  ) ?? activeFrontier.portfolios[0];
   const [selection, setSelection] = useState<FrontierSelection>({
     kind: "preset",
     method: "current",
   });
   const [showAllPositions, setShowAllPositions] = useState(false);
   const selected = useMemo(
-    () => resolveSelection(frontier, selection),
-    [frontier, selection],
+    () => resolveSelection(activeFrontier, selection),
+    [activeFrontier, selection],
   );
-  const currentTarget = useMemo(() => presetTarget(current), [current]);
+  const currentTarget = useMemo(
+    () => presetTarget(current, adjustedFrontier !== null),
+    [adjustedFrontier, current],
+  );
   const curveIndex = useMemo(
     () => selection.kind === "frontier"
-      ? Math.max(0, Math.min(frontier.points.length - 1, selection.index))
-      : nearestPointIndex(frontier.points, selected),
-    [frontier.points, selected, selection],
+      ? Math.max(0, Math.min(activeFrontier.points.length - 1, selection.index))
+      : nearestPointIndex(activeFrontier.points, selected),
+    [activeFrontier.points, selected, selection],
   );
   const selectionIsCurrent = selected.method === "current";
   const selectedScenarioMethod = selection.kind === "preset" ? selection.method : null;
+  const isMaximumSharpeSelected = selectedScenarioMethod === "maximum_sharpe";
+  const isAdjusted = adjustedFrontier !== null;
 
   const sortedTargets = useMemo(
     () => selected.target_weights
@@ -578,18 +650,21 @@ export function EfficientFrontierWorkspace({
     : "absolute weight change";
 
   function selectScenario(method: FrontierMethod) {
-    const portfolio = frontier.portfolios.find((item) => item.method === method);
+    const portfolio = activeFrontier.portfolios.find((item) => item.method === method);
     if (!portfolio) return;
     setSelection({ kind: "preset", method });
   }
 
   function selectFrontier(index: number) {
-    const bounded = Math.max(0, Math.min(frontier.points.length - 1, index));
+    const bounded = Math.max(0, Math.min(activeFrontier.points.length - 1, index));
     setSelection({ kind: "frontier", index: bounded });
   }
 
   function selectFeasible(index: number) {
-    const bounded = Math.max(0, Math.min(frontier.feasible_portfolios.length - 1, index));
+    const bounded = Math.max(
+      0,
+      Math.min(activeFrontier.feasible_portfolios.length - 1, index),
+    );
     setSelection({ kind: "feasible", index: bounded });
   }
 
@@ -597,36 +672,55 @@ export function EfficientFrontierWorkspace({
     <section className="frontier-workspace" aria-labelledby="frontier-heading">
       <header className="frontier-header">
         <div>
-          <span>Historical portfolio map</span>
+          <span>{isAdjusted ? "View-adjusted portfolio map" : "Historical portfolio map"}</span>
           <h2 id="frontier-heading">Where your portfolio sits</h2>
-          <p>Explore feasible mixes below the efficient boundary, then inspect the target weights for any selected point.</p>
+          <p>
+            Explore feasible mixes below the efficient boundary. Select Maximum Sharpe to add
+            your own return assumptions and watch the frontier update.
+          </p>
         </div>
         <div className="frontier-model-status">
           <i aria-hidden="true" />
-          <span>Historical model</span>
-          <strong>{frontier.observations} shared returns</strong>
+          <span>{isAdjusted ? "Posterior model" : "Historical model"}</span>
+          <strong>
+            {isAdjusted
+              ? `${viewState.viewCount} ${viewState.viewCount === 1 ? "view" : "views"} active`
+              : `${frontier.observations} shared returns`}
+          </strong>
         </div>
       </header>
 
       <div className="frontier-scenarios" role="group" aria-label="Portfolio scenario presets">
-        {frontier.portfolios.map((portfolio) => (
-          <button
-            type="button"
-            aria-pressed={portfolio.method === selectedScenarioMethod}
-            className={portfolio.method === selectedScenarioMethod ? "is-selected" : ""}
-            key={portfolio.method}
-            onClick={() => selectScenario(portfolio.method)}
-          >
-            <span>{scenarioCopy[portfolio.method].eyebrow}</span>
-            <strong>{portfolio.label}</strong>
-            <small>{scenarioCopy[portfolio.method].detail}</small>
-          </button>
-        ))}
+        {activeFrontier.portfolios.map((portfolio) => {
+          const maximumSharpe = portfolio.method === "maximum_sharpe";
+          const detail = maximumSharpe
+            ? (viewState.busy
+              ? `${viewState.viewCount} ${viewState.viewCount === 1 ? "return view" : "return views"} updating…`
+              : viewState.error
+              ? `${viewState.viewCount} ${viewState.viewCount === 1 ? "return view needs" : "return views need"} attention · select to review.`
+              : viewState.analysis
+              ? `${viewState.viewCount} ${viewState.viewCount === 1 ? "return view" : "return views"} active · select to edit or reset.`
+              : "Add your expected returns and see the efficient frontier move.")
+            : scenarioCopy[portfolio.method].detail;
+          return (
+            <button
+              type="button"
+              aria-pressed={portfolio.method === selectedScenarioMethod}
+              className={portfolio.method === selectedScenarioMethod ? "is-selected" : ""}
+              key={portfolio.method}
+              onClick={() => selectScenario(portfolio.method)}
+            >
+              <span>{maximumSharpe ? "Adjust expected returns" : scenarioCopy[portfolio.method].eyebrow}</span>
+              <strong>{portfolio.label}</strong>
+              <small>{detail}</small>
+            </button>
+          );
+        })}
       </div>
 
       <div className="frontier-selected-summary" aria-live="polite">
         <div>
-          <span>Historical return</span>
+          <span>{isAdjusted ? "Posterior expected return" : "Historical return"}</span>
           <strong>{percent.format(selected.annual_return)}</strong>
           <small>{signedPercent(selected.annual_return - currentTarget.annual_return)} vs current</small>
         </div>
@@ -636,9 +730,9 @@ export function EfficientFrontierWorkspace({
           <small>{signedPercent(selected.modeled_volatility - currentTarget.modeled_volatility)} vs current</small>
         </div>
         <div>
-          <span>Ex-post Sharpe</span>
+          <span>{isAdjusted ? "Posterior Sharpe" : "Ex-post Sharpe"}</span>
           <strong>{formatSharpe(selected.sharpe_ratio)}</strong>
-          <small>{frontier.risk_free_rate.toFixed(2)} fixed annual risk-free input</small>
+          <small>{percent.format(activeFrontier.risk_free_rate)} fixed annual risk-free input</small>
         </div>
         <div>
           <span>One-way turnover</span>
@@ -647,29 +741,52 @@ export function EfficientFrontierWorkspace({
         </div>
       </div>
 
-      <div className="frontier-main-grid">
+      <div className={`frontier-main-grid${isMaximumSharpeSelected ? " frontier-main-grid--views" : ""}`}>
         <EfficientFrontierChart
-          frontier={frontier}
+          frontier={activeFrontier}
+          historicalFrontier={adjustedFrontier ? frontier : null}
           selected={selected}
           curveIndex={curveIndex}
           onSelectFrontier={selectFrontier}
           onSelectFeasible={selectFeasible}
         />
-        <aside className="frontier-explainer" aria-label="Efficient frontier evidence and interpretation">
-          <span>{selected.eyebrow}</span>
-          <h3>{selected.label}</h3>
-          <p>{selected.detail} {selectionIsCurrent ? "It may sit below the frontier or outside the capped policy set." : "The dashed guide shows the move from your current modeled mix."}</p>
-          <dl>
-            <div><dt>Historical window</dt><dd>{formatDate(frontier.start_date)} – {formatDate(frontier.end_date)}</dd></div>
-            <div><dt>Return input</dt><dd>Annualized arithmetic mean</dd></div>
-            <div><dt>Risk model</dt><dd>Ledoit-Wolf covariance</dd></div>
-            <div><dt>Scenario policy</dt><dd>Long-only · {percent.format(frontier.weight_cap ?? 0)} cap</dd></div>
-            <div><dt>Modeled coverage</dt><dd>{percent.format(risk.coverage)}</dd></div>
-            <div><dt>Excluded holdings</dt><dd>{risk.evidence.exclusions.length}</dd></div>
-            <div><dt>History exceptions</dt><dd>{historyExceptionSymbols.length}</dd></div>
-          </dl>
-          <p className="frontier-explainer__boundary"><CircleAlert size={16} />Historical security returns are not broker-verified account returns, expected returns, or a recommendation.</p>
-        </aside>
+        <BlackLittermanViewEditor
+          portfolioId={portfolioId}
+          frontier={frontier}
+          holdings={holdings}
+          hidden={!isMaximumSharpeSelected}
+          state={viewState}
+          onStateChange={setViewState}
+        />
+        {!isMaximumSharpeSelected && (
+          <aside className="frontier-explainer" aria-label="Efficient frontier evidence and interpretation">
+            {viewState.viewCount > 0 && (
+              <button
+                type="button"
+                className="frontier-active-views"
+                onClick={() => selectScenario("maximum_sharpe")}
+              >
+                <span>
+                  {viewState.viewCount} {viewState.viewCount === 1 ? "return view" : "return views"} {isAdjusted ? "active" : "entered"}
+                </span>
+                <strong>Select Maximum Sharpe to edit or reset</strong>
+              </button>
+            )}
+            <span>{selected.eyebrow}</span>
+            <h3>{selected.label}</h3>
+            <p>{selected.detail} {selectionIsCurrent ? "It may sit below the frontier or outside the capped policy set." : "The dashed guide shows the move from your current modeled mix."}</p>
+            <dl>
+              <div><dt>Historical window</dt><dd>{formatDate(frontier.start_date)} – {formatDate(frontier.end_date)}</dd></div>
+              <div><dt>Return input</dt><dd>{isAdjusted ? "Black–Litterman posterior" : "Annualized arithmetic mean"}</dd></div>
+              <div><dt>Risk model</dt><dd>{isAdjusted ? "Historical covariance + posterior uncertainty" : "Ledoit-Wolf covariance"}</dd></div>
+              <div><dt>Scenario policy</dt><dd>Long-only · {percent.format(activeFrontier.weight_cap ?? 0)} cap</dd></div>
+              <div><dt>Modeled coverage</dt><dd>{percent.format(risk.coverage)}</dd></div>
+              <div><dt>Excluded holdings</dt><dd>{risk.evidence.exclusions.length}</dd></div>
+              <div><dt>History exceptions</dt><dd>{historyExceptionSymbols.length}</dd></div>
+            </dl>
+            <p className="frontier-explainer__boundary"><CircleAlert size={16} />{isAdjusted ? "Posterior returns reflect your assumptions and model uncertainty; they are not forecasts or recommendations." : "Historical security returns are not broker-verified account returns, expected returns, or a recommendation."}</p>
+          </aside>
+        )}
       </div>
 
       <section className="frontier-allocation" aria-labelledby="frontier-allocation-heading">
@@ -742,7 +859,7 @@ export function EfficientFrontierWorkspace({
 
       <div className="frontier-boundary">
         <CircleAlert size={18} />
-        <p><strong>Analytical scenario only.</strong> Full targets omit taxes, tax lots, fees, spreads, liquidity, market impact, and execution. {frontier.detail}</p>
+        <p><strong>Analytical scenario only.</strong> Full targets omit taxes, tax lots, fees, spreads, liquidity, market impact, and execution. {activeFrontier.detail}</p>
       </div>
     </section>
   );

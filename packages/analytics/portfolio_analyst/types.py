@@ -432,6 +432,7 @@ class BlackLittermanAnalysis(BaseModel):
     turnover: float = 0
     solver_success: bool = False
     solver_message: str
+    frontier: EfficientFrontierAnalysis | None = None
     allocations: list[BlackLittermanAllocationRow] = Field(default_factory=list)
     exclusions: list[RiskAssetExclusion] = Field(default_factory=list)
     history_exceptions: list[RiskHistoryException] = Field(default_factory=list)
@@ -439,10 +440,18 @@ class BlackLittermanAnalysis(BaseModel):
     @model_validator(mode="after")
     def validate_available_result(self) -> "BlackLittermanAnalysis":
         if not self.available:
-            if self.allocations:
-                raise ValueError("Unavailable Black-Litterman analysis cannot include allocations")
+            if self.allocations or self.frontier is not None:
+                raise ValueError(
+                    "Unavailable Black-Litterman analysis cannot include allocations or a frontier"
+                )
             return self
-        if not self.solver_success or not self.allocations or self.modeled_value <= 0:
+        if (
+            not self.solver_success
+            or not self.allocations
+            or self.modeled_value <= 0
+            or self.frontier is None
+            or not self.frontier.available
+        ):
             raise ValueError("Available Black-Litterman analysis requires a solved allocation")
         return self
 
