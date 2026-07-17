@@ -185,6 +185,12 @@ forecasts.
 - 2026-07-17: Removed the implementation-heavy model-boundary and source-lineage footer from
   Factors, and raised sector, theme, and country row text from 10 px to 13 px with thicker
   capital-share bars. Typed source lineage and governing documentation remain unchanged.
+- 2026-07-17: Removed the repeated “Current capital” eyebrow from the sector, theme, and
+  country summaries so their descriptive headings lead directly, with a tighter heading gap.
+- 2026-07-17: Explained the factor chart's green area as a factor-specific no-flag range rather
+  than a target, identified the marker as the portfolio score, and replaced band jargon with
+  `No review flag`, `Above review range`, and `Below review range` row states. The summary now
+  counts `Factors flagged for review` instead of referring to review bands.
 
 ## Validation commands
 

@@ -6346,6 +6346,15 @@ td span {
   padding: 8px 0 52px;
 }
 
+.factor-concentration .section-heading {
+  min-height: 0;
+  margin-bottom: 14px;
+}
+
+.factor-concentration .section-heading h2 {
+  margin: 0;
+}
+
 .factor-concentration-list {
   border-top: 1px solid var(--line-strong);
 }

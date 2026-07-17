@@ -47,9 +47,9 @@ const signed = new Intl.NumberFormat("en-US", {
 });
 
 const statusLabel: Record<FactorBandStatus, string> = {
-  inside_band: "Inside band",
-  above_band: "Above band",
-  below_band: "Below band",
+  inside_band: "No review flag",
+  above_band: "Above review range",
+  below_band: "Below review range",
 };
 
 const evidenceKindLabel: Record<FactorEvidenceKind, string> = {
@@ -476,7 +476,7 @@ function ConcentrationList({ title, rows }: { title: string; rows: FactorGroupEx
   return (
     <article className="factor-concentration">
       <div className="section-heading">
-        <div><span>Current capital</span><h2>{title}</h2></div>
+        <h2>{title}</h2>
       </div>
       <div className="factor-concentration-list">
         {rows.slice(0, 8).map((row) => (
@@ -933,10 +933,10 @@ export function FactorPage({ data, onData }: FactorPageProps) {
               help="How many of the ten style factors have enough evidence to calculate a score. Partial scores count here, but they are labeled below and are not evaluated against review bands."
             />
             <FactorMetric
-              label="Outside review bands"
+              label="Factors flagged for review"
               value={outsideBands}
-              summary="Illustrative directional flags"
-              help="The number of fully covered factor scores above or below their illustrative review range. These flags are prompts for review, not prescribed targets or investment recommendations."
+              summary="Outside factor-specific ranges"
+              help="The number of fully covered factor scores outside their factor-specific no-flag range. These flags prompt review; they are not targets or investment recommendations."
             />
             <FactorMetric
               label="Scenario destinations"
@@ -949,7 +949,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
           <section className="factor-workspace">
             <article className="factor-exposure-panel">
               <div className="section-heading">
-                <div><span>Normalized proxy scores</span><h2>Current factor posture</h2><p>Zero is a reference point, not the optimization objective. Only full-portfolio scores receive illustrative review-band states; partial scores describe covered holdings only.</p></div>
+                <div><span>Normalized proxy scores</span><h2>Current factor posture</h2><p>Green shows scores that do not trigger a review flag; it is not a target. Each factor uses different limits. The marker is your score and turns brown outside the green area.</p></div>
               </div>
               <div className="factor-axis" aria-hidden="true"><span>−{railDomain}</span><span>0</span><span>+{railDomain}</span></div>
               <div className="factor-exposure-list">

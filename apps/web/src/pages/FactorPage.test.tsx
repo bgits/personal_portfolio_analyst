@@ -92,6 +92,14 @@ describe("FactorPage", () => {
     expect(screen.queryByText(/Private by design/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No automated run yet/)).not.toBeInTheDocument();
     expect(screen.getByText(/Advanced · Attach external factor evidence/)).toBeInTheDocument();
+    expect(screen.queryByText("Current capital")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Portfolio sectors" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Economic themes" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Countries" })).toBeInTheDocument();
+    expect(screen.getByText(/Green shows scores that do not trigger a review flag/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Growth.*Above review range/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Value.*No review flag/ })).toBeInTheDocument();
+    expect(screen.queryByText("Above band")).not.toBeInTheDocument();
   });
 
   it("explains every factor summary metric with accessible tooltips", () => {
@@ -101,14 +109,14 @@ describe("FactorPage", () => {
       name: "Explain lowest factor coverage",
     });
     const scoresHelp = screen.getByRole("button", { name: "Explain factors with scores" });
-    const bandsHelp = screen.getByRole("button", { name: "Explain outside review bands" });
+    const bandsHelp = screen.getByRole("button", { name: "Explain factors flagged for review" });
     const sleevesHelp = screen.getByRole("button", { name: "Explain scenario destinations" });
 
     expect(screen.getByRole("region", { name: "Factor analysis summary" })).toBeInTheDocument();
     expect(screen.getAllByRole("tooltip")).toHaveLength(4);
     expect(coverageHelp).toHaveAccessibleDescription(/smallest share of positive portfolio value/i);
     expect(scoresHelp).toHaveAccessibleDescription(/Partial scores count here/i);
-    expect(bandsHelp).toHaveAccessibleDescription(/fully covered factor scores/i);
+    expect(bandsHelp).toHaveAccessibleDescription(/factor-specific no-flag range/i);
     expect(sleevesHelp).toHaveAccessibleDescription(/never approved automatically/i);
 
     const coverageTooltip = document.getElementById(
@@ -177,7 +185,7 @@ describe("FactorPage", () => {
 
     const row = screen.getByRole("button", { name: /Growth.*Covered holdings only/ });
     expect(row).toHaveClass("factor-row--partial");
-    expect(row).not.toHaveTextContent("Above band");
+    expect(row).not.toHaveTextContent("Above review range");
     expect(screen.getByText(/This score describes the 85% of positive portfolio value/)).toBeInTheDocument();
     expect(screen.getByText("15% · 1 holding")).toBeInTheDocument();
   });
