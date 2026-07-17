@@ -155,8 +155,9 @@ look-through, external-universe centering, and redistribution approval remain re
 
 ## Acceptance criteria
 
-- The Factors unavailable state leads with one clear generation action and states the
-  provider/privacy boundary; the manual normalized CSV is available but visually secondary.
+- The Factors unavailable state leads with one clear user-triggered analysis action. Provider
+  and privacy details remain in governed documentation rather than being repeated in the
+  working surface; the manual normalized CSV is available but visually secondary.
 - Starting a compilation returns HTTP 202 with one durable ID and a status that survives page reload. A
   client may poll the detail boundary until ready, blocked, or failed without starting a
   duplicate job on dashboard refresh.
@@ -230,6 +231,9 @@ look-through, external-universe centering, and redistribution approval remain re
   supersession state, and withheld formula lineage until validated provider output exists.
 - 2026-07-14: Superseded the EOD-only setup blocker with the tiered public-source compiler and
   kept this plan as the lifecycle and remote-provider source of truth.
+- 2026-07-17: Simplified the Factors action to `Style analysis` with plain `Analyze` or `Update`
+  language, removed the repeated privacy banner, and omitted the empty automated-run callout.
+  Durable progress and evidence details remain visible when a user-triggered run exists.
 
 ## Validation commands
 
@@ -244,8 +248,9 @@ make dev
 Browser acceptance at desktop and narrow mobile widths:
 
 1. Open a portfolio with no valid factor model and visit Factors.
-2. Confirm generation is primary, the privacy boundary is adjacent, and advanced CSV is
-   collapsed but keyboard-accessible.
+2. Confirm the user-triggered analysis action is primary, its copy is concise, privacy details
+   are not repeated in the working surface, and advanced CSV remains collapsed but keyboard-
+   accessible.
 3. Start compilation without any source configuration and confirm a durable blocked state.
 4. Start it with Tiingo configured. Confirm staged progress reaches ready, partial evidence
    shows exact missing weight without band state, and rebalancing remains independently gated.

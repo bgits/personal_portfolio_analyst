@@ -15,7 +15,6 @@ import {
   CircleAlert,
   FileUp,
   LoaderCircle,
-  LockKeyhole,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
@@ -823,6 +822,11 @@ export function FactorPage({ data, onData }: FactorPageProps) {
     compilation && compilationIsActive(compilation),
   );
   const manualEvidenceLocked = importBusy || automationInProgress;
+  const analysisActionLabel = analysis.available ? "Update style exposures" : "Analyze style exposures";
+  const analysisBusyLabel = analysis.available ? "Updating style exposures…" : "Analyzing style exposures…";
+  const analysisActionDetail = analysis.available
+    ? "Update the estimates and show any missing data."
+    : "Estimate your portfolio’s style exposures and show any missing data.";
 
   return (
     <div className="page-enter factor-page">
@@ -852,32 +856,22 @@ export function FactorPage({ data, onData }: FactorPageProps) {
           <section className="factor-automation" aria-labelledby="factor-automation-title">
             <div className="factor-automation-intro">
               <div>
-                <span>{analysis.available ? "Automated refresh" : "Automated evidence"}</span>
-                <h2 id="factor-automation-title">{analysis.available ? "Refresh style exposures" : "Analyze style exposures"}</h2>
-                <p>Direct characteristics are used first. Supported gaps use labeled returns-based estimates; unresolved holdings remain visible instead of being filled with invented values.</p>
+                <span>Style analysis</span>
+                <h2 id="factor-automation-title">{analysisActionLabel}</h2>
+                <p>{analysisActionDetail}</p>
               </div>
               <button className="primary-button factor-generate-button" type="button" disabled={automationInProgress || importBusy} onClick={() => void handleGenerate()}>
                 {automationInProgress || importBusy ? <LoaderCircle className="factor-spin" size={16} /> : <RefreshCw size={16} />}
-                {importBusy ? "Attaching external evidence…" : automationInProgress ? "Analyzing style exposures…" : analysis.available ? "Refresh style exposures" : "Analyze style exposures"}
+                {importBusy ? "Attaching external evidence…" : automationInProgress ? analysisBusyLabel : analysisActionLabel}
               </button>
             </div>
 
-            <div className="factor-privacy-boundary">
-              <LockKeyhole size={17} aria-hidden="true" />
-              <p><strong>Private by design.</strong> The built-in path sends Tiingo only a symbol and requested date range; the French factor library receives no portfolio data. A configured normalized provider may receive symbol, display name, security type, and snapshot date. Position values, weights, quantities, and cost basis stay local.</p>
-            </div>
-
             {automationError && <p className="factor-automation-error" role="alert">{automationError}</p>}
-            {compilation ? (
+            {compilation && (
               <CompilationLedger
                 compilation={compilation}
                 scenarioConfigurable={analysis.scenario_configurable}
               />
-            ) : (
-              <div className="factor-automation-empty">
-                <span>No automated run yet</span>
-                <p>Start a run to resolve direct evidence, apply supported returns-based fallbacks, and report factor-specific gaps against this portfolio snapshot.</p>
-              </div>
             )}
           </section>
 

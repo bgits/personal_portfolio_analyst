@@ -86,7 +86,11 @@ describe("FactorPage", () => {
     fireEvent.click(valueRow);
     expect(valueRow).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Value" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Refresh style exposures" })).toBeInTheDocument();
+    expect(screen.getByText("Style analysis")).toBeInTheDocument();
+    expect(screen.getByText("Update the estimates and show any missing data.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update style exposures" })).toBeInTheDocument();
+    expect(screen.queryByText(/Private by design/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No automated run yet/)).not.toBeInTheDocument();
     expect(screen.getByText(/Advanced · Attach external factor evidence/)).toBeInTheDocument();
   });
 
@@ -247,7 +251,7 @@ describe("FactorPage", () => {
     expect(screen.queryByText("Direct characteristic")).not.toBeInTheDocument();
   });
 
-  it("makes automated generation primary and keeps current model gaps in advanced evidence", () => {
+  it("makes user-triggered analysis primary and keeps current model gaps in advanced evidence", () => {
     const data = dashboardFixture();
     data.factor_analysis = {
       ...data.factor_analysis,
@@ -268,6 +272,9 @@ describe("FactorPage", () => {
 
     expect(screen.getByRole("heading", { name: "Analyze style exposures" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Analyze style exposures" })).toBeInTheDocument();
+    expect(screen.getByText("Estimate your portfolio’s style exposures and show any missing data.")).toBeInTheDocument();
+    expect(screen.queryByText(/Private by design/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/automated run/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Advanced · Attach external factor evidence/).closest("details")).not.toHaveAttribute("open");
     expect(screen.queryByText("Current factor posture")).not.toBeInTheDocument();
 
@@ -444,12 +451,12 @@ describe("FactorPage", () => {
     expect(screen.queryByText("Analysis blockers")).not.toBeInTheDocument();
   });
 
-  it("states the public-source and normalized-provider privacy boundaries", () => {
+  it("does not repeat provider and privacy implementation details in the working surface", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 
-    expect(screen.getByText(/Tiingo only a symbol and requested date range/)).toBeInTheDocument();
-    expect(screen.getByText(/French factor library receives no portfolio data/)).toBeInTheDocument();
-    expect(screen.getByText(/Position values, weights, quantities, and cost basis stay local/)).toBeInTheDocument();
+    expect(screen.queryByText(/Tiingo only a symbol and requested date range/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/French factor library receives no portfolio data/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Position values, weights, quantities, and cost basis stay local/)).not.toBeInTheDocument();
   });
 
   it("labels a ready compilation as superseded when it is no longer the current model", () => {

@@ -5439,8 +5439,7 @@ td span {
   letter-spacing: -0.04em;
 }
 
-.factor-automation-intro p,
-.factor-automation-empty p {
+.factor-automation-intro p {
   margin: 0;
   color: var(--muted);
   font-size: 11px;
@@ -5462,53 +5461,11 @@ td span {
   to { transform: rotate(360deg); }
 }
 
-.factor-privacy-boundary {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  max-width: 900px;
-  margin-top: 24px;
-  padding: 14px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-
-.factor-privacy-boundary svg {
-  flex: 0 0 auto;
-  color: var(--accent);
-}
-
-.factor-privacy-boundary p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.55;
-}
-
-.factor-privacy-boundary strong {
-  color: var(--ink);
-}
-
 .factor-automation-error {
   margin: 20px 0 0;
   color: var(--danger);
   font-size: 10px;
   line-height: 1.55;
-}
-
-.factor-automation-empty {
-  display: grid;
-  max-width: 760px;
-  gap: 7px;
-  margin-top: 32px;
-  padding-left: 16px;
-  border-left: 3px solid var(--line-strong);
-}
-
-.factor-automation-empty span {
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 750;
 }
 
 .factor-compilation {
