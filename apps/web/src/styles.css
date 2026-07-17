@@ -8851,7 +8851,7 @@ td span {
   border: 1px solid #40504b;
   border-radius: 8px;
   color: #f5f7f6;
-  background: var(--sidebar);
+  background: #22312d;
   box-shadow: 0 12px 30px rgb(0 0 0 / 20%);
   font-size: 14px;
   font-weight: 500;
@@ -8868,7 +8868,7 @@ td span {
   position: absolute;
   width: 8px;
   height: 8px;
-  background: var(--sidebar);
+  background: #22312d;
   content: "";
 }
 

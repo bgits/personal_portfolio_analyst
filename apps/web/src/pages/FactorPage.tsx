@@ -930,7 +930,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
               label="Factors with scores"
               value={`${scoredFactors} of ${analysis.exposures.length}`}
               summary="Partial scores are labeled below"
-              help="How many of the ten style factors have enough evidence to calculate a score. Partial scores count here, but they are labeled below and are not evaluated against review bands."
+              help="How many of the ten style factors have enough evidence to calculate a score. Partial scores count here, but they are labeled below and are not evaluated against review ranges."
             />
             <FactorMetric
               label="Factors flagged for review"

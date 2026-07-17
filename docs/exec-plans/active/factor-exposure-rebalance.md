@@ -191,6 +191,8 @@ forecasts.
   than a target, identified the marker as the portfolio score, and replaced band jargon with
   `No review flag`, `Above review range`, and `Below review range` row states. The summary now
   counts `Factors flagged for review` instead of referring to review bands.
+- 2026-07-17: Replaced the white help-tooltip surface with a dark, high-contrast surface and
+  matched its pointer so the existing light tooltip text remains clearly readable.
 
 ## Validation commands
 
