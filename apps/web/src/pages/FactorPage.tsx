@@ -16,7 +16,6 @@ import {
   Clock3,
   FileUp,
   LoaderCircle,
-  LockKeyhole,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
@@ -27,8 +26,8 @@ import {
   startFactorCompilation,
 } from "../api";
 import { HelpTooltip } from "../components/HelpTooltip";
-import { percent, shortDate, shortDateTime } from "../lib/format";
-import { hideMarketDataVendor, publicSourceVersion } from "../lib/presentationCopy";
+import { percent, shortDateTime } from "../lib/format";
+import { hideMarketDataVendor } from "../lib/presentationCopy";
 import type {
   DashboardData,
   FactorBandStatus,
@@ -50,9 +49,9 @@ const signed = new Intl.NumberFormat("en-US", {
 });
 
 const statusLabel: Record<FactorBandStatus, string> = {
-  inside_band: "Inside band",
-  above_band: "Above band",
-  below_band: "Below band",
+  inside_band: "No review flag",
+  above_band: "Above review range",
+  below_band: "Below review range",
 };
 
 const evidenceKindLabel: Record<FactorEvidenceKind, string> = {
@@ -506,7 +505,7 @@ function ConcentrationList({ title, rows }: { title: string; rows: FactorGroupEx
   return (
     <article className="factor-concentration">
       <div className="section-heading">
-        <div><span>Current capital</span><h2>{title}</h2></div>
+        <h2>{title}</h2>
       </div>
       <div className="factor-concentration-list">
         {rows.slice(0, 8).map((row) => (
@@ -565,14 +564,8 @@ function tiltEvidenceSummary(coverage: FactorEvidenceCoverage): string {
   return parts.join(" · ") || "No supported evidence";
 }
 
-function LargestTilts({
-  exposures,
-  selectedKey,
-  onSelect,
-}: {
+function LargestTilts({ exposures }: {
   exposures: FactorExposure[];
-  selectedKey: FactorKey;
-  onSelect: (key: FactorKey) => void;
 }) {
   const tilts = exposures
     .filter((exposure) => exposure.score !== null && exposure.score !== 0)
@@ -604,17 +597,12 @@ function LargestTilts({
             .sort((left, right) => Math.abs(right.contribution) - Math.abs(left.contribution))
             .slice(0, 3);
           return (
-            <article className={selectedKey === exposure.key ? "is-selected" : ""} key={exposure.key}>
-              <button
-                type="button"
-                aria-label={`Inspect ${exposure.label} exposure`}
-                aria-pressed={selectedKey === exposure.key}
-                onClick={() => onSelect(exposure.key)}
-              >
+            <article key={exposure.key}>
+              <header className="factor-tilt-heading">
                 <span>{lean.direction === "toward" ? "Leans toward" : "Leans away from"}</span>
                 <strong>{lean.label}</strong>
                 <b>{exposure.score === null ? "—" : signed.format(exposure.score)}</b>
-              </button>
+              </header>
               <div className="factor-tilt-drivers">
                 <span>Top holdings driving this tilt</span>
                 {drivers.length ? drivers.map((driver) => (
@@ -853,22 +841,21 @@ export function FactorPage({ data, onData }: FactorPageProps) {
     ? Math.min(...analysis.exposures.map((exposure) => coveredWeight(exposure.coverage)))
     : analysis.coverage;
   const hasFactorResults = analysis.exposures.length > 0;
-  const hasReturnsBasedEvidence = analysis.exposures.some(
-    (exposure) => exposure.coverage.returns_based_weight > 0,
-  );
-  const hasProvidedEvidence = analysis.exposures.some(
-    (exposure) => exposure.coverage.provided_weight > 0,
-  );
   const automationInProgress = automationBusy || Boolean(
     compilation && compilationIsActive(compilation),
   );
   const retryableFailure = compilation?.status === "failed"
     && compilation.issues.some((issue) => issue.retryable);
   const manualEvidenceLocked = importBusy || automationInProgress;
+  const analysisActionLabel = analysis.available ? "Update style exposures" : "Analyze style exposures";
+  const analysisBusyLabel = analysis.available ? "Updating style exposures…" : "Analyzing style exposures…";
+  const analysisActionDetail = analysis.available
+    ? "Update the estimates and show any missing data."
+    : "Estimate your portfolio’s style exposures and show any missing data.";
 
   return (
     <div className="page-enter factor-page">
-      <section className="page-heading">
+      <section className="page-heading page-heading--factors">
         <div>
           <span>Factors</span>
           <h1>Style &amp; exposures</h1>
@@ -876,20 +863,8 @@ export function FactorPage({ data, onData }: FactorPageProps) {
         </div>
       </section>
 
-      <div className="model-callout">
-        <ShieldCheck size={19} />
-        <div>
-          <strong>Some exposures are estimated from available market data. They are clearly labeled below.</strong>
-          <p>Evidence type and missing portfolio-value coverage are shown separately for every factor.</p>
-        </div>
-      </div>
-
       {hasFactorResults && (
-        <LargestTilts
-          exposures={analysis.exposures}
-          selectedKey={selected?.key ?? selectedKey}
-          onSelect={setSelectedKey}
-        />
+        <LargestTilts exposures={analysis.exposures} />
       )}
 
       {!analysis.available && !canAttachEvidence && (
@@ -906,32 +881,21 @@ export function FactorPage({ data, onData }: FactorPageProps) {
           <section className="factor-automation" aria-labelledby="factor-automation-title">
             <div className="factor-automation-intro">
               <div>
-                <span>{analysis.available ? "Automated refresh" : "Automated evidence"}</span>
-                <h2 id="factor-automation-title">{analysis.available ? "Refresh style exposures" : "Analyze style exposures"}</h2>
-                <p>Direct characteristics are used first. Supported gaps use labeled returns-based estimates; unresolved holdings remain visible instead of being filled with invented values.</p>
+                <span>Style analysis</span>
+                <h2 id="factor-automation-title">{analysisActionLabel}</h2>
+                <p>{analysisActionDetail}</p>
               </div>
               <button className="primary-button factor-generate-button" type="button" disabled={automationInProgress || importBusy} onClick={() => void handleGenerate()}>
                 {compilation?.status === "paused" ? <Clock3 size={16} /> : automationInProgress || importBusy ? <LoaderCircle className="factor-spin" size={16} /> : <RefreshCw size={16} />}
-                {importBusy ? "Attaching external evidence…" : compilation?.status === "paused" ? "Waiting for provider capacity" : automationInProgress ? "Analyzing style exposures…" : retryableFailure ? analysis.available ? "Retry style exposure refresh" : "Retry style analysis" : analysis.available ? "Refresh style exposures" : "Analyze style exposures"}
+                {importBusy ? "Attaching external evidence…" : compilation?.status === "paused" ? "Waiting for provider capacity" : automationInProgress ? analysisBusyLabel : retryableFailure ? analysis.available ? "Retry style exposure refresh" : "Retry style analysis" : analysisActionLabel}
               </button>
             </div>
-
-            <div className="factor-privacy-boundary">
-              <LockKeyhole size={17} aria-hidden="true" />
-              <p><strong>Private by design.</strong> Public market-data requests contain only a symbol and requested date range; the factor library receives no portfolio data. A configured normalized provider may receive symbol, display name, security type, and snapshot date. Position values, weights, quantities, and cost basis stay local.</p>
-            </div>
-
             {automationError && <p className="factor-automation-error" role="alert">{automationError}</p>}
-            {compilation ? (
+            {compilation && (
               <CompilationLedger
                 compilation={compilation}
                 scenarioConfigurable={analysis.scenario_configurable}
               />
-            ) : (
-              <div className="factor-automation-empty">
-                <span>No automated run yet</span>
-                <p>Start a run to resolve direct evidence, apply supported returns-based fallbacks, and report factor-specific gaps against this portfolio snapshot.</p>
-              </div>
             )}
           </section>
 
@@ -996,13 +960,13 @@ export function FactorPage({ data, onData }: FactorPageProps) {
               label="Factors with scores"
               value={`${scoredFactors} of ${analysis.exposures.length}`}
               summary="Partial scores are labeled below"
-              help="How many of the ten style factors have enough evidence to calculate a score. Partial scores count here, but they are labeled below and are not evaluated against review bands."
+              help="How many of the ten style factors have enough evidence to calculate a score. Partial scores count here, but they are labeled below and are not evaluated against review ranges."
             />
             <FactorMetric
-              label="Outside review bands"
+              label="Factors flagged for review"
               value={outsideBands}
-              summary="Illustrative directional flags"
-              help="The number of fully covered factor scores above or below their illustrative review range. These flags are prompts for review, not prescribed targets or investment recommendations."
+              summary="Outside factor-specific ranges"
+              help="The number of fully covered factor scores outside their factor-specific no-flag range. These flags prompt review; they are not targets or investment recommendations."
             />
             <FactorMetric
               label="Scenario destinations"
@@ -1015,7 +979,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
           <section className="factor-workspace">
             <article className="factor-exposure-panel">
               <div className="section-heading">
-                <div><span>Normalized proxy scores</span><h2>Current factor posture</h2><p>Zero is a reference point, not the optimization objective. Only full-portfolio scores receive illustrative review-band states; partial scores describe covered holdings only.</p></div>
+                <div><span>Normalized proxy scores</span><h2>Current factor posture</h2><p>Green shows scores that do not trigger a review flag; it is not a target. Each factor uses different limits. The marker is your score and turns brown outside the green area.</p></div>
               </div>
               <div className="factor-axis" aria-hidden="true"><span>−{railDomain}</span><span>0</span><span>+{railDomain}</span></div>
               <div className="factor-exposure-list">
@@ -1065,25 +1029,6 @@ export function FactorPage({ data, onData }: FactorPageProps) {
             <ConcentrationList title="Portfolio sectors" rows={analysis.sectors} />
             <ConcentrationList title="Economic themes" rows={analysis.themes} />
             <ConcentrationList title="Countries" rows={analysis.countries} />
-          </section>
-
-          <section className="methodology-footer factor-methodology">
-            <strong><ShieldCheck size={16} /> Model boundary</strong>
-            <div>
-              <p>Model <b>{analysis.model_id}</b> · <b>{hideMarketDataVendor(analysis.source_label)}</b> · As of {analysis.as_of_date ? shortDate(analysis.as_of_date) : "unavailable"} · {analysis.benchmark}.</p>
-              <p>{analysis.centering}. Sector, theme, and country weights use attached security-level classifications, not implied fund look-through. {hasReturnsBasedEvidence ? "Returns-based estimates describe historical factor co-movement and do not directly measure current issuer fundamentals. " : ""}{hasProvidedEvidence ? "Provided-model evidence preserves attached lineage without asserting a direct or returns-based method. " : ""}{analysis.risk_attribution_detail}</p>
-              {analysis.source_manifest.length > 0 && (
-                <div className="factor-source-lineage" role="region" aria-label="Factor source lineage">
-                  <span>Source lineage</span>
-                  {analysis.source_manifest.map((source) => (
-                    <p key={`${source.source_label}-${source.source_version}`}>
-                      <b>{hideMarketDataVendor(source.source_label)}</b>
-                      <small>{publicSourceVersion(source.source_version)} · Evidence through {source.as_of_date ? shortDate(source.as_of_date) : "unavailable"}{source.retrieved_at ? ` · Retrieved ${shortDateTime(source.retrieved_at)}` : ""}</small>
-                    </p>
-                  ))}
-                </div>
-              )}
-            </div>
           </section>
         </>
       )}

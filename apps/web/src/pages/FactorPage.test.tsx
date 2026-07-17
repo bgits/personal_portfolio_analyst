@@ -68,24 +68,39 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("FactorPage", () => {
-  it("leads with investor-readable tilts and lets the summary change the driver rail", () => {
+  it("keeps the tilt summary static and reserves selection for the detailed workspace", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "Style & exposures" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Style & exposures" }).closest("section")).toHaveClass("page-heading--factors");
     expect(screen.getByText("Understand the characteristics your portfolio currently leans toward.")).toBeInTheDocument();
-    expect(screen.getByText("Some exposures are estimated from available market data. They are clearly labeled below.")).toBeInTheDocument();
+    expect(screen.queryByText(/Some exposures are estimated from available market data/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Evidence type and missing portfolio-value coverage/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "2 available tilts" })).toBeInTheDocument();
     expect(screen.getByText("Your portfolio currently leans toward Growth and away from Value.")).toBeInTheDocument();
     expect(screen.getAllByText("Top holdings driving this tilt")).toHaveLength(2);
     expect(screen.getAllByText("Missing coverage")).toHaveLength(2);
     expect(screen.queryByText(/Barra/i)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Growth" })).toBeInTheDocument();
-    const valueRow = screen.getByRole("button", { name: "Inspect Value exposure" });
+    expect(screen.queryByRole("button", { name: "Inspect Value exposure" })).not.toBeInTheDocument();
+    const valueRow = screen.getByRole("button", { name: /Value Positive = cheaper/ });
     fireEvent.click(valueRow);
     expect(valueRow).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Value" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Refresh style exposures" })).toBeInTheDocument();
+    expect(screen.getByText("Style analysis")).toBeInTheDocument();
+    expect(screen.getByText("Update the estimates and show any missing data.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update style exposures" })).toBeInTheDocument();
+    expect(screen.queryByText(/Private by design/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No automated run yet/)).not.toBeInTheDocument();
     expect(screen.getByText(/Advanced · Attach external factor evidence/)).toBeInTheDocument();
+    expect(screen.queryByText("Current capital")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Portfolio sectors" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Economic themes" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Countries" })).toBeInTheDocument();
+    expect(screen.getByText(/Green shows scores that do not trigger a review flag/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Growth.*Above review range/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Value.*No review flag/ })).toBeInTheDocument();
+    expect(screen.queryByText("Above band")).not.toBeInTheDocument();
   });
 
   it("explains every factor summary metric with accessible tooltips", () => {
@@ -95,14 +110,14 @@ describe("FactorPage", () => {
       name: "Explain lowest factor coverage",
     });
     const scoresHelp = screen.getByRole("button", { name: "Explain factors with scores" });
-    const bandsHelp = screen.getByRole("button", { name: "Explain outside review bands" });
+    const bandsHelp = screen.getByRole("button", { name: "Explain factors flagged for review" });
     const sleevesHelp = screen.getByRole("button", { name: "Explain scenario destinations" });
 
     expect(screen.getByRole("region", { name: "Factor analysis summary" })).toBeInTheDocument();
     expect(screen.getAllByRole("tooltip")).toHaveLength(4);
     expect(coverageHelp).toHaveAccessibleDescription(/smallest share of positive portfolio value/i);
     expect(scoresHelp).toHaveAccessibleDescription(/Partial scores count here/i);
-    expect(bandsHelp).toHaveAccessibleDescription(/fully covered factor scores/i);
+    expect(bandsHelp).toHaveAccessibleDescription(/factor-specific no-flag range/i);
     expect(sleevesHelp).toHaveAccessibleDescription(/never approved automatically/i);
 
     const coverageTooltip = document.getElementById(
@@ -118,14 +133,13 @@ describe("FactorPage", () => {
     expect(coverageTooltip).not.toHaveClass("is-visible");
   });
 
-  it("surfaces versioned source lineage and each source effective date", () => {
+  it("keeps the implementation-heavy model boundary footer off the Factors page", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 
-    expect(screen.getByRole("region", { name: "Factor source lineage" })).toBeInTheDocument();
-    expect(screen.getByText("Synthetic direct characteristics")).toBeInTheDocument();
-    expect(screen.getByText(/direct-fixture-v1 · Evidence through Jul 10, 2026/)).toBeInTheDocument();
-    expect(screen.getByText("Synthetic return loadings")).toBeInTheDocument();
-    expect(screen.getByText(/returns-fixture-v1 · Evidence through Jun 30, 2026/)).toBeInTheDocument();
+    expect(screen.queryByText("Model boundary")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Factor source lineage" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Synthetic direct characteristics")).not.toBeInTheDocument();
+    expect(screen.queryByText("Synthetic return loadings")).not.toBeInTheDocument();
   });
 
   it("shows factor-specific direct and returns-based coverage with driver evidence labels", () => {
@@ -172,7 +186,7 @@ describe("FactorPage", () => {
 
     const row = screen.getByRole("button", { name: /Growth.*Covered holdings only/ });
     expect(row).toHaveClass("factor-row--partial");
-    expect(row).not.toHaveTextContent("Above band");
+    expect(row).not.toHaveTextContent("Above review range");
     expect(screen.getByText(/This score describes the 85% of positive portfolio value/)).toBeInTheDocument();
     expect(screen.getByText("15% · 1 holding")).toBeInTheDocument();
   });
@@ -245,7 +259,7 @@ describe("FactorPage", () => {
     expect(screen.queryByText("Direct characteristic")).not.toBeInTheDocument();
   });
 
-  it("makes automated generation primary and keeps current model gaps in advanced evidence", () => {
+  it("makes user-triggered analysis primary and keeps current model gaps in advanced evidence", () => {
     const data = dashboardFixture();
     data.factor_analysis = {
       ...data.factor_analysis,
@@ -266,6 +280,9 @@ describe("FactorPage", () => {
 
     expect(screen.getByRole("heading", { name: "Analyze style exposures" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Analyze style exposures" })).toBeInTheDocument();
+    expect(screen.getByText("Estimate your portfolio’s style exposures and show any missing data.")).toBeInTheDocument();
+    expect(screen.queryByText(/Private by design/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/automated run/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Advanced · Attach external factor evidence/).closest("details")).not.toHaveAttribute("open");
     expect(screen.queryByText("Current factor posture")).not.toBeInTheDocument();
 
@@ -443,12 +460,12 @@ describe("FactorPage", () => {
     expect(screen.queryByText("Analysis blockers")).not.toBeInTheDocument();
   });
 
-  it("states the public-source and normalized-provider privacy boundaries", () => {
+  it("does not repeat provider and privacy implementation details in the working surface", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 
-    expect(screen.getByText(/Public market-data requests contain only a symbol and requested date range/)).toBeInTheDocument();
-    expect(screen.getByText(/factor library receives no portfolio data/)).toBeInTheDocument();
-    expect(screen.getByText(/Position values, weights, quantities, and cost basis stay local/)).toBeInTheDocument();
+    expect(screen.queryByText(/Public market-data requests contain only a symbol and requested date range/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/factor library receives no portfolio data/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Position values, weights, quantities, and cost basis stay local/)).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/tiingo/i);
   });
 
