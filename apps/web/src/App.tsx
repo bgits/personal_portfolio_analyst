@@ -16,14 +16,32 @@ import { UploadDialog } from "./components/UploadDialog";
 import { DataPage } from "./pages/DataPage";
 import { FactorPage } from "./pages/FactorPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { PassiveComparisonPage } from "./pages/PassiveComparisonPage";
 import { PerformancePage } from "./pages/PerformancePage";
 import { RebalancePage } from "./pages/RebalancePage";
 import { RiskPage } from "./pages/RiskPage";
+import {
+  buildAppPath,
+  parseAppRoute,
+  routeForPage,
+  type AppRoute,
+  type DataSection,
+} from "./lib/navigation";
+import {
+  getAnalysisViewMode,
+  getLastWorkspaceRoute,
+  getPerformanceRange,
+  rememberWorkspaceRoute,
+  setAnalysisViewMode,
+  setPerformanceRange,
+} from "./lib/workspacePreferences";
 import type {
+  AnalysisViewMode,
   CashFlowResolution,
   DashboardData,
   HoldingMetric,
   PageKey,
+  PerformanceRange,
   PortfolioRecord,
   PortfolioUpdatePreview,
   SecurityHistorySyncResult,
@@ -31,9 +49,11 @@ import type {
 
 export default function App() {
   const [portfolios, setPortfolios] = useState<PortfolioRecord[]>([]);
-  const [selectedId, setSelectedId] = useState("");
+  const [route, setRoute] = useState<AppRoute | null>(() => (
+    parseAppRoute(window.location.pathname, window.location.search)
+  ));
   const [dashboard, setDashboard] = useState<DashboardData>();
-  const [page, setPage] = useState<PageKey>("overview");
+  const [viewMode, setViewMode] = useState<AnalysisViewMode>(() => getAnalysisViewMode());
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -45,8 +65,25 @@ export default function App() {
     useState<SecurityHistorySyncResult | null>(null);
   const [historyRefreshError, setHistoryRefreshError] = useState<string | null>(null);
   const [lastUpdate, setLastUpdate] = useState<PortfolioUpdatePreview | null>(null);
+  const [routeNotice, setRouteNotice] = useState<string | null>(null);
   const dashboardRequest = useRef(0);
   const selectedIdRef = useRef("");
+  const selectedId = route?.portfolioId ?? "";
+  const page = route?.page ?? "home";
+
+  const navigate = useCallback((next: AppRoute, replace = false) => {
+    const portfolioChanged = selectedIdRef.current !== next.portfolioId;
+    const path = buildAppPath(next);
+    if (replace) window.history.replaceState(null, "", path);
+    else window.history.pushState(null, "", path);
+    if (portfolioChanged) {
+      dashboardRequest.current += 1;
+      setDashboard(undefined);
+    }
+    selectedIdRef.current = next.portfolioId;
+    setSelectedHolding(null);
+    setRoute(next);
+  }, []);
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
@@ -73,28 +110,154 @@ export default function App() {
   }, []);
 
   function handlePortfolioChange(id: string) {
-    dashboardRequest.current += 1;
-    selectedIdRef.current = id;
-    setDashboard(undefined);
-    setSelectedHolding(null);
     setLastUpdate(null);
-    setSelectedId(id);
+    const range = page === "performance" ? getPerformanceRange(id) : "all";
+    setRouteNotice(null);
+    navigate(routeForPage(id, page, range));
   }
 
   useEffect(() => {
     void fetchPortfolios()
       .then((items) => {
         setPortfolios(items);
-        if (items[0]) setSelectedId(items[0].id);
+        if (!items[0]) return;
+        const requested = parseAppRoute(window.location.pathname, window.location.search);
+        const requestedPortfolio = requested
+          ? items.find((portfolio) => portfolio.id === requested.portfolioId)
+          : undefined;
+        const saved = getLastWorkspaceRoute();
+        const savedPortfolio = saved.portfolioId
+          ? items.find((portfolio) => portfolio.id === saved.portfolioId)
+          : undefined;
+        const portfolio = requestedPortfolio ?? savedPortfolio ?? items[0];
+        const requestedPage = requested?.page ?? saved.page;
+        const next = requestedPortfolio && requested
+          ? requested
+          : routeForPage(
+            portfolio.id,
+            requestedPage,
+            requestedPage === "performance" ? getPerformanceRange(portfolio.id) : "all",
+          );
+        if (next.page === "performance" && next.performanceRange === undefined) {
+          next.performanceRange = getPerformanceRange(portfolio.id);
+        }
+        if (requested && !requestedPortfolio) {
+          setRouteNotice("The portfolio in this link is no longer available. Showing your most recent portfolio instead.");
+        } else if (!requested && window.location.pathname !== "/") {
+          setRouteNotice("That analysis link was not recognized. Showing your most recent workspace instead.");
+        }
+        navigate(next, true);
       })
       .catch((error: Error) => setLoadingError(error.message));
+  }, [navigate]);
+
+  useEffect(() => {
+    function handlePopState() {
+      const next = parseAppRoute(window.location.pathname, window.location.search);
+      if (!next) return;
+      const portfolioChanged = selectedIdRef.current !== next.portfolioId;
+      if (portfolioChanged) {
+        dashboardRequest.current += 1;
+        setDashboard(undefined);
+      }
+      selectedIdRef.current = next.portfolioId;
+      setSelectedHolding(null);
+      setRouteNotice(null);
+      setRoute(next);
+    }
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  useEffect(() => {
+    if (!route || !portfolios.some((portfolio) => portfolio.id === route.portfolioId)) return;
+    rememberWorkspaceRoute(route.portfolioId, route.page);
+    if (route.page === "performance") {
+      setPerformanceRange(route.portfolioId, route.performanceRange ?? "all");
+    }
+    const canonicalPath = buildAppPath(route);
+    if (`${window.location.pathname}${window.location.search}` !== canonicalPath) {
+      window.history.replaceState(null, "", canonicalPath);
+    }
+  }, [portfolios, route]);
+
+  useEffect(() => {
+    if (!route || !portfolios.length) return;
+    if (portfolios.some((portfolio) => portfolio.id === route.portfolioId)) return;
+    const saved = getLastWorkspaceRoute();
+    const fallback = portfolios.find((portfolio) => portfolio.id === saved.portfolioId)
+      ?? portfolios[0];
+    setRouteNotice("The portfolio in this history entry is no longer available. Showing your most recent portfolio instead.");
+    navigate(routeForPage(
+      fallback.id,
+      route.page,
+      route.page === "performance" ? getPerformanceRange(fallback.id) : "all",
+    ), true);
+  }, [navigate, portfolios, route]);
 
   useEffect(() => {
     setHistoryRefreshResult(null);
     setHistoryRefreshError(null);
-    if (selectedId) void loadDashboard(selectedId);
-  }, [loadDashboard, selectedId]);
+    if (selectedId && portfolios.some((portfolio) => portfolio.id === selectedId)) {
+      setDashboard(undefined);
+      void loadDashboard(selectedId);
+    }
+  }, [loadDashboard, portfolios, selectedId]);
+
+  useEffect(() => {
+    if (!dashboard || page !== "risk" || !route?.riskHolding) return;
+    const holding = dashboard.holdings.find(
+      (item) => item.symbol.toUpperCase() === route.riskHolding,
+    );
+    if (holding) {
+      setSelectedHolding(holding);
+      return;
+    }
+    setRouteNotice(`${route.riskHolding} is not in this portfolio. The holding filter was removed.`);
+    navigate({ portfolioId: route.portfolioId, page: "risk" }, true);
+  }, [dashboard, navigate, page, route]);
+
+  function handlePageChange(nextPage: PageKey) {
+    if (!selectedId) return;
+    setRouteNotice(null);
+    navigate(routeForPage(
+      selectedId,
+      nextPage,
+      nextPage === "performance" ? getPerformanceRange(selectedId) : "all",
+    ));
+  }
+
+  function handleViewModeChange(nextMode: AnalysisViewMode) {
+    setAnalysisViewMode(nextMode);
+    setViewMode(nextMode);
+  }
+
+  function handlePerformanceRangeChange(range: PerformanceRange) {
+    if (!route || route.page !== "performance") return;
+    setPerformanceRange(route.portfolioId, range);
+    navigate({ ...route, performanceRange: range });
+  }
+
+  function handleDataSectionChange(section: DataSection) {
+    if (!route || route.page !== "data") return;
+    navigate({ ...route, dataSection: section });
+  }
+
+  function handleRiskHoldingSelect(holding: HoldingMetric) {
+    if (!route || route.page !== "risk") {
+      setSelectedHolding(holding);
+      return;
+    }
+    navigate({ ...route, riskHolding: holding.symbol.toUpperCase() });
+    setSelectedHolding(holding);
+  }
+
+  function closePositionInspector() {
+    setSelectedHolding(null);
+    if (route?.page === "risk" && route.riskHolding) {
+      navigate({ portfolioId: route.portfolioId, page: "risk" }, true);
+    }
+  }
 
   async function handleHistoryRefresh() {
     if (!selectedId || historyRefreshBusy) return;
@@ -135,10 +298,9 @@ export default function App() {
       dashboardRequest.current += 1;
       selectedIdRef.current = imported.portfolio.id;
       setPortfolios(items);
-      setSelectedId(imported.portfolio.id);
       setDashboard(imported);
       setUploadOpen(false);
-      setPage("overview");
+      navigate({ portfolioId: imported.portfolio.id, page: "home" });
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : "Import failed");
     } finally {
@@ -190,7 +352,7 @@ export default function App() {
       setDashboard(result.dashboard);
       setLastUpdate(result.changes);
       setUploadOpen(false);
-      setPage("overview");
+      navigate({ portfolioId: result.dashboard.portfolio.id, page: "home" });
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : "Update failed");
     } finally {
@@ -201,25 +363,35 @@ export default function App() {
   return (
     <Shell
       page={page}
-      onPageChange={setPage}
+      onPageChange={handlePageChange}
+      pageHref={(nextPage) => selectedId
+        ? buildAppPath(routeForPage(
+          selectedId,
+          nextPage,
+          nextPage === "performance" ? getPerformanceRange(selectedId) : "all",
+        ))
+        : "#"}
       portfolios={portfolios}
       selectedId={selectedId}
       onPortfolioChange={handlePortfolioChange}
+      viewMode={viewMode}
+      onViewModeChange={handleViewModeChange}
       onUpload={() => setUploadOpen(true)}
       onRefresh={() => selectedId && loadDashboard(selectedId)}
       mobileOpen={mobileOpen}
       onMobileOpen={setMobileOpen}
     >
+      {routeNotice && <div className="route-notice" role="status">{routeNotice}</div>}
       {loadingError && <div className="fatal-error">{loadingError}</div>}
       {!dashboard && !loadingError && <div className="loading-state"><span />Loading private workspace…</div>}
       {dashboard && (
         <>
-          {page !== "performance" && page !== "overview" && <CapabilityStrip capabilities={dashboard.capabilities} />}
-          {page === "overview" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} updateSummary={lastUpdate?.portfolio_id === dashboard.portfolio.id ? lastUpdate : null} onDismissUpdateSummary={() => setLastUpdate(null)} />}
+          {page !== "performance" && page !== "home" && page !== "passive-comparison" && <CapabilityStrip capabilities={dashboard.capabilities} />}
+          {page === "home" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} updateSummary={lastUpdate?.portfolio_id === dashboard.portfolio.id ? lastUpdate : null} onDismissUpdateSummary={() => setLastUpdate(null)} />}
           {page === "risk" && (
             <RiskPage
               data={dashboard}
-              onSelect={setSelectedHolding}
+              onSelect={handleRiskHoldingSelect}
               onRefreshHistory={handleHistoryRefresh}
               onLoadFullRiskMatrix={() => fetchFullRiskMatrix(dashboard.portfolio.id)}
               historyRefreshBusy={historyRefreshBusy}
@@ -227,10 +399,27 @@ export default function App() {
               historyRefreshError={historyRefreshError}
             />
           )}
-          {page === "factors" && <FactorPage data={dashboard} onData={acceptDashboard} />}
-          {page === "rebalance" && <RebalancePage data={dashboard} />}
-          {page === "performance" && <PerformancePage data={dashboard} onUpload={() => setUploadOpen(true)} />}
-          {page === "data" && <DataPage data={dashboard} />}
+          {page === "exposures" && <FactorPage data={dashboard} onData={acceptDashboard} />}
+          {page === "passive-comparison" && (
+            <PassiveComparisonPage data={dashboard} onOpenExposures={() => handlePageChange("exposures")} />
+          )}
+          {page === "transition" && <RebalancePage data={dashboard} />}
+          {page === "performance" && (
+            <PerformancePage
+              data={dashboard}
+              onUpload={() => setUploadOpen(true)}
+              range={route?.performanceRange ?? getPerformanceRange(selectedId)}
+              onRangeChange={handlePerformanceRangeChange}
+              viewMode={viewMode}
+            />
+          )}
+          {page === "data" && (
+            <DataPage
+              data={dashboard}
+              section={route?.dataSection}
+              onSectionChange={handleDataSectionChange}
+            />
+          )}
         </>
       )}
       <UploadDialog
@@ -247,7 +436,7 @@ export default function App() {
         onPreviewUpdate={handlePreviewUpdate}
         onUpdate={handleUpdate}
       />
-      <PositionInspector holding={selectedHolding} onClose={() => setSelectedHolding(null)} risk={dashboard?.risk} />
+      <PositionInspector holding={selectedHolding} onClose={closePositionInspector} risk={dashboard?.risk} />
     </Shell>
   );
 }

@@ -54,6 +54,23 @@
   operator `FORCE=1` flag; the browser action cannot accidentally spend quota on a complete
   cache.
 
+## Browser route and workspace-state guardrails
+
+- Once the current portfolio catalog is known, an explicit canonical route is the source of
+  truth. Saved workspace state is only a fallback for the unscoped root. Unknown portfolio IDs
+  fall back visibly and replace the invalid URL instead of rendering another portfolio under it.
+- Route parsing accepts only the seven governed view keys and bounded query catalogs. Holding
+  symbols are normalized and checked against the current holdings before an inspector opens;
+  invalid query values are removed by replace-navigation.
+- Portfolio requests use request identity and cancellation so page-only history changes do not
+  refetch data, and a late response for a prior portfolio cannot replace the current route's
+  dashboard.
+- The browser-local profile is versioned, schema-validated, catalog-filtered, size-capped, and
+  ignored in full when unreadable. Saved factor-policy drafts are portfolio-scoped and retain
+  snapshot/model metadata; loading one clears prior scenario output and requires a fresh solve.
+- Performance range is a dated-chart presentation filter. It never changes or relabels the
+  full-evidence report interval, key statistics, calendar tables, or precomputed diagnostics.
+
 ## Historical risk model labels
 
 - The preferred covariance model is `historical_shrinkage_v1`; `proxy_covariance_v1` is the

@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleAlert, SlidersHorizontal } from "lucide-react";
+import { BookmarkPlus, CircleAlert, SlidersHorizontal, Trash2 } from "lucide-react";
 import { runFactorRebalance } from "../api";
 import { OptimizationChart } from "../components/Charts";
 import { EfficientFrontierWorkspace } from "../components/rebalance/EfficientFrontierWorkspace";
 import { currency, percent } from "../lib/format";
+import {
+  deleteTransitionDraft,
+  getSavedTransitionDrafts,
+  saveTransitionDraft,
+  type SavedTransitionDraft,
+} from "../lib/workspacePreferences";
 import type {
   DashboardData,
   FactorKey,
@@ -29,6 +35,12 @@ export function RebalancePage({ data }: { data: DashboardData }) {
   const [scenario, setScenario] = useState<FactorTransitionResult | null>(null);
   const [scenarioBusy, setScenarioBusy] = useState(false);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
+  const [savedDrafts, setSavedDrafts] = useState<SavedTransitionDraft[]>(() => (
+    getSavedTransitionDrafts(data.portfolio.id)
+  ));
+  const [selectedDraftId, setSelectedDraftId] = useState("");
+  const [draftName, setDraftName] = useState("");
+  const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const scenarioRequest = useRef(0);
   const selected = useMemo(
     () => data.optimizations.find((optimization) => optimization.method === method) ?? data.optimizations[0],
@@ -111,7 +123,53 @@ export function RebalancePage({ data }: { data: DashboardData }) {
     setScenario(null);
     setScenarioBusy(false);
     setScenarioError(null);
+    setSavedDrafts(getSavedTransitionDrafts(data.portfolio.id));
+    setSelectedDraftId("");
+    setDraftName("");
+    setDraftNotice(null);
   }, [data.factor_analysis.default_policy, data.generated_at, data.portfolio.id]);
+
+  function saveCurrentDraft() {
+    const name = draftName.trim();
+    if (!name) return;
+    const draft: SavedTransitionDraft = {
+      id: typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `transition-${Date.now()}`,
+      name: name.slice(0, 60),
+      createdAt: new Date().toISOString(),
+      snapshotDate: data.portfolio.snapshot_date,
+      factorModelId: data.factor_analysis.model_id,
+      policy: copyPolicy(policy),
+    };
+    setSavedDrafts(saveTransitionDraft(data.portfolio.id, draft));
+    setSelectedDraftId(draft.id);
+    setDraftName("");
+    setDraftNotice(`Saved “${draft.name}” to this browser. Solver results were not saved.`);
+  }
+
+  function loadSelectedDraft() {
+    const draft = savedDrafts.find((item) => item.id === selectedDraftId);
+    if (!draft) return;
+    scenarioRequest.current += 1;
+    setPolicy(copyPolicy(draft.policy));
+    setScenario(null);
+    setScenarioBusy(false);
+    setScenarioError(null);
+    const stale = draft.snapshotDate !== data.portfolio.snapshot_date
+      || draft.factorModelId !== data.factor_analysis.model_id;
+    setDraftNotice(stale
+      ? `Loaded “${draft.name}”. Portfolio evidence changed since it was saved; review every assumption and rerun the solver.`
+      : `Loaded “${draft.name}”. Review the assumptions and run the solver for a fresh result.`);
+  }
+
+  function removeSelectedDraft() {
+    if (!selectedDraftId) return;
+    const removed = savedDrafts.find((item) => item.id === selectedDraftId);
+    setSavedDrafts(deleteTransitionDraft(data.portfolio.id, selectedDraftId));
+    setSelectedDraftId("");
+    setDraftNotice(removed ? `Deleted “${removed.name}” from this browser.` : null);
+  }
 
   function applyPreset(preset: "least_change" | "long_run") {
     const base = copyPolicy(data.factor_analysis.default_policy);
@@ -281,6 +339,50 @@ export function RebalancePage({ data }: { data: DashboardData }) {
                 <button className="secondary-button" disabled={scenarioBusy} onClick={() => applyPreset("long_run")}>Long-run policy</button>
               </div>
             </div>
+            <section className="saved-transition-drafts" aria-labelledby="saved-transition-heading">
+              <div>
+                <span>Browser-local drafts</span>
+                <h3 id="saved-transition-heading">Save transition assumptions</h3>
+                <p>Drafts stay on this browser and contain policy inputs only. Targets, dollar changes, and solver results are never saved.</p>
+              </div>
+              <div className="saved-transition-create">
+                <label>
+                  <span>Draft name</span>
+                  <input
+                    value={draftName}
+                    maxLength={60}
+                    placeholder="e.g. Lower concentration"
+                    onChange={(event) => setDraftName(event.target.value)}
+                  />
+                </label>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={!draftName.trim() || scenarioBusy}
+                  onClick={saveCurrentDraft}
+                >
+                  <BookmarkPlus size={16} />Save draft
+                </button>
+              </div>
+              <div className="saved-transition-manage">
+                <label>
+                  <span>Saved drafts</span>
+                  <select
+                    aria-label="Saved transition drafts"
+                    value={selectedDraftId}
+                    onChange={(event) => setSelectedDraftId(event.target.value)}
+                  >
+                    <option value="">{savedDrafts.length ? "Choose a draft" : "No saved drafts"}</option>
+                    {savedDrafts.map((draft) => (
+                      <option value={draft.id} key={draft.id}>{draft.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <button className="secondary-button" type="button" disabled={!selectedDraftId || scenarioBusy} onClick={loadSelectedDraft}>Load</button>
+                <button className="icon-button" type="button" aria-label="Delete selected transition draft" disabled={!selectedDraftId || scenarioBusy} onClick={removeSelectedDraft}><Trash2 size={17} /></button>
+              </div>
+              {draftNotice && <p className="saved-transition-notice" role="status">{draftNotice}</p>}
+            </section>
             <div className="factor-scope-summary" aria-label="Current factor scenario scope">
               <div><span>Constrained factors</span><strong>{policy.enabled_factor_keys.length} of {data.factor_analysis.exposures.length}</strong><small>{omittedFactors.length ? `${omittedFactors.map((factor) => factor.label).join(", ")} omitted` : "Full factor set"}</small></div>
               <div><span>Approved destinations</span><strong>{policy.completion_destination_symbols.length}</strong><small>Existing funds, cash, or reviewed profiles</small></div>

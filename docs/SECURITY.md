@@ -78,6 +78,18 @@ V1 is local-first and intended for private beta use.
   with normalized cached covariance inputs and returns posterior estimates, a compact posterior
   frontier, portfolio presets, and target weights to the same browser. Views and results are not
   persisted, logged, sent to a provider, or included in dashboard reads.
+- The browser-local workspace profile may retain the last portfolio and route, basic or
+  advanced display mode, a chart presentation range, selected table columns and metric keys,
+  and named portfolio-scoped factor-policy drafts. Drafts contain only user-authored bounds,
+  enabled factor keys, normalized approved symbols, and snapshot/model metadata. The profile
+  is versioned, schema-validated, catalog-filtered, and capped. It never contains solver
+  results, target weights, modeled dollar changes, return views, account values, return
+  series, raw evidence, provider responses, credentials, or handoff tokens. It is same-origin
+  browser state, is not synchronized, and can be removed by clearing site data.
+- Canonical URLs expose only the portfolio identifier, the analysis view, and bounded
+  presentation selectors such as a normalized holding symbol, performance range, or Data
+  section. Financial values, policies, results, imported evidence, and secrets never enter a
+  route or query string.
 - Return-view CSV uploads are capped at 1 MB, parsed in memory, validated atomically against the
   active modeled universe, and discarded. Spreadsheet-sensitive exported text is guarded.
   `Work in Codex` is an explicit local exception to the raw-file rule: it writes one worksheet and

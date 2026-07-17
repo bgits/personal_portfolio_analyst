@@ -141,6 +141,12 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
 
 ## Interaction thesis
 
+- Every primary workspace has a canonical portfolio-scoped URL. Primary navigation and
+  portfolio changes participate in browser Back and Forward history; reloads, bookmarks, and
+  support links retain the selected portfolio, view, and bounded inspectable query state.
+- Basic mode keeps decision-critical evidence visible. Advanced mode reveals the complete
+  analytical workspace. The choice is a presentation preference and never changes calculations,
+  gates, evidence status, or disclosures.
 - Page changes use a short fade-and-rise sequence to preserve orientation.
 - Primary navigation uses a high-contrast active treatment and restrained horizontal motion
   so the current workspace remains obvious at a glance.
@@ -318,9 +324,9 @@ Motion is removed when the user requests reduced motion.
   and print widths it follows cumulative performance in the actual DOM and visual order before
   supporting Growth charts, so section navigation and assistive reading order stay aligned.
 - Metric-view controls are presentation-only and never change calculations or evidence gates.
-  A selected view survives the responsive rail move, hides its controls in print, and prints
-  the selected rows in the user-authored chip order. Clearing every chip restores the full
-  catalog and its canonical decision order.
+  A selected view survives responsive rail moves and reloads, hides its controls in print, and
+  prints the selected rows in the user-authored chip order. Clearing every chip restores the
+  full catalog and its canonical decision order.
 - Direct row handles appear only for a pinned custom view. Reordering from a chip or table row
   updates one shared order. The lifted row is a non-interactive visual copy rather than a second
   data surface; row handles and drag feedback never appear in print.
@@ -339,9 +345,11 @@ Motion is removed when the user requests reduced motion.
 - Comparative rolling-window labels use exact observation counts. Ex-post volatility
   matching, arithmetic daily active return, and geometric monthly active return are named
   separately so visual proximity never implies identical methodology.
-- `active_return` is a full-period geometric return edge, never an annualized value. The UI
-  does not invent a date-range control, passive ending balance, win rate, net-of-fees claim,
-  or unqualified worth-the-effort verdict from evidence the contracts do not provide.
+- `active_return` is a full-period geometric return edge, never an annualized value. The Growth
+  presentation-range control scopes dated chart paths only; full-period statistics and
+  precomputed tables remain unchanged and visibly labeled. The UI does not invent a passive
+  ending balance, win rate, net-of-fees claim, or unqualified worth-the-effort verdict from
+  evidence the contracts do not provide.
 - `comparison_available` atomically gates paired values and claims inside the Dashboard
   decision summary, paired chart views, and side-by-side comparison catalog. The Dashboard
   may preserve an explicit unavailable decision state when the gate fails. Relative measures

@@ -186,3 +186,17 @@ test("keeps the active-case readout qualified when paired risk evidence changes"
   expect(screen.getByText("Annualized volatility matched the benchmark's.")).toBeInTheDocument();
   expect(screen.getByText("Risk-adjusted return was weaker on Sharpe.")).toBeInTheDocument();
 });
+
+test("persists holdings table column choices for the portfolio", () => {
+  const data = dashboardFixture();
+  const first = render(<OverviewPage data={data} onSelect={vi.fn()} onUpload={vi.fn()} />);
+
+  fireEvent.click(screen.getByText("Choose columns"));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Type" }));
+  expect(screen.queryByRole("columnheader", { name: "Type" })).not.toBeInTheDocument();
+
+  first.unmount();
+  render(<OverviewPage data={data} onSelect={vi.fn()} onUpload={vi.fn()} />);
+  expect(screen.queryByRole("columnheader", { name: "Type" })).not.toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Holding" })).toBeInTheDocument();
+});

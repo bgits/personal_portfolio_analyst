@@ -2,9 +2,25 @@ import { CheckCircle2, CircleAlert, Download, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { fetchPortfolioRevisions, holdingsExportUrl } from "../api";
 import { percent, shortDate } from "../lib/format";
+import type { DataSection } from "../lib/navigation";
 import type { DashboardData, PortfolioRevisionSummary } from "../types";
 
-export function DataPage({ data }: { data: DashboardData }) {
+const DATA_SECTION_LABELS: Array<{ key: DataSection; label: string }> = [
+  { key: "capabilities", label: "Capabilities" },
+  { key: "sources", label: "Sources" },
+  { key: "exclusions", label: "Exclusions" },
+  { key: "methodology", label: "Methodology" },
+];
+
+export function DataPage({
+  data,
+  section,
+  onSectionChange,
+}: {
+  data: DashboardData;
+  section?: DataSection;
+  onSectionChange: (section: DataSection) => void;
+}) {
   const [revisions, setRevisions] = useState<PortfolioRevisionSummary[]>([]);
 
   useEffect(() => {
@@ -18,13 +34,36 @@ export function DataPage({ data }: { data: DashboardData }) {
     return () => controller.abort();
   }, [data.portfolio.id, data.portfolio.revision_number]);
 
+  useEffect(() => {
+    if (!section) return;
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(`data-${section}`);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [section]);
+
   return (
     <div className="page-enter">
       <section className="page-heading">
         <div><span>Data & Methodology</span><h1>What this analysis can support</h1><p>Source coverage, validation findings, model versions, and explicit limitations.</p></div>
         <a className="secondary-button" href={holdingsExportUrl(data.portfolio.id)}><Download size={17} />Export normalized holdings</a>
       </section>
-      <section className="capability-detail-list">
+      <nav className="data-section-navigation" aria-label="Data sections">
+        {DATA_SECTION_LABELS.map((item) => (
+          <button
+            type="button"
+            className={section === item.key ? "active" : ""}
+            aria-current={section === item.key ? "location" : undefined}
+            onClick={() => onSectionChange(item.key)}
+            key={item.key}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+      <section className="capability-detail-list" id="data-capabilities" tabIndex={-1}>
         {data.capabilities.map((capability) => (
           <article key={capability.key}>
             {capability.available ? <CheckCircle2 size={20} /> : <CircleAlert size={20} />}
@@ -53,7 +92,7 @@ export function DataPage({ data }: { data: DashboardData }) {
         </ol>
       </section>
       <section className="two-column-section data-grid">
-        <article className="section-block">
+        <article className="section-block" id="data-sources" tabIndex={-1}>
           <div className="section-heading"><div><span>Source manifest</span><h2>Current snapshot</h2></div></div>
           <dl className="detail-list detail-list--page">
             <div><dt>Source</dt><dd>{data.portfolio.source_label}</dd></div>
@@ -70,7 +109,7 @@ export function DataPage({ data }: { data: DashboardData }) {
             <div><dt>Storage</dt><dd>SQLite · normalized records</dd></div>
           </dl>
         </article>
-        <article className="section-block">
+        <article className="section-block" id="data-exclusions" tabIndex={-1}>
           <div className="section-heading"><div><span>Validation</span><h2>{data.validation_issues.length} findings</h2></div></div>
           <div className="issue-list">
             {data.validation_issues.length ? data.validation_issues.map((issue) => (
@@ -81,7 +120,7 @@ export function DataPage({ data }: { data: DashboardData }) {
           </div>
         </article>
       </section>
-      <section className="methodology-footer">
+      <section className="methodology-footer" id="data-methodology" tabIndex={-1}>
         <strong>Methodology boundary</strong>
         <p>Risk uses the longest exact common span available from up to five calendar years of cached Tiingo adjusted closes after at least two non-cash assets establish the 757-price three-year core. A shorter-history holding may join only when it is at least 10% of portfolio value, has at least 90% of the standard observations, and retains at least 85% of the core's exact shared dates; every exception is disclosed. The model calculates simple daily returns, estimates Ledoit-Wolf covariance, annualizes by 252 return periods, and derives correlation from that same matrix. Rebalance uses those same returns as annualized historical arithmetic means for a capped long-only efficient frontier, deterministic feasible portfolio cloud, ex-post maximum-Sharpe scenario, and equal-risk-contribution risk-parity scenario with the fixed 4% annual risk-free assumption. Selecting Maximum Sharpe opens a user-assumption inspector: entered absolute annual returns and per-asset confidence are combined with a neutral 4% prior through Black-Litterman posterior return and covariance, then used to rebuild a compact capped long-only frontier, feasible cloud, and named portfolio presets beside the dashed historical reference. Views and results are not saved. Historical returns are not forecasts, user views are not application forecasts, and neither surface is a recommendation; proxy covariance never receives an invented return axis or a Black-Litterman allocation. Ineligible assets are excluded and disclosed; if the historical gate fails, the complete type-level proxy model is shown instead. Security returns are not broker-verified account returns. Snapshot shocks remain deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a separate Tiingo adjusted-close ETF total-return proxy and does not change portfolio evidence status.</p>
       </section>

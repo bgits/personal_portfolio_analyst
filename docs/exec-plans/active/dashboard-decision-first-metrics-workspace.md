@@ -21,8 +21,9 @@ provides one broad side-by-side view of return paths, risk, and supporting metri
 - Rendering a partial benchmark comparison when the atomic comparison gate fails
 - Inventing benchmark-side alpha, beta, information ratio, active return, or other relative
   outputs that are defined only for the strategy versus its benchmark
-- Adding an editable benchmark, date-range control, passive ending balance, monthly win rate,
-  fee claim, or unconditional verdict about whether the user's effort was worthwhile
+- Adding an editable benchmark, a date-range control that recomputes or relabels full-period
+  analytics, passive ending balance, monthly win rate, fee claim, or unconditional verdict
+  about whether the user's effort was worthwhile
 - Removing methodology, evidence, proxy-lineage, unavailable-input, or print disclosures
 
 ## Evidence and constraints
@@ -107,6 +108,9 @@ provides one broad side-by-side view of return paths, risk, and supporting metri
 - 2026-07-14: Render relative metrics as strategy-versus-benchmark outputs. Their merged
   comparison context names the reference; it does not receive a synthetic benchmark-side
   value.
+- 2026-07-16: A later route-level extension may scope dated Growth paths with a presentation
+  range, but it must retain the full-evidence report interval and leave every statistic and
+  precomputed table unchanged.
 - 2026-07-14: Keep the catalog always visible beside charts and remove its duplicate from
   Methodology so the primary analytical workspace is comprehensive without repeated content.
 

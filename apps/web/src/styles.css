@@ -1166,6 +1166,54 @@ a {
   font-size: 12px;
 }
 
+.view-mode-picker {
+  display: grid;
+  width: 82px;
+  flex: 0 0 82px;
+  gap: 2px;
+}
+
+.view-mode-picker label,
+.sidebar-view-mode label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.view-mode-picker select,
+.sidebar-view-mode select {
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--surface-strong);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sidebar-view-mode {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 18px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.sidebar-view-mode select {
+  width: 100%;
+  padding-inline: 10px;
+}
+
+.sidebar-view-mode p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .topbar-actions {
   display: flex;
   align-items: center;
@@ -1499,6 +1547,47 @@ a {
   text-transform: none;
 }
 
+.performance-range-control {
+  display: grid;
+  gap: 4px;
+}
+
+.performance-range-control > span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.performance-range-control select {
+  min-height: 44px;
+  padding: 0 34px 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  color: var(--ink);
+  background: var(--surface-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.performance-range-disclosure,
+.route-notice {
+  margin: 0 0 18px;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  border-radius: 9px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent-soft) 60%, white);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.route-notice {
+  margin-top: 18px;
+}
+
 .demo-badge,
 .model-badge {
   padding: 10px 14px;
@@ -1679,6 +1768,84 @@ a {
 .holdings-section {
   padding-top: 38px;
   border-top: 1px solid var(--line-strong);
+}
+
+.table-column-picker {
+  width: fit-content;
+  margin: 0 0 14px auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.table-column-picker summary {
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--surface-strong);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.table-column-picker[open] {
+  width: min(100%, 520px);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.table-column-picker[open] summary {
+  margin-bottom: 12px;
+}
+
+.table-column-picker > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.table-column-picker label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+}
+
+.table-column-picker p {
+  margin: 10px 0 0;
+  line-height: 1.45;
+}
+
+.data-section-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -4px 0 26px;
+}
+
+.data-section-navigation button {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 100px;
+  color: var(--muted);
+  background: var(--surface-strong);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.data-section-navigation button.active {
+  color: var(--accent-dark);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: var(--accent-soft);
+}
+
+[id^="data-"]:focus {
+  scroll-margin-top: calc(var(--shell-header-height) + 18px);
+  outline: none;
 }
 
 .table-scroll {
@@ -7904,6 +8071,88 @@ td span {
   margin-bottom: 28px;
 }
 
+.saved-transition-drafts {
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) minmax(260px, 0.8fr) minmax(300px, 1fr);
+  gap: 24px;
+  align-items: end;
+  margin: 0 0 26px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.saved-transition-drafts > div:first-child span {
+  color: var(--accent-dark);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.saved-transition-drafts h3 {
+  margin: 5px 0;
+  font-size: 17px;
+}
+
+.saved-transition-drafts p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.saved-transition-create,
+.saved-transition-manage {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+}
+
+.saved-transition-create label,
+.saved-transition-manage label {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 5px;
+}
+
+.saved-transition-create label span,
+.saved-transition-manage label span {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.saved-transition-create input,
+.saved-transition-manage select {
+  width: 100%;
+  min-height: 42px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  color: var(--ink);
+  background: white;
+  font: inherit;
+  font-size: 12px;
+}
+
+.saved-transition-drafts .secondary-button {
+  min-height: 42px;
+  padding-inline: 12px;
+  font-size: 11px;
+}
+
+.saved-transition-notice {
+  grid-column: 1 / -1;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--ink) !important;
+}
+
 .factor-policy-presets {
   display: flex;
   flex: 0 0 auto;
@@ -9407,6 +9656,10 @@ td span {
     display: none;
   }
 
+  .desktop-view-mode {
+    display: none;
+  }
+
   .mobile-only {
     display: inline-flex;
   }
@@ -9709,6 +9962,11 @@ td span {
     flex-direction: column;
   }
 
+  .saved-transition-drafts {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
   .factor-scope-heading {
     align-items: flex-start;
     flex-direction: column;
@@ -9934,6 +10192,16 @@ td span {
     min-width: 0;
     max-width: none;
     text-overflow: ellipsis;
+  }
+
+  .saved-transition-create,
+  .saved-transition-manage {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .saved-transition-manage .icon-button {
+    width: 100%;
   }
 
   .metric {
@@ -10902,6 +11170,13 @@ td span {
   .factor-policy-editor,
   .factor-evidence-setup,
   .bl-action {
+    display: none !important;
+  }
+
+  .performance-range-control,
+  .table-column-picker,
+  .data-section-navigation,
+  .route-notice {
     display: none !important;
   }
 

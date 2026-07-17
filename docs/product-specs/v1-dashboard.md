@@ -357,16 +357,19 @@ grip remains inside the table boundary at wide and narrow widths. Drag completio
 depend on the reordered source handle retaining pointer capture: global release, cancellation,
 Escape, window blur, and document visibility loss all clear the floating state. Query text discovers metrics
 but does not itself redefine the table. Removing the final pin or choosing `Clear all` restores
-the complete catalog in governed decision order. The selected view is local to the mounted
-report and is not a named, persisted, or API-backed configuration. Search and row-order controls
-do not print, while the selected table view prints in user-authored order. This refinement is tracked in
+the complete catalog in governed decision order. The selected metric keys and their order are
+stored in the versioned browser-local workspace profile for that portfolio. The view is not
+named, API-backed, or synchronized; transient search text is not stored. Search and row-order
+controls do not print, while the selected table view prints in user-authored order. This refinement is tracked in
 `docs/exec-plans/active/performance-metric-view-filters.md`.
 
 The application supplies qualified evidence for judging whether active management earned
 its keep; it does not quantify the user's time, taxes, concentration, or effort, claim that
 the configured ETF proxy is the uniquely correct passive alternative, infer a monthly win
-rate, or present returns as net of fees. Report-period text is a static coverage label rather
-than a date-range control. The current Dashboard and tear-sheet page-role refinement is
+rate, or present returns as net of fees. Report-period text remains the static full-evidence
+coverage label. Performance may add `range=all|1y|3y|5y` as a presentation filter over dated
+Growth chart paths only; full-period metrics and precomputed tables remain unchanged and the
+distinction is disclosed beside the control. The current Dashboard and tear-sheet page-role refinement is
 tracked in `docs/exec-plans/active/dashboard-decision-first-metrics-workspace.md`.
 
 The active-case readout is favorable only when full-period geometric active return is
@@ -525,12 +528,26 @@ the existing debounced Black-Litterman request runs. Codex cannot approve or app
 
 ## Views
 
-- Dashboard
-- Risk
-- Factors
-- Rebalance Lab
-- Strategy Tear Sheet
-- Data & Methodology
+Every view is addressable under the selected portfolio and participates in browser history:
+
+- `/portfolios/:portfolioId/home`: Dashboard
+- `/portfolios/:portfolioId/performance`: Strategy Tear Sheet
+- `/portfolios/:portfolioId/risk`: Risk
+- `/portfolios/:portfolioId/exposures`: Factors
+- `/portfolios/:portfolioId/passive-comparison`: passive-replica evidence
+- `/portfolios/:portfolioId/transition`: Rebalance Lab
+- `/portfolios/:portfolioId/data`: Data & Methodology
+
+The explicit route wins over saved workspace state. The unscoped root restores a valid last
+portfolio and view, then falls back to the first current API portfolio. Bounded query state is
+inspectable: Risk accepts `holding`, Performance accepts `range`, and Data accepts `section`.
+Invalid portfolio IDs and unsupported query values are visibly and canonically replaced.
+
+The browser-local workspace profile persists the last portfolio/view, basic or advanced mode,
+Performance range, selectable holdings columns, metric-table keys/order, and named
+portfolio-scoped factor-transition policy drafts. Drafts store assumptions only and must be
+rerun after loading; results, targets, dollar changes, raw inputs, values, returns, credentials,
+and provider data are never stored in the browser.
 
 ## Non-goals
 

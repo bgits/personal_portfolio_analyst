@@ -1,6 +1,7 @@
 import {
   Activity,
   BarChart3,
+  BetweenHorizontalStart,
   ChartNoAxesCombined,
   Database,
   Gauge,
@@ -13,24 +14,28 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, type PropsWithChildren } from "react";
-import type { PageKey, PortfolioRecord } from "../types";
+import type { AnalysisViewMode, PageKey, PortfolioRecord } from "../types";
 import { shortDate } from "../lib/format";
 
 const NAVIGATION: { key: PageKey; label: string; icon: typeof Gauge }[] = [
-  { key: "overview", label: "Dashboard", icon: Gauge },
+  { key: "home", label: "Dashboard", icon: Gauge },
   { key: "risk", label: "Portfolio", icon: Activity },
-  { key: "factors", label: "Factors", icon: Layers3 },
+  { key: "exposures", label: "Factors", icon: Layers3 },
   { key: "performance", label: "Strategy Tear Sheet", icon: BarChart3 },
-  { key: "rebalance", label: "Rebalance", icon: Scale },
+  { key: "passive-comparison", label: "Passive", icon: BetweenHorizontalStart },
+  { key: "transition", label: "Rebalance", icon: Scale },
   { key: "data", label: "Data", icon: Database },
 ];
 
 interface ShellProps extends PropsWithChildren {
   page: PageKey;
   onPageChange: (page: PageKey) => void;
+  pageHref: (page: PageKey) => string;
   portfolios: PortfolioRecord[];
   selectedId: string;
   onPortfolioChange: (id: string) => void;
+  viewMode: AnalysisViewMode;
+  onViewModeChange: (mode: AnalysisViewMode) => void;
   onUpload: () => void;
   onRefresh: () => void;
   mobileOpen: boolean;
@@ -40,27 +45,38 @@ interface ShellProps extends PropsWithChildren {
 function PrimaryNavigation({
   page,
   onPageChange,
+  pageHref,
 }: {
   page: PageKey;
   onPageChange: (page: PageKey) => void;
+  pageHref: (page: PageKey) => string;
 }) {
   return (
     <nav className="primary-navigation" aria-label="Primary navigation">
       {NAVIGATION.map((item) => {
         const Icon = item.icon;
         return (
-          <button
+          <a
             key={item.key}
+            href={pageHref(item.key)}
             className={page === item.key ? "nav-item nav-item--active" : "nav-item"}
             aria-current={page === item.key ? "page" : undefined}
-            onClick={() => {
+            onClick={(event) => {
+              if (
+                event.button !== 0
+                || event.metaKey
+                || event.ctrlKey
+                || event.shiftKey
+                || event.altKey
+              ) return;
+              event.preventDefault();
               onPageChange(item.key);
               window.scrollTo({ top: 0, behavior: "auto" });
             }}
           >
             <Icon size={19} strokeWidth={1.8} />
             {item.label}
-          </button>
+          </a>
         );
       })}
     </nav>
@@ -70,9 +86,12 @@ function PrimaryNavigation({
 export function Shell({
   page,
   onPageChange,
+  pageHref,
   portfolios,
   selectedId,
   onPortfolioChange,
+  viewMode,
+  onViewModeChange,
   onUpload,
   onRefresh,
   mobileOpen,
@@ -143,7 +162,7 @@ export function Shell({
           </div>
         </div>
         <div className="desktop-navigation">
-          <PrimaryNavigation page={page} onPageChange={onPageChange} />
+          <PrimaryNavigation page={page} onPageChange={onPageChange} pageHref={pageHref} />
         </div>
         <div className="portfolio-picker">
           <label htmlFor="portfolio-select">Portfolio</label>
@@ -159,6 +178,17 @@ export function Shell({
             ))}
           </select>
           {selected && <span>As of {shortDate(selected.snapshot_date)}</span>}
+        </div>
+        <div className="view-mode-picker desktop-view-mode">
+          <label htmlFor="analysis-view-mode">Detail</label>
+          <select
+            id="analysis-view-mode"
+            value={viewMode}
+            onChange={(event) => onViewModeChange(event.target.value as AnalysisViewMode)}
+          >
+            <option value="basic">Basic</option>
+            <option value="advanced">Advanced</option>
+          </select>
         </div>
         <div className="topbar-actions">
           <button className="icon-button" onClick={onRefresh} aria-label="Refresh analysis">
@@ -191,11 +221,24 @@ export function Shell({
             </div>
             <PrimaryNavigation
               page={page}
+              pageHref={pageHref}
               onPageChange={(nextPage) => {
                 onPageChange(nextPage);
                 onMobileOpen(false);
               }}
             />
+            <div className="sidebar-view-mode">
+              <label htmlFor="analysis-view-mode-mobile">Analysis detail</label>
+              <select
+                id="analysis-view-mode-mobile"
+                value={viewMode}
+                onChange={(event) => onViewModeChange(event.target.value as AnalysisViewMode)}
+              >
+                <option value="basic">Basic</option>
+                <option value="advanced">Advanced</option>
+              </select>
+              <p>Basic keeps the decision-critical report. Advanced adds the full diagnostic workspace.</p>
+            </div>
             <div className="sidebar-note">
               <span className="status-dot" />
               Local-first

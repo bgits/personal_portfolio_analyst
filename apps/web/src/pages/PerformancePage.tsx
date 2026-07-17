@@ -2,9 +2,32 @@ import { CalendarDays, LockKeyhole } from "lucide-react";
 import { PerformanceChart } from "../components/Charts";
 import { StrategyTearSheet } from "../components/performance/StrategyTearSheet";
 import { percent, shortDate } from "../lib/format";
-import type { DashboardData } from "../types";
+import type {
+  AnalysisViewMode,
+  DashboardData,
+  PerformanceRange,
+} from "../types";
 
-export function PerformancePage({ data, onUpload }: { data: DashboardData; onUpload: () => void }) {
+const RANGE_LABELS: Record<PerformanceRange, string> = {
+  all: "All history",
+  "1y": "1 year",
+  "3y": "3 years",
+  "5y": "5 years",
+};
+
+export function PerformancePage({
+  data,
+  onUpload,
+  range = "all",
+  onRangeChange = () => undefined,
+  viewMode = "advanced",
+}: {
+  data: DashboardData;
+  onUpload: () => void;
+  range?: PerformanceRange;
+  onRangeChange?: (range: PerformanceRange) => void;
+  viewMode?: AnalysisViewMode;
+}) {
   const daily = data.daily_returns;
   const monthly = data.performance;
   const fullTearSheet = daily.available && data.tear_sheet.available;
@@ -18,6 +41,20 @@ export function PerformancePage({ data, onUpload }: { data: DashboardData; onUpl
           <p>{fullTearSheet ? "Inspect the complete return path and compare every supported risk and return metric with the configured passive proxy." : "Daily performance appears only after account values and complete cash-flow review pass validation."}</p>
         </div>
         <div className="page-heading-actions">
+          {fullTearSheet && (
+            <label className="performance-range-control">
+              <span>Growth chart range</span>
+              <select
+                aria-label="Performance date range"
+                value={range}
+                onChange={(event) => onRangeChange(event.target.value as PerformanceRange)}
+              >
+                {Object.entries(RANGE_LABELS).map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+          )}
           {fullTearSheet && data.tear_sheet.start_date && data.tear_sheet.end_date && (
             <div className="period-chip" aria-label={`Report period ${shortDate(data.tear_sheet.start_date)} through ${shortDate(data.tear_sheet.end_date)}`}>
               <CalendarDays size={18} />
@@ -36,7 +73,7 @@ export function PerformancePage({ data, onUpload }: { data: DashboardData; onUpl
           <button className="primary-button" onClick={onUpload}>Re-import reviewed evidence</button>
         </section>
       ) : daily.available ? (
-        <StrategyTearSheet data={data} />
+        <StrategyTearSheet data={data} range={range} viewMode={viewMode} />
       ) : monthly.available ? (
         <>
           <p className="performance-evidence-line">
