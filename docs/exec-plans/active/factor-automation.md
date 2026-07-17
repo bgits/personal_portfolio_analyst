@@ -46,12 +46,16 @@ look-through, external-universe centering, and redistribution approval remain re
 ### Compilation contract
 
 - A user mutation creates a durable factor-compilation record. Its lifecycle distinguishes
-  `queued`, `running`, `ready`, `blocked`, and `failed` outcomes. Stages are `queued`,
+  `queued`, `running`, `paused`, `ready`, `blocked`, and `failed` outcomes. Stages are `queued`,
   `provider_preflight`, `provider_request`, `validation`, `persistence`, and `complete`.
   Each record also carries total, completed, and covered holding counts, covered-value ratio,
   sanitized issue codes, timestamps, provider and formula lineage, readiness, and whether a
   prior valid model was preserved. Only a ready result reaches `complete`; a blocked or failed
   result retains the stage that could not finish.
+- A Tiingo quota deferral is nonterminal `paused` work. The same compilation retains validated
+  holding-price checkpoints, reused/fetched progress, and `next_retry_at`, releases its worker
+  lease, and resumes automatically after the quota window. Completed symbols remain pinned to
+  a still-covering validated range for that run even after ordinary cache freshness expires.
 - The API projects `current_model` by comparing a ready compilation ID with the currently
   attached model. A later advanced-evidence replacement leaves the durable run in history but
   marks it superseded. While a compilation is queued or running, manual replacement is rejected
@@ -158,7 +162,8 @@ look-through, external-universe centering, and redistribution approval remain re
 - The Factors unavailable state leads with one clear generation action and states the
   provider/privacy boundary; the manual normalized CSV is available but visually secondary.
 - Starting a compilation returns HTTP 202 with one durable ID and a status that survives page reload. A
-  client may poll the detail boundary until ready, blocked, or failed without starting a
+  client may poll the detail boundary until ready, blocked, or failed, including across paused
+  quota windows, without starting a
   duplicate job on dashboard refresh.
 - A concurrently running API process cannot recover a live unexpired lease, and a late worker
   cannot transition or attach evidence after its row has reached a terminal state.
@@ -170,8 +175,10 @@ look-through, external-universe centering, and redistribution approval remain re
 - A generated response is attached only when it is fresh, includes every positive holding and
   all ten factor keys, has usable evidence for at least one factor, passes typed lineage and
   long-only gates, and still matches the requesting snapshot fingerprint.
-- A malformed response, timeout, authorization error, quota response, stale fingerprint,
+- A malformed response, timeout, authorization error, stale fingerprint,
   incomplete coverage, or SQLite error never replaces a previously valid model.
+- A quota response pauses the same run, retains validated cache progress, and resumes only after
+  the persisted retry time without replacing a previously valid model.
 - Manual evidence cannot attach while a compilation is active. If manual evidence replaces a
   ready automated model afterward, the prior run remains durable but is explicitly marked as
   no longer current in both status APIs and the Factors ledger.
@@ -230,6 +237,9 @@ look-through, external-universe centering, and redistribution approval remain re
   supersession state, and withheld formula lineage until validated provider output exists.
 - 2026-07-14: Superseded the EOD-only setup blocker with the tiered public-source compiler and
   kept this plan as the lifecycle and remote-provider source of truth.
+- 2026-07-17: Extended the lifecycle under `factor-compilation-quota-resume.md`: public-source
+  quota deferrals now pause and automatically resume the same compilation with per-holding
+  cache/fetch checkpoints and an exact retry time.
 
 ## Validation commands
 

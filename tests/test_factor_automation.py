@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import io
 import json
@@ -6,7 +7,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -21,6 +22,7 @@ from app.factor_data.orchestration import (
 )
 from app.factor_data.provider import (
     FactorProviderError,
+    FactorProviderProgress,
     FactorProviderRequest,
     RemoteFactorEvidenceProvider,
 )
@@ -212,10 +214,43 @@ class FakeFactorProvider:
         self.callback = callback
         self.requests: list[FactorProviderRequest] = []
 
-    def fetch_factor_model(self, request: FactorProviderRequest) -> FactorModelEvidence:
+    def fetch_factor_model(
+        self,
+        request: FactorProviderRequest,
+        progress: FactorProviderProgress | None = None,
+    ) -> FactorModelEvidence:
+        del progress
         self.requests.append(request)
         if self.callback:
             self.callback()
+        return self.evidence
+
+
+class QuotaThenReadyFactorProvider:
+    provider_name = "tiingo_french_public"
+
+    def __init__(self, evidence: FactorModelEvidence) -> None:
+        self.evidence = evidence
+        self.calls = 0
+        self.retry_at = datetime.now(UTC) + timedelta(hours=1)
+
+    def fetch_factor_model(
+        self,
+        request: FactorProviderRequest,
+        progress: FactorProviderProgress | None = None,
+    ) -> FactorModelEvidence:
+        self.calls += 1
+        assert progress is not None
+        if self.calls == 1:
+            assert progress.on_price_ready is not None
+            progress.on_price_ready(request.holdings[0].symbol, False)
+            raise FactorProviderError(
+                "provider_rate_limited",
+                "Synthetic Tiingo quota pause.",
+                retryable=True,
+                retry_at=self.retry_at,
+            )
+        assert request.holdings[0].symbol in progress.completed_symbols
         return self.evidence
 
 
@@ -710,6 +745,77 @@ def test_create_reaps_expired_job_before_returning_active(tmp_path) -> None:
     assert recovered.status == "failed"
 
 
+def test_quota_pause_checkpoints_and_auto_resumes_the_same_factor_run(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    path = tmp_path / "factor-resume.sqlite3"
+    repository = PortfolioRepository(path)
+    repository.ensure_schema()
+    record = repository.create_portfolio(
+        "Quota resume",
+        "Synthetic",
+        date(2026, 7, 10),
+        [Holding(symbol="AAA", name="A", quantity=1, market_value=100)],
+        [],
+        [],
+    )
+    holdings = repository.get_holdings(record.id)
+    compilation = repository.create_factor_compilation(
+        record.id,
+        provider="tiingo_french_public",
+        model_id=AUTOMATED_FACTOR_MODEL_ID,
+        formula_version=AUTOMATED_FACTOR_FORMULA_VERSION,
+        snapshot_fingerprint=holdings_fingerprint(record, holdings),
+        progress=FactorCompilationProgress(total_holdings=1),
+        analysis_ready=False,
+        rebalance_ready=False,
+    )
+    provider = QuotaThenReadyFactorProvider(_single_holding_evidence())
+
+    run_factor_compilation(repository, compilation.id, provider)
+
+    paused = repository.get_factor_compilation(compilation.id)
+    assert paused is not None
+    assert paused.status == "paused"
+    assert paused.completed_at is None
+    assert paused.next_retry_at == provider.retry_at
+    assert paused.progress.completed_holdings == 1
+    assert paused.progress.fetched_holdings == 1
+    assert paused.progress.completed_symbol_ids == ["AAA"]
+    assert paused.issues[0].code == "provider_rate_limited"
+    active, created = repository.create_or_get_factor_compilation(
+        record.id,
+        provider=provider.provider_name,
+        model_id=AUTOMATED_FACTOR_MODEL_ID,
+        formula_version=AUTOMATED_FACTOR_FORMULA_VERSION,
+        snapshot_fingerprint=holdings_fingerprint(record, holdings),
+        progress=FactorCompilationProgress(total_holdings=1),
+        analysis_ready=False,
+        rebalance_ready=False,
+    )
+    assert created is False
+    assert active.id == compilation.id
+
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "UPDATE factor_compilations SET next_retry_at = ? WHERE id = ?",
+            ((datetime.now(UTC) - timedelta(seconds=1)).isoformat(), compilation.id),
+        )
+    monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(api_main, "factor_evidence_provider", provider)
+
+    asyncio.run(api_main._resume_due_factor_compilations())
+
+    ready = repository.get_factor_compilation(compilation.id)
+    assert ready is not None
+    assert ready.status == "ready"
+    assert ready.id == compilation.id
+    assert ready.next_retry_at is None
+    assert ready.progress.completed_symbol_ids == ["AAA"]
+    assert provider.calls == 2
+
+
 def test_concurrent_create_and_claim_have_exactly_one_owner(tmp_path) -> None:
     path = tmp_path / "test.sqlite3"
     setup_repository = PortfolioRepository(path)
@@ -1044,7 +1150,7 @@ def test_existing_factor_tables_are_migrated_in_place(tmp_path) -> None:
     }
     assert expected_model_columns <= model_columns
     assert "instrument_kind" in profile_columns
-    assert {"lease_expires_at", "worker_token"} <= compilation_columns
+    assert {"lease_expires_at", "worker_token", "next_retry_at"} <= compilation_columns
 
 
 def test_remote_provider_rejects_unsafe_url_content_and_oversized_body() -> None:

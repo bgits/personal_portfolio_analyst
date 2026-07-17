@@ -141,7 +141,7 @@ narrative, the three largest scored tilts, their top holding drivers, evidence s
 missing coverage. When no usable score exists, the view leads with an `Analyze style exposures`
 action. The mutation creates a durable compilation for the current normalized holdings snapshot,
 and the interface follows its
-`queued`, `running`, `ready`, `blocked`, or `failed` state across `queued`,
+`queued`, `running`, `paused`, `ready`, `blocked`, or `failed` state across `queued`,
 `provider_preflight`, `provider_request`, `validation`, `persistence`, and `complete` stages.
 Dashboard reads expose only persisted status and never start provider work. A compilation is
 bound to a deterministic holdings fingerprint so a result cannot be attached after the
@@ -156,11 +156,19 @@ retryable `worker_lease_expired` failures, and conditional transitions prevent a
 resurrecting a terminal record or attaching its evidence.
 
 Only one factor-model replacement path may be active for a portfolio. A normalized CSV attach
-returns HTTP 409 while an automated compilation is queued or running. After a ready run, a later
+returns HTTP 409 while an automated compilation is queued, running, or paused. After a ready run, a later
 manual attachment is allowed, but the completed run projects `current_model: false` and is
 shown as superseded rather than implying that its model is still attached. Formula lineage is
 shown only after validated provider output; preflight blockers explicitly say it was not
 acquired.
+
+Each validated public-source holding price range checkpoints the same compilation with
+prepared/total and reused/fetched counts. A local Tiingo deferral or upstream 429 changes the
+run to `paused`, releases its worker lease, and records `next_retry_at` without setting a terminal
+completion time. The API-process coordinator resumes due work automatically with the same ID,
+including after restart. A completed holding remains pinned to its still-covering validated
+range for that run even when ordinary cache freshness expires. The Factors action shows a clock,
+the automatic retry time, and remains locked instead of asking the investor to generate again.
 
 The backend prefers a configured normalized factor-provider endpoint and otherwise uses the
 in-process public-source compiler when backend `TIINGO_API_KEY` is present. A remote provider

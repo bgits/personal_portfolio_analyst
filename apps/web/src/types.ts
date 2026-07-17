@@ -472,7 +472,7 @@ export interface FactorAnalysis {
   default_policy: FactorPolicy;
 }
 
-export type FactorCompilationStatus = "queued" | "running" | "ready" | "blocked" | "failed";
+export type FactorCompilationStatus = "queued" | "running" | "paused" | "ready" | "blocked" | "failed";
 
 export type FactorCompilationStage =
   | "queued"
@@ -492,6 +492,9 @@ export interface FactorCompilationProgress {
   provided_estimates: number;
   unavailable_estimates: number;
   factor_coverage: FactorCoverage[];
+  cached_holdings?: number;
+  fetched_holdings?: number;
+  completed_symbol_ids?: string[];
 }
 
 export interface FactorCoverage {
@@ -522,6 +525,7 @@ export interface FactorCompilation {
   requested_at: string;
   started_at: string | null;
   completed_at: string | null;
+  next_retry_at: string | null;
   progress: FactorCompilationProgress;
   issues: FactorCompilationIssue[];
   analysis_ready: boolean;

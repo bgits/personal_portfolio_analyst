@@ -13,6 +13,7 @@ import {
   ChevronDown,
   Circle,
   CircleAlert,
+  Clock3,
   FileUp,
   LoaderCircle,
   LockKeyhole,
@@ -212,6 +213,7 @@ const compilationStages: Array<{ key: FactorCompilationStage; label: string }> =
 const compilationStatusLabel: Record<FactorCompilation["status"], string> = {
   queued: "Queued",
   running: "Compiling evidence",
+  paused: "Waiting for provider capacity",
   ready: "Analysis ready",
   blocked: "Action required",
   failed: "Compilation failed",
@@ -220,20 +222,29 @@ const compilationStatusLabel: Record<FactorCompilation["status"], string> = {
 const compilationBadgeLabel: Record<FactorCompilation["status"], string> = {
   queued: "Queued",
   running: "Running",
+  paused: "Waiting",
   ready: "Ready",
   blocked: "Blocked",
   failed: "Failed",
 };
 
 function compilationIsActive(compilation: FactorCompilation): boolean {
-  return compilation.status === "queued" || compilation.status === "running";
+  return compilation.status === "queued"
+    || compilation.status === "running"
+    || compilation.status === "paused";
 }
 
 function isAbortError(reason: unknown): boolean {
   return reason instanceof Error && reason.name === "AbortError";
 }
 
-function waitForNextPoll(signal: AbortSignal): Promise<void> {
+function pollDelay(compilation: FactorCompilation): number {
+  if (compilation.status !== "paused" || !compilation.next_retry_at) return 900;
+  const untilRetry = new Date(compilation.next_retry_at).getTime() - Date.now();
+  return Math.min(15_000, Math.max(1_000, untilRetry));
+}
+
+function waitForNextPoll(compilation: FactorCompilation, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(new DOMException("Request cancelled", "AbortError"));
@@ -246,7 +257,7 @@ function waitForNextPoll(signal: AbortSignal): Promise<void> {
     const timer = window.setTimeout(() => {
       signal.removeEventListener("abort", handleAbort);
       resolve();
-    }, 900);
+    }, pollDelay(compilation));
     signal.addEventListener("abort", handleAbort, { once: true });
   });
 }
@@ -254,7 +265,7 @@ function waitForNextPoll(signal: AbortSignal): Promise<void> {
 function stageState(
   compilation: FactorCompilation,
   stage: FactorCompilationStage,
-): "complete" | "active" | "issue" | "pending" {
+): "complete" | "active" | "paused" | "issue" | "pending" {
   const stageIndex = compilationStages.findIndex((item) => item.key === stage);
   const terminalIssueStage = compilation.issues.find((issue) => issue.stage !== "complete")?.stage;
   const terminalOutcomeWithoutStage = (
@@ -268,6 +279,7 @@ function stageState(
   if (compilation.status === "ready" || stageIndex < currentIndex) return "complete";
   if (stageIndex > currentIndex) return "pending";
   if (compilation.status === "blocked" || compilation.status === "failed") return "issue";
+  if (compilation.status === "paused") return "paused";
   if (compilationIsActive(compilation)) return "active";
   return "pending";
 }
@@ -286,6 +298,7 @@ function issueResolutionLabel(
   issue: FactorCompilationIssue,
   status: FactorCompilation["status"],
 ): string {
+  if (status === "paused") return "Automatic retry scheduled";
   if (issue.retryable) return "Retry is supported";
   if (status === "ready" && issue.scope === "analysis") return "Current evidence gap";
   if (status === "ready" && issue.scope === "rebalance") return "Rebalance capability required";
@@ -345,6 +358,10 @@ function CompilationLedger({
     + compilation.progress.returns_based_estimates
     + compilation.progress.provided_estimates
     + compilation.progress.unavailable_estimates;
+  const paused = compilation.status === "paused";
+  const cachedHoldings = compilation.progress.cached_holdings ?? 0;
+  const fetchedHoldings = compilation.progress.fetched_holdings ?? 0;
+  const hasPriceProgress = paused || cachedHoldings + fetchedHoldings > 0;
   return (
     <div className={`factor-compilation factor-compilation--${compilation.status}`} aria-live="polite">
       <div className="factor-compilation-header">
@@ -354,7 +371,9 @@ function CompilationLedger({
           <p>{providerLabel} · Requested {shortDateTime(compilation.requested_at)}</p>
         </div>
         <div className={`factor-compilation-status factor-compilation-status--${compilation.status}`}>
-          {compilationIsActive(compilation) && <LoaderCircle size={14} aria-hidden="true" />}
+          {paused
+            ? <Clock3 size={14} aria-hidden="true" />
+            : compilationIsActive(compilation) && <LoaderCircle size={14} aria-hidden="true" />}
           {superseded ? "Superseded" : compilationBadgeLabel[compilation.status]}
         </div>
       </div>
@@ -366,6 +385,7 @@ function CompilationLedger({
             <li key={stage.key} className={`factor-stage factor-stage--${state}`}>
               {state === "complete" && <Check size={13} aria-hidden="true" />}
               {state === "active" && <LoaderCircle size={13} aria-hidden="true" />}
+              {state === "paused" && <Clock3 size={13} aria-hidden="true" />}
               {state === "issue" && <CircleAlert size={13} aria-hidden="true" />}
               {state === "pending" && <Circle size={11} aria-hidden="true" />}
               <span>{stage.label}</span>
@@ -375,11 +395,20 @@ function CompilationLedger({
       </ol>
 
       <div className="factor-compilation-facts">
-        <div><span>Holdings processed</span><strong>{compilation.progress.completed_holdings} of {compilation.progress.total_holdings}</strong></div>
+        <div><span>{hasPriceProgress && compilation.stage === "provider_request" ? "Price histories prepared" : "Holdings processed"}</span><strong>{compilation.progress.completed_holdings} of {compilation.progress.total_holdings}</strong></div>
         <div><span>Holdings with any score</span><strong>{compilation.progress.covered_holdings} of {compilation.progress.total_holdings}</strong></div>
         <div><span>{superseded ? "Run validation" : "Exposure analysis"}</span><strong>{compilation.analysis_ready ? "Ready" : "Waiting"}</strong></div>
         <div><span>Full-model inputs</span><strong>{compilation.rebalance_ready ? "Ready" : "Incomplete"}</strong></div>
       </div>
+
+      {hasPriceProgress && compilation.stage === "provider_request" && (
+        <div className="factor-price-progress" role="status">
+          <span>{cachedHoldings} reused · {fetchedHoldings} fetched</span>
+          {paused && compilation.next_retry_at && (
+            <strong>Resumes automatically after {shortDateTime(compilation.next_retry_at)}</strong>
+          )}
+        </div>
+      )}
 
       {estimateTotal > 0 && (
         <div className="factor-estimate-summary" aria-label="Compiled factor estimates by evidence method">
@@ -413,11 +442,11 @@ function CompilationLedger({
       {compilation.previous_model_preserved && (
         <div className="factor-preserved-note">
           <ShieldCheck size={16} aria-hidden="true" />
-          <p><strong>Previous analysis preserved.</strong> This run did not replace the last valid model.</p>
+          <p><strong>Previous analysis preserved.</strong> {paused ? "It remains available while this run waits for provider capacity." : "This run did not replace the last valid model."}</p>
         </div>
       )}
 
-      {hasVisibleIssues && (
+      {hasVisibleIssues && !paused && (
         <CompilationIssues
           compilation={compilation}
           scenarioConfigurable={scenarioConfigurable}
@@ -722,7 +751,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
     let current = initial;
     setCompilation(current);
     while (compilationIsActive(current)) {
-      await waitForNextPoll(signal);
+      await waitForNextPoll(current, signal);
       current = await fetchFactorCompilation(current.id, signal);
       if (request !== automationRequest.current || current.portfolio_id !== portfolioId) return;
       setCompilation(current);
@@ -833,6 +862,8 @@ export function FactorPage({ data, onData }: FactorPageProps) {
   const automationInProgress = automationBusy || Boolean(
     compilation && compilationIsActive(compilation),
   );
+  const retryableFailure = compilation?.status === "failed"
+    && compilation.issues.some((issue) => issue.retryable);
   const manualEvidenceLocked = importBusy || automationInProgress;
 
   return (
@@ -880,8 +911,8 @@ export function FactorPage({ data, onData }: FactorPageProps) {
                 <p>Direct characteristics are used first. Supported gaps use labeled returns-based estimates; unresolved holdings remain visible instead of being filled with invented values.</p>
               </div>
               <button className="primary-button factor-generate-button" type="button" disabled={automationInProgress || importBusy} onClick={() => void handleGenerate()}>
-                {automationInProgress || importBusy ? <LoaderCircle className="factor-spin" size={16} /> : <RefreshCw size={16} />}
-                {importBusy ? "Attaching external evidence…" : automationInProgress ? "Analyzing style exposures…" : analysis.available ? "Refresh style exposures" : "Analyze style exposures"}
+                {compilation?.status === "paused" ? <Clock3 size={16} /> : automationInProgress || importBusy ? <LoaderCircle className="factor-spin" size={16} /> : <RefreshCw size={16} />}
+                {importBusy ? "Attaching external evidence…" : compilation?.status === "paused" ? "Waiting for provider capacity" : automationInProgress ? "Analyzing style exposures…" : retryableFailure ? analysis.available ? "Retry style exposure refresh" : "Retry style analysis" : analysis.available ? "Refresh style exposures" : "Analyze style exposures"}
               </button>
             </div>
 

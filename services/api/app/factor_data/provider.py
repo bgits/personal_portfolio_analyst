@@ -4,7 +4,8 @@ import queue
 import threading
 import time
 from collections.abc import Callable
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Protocol
 from urllib.parse import urlparse
 
@@ -44,10 +45,20 @@ class FactorProviderRequest(BaseModel):
         )
 
 
+@dataclass(frozen=True)
+class FactorProviderProgress:
+    completed_symbols: frozenset[str] = field(default_factory=frozenset)
+    on_price_ready: Callable[[str, bool], None] | None = None
+
+
 class FactorEvidenceProvider(Protocol):
     provider_name: str
 
-    def fetch_factor_model(self, request: FactorProviderRequest) -> FactorModelEvidence: ...
+    def fetch_factor_model(
+        self,
+        request: FactorProviderRequest,
+        progress: FactorProviderProgress | None = None,
+    ) -> FactorModelEvidence: ...
 
 
 class FactorProviderError(RuntimeError):
@@ -58,12 +69,14 @@ class FactorProviderError(RuntimeError):
         *,
         retryable: bool = False,
         blocked: bool = False,
+        retry_at: datetime | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.retryable = retryable
         self.blocked = blocked
+        self.retry_at = retry_at
 
 
 def _validated_provider_url(value: str) -> str:
@@ -120,7 +133,12 @@ class RemoteFactorEvidenceProvider:
         if timeout_seconds <= 0 or overall_deadline_seconds <= 0 or max_response_bytes <= 0:
             raise ValueError("Factor-provider timeout and response limits must be positive")
 
-    def fetch_factor_model(self, request: FactorProviderRequest) -> FactorModelEvidence:
+    def fetch_factor_model(
+        self,
+        request: FactorProviderRequest,
+        progress: FactorProviderProgress | None = None,
+    ) -> FactorModelEvidence:
+        del progress
         stream_deadline = self._monotonic() + self._overall_deadline_seconds
         wall_deadline = time.monotonic() + self._overall_deadline_seconds
         cancelled = threading.Event()

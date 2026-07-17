@@ -82,7 +82,14 @@ FactorEvidenceTier = Literal[
 ]
 FactorScoreScope = Literal["full_portfolio", "covered_holdings_only", "unavailable"]
 FactorCompilationIssueScope = Literal["analysis", "rebalance", "run"]
-FactorCompilationStatus = Literal["queued", "running", "ready", "blocked", "failed"]
+FactorCompilationStatus = Literal[
+    "queued",
+    "running",
+    "paused",
+    "ready",
+    "blocked",
+    "failed",
+]
 FactorCompilationStage = Literal[
     "queued",
     "provider_preflight",
@@ -641,6 +648,21 @@ class FactorCompilationProgress(BaseModel):
     unavailable_estimates: int = Field(default=0, ge=0, le=2_500)
     provided_estimates: int = Field(default=0, ge=0, le=2_500)
     factor_coverage: list[FactorCoverage] = Field(default_factory=list)
+    cached_holdings: int = Field(default=0, ge=0, le=250)
+    fetched_holdings: int = Field(default=0, ge=0, le=250)
+    completed_symbol_ids: list[str] = Field(default_factory=list, max_length=250)
+
+    @model_validator(mode="after")
+    def validate_price_progress(self) -> "FactorCompilationProgress":
+        if len(self.completed_symbol_ids) != len(set(self.completed_symbol_ids)):
+            raise ValueError("Factor-compilation progress cannot contain duplicate symbols")
+        if len(self.completed_symbol_ids) > self.completed_holdings:
+            raise ValueError("Factor price checkpoints cannot exceed completed holdings")
+        if self.cached_holdings + self.fetched_holdings > self.completed_holdings:
+            raise ValueError("Factor cache and fetch counts cannot exceed completed holdings")
+        if self.completed_holdings > self.total_holdings:
+            raise ValueError("Factor-compilation progress cannot exceed total holdings")
+        return self
 
 
 class FactorCompilationIssue(BaseModel):
@@ -664,6 +686,7 @@ class FactorCompilation(BaseModel):
     requested_at: datetime
     started_at: datetime | None = None
     completed_at: datetime | None = None
+    next_retry_at: datetime | None = None
     progress: FactorCompilationProgress
     issues: list[FactorCompilationIssue] = Field(default_factory=list)
     analysis_ready: bool = False

@@ -39,6 +39,7 @@ from portfolio_analyst.types import (
 
 from app.factor_data.provider import (
     FactorProviderError,
+    FactorProviderProgress,
     FactorProviderRequest,
 )
 from app.market_data.quota import (
@@ -227,6 +228,7 @@ class TiingoFactorPriceSource:
                     "provider_rate_limited",
                     f"Tiingo request capacity is reserved until {exc.retry_at.isoformat()}.",
                     retryable=True,
+                    retry_at=exc.retry_at,
                 ) from exc
         try:
             content, _ = _bounded_response(
@@ -249,7 +251,13 @@ class TiingoFactorPriceSource:
             )
         except FactorProviderError as exc:
             if exc.code == "provider_rate_limited" and self._request_gate is not None:
-                self._request_gate.defer()
+                retry_at = self._request_gate.defer()
+                raise FactorProviderError(
+                    exc.code,
+                    f"Tiingo request capacity is reserved until {retry_at.isoformat()}.",
+                    retryable=True,
+                    retry_at=retry_at,
+                ) from exc
             raise
         try:
             payload = json.loads(content)
@@ -317,6 +325,8 @@ class CachedFactorPriceSource:
         correction_window_days: int = FACTOR_PRICE_CORRECTION_WINDOW_DAYS,
         end_tolerance_days: int = FACTOR_PRICE_END_TOLERANCE_DAYS,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        pinned_symbols: frozenset[str] = frozenset(),
+        on_price_ready: Callable[[str, bool], None] | None = None,
     ) -> None:
         self._repository = repository
         self._upstream = upstream
@@ -325,6 +335,8 @@ class CachedFactorPriceSource:
         self._correction_window_days = correction_window_days
         self._end_tolerance_days = end_tolerance_days
         self._clock = clock
+        self._pinned_symbols = {symbol.upper() for symbol in pinned_symbols}
+        self._on_price_ready = on_price_ready
 
     def fetch_daily_prices(
         self,
@@ -342,8 +354,13 @@ class CachedFactorPriceSource:
             and metadata["end_date"] >= end_date - timedelta(days=self._end_tolerance_days)
         )
         fresh = bool(
-            metadata and self._clock() - metadata["fetched_at"] <= timedelta(hours=self._ttl_hours)
+            metadata
+            and (
+                symbol.upper() in self._pinned_symbols
+                or self._clock() - metadata["fetched_at"] <= timedelta(hours=self._ttl_hours)
+            )
         )
+        fetched = False
         if not covers or not fresh:
             fetch_start = start_date
             if covers and self._correction_window_days:
@@ -353,12 +370,16 @@ class CachedFactorPriceSource:
                 )
             points = self._upstream.fetch_daily_prices(symbol, fetch_start, end_date)
             self._repository.upsert_factor_market_prices(symbol, self._provider, points)
-        return self._repository.get_factor_market_prices(
+            fetched = True
+        result = self._repository.get_factor_market_prices(
             symbol,
             self._provider,
             start_date,
             end_date,
         )
+        if self._on_price_ready is not None:
+            self._on_price_ready(symbol.upper(), not fetched)
+        return result
 
 
 class TiingoInstrumentUniverseSource:
@@ -581,7 +602,11 @@ class PublicSourceFactorEvidenceProvider:
         self._repository = repository
         self._request_gate = request_gate
 
-    def fetch_factor_model(self, request: FactorProviderRequest) -> FactorModelEvidence:
+    def fetch_factor_model(
+        self,
+        request: FactorProviderRequest,
+        progress: FactorProviderProgress | None = None,
+    ) -> FactorModelEvidence:
         stream_deadline = self._monotonic() + self._deadline_seconds
         wall_deadline = time.monotonic() + self._deadline_seconds
         cancelled = threading.Event()
@@ -595,6 +620,7 @@ class PublicSourceFactorEvidenceProvider:
                         self._client,
                         stream_deadline,
                         cancelled,
+                        progress,
                     )
                 else:
                     with httpx.Client(follow_redirects=False) as client:
@@ -603,6 +629,7 @@ class PublicSourceFactorEvidenceProvider:
                             client,
                             stream_deadline,
                             cancelled,
+                            progress,
                         )
             except Exception as exc:  # The caller receives a sanitized mapped exception.
                 result = exc
@@ -638,6 +665,7 @@ class PublicSourceFactorEvidenceProvider:
         client: httpx.Client,
         deadline: float,
         cancelled: threading.Event,
+        progress: FactorProviderProgress | None,
     ) -> FactorModelEvidence:
         self._check_deadline(deadline, cancelled)
         now = self._clock()
@@ -651,7 +679,12 @@ class PublicSourceFactorEvidenceProvider:
                 request_gate=self._request_gate,
             )
             price_source = (
-                CachedFactorPriceSource(self._repository, upstream_price_source)
+                CachedFactorPriceSource(
+                    self._repository,
+                    upstream_price_source,
+                    pinned_symbols=(progress.completed_symbols if progress else frozenset()),
+                    on_price_ready=(progress.on_price_ready if progress else None),
+                )
                 if self._repository is not None
                 else upstream_price_source
             )

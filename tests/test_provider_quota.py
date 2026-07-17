@@ -99,3 +99,28 @@ def test_factor_price_cache_reuses_validated_rows_and_seeds_adjusted_closes(tmp_
     assert repository.get_factor_market_price_cache_metadata("SPY", "tiingo") is not None
     adjusted = repository.get_market_prices("SPY", "tiingo", start, end)
     assert [point.adjusted_close for point in adjusted] == [100, 101]
+
+
+def test_factor_run_checkpoint_pins_a_covering_range_after_normal_ttl(tmp_path) -> None:
+    repository = PortfolioRepository(tmp_path / "factor-checkpoint.sqlite3")
+    repository.ensure_schema()
+    upstream = _FactorPriceSource()
+    clock = _Clock(datetime(2026, 7, 17, 14, 0, tzinfo=UTC))
+    events: list[tuple[str, bool]] = []
+    source = CachedFactorPriceSource(
+        repository,
+        upstream,
+        end_tolerance_days=0,
+        clock=clock,
+        pinned_symbols=frozenset({"AAA"}),
+        on_price_ready=lambda symbol, cached: events.append((symbol, cached)),
+    )
+    start = date(2026, 1, 2)
+    end = date(2026, 1, 5)
+
+    source.fetch_daily_prices("AAA", start, end)
+    clock.value += timedelta(hours=13)
+    source.fetch_daily_prices("AAA", start, end)
+
+    assert upstream.calls == 1
+    assert events == [("AAA", False), ("AAA", True)]

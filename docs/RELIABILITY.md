@@ -168,10 +168,11 @@
   latest aligned interval no more than 62 calendar days before the holdings snapshot. The
   source manifest uses the latest source observation eligible for that snapshot, not the tail
   of a newer downloaded archive.
-- Authentication, quota, terminal transport, malformed payload, no-usable-factor, and
-  fingerprint problems terminate as blocked or failed runs without clearing a prior model.
-  Symbol-specific history, regression, and mapping gaps remain visible as unavailable factor
-  weight in an otherwise valid partial analysis.
+- Authentication, terminal transport, malformed payload, no-usable-factor, and fingerprint
+  problems terminate as blocked or failed runs without clearing a prior model. Tiingo quota
+  deferral instead pauses the same nonterminal run with its retry time and validated holding
+  checkpoints. Symbol-specific history, regression, and mapping gaps remain visible as
+  unavailable factor weight in an otherwise valid partial analysis.
 - Analysis readiness requires at least one valid current-holding factor score. Strict full-
   model rebalance readiness requires 100% coverage for all ten factors, canonical routing, at
   least one governed completion sleeve, and the existing scenario gates. Scoped-scenario
@@ -387,7 +388,7 @@
   from resurrecting a terminal row or attaching evidence after lease recovery. Only a ready
   compilation reaches `complete`; blocked and failed records retain the problem stage.
 - Manual and automated factor-model replacements are serialized in the same SQLite write
-  boundary. Manual evidence receives HTTP 409 while a job is queued or running, and status
+  boundary. Manual evidence receives HTTP 409 while a job is queued, running, or paused, and status
   projections compare compilation ID with the attached model so a later manual replacement
   marks the prior ready run superseded instead of presenting stale lineage as current.
 - Provider and public-source requests have HTTP operation timeouts and an end-to-end deadline,
@@ -418,6 +419,12 @@
 - Validated public-factor prices are cached by symbol and range. A repeated factor compilation
   reuses fresh complete rows, stale complete rows refresh only their correction tail, and every
   cached adjusted close is also available to the benchmark/replica cache.
+- Each validated holding-price range advances durable factor-compilation progress with reused
+  or fetched provenance. A Tiingo quota deferral leaves the same compilation `paused`, clears
+  its worker lease, retains its completed-symbol checkpoints, and records `next_retry_at`.
+  Due work resumes serially from the API lifespan coordinator, including after restart.
+  Checkpointed ranges remain pinned for that run even if the ordinary cache TTL expires; they
+  must still cover the immutable requested interval.
 - Dashboard and status GET requests never start or resume provider work. A read may derive
   missing comparison statistics from a legacy ready replica's stored paths; this performs no
   network request and no database write.

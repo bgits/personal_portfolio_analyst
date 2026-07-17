@@ -196,8 +196,10 @@ evidence, not historical factor results, expected returns, or a provider risk mo
 remains independent of CSV, ZIP, HTTP, FastAPI, and SQLite concerns.
 
 Factor acquisition is an explicit mutation, never a dashboard-read side effect. The service
-persists `queued`, `running`, `ready`, `blocked`, or `failed` state and binds each run to the
-requesting holdings fingerprint. Analysis readiness requires at least one valid factor score;
+persists `queued`, `running`, `paused`, `ready`, `blocked`, or `failed` state and binds each run
+to the requesting holdings fingerprint. A quota-limited public-source run releases its worker
+lease, retains validated per-holding price checkpoints and cache/fetch counts, and resumes as the
+same compilation after `next_retry_at`. Analysis readiness requires at least one valid factor score;
 strict rebalance readiness requires full evidence for every factor plus a governed completion
 sleeve. Scoped-scenario configurability is projected independently from complete current-
 holding factors, eligible destinations, and canonical routing. Sector and theme constraints

@@ -163,6 +163,36 @@ def _passive_replica_provider() -> BenchmarkPriceProvider | None:
     return passive_replica_price_provider or tiingo_provider_from_env(_tiingo_request_gate())
 
 
+def _factor_provider() -> FactorEvidenceProvider | None:
+    return (
+        factor_evidence_provider
+        or factor_provider_from_env()
+        or public_source_factor_provider_from_env(repository, _tiingo_request_gate())
+    )
+
+
+async def _resume_due_factor_compilations() -> None:
+    compilation_ids = repository.list_due_factor_compilation_ids()
+    if not compilation_ids:
+        return
+    try:
+        provider = _factor_provider()
+    except FactorProviderError:
+        return
+    if provider is None:
+        return
+    for compilation_id in compilation_ids:
+        compilation = repository.get_factor_compilation(compilation_id)
+        if compilation is None or compilation.provider != provider.provider_name:
+            continue
+        await asyncio.to_thread(
+            run_factor_compilation,
+            repository,
+            compilation_id,
+            provider,
+        )
+
+
 async def _resume_due_passive_replica_compilations() -> None:
     compilation_ids = repository.list_due_passive_replica_compilation_ids()
     if not compilation_ids:
@@ -180,8 +210,9 @@ async def _resume_due_passive_replica_compilations() -> None:
         )
 
 
-async def _passive_replica_resume_loop() -> None:
+async def _compilation_resume_loop() -> None:
     while True:
+        await _resume_due_factor_compilations()
         await _resume_due_passive_replica_compilations()
         await asyncio.sleep(5)
 
@@ -271,12 +302,13 @@ async def lifespan(_: FastAPI):
         for portfolio in repository.list_portfolios():
             if portfolio.is_demo and repository.get_factor_model(portfolio.id) is None:
                 repository.replace_factor_model(portfolio.id, demo_factor_model())
+    await _resume_due_factor_compilations()
     await _resume_due_passive_replica_compilations()
     await asyncio.to_thread(_sync_benchmark, False)
     portfolios = repository.list_portfolios()
     if portfolios:
         await asyncio.to_thread(_sync_security_history, portfolios[0].id, False)
-    resume_task = asyncio.create_task(_passive_replica_resume_loop())
+    resume_task = asyncio.create_task(_compilation_resume_loop())
     try:
         yield
     finally:
@@ -600,11 +632,7 @@ def create_factor_compilation(
     provider: FactorEvidenceProvider | None
     configuration_issues: list[FactorCompilationIssue] = []
     try:
-        provider = (
-            factor_evidence_provider
-            or factor_provider_from_env()
-            or public_source_factor_provider_from_env(repository, _tiingo_request_gate())
-        )
+        provider = _factor_provider()
     except FactorProviderError as exc:
         provider = None
         provider_name = "invalid_configuration"

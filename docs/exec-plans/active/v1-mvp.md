@@ -144,7 +144,8 @@ an advanced reviewed-evidence path.
   neither the submitted views nor result.
 - Automated factor compilation is an explicit snapshot-bound mutation; dashboard reads remain
   provider-free, incomplete or stale results never replace a valid model, and analysis-ready
-  is distinct from completion-sleeve-dependent rebalance-ready.
+  is distinct from completion-sleeve-dependent rebalance-ready. Quota pauses retain one run,
+  checkpoint prepared holding histories, and resume automatically after the retry time.
 - Passive-replica generation is an explicit daily-series-bound mutation. Selected weights are
   long-only, simple, trained before the holdout interval, and presented as research proxies;
   dashboard reads are provider-free, quota pauses retain the same run and its symbol progress,
@@ -469,6 +470,10 @@ an advanced reviewed-evidence path.
 - 2026-07-17: Refined Factors into a current-style decision surface and moved the historical
   passive builder into the dedicated Passive comparison workspace without changing analytics,
   persistence, provider, or evidence contracts.
+- 2026-07-17: Completed `factor-compilation-quota-resume.md`. Factor generation now checkpoints
+  validated holding-price histories, pauses without failure at Tiingo limits, and automatically
+  resumes the same compilation after the persisted retry time. The waiting UI exposes prepared,
+  reused, and fetched counts. `make check` passed with 226 Python and 106 frontend tests.
 
 ## Validation commands
 

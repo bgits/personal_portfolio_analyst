@@ -30,6 +30,7 @@ function blockedCompilation(overrides: Partial<FactorCompilation> = {}): FactorC
     requested_at: "2026-07-14T18:30:00Z",
     started_at: "2026-07-14T18:30:00Z",
     completed_at: "2026-07-14T18:30:01Z",
+    next_retry_at: null,
     progress: {
       total_holdings: 77,
       completed_holdings: 0,
@@ -351,6 +352,7 @@ describe("FactorPage", () => {
 
     expect(screen.getByText("Queued").closest("li")).toHaveClass("factor-stage--pending");
     expect(screen.getByText("Complete").closest("li")).toHaveClass("factor-stage--issue");
+    expect(screen.getByRole("button", { name: "Retry style exposure refresh" })).toBeInTheDocument();
   });
 
   it("keeps valid analysis visible and says when a failed refresh preserved it", () => {
@@ -603,6 +605,53 @@ describe("FactorPage", () => {
     expect(onData).toHaveBeenCalledWith(refreshed);
   });
 
+  it("shows checkpointed factor progress and automatic resume while quota-paused", () => {
+    const data = dashboardFixture();
+    data.factor_analysis = {
+      ...data.factor_analysis,
+      available: false,
+      gate: "missing_evidence",
+      exposures: [],
+    };
+    data.factor_compilation = blockedCompilation({
+      status: "paused",
+      stage: "provider_request",
+      completed_at: null,
+      next_retry_at: "2099-07-17T15:00:05Z",
+      progress: {
+        total_holdings: 77,
+        completed_holdings: 23,
+        covered_holdings: 0,
+        coverage: 0,
+        direct_estimates: 0,
+        returns_based_estimates: 0,
+        provided_estimates: 0,
+        unavailable_estimates: 0,
+        factor_coverage: [],
+        cached_holdings: 3,
+        fetched_holdings: 20,
+        completed_symbol_ids: Array.from({ length: 23 }, (_, index) => `S${index}`),
+      },
+      issues: [{
+        code: "provider_rate_limited",
+        message: "Tiingo request capacity is paused.",
+        stage: "provider_request",
+        retryable: true,
+        symbol: null,
+        scope: "run",
+      }],
+    });
+
+    render(<FactorPage data={data} onData={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Waiting for provider capacity" })).toBeDisabled();
+    expect(screen.getByRole("heading", { name: "Waiting for provider capacity" })).toBeInTheDocument();
+    expect(screen.getByText("Evidence compilation").closest("li")).toHaveClass("factor-stage--paused");
+    expect(screen.getByText("Price histories prepared").closest("div")).toHaveTextContent("23 of 77");
+    expect(screen.getByText("3 reused · 20 fetched")).toBeInTheDocument();
+    expect(screen.getByText(/Resumes automatically after/)).toBeInTheDocument();
+    expect(screen.queryByText("Run errors")).not.toBeInTheDocument();
+  });
   it("cancels an in-flight generation request when the portfolio changes", async () => {
     const first = dashboardFixture();
     first.factor_analysis = { ...first.factor_analysis, available: false, gate: "missing_evidence", exposures: [] };

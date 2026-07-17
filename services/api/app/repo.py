@@ -99,7 +99,7 @@ class PassiveReplicaCompilationTransitionError(RuntimeError):
 
 FACTOR_COMPILATION_LEASE_SECONDS = 120
 PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS = 180
-ACTIVE_FACTOR_COMPILATION_STATUSES = ("queued", "running")
+LEASED_FACTOR_COMPILATION_STATUSES = ("queued", "running")
 TERMINAL_FACTOR_COMPILATION_STATUSES = ("ready", "blocked", "failed")
 LEGACY_ANALYSIS_FACTOR_ISSUE_CODES = {
     "provider_not_configured",
@@ -306,6 +306,7 @@ class PortfolioRepository:
                     analysis_ready INTEGER NOT NULL DEFAULT 0,
                     rebalance_ready INTEGER NOT NULL DEFAULT 0,
                     previous_model_preserved INTEGER NOT NULL DEFAULT 0,
+                    next_retry_at TEXT,
                     lease_expires_at TEXT,
                     worker_token TEXT
                 );
@@ -313,7 +314,7 @@ class PortfolioRepository:
                     ON factor_compilations(portfolio_id, requested_at DESC);
                 CREATE UNIQUE INDEX IF NOT EXISTS factor_compilations_active_idx
                     ON factor_compilations(portfolio_id)
-                    WHERE status IN ('queued', 'running');
+                    WHERE status IN ('queued', 'running', 'paused');
                 CREATE TABLE IF NOT EXISTS factor_models (
                     portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
                     model_id TEXT NOT NULL,
@@ -409,8 +410,16 @@ class PortfolioRepository:
                 ("source_manifest_json", "TEXT NOT NULL DEFAULT '[]'"),
             ):
                 self._ensure_column(connection, "factor_models", column, declaration)
-            for column in ("lease_expires_at", "worker_token"):
+            for column in ("lease_expires_at", "worker_token", "next_retry_at"):
                 self._ensure_column(connection, "factor_compilations", column, "TEXT")
+            connection.execute("DROP INDEX IF EXISTS factor_compilations_active_idx")
+            connection.execute(
+                """
+                CREATE UNIQUE INDEX factor_compilations_active_idx
+                    ON factor_compilations(portfolio_id)
+                    WHERE status IN ('queued', 'running', 'paused')
+                """
+            )
             self._ensure_column(
                 connection,
                 "passive_replica_compilations",
@@ -637,7 +646,7 @@ class PortfolioRepository:
             active_factor = connection.execute(
                 """
                 SELECT 1 FROM factor_compilations
-                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                WHERE portfolio_id = ? AND status IN ('queued', 'running', 'paused')
                 """,
                 (portfolio_id,),
             ).fetchone()
@@ -807,7 +816,7 @@ class PortfolioRepository:
             active = connection.execute(
                 """
                 SELECT 1 FROM factor_compilations
-                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                WHERE portfolio_id = ? AND status IN ('queued', 'running', 'paused')
                 """,
                 (portfolio_id,),
             ).fetchone()
@@ -983,7 +992,7 @@ class PortfolioRepository:
             active = connection.execute(
                 """
                 SELECT * FROM factor_compilations
-                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                WHERE portfolio_id = ? AND status IN ('queued', 'running', 'paused')
                 ORDER BY requested_at DESC LIMIT 1
                 """,
                 (portfolio_id,),
@@ -996,10 +1005,10 @@ class PortfolioRepository:
                     id, portfolio_id, status, stage, provider, model_id, formula_version,
                     snapshot_fingerprint, requested_at, started_at, completed_at,
                     progress_json, issues_json, analysis_ready, rebalance_ready,
-                    previous_model_preserved, lease_expires_at, worker_token
+                    previous_model_preserved, next_retry_at, lease_expires_at, worker_token
                 ) VALUES (
                     ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, NULL, NULL, ?, '[]', ?, ?, 0,
-                    ?, NULL
+                    NULL, ?, NULL
                 )
                 """,
                 (
@@ -1106,7 +1115,7 @@ class PortfolioRepository:
                     status = ?, stage = ?, started_at = ?, completed_at = ?,
                     progress_json = ?, issues_json = ?, analysis_ready = ?,
                     rebalance_ready = ?, previous_model_preserved = ?,
-                    lease_expires_at = ?, worker_token = ?
+                    next_retry_at = NULL, lease_expires_at = ?, worker_token = ?
                 WHERE id = ? AND status = ?
                     AND COALESCE(worker_token, '') = COALESCE(?, '')
                 """,
@@ -1147,7 +1156,7 @@ class PortfolioRepository:
         return result
 
     def claim_factor_compilation(self, compilation_id: str) -> str | None:
-        """Atomically claim a queued job so duplicate background tasks cannot fan out."""
+        """Atomically claim queued or due paused work so workers cannot fan out."""
 
         now = datetime.now(UTC)
         worker_token = str(uuid4())
@@ -1156,10 +1165,15 @@ class PortfolioRepository:
             connection.execute("BEGIN IMMEDIATE")
             cursor = connection.execute(
                 """
-                UPDATE factor_compilations SET status = 'running', started_at = ?,
-                    worker_token = ?, lease_expires_at = ?
-                WHERE id = ? AND status = 'queued' AND worker_token IS NULL
-                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
+                UPDATE factor_compilations SET status = 'running',
+                    started_at = COALESCE(started_at, ?), worker_token = ?,
+                    lease_expires_at = ?, next_retry_at = NULL, issues_json = '[]'
+                WHERE id = ? AND worker_token IS NULL AND (
+                    (status = 'queued' AND lease_expires_at IS NOT NULL
+                        AND lease_expires_at > ?)
+                    OR (status = 'paused' AND next_retry_at IS NOT NULL
+                        AND next_retry_at <= ?)
+                )
                 """,
                 (
                     now.isoformat(),
@@ -1167,9 +1181,93 @@ class PortfolioRepository:
                     lease_expires_at.isoformat(),
                     compilation_id,
                     now.isoformat(),
+                    now.isoformat(),
                 ),
             )
         return worker_token if cursor.rowcount == 1 else None
+
+    def set_factor_compilation_progress(
+        self,
+        compilation_id: str,
+        progress: FactorCompilationProgress,
+        *,
+        worker_token: str,
+    ) -> FactorCompilation:
+        now = datetime.now(UTC)
+        lease_expires_at = now + timedelta(seconds=FACTOR_COMPILATION_LEASE_SECONDS)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE factor_compilations SET progress_json = ?, lease_expires_at = ?
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                """,
+                (
+                    progress.model_dump_json(),
+                    lease_expires_at.isoformat(),
+                    compilation_id,
+                    worker_token,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise FactorCompilationTransitionError(
+                    "Factor-compilation progress changed before the checkpoint committed"
+                )
+        result = self.get_factor_compilation(compilation_id)
+        if result is None:
+            raise RuntimeError("Factor compilation disappeared after progress update")
+        return result
+
+    def pause_factor_compilation(
+        self,
+        compilation_id: str,
+        issue: FactorCompilationIssue,
+        progress: FactorCompilationProgress,
+        *,
+        retry_at: datetime,
+        worker_token: str,
+    ) -> FactorCompilation:
+        now = datetime.now(UTC)
+        if retry_at <= now:
+            retry_at = now + timedelta(seconds=1)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT portfolio_id FROM factor_compilations WHERE id = ?",
+                (compilation_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Factor compilation not found")
+            prior = connection.execute(
+                "SELECT 1 FROM factor_models WHERE portfolio_id = ?",
+                (row["portfolio_id"],),
+            ).fetchone()
+            cursor = connection.execute(
+                """
+                UPDATE factor_compilations SET status = 'paused', stage = ?,
+                    completed_at = NULL, progress_json = ?, issues_json = ?,
+                    previous_model_preserved = ?, next_retry_at = ?,
+                    lease_expires_at = NULL, worker_token = NULL
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                """,
+                (
+                    issue.stage,
+                    progress.model_dump_json(),
+                    json.dumps([issue.model_dump(mode="json")], sort_keys=True),
+                    int(prior is not None),
+                    retry_at.isoformat(),
+                    compilation_id,
+                    worker_token,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise FactorCompilationTransitionError(
+                    "Factor compilation changed before the pause committed"
+                )
+        result = self.get_factor_compilation(compilation_id)
+        if result is None:
+            raise RuntimeError("Factor compilation disappeared after pause")
+        return result
 
     def complete_factor_compilation(
         self,
@@ -1236,7 +1334,8 @@ class PortfolioRepository:
                     status = 'ready', stage = 'complete', completed_at = ?,
                     progress_json = ?, issues_json = ?, analysis_ready = 1,
                     rebalance_ready = ?, previous_model_preserved = 0,
-                    formula_version = ?, lease_expires_at = NULL, worker_token = NULL
+                    formula_version = ?, next_retry_at = NULL,
+                    lease_expires_at = NULL, worker_token = NULL
                 WHERE id = ? AND status = 'running' AND stage = 'persistence'
                     AND worker_token = ?
                     AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
@@ -1341,7 +1440,7 @@ class PortfolioRepository:
             row = connection.execute(
                 """
                 SELECT * FROM factor_compilations
-                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                WHERE portfolio_id = ? AND status IN ('queued', 'running', 'paused')
                 ORDER BY requested_at DESC LIMIT 1
                 """,
                 (portfolio_id,),
@@ -1357,7 +1456,7 @@ class PortfolioRepository:
                 row = connection.execute(
                     """
                     SELECT * FROM factor_compilations
-                    WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                    WHERE portfolio_id = ? AND status IN ('queued', 'running', 'paused')
                     ORDER BY requested_at DESC LIMIT 1
                     """,
                     (portfolio_id,),
@@ -1375,6 +1474,24 @@ class PortfolioRepository:
             else None
         )
 
+    def list_due_factor_compilation_ids(
+        self,
+        *,
+        now: datetime | None = None,
+    ) -> list[str]:
+        current = now or datetime.now(UTC)
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT id FROM factor_compilations
+                WHERE status = 'paused' AND next_retry_at IS NOT NULL
+                    AND next_retry_at <= ?
+                ORDER BY next_retry_at, requested_at
+                """,
+                (current.isoformat(),),
+            ).fetchall()
+        return [row["id"] for row in rows]
+
     def recover_stale_factor_compilations(self) -> int:
         """Fail only abandoned jobs whose lease is absent or has expired."""
 
@@ -1390,7 +1507,7 @@ class PortfolioRepository:
         row: sqlite3.Row | None,
         now: datetime,
     ) -> bool:
-        if row is None or row["status"] not in ACTIVE_FACTOR_COMPILATION_STATUSES:
+        if row is None or row["status"] not in LEASED_FACTOR_COMPILATION_STATUSES:
             return False
         lease_expires_at = row["lease_expires_at"]
         return lease_expires_at is None or datetime.fromisoformat(lease_expires_at) <= now
@@ -1435,7 +1552,7 @@ class PortfolioRepository:
                 """
                 UPDATE factor_compilations SET status = 'failed',
                     completed_at = ?, issues_json = ?, previous_model_preserved = ?,
-                    lease_expires_at = NULL, worker_token = NULL
+                    next_retry_at = NULL, lease_expires_at = NULL, worker_token = NULL
                 WHERE id = ? AND status IN ('queued', 'running')
                     AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
                 """,
@@ -2549,6 +2666,9 @@ class PortfolioRepository:
             started_at=datetime.fromisoformat(row["started_at"]) if row["started_at"] else None,
             completed_at=(
                 datetime.fromisoformat(row["completed_at"]) if row["completed_at"] else None
+            ),
+            next_retry_at=(
+                datetime.fromisoformat(row["next_retry_at"]) if row["next_retry_at"] else None
             ),
             progress=FactorCompilationProgress.model_validate_json(row["progress_json"]),
             issues=[FactorCompilationIssue.model_validate(item) for item in issues],

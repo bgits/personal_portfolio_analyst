@@ -93,6 +93,9 @@ the exact source or evidence gate. Compilation is a quiet
 acquisition rail: a persistent stage ledger and factor-specific direct, returns-based,
 provided, and unavailable coverage rails replace modal progress or decorative cards. Partial
 scores say `Covered holdings only`, omit policy-band state, and retain exact missing weight.
+Quota waiting is a clock-marked continuation state, not a failed compilation: the same ledger
+shows prepared/total price histories, reused/fetched counts, and the exact automatic retry time
+while keeping Generate/Refresh and external replacement controls locked.
 Scoped Analysis, Rebalance, and Run notices remain readable after refresh, while normalized
 CSV recedes into an Advanced external evidence disclosure. Model boundary rows expose source
 version, evidence-through date, and retrieval time; compilation counts say `Holdings with any

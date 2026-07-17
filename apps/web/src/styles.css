@@ -5581,6 +5581,12 @@ td span {
   background: var(--accent-soft);
 }
 
+.factor-compilation-status--paused {
+  border-color: rgb(154 99 43 / 28%);
+  color: var(--warning);
+  background: rgb(154 99 43 / 5%);
+}
+
 .factor-compilation-status--blocked,
 .factor-compilation-status--failed {
   border-color: rgb(154 99 43 / 35%);
@@ -5625,6 +5631,11 @@ td span {
   background: rgb(255 255 255 / 42%);
 }
 
+.factor-stage--paused {
+  color: var(--warning);
+  background: rgb(154 99 43 / 5%);
+}
+
 .factor-stage--issue {
   color: var(--warning);
   background: rgb(154 99 43 / 5%);
@@ -5634,6 +5645,23 @@ td span {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border-bottom: 1px solid var(--line);
+}
+
+.factor-price-progress {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.factor-price-progress strong {
+  color: var(--warning);
+  font-size: 9px;
 }
 
 .factor-compilation-facts > div {
@@ -10689,6 +10717,12 @@ td span {
   .factor-compilation-header {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .factor-price-progress {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
   }
 
   .factor-evidence-heading {

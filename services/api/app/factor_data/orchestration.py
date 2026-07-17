@@ -1,4 +1,5 @@
 import re
+import threading
 from datetime import UTC, datetime
 
 from portfolio_analyst.analysis.factors import (
@@ -22,6 +23,7 @@ from app.factor_data.fingerprint import holdings_fingerprint
 from app.factor_data.provider import (
     FactorEvidenceProvider,
     FactorProviderError,
+    FactorProviderProgress,
     FactorProviderRequest,
 )
 from app.repo import (
@@ -68,6 +70,7 @@ def _compilation_progress(
     holdings: list[Holding],
     evidence: FactorModelEvidence,
     analysis: FactorAnalysis,
+    price_progress: FactorCompilationProgress,
 ) -> FactorCompilationProgress:
     holding_profiles = {
         profile.symbol.upper(): profile
@@ -99,6 +102,9 @@ def _compilation_progress(
         returns_based_estimates=tier_counts["returns_based"],
         unavailable_estimates=tier_counts["unavailable"],
         provided_estimates=tier_counts["provided_model"],
+        cached_holdings=price_progress.cached_holdings,
+        fetched_holdings=price_progress.fetched_holdings,
+        completed_symbol_ids=price_progress.completed_symbol_ids,
         factor_coverage=[
             FactorCoverage(
                 key=exposure.key,
@@ -263,15 +269,17 @@ def run_factor_compilation(
     if compilation is None:
         return
     progress = compilation.progress
-    current_stage = "provider_preflight"
+    progress_lock = threading.Lock()
+    current_stage = compilation.stage if compilation.stage != "queued" else "provider_preflight"
     try:
-        repository.set_factor_compilation_state(
-            compilation_id,
-            status="running",
-            stage="provider_preflight",
-            issues=[],
-            worker_token=worker_token,
-        )
+        if compilation.stage == "queued":
+            repository.set_factor_compilation_state(
+                compilation_id,
+                status="running",
+                stage="provider_preflight",
+                issues=[],
+                worker_token=worker_token,
+            )
         portfolio = repository.get_portfolio(compilation.portfolio_id)
         if portfolio is None:
             raise ValueError("The portfolio was removed before compilation started")
@@ -286,6 +294,25 @@ def run_factor_compilation(
             raise ValueError(
                 "Automated style-factor compilation currently requires long-only holdings"
             )
+        if holdings_fingerprint(portfolio, holdings) != compilation.snapshot_fingerprint:
+            issue = FactorCompilationIssue(
+                code="portfolio_changed",
+                message=(
+                    "The portfolio changed before factor evidence could resume; retry against "
+                    "the current snapshot."
+                ),
+                stage=current_stage,
+                retryable=True,
+            )
+            _terminal_failure(
+                repository,
+                compilation,
+                issue,
+                blocked=True,
+                worker_token=worker_token,
+                progress=progress,
+            )
+            return
         request = FactorProviderRequest.from_holdings(portfolio.snapshot_date, holdings)
         current_stage = "provider_request"
         repository.set_factor_compilation_state(
@@ -294,7 +321,41 @@ def run_factor_compilation(
             stage="provider_request",
             worker_token=worker_token,
         )
-        evidence = provider.fetch_factor_model(request)
+
+        def checkpoint_price(symbol: str, cached: bool) -> None:
+            nonlocal progress
+            normalized = symbol.upper()
+            if normalized not in positive_symbols:
+                return
+            with progress_lock:
+                if normalized in progress.completed_symbol_ids:
+                    return
+                completed_symbols = [*progress.completed_symbol_ids, normalized]
+                next_progress = progress.model_copy(
+                    update={
+                        "completed_holdings": len(completed_symbols),
+                        "cached_holdings": progress.cached_holdings + int(cached),
+                        "fetched_holdings": progress.fetched_holdings + int(not cached),
+                        "completed_symbol_ids": completed_symbols,
+                    }
+                )
+                try:
+                    repository.set_factor_compilation_progress(
+                        compilation_id,
+                        next_progress,
+                        worker_token=worker_token,
+                    )
+                except FactorCompilationTransitionError:
+                    return
+                progress = next_progress
+
+        evidence = provider.fetch_factor_model(
+            request,
+            FactorProviderProgress(
+                completed_symbols=frozenset(progress.completed_symbol_ids),
+                on_price_ready=checkpoint_price,
+            ),
+        )
 
         current_stage = "validation"
         repository.set_factor_compilation_state(
@@ -361,7 +422,7 @@ def run_factor_compilation(
             )
 
         analysis = analyze_factor_model(portfolio.snapshot_date, holdings, evidence)
-        progress = _compilation_progress(holdings, evidence, analysis)
+        progress = _compilation_progress(holdings, evidence, analysis, progress)
         if not analysis.available:
             raise ValueError(analysis.detail)
 
@@ -427,6 +488,28 @@ def run_factor_compilation(
     except FactorCompilationTransitionError:
         return
     except FactorProviderError as exc:
+        if exc.code == "provider_rate_limited" and exc.retry_at is not None:
+            issue = FactorCompilationIssue(
+                code=exc.code,
+                message=(
+                    "Tiingo request capacity is paused. This run will resume automatically "
+                    "after the next quota window."
+                ),
+                stage=current_stage,
+                retryable=True,
+            )
+            try:
+                with progress_lock:
+                    repository.pause_factor_compilation(
+                        compilation_id,
+                        issue,
+                        progress,
+                        retry_at=exc.retry_at,
+                        worker_token=worker_token,
+                    )
+            except FactorCompilationTransitionError:
+                return
+            return
         issue = FactorCompilationIssue(
             code=exc.code,
             message=exc.message,
