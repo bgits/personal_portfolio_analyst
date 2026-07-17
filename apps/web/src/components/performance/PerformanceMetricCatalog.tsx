@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Activity, BarChart3, GripVertical, Plus, Search, ShieldCheck, TrendingDown, TrendingUp, X } from "lucide-react";
 import { formatTearSheetValue, shortDate } from "../../lib/format";
+import { hideMarketDataVendor } from "../../lib/presentationCopy";
 import {
   isCoreDecisionMetric,
   orderTearSheetMetrics,
@@ -178,7 +179,7 @@ export function PerformanceKeyStatistics({
         const displayedMetric = gateRelativeMetric(metric, comparisonAvailable);
         const presentation = KEY_STAT_PRESENTATION[metric.key] ?? {
           label: metric.label,
-          detail: metric.detail,
+          detail: hideMarketDataVendor(metric.detail),
         };
         const benchmarkMetric = PAIRED_STAT_KEYS.has(metric.key)
           ? benchmarkByKey.get(metric.key)
@@ -229,7 +230,6 @@ export function PerformanceMetricCatalog({
   benchmarkLabel,
   showCore = true,
   comparisonAvailable = true,
-  comparisonDetail,
   variant = "catalog",
   selectedMetricKeys,
   onSelectedMetricKeysChange,
@@ -242,7 +242,6 @@ export function PerformanceMetricCatalog({
   benchmarkLabel: string;
   showCore?: boolean;
   comparisonAvailable?: boolean;
-  comparisonDetail?: string;
   variant?: "catalog" | "rail";
   selectedMetricKeys?: string[];
   onSelectedMetricKeysChange?: (keys: string[]) => void;
@@ -668,9 +667,9 @@ export function PerformanceMetricCatalog({
           <th
             className={reorderRows ? "metric-comparison-row-heading metric-comparison-row-heading--reorderable" : "metric-comparison-row-heading"}
             scope="row"
-            title={metric.detail}
+            title={hideMarketDataVendor(metric.detail)}
           >
-            {metric.label}<span>{metric.detail}</span>
+            {metric.label}<span>{hideMarketDataVendor(metric.detail)}</span>
             {reorderRows && (
               <button
                 className="metric-comparison-row-handle"
@@ -764,7 +763,7 @@ export function PerformanceMetricCatalog({
         {comparisonAvailable ? (
           <p className="metric-priority-note">Core decision metrics lead; every supported diagnostic follows in the same benchmark-to-strategy view.</p>
         ) : (
-          <p className="metric-comparison-unavailable"><strong>Benchmark comparison unavailable.</strong> {comparisonDetail}</p>
+          <p className="metric-comparison-unavailable"><strong>Benchmark comparison unavailable.</strong></p>
         )}
         <div className="metric-view-controls">
           <div
@@ -827,7 +826,7 @@ export function PerformanceMetricCatalog({
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => pinMetric(metric.key)}
                   >
-                    <span><strong>{metric.label}</strong><small>{metric.group} · {metric.detail}</small></span>
+                    <span><strong>{metric.label}</strong><small>{metric.group} · {hideMarketDataVendor(metric.detail)}</small></span>
                     <Plus size={16} aria-hidden="true" />
                   </button>
                 ))}
@@ -923,7 +922,7 @@ export function PerformanceMetricCatalog({
             <div className="metric-row-drag-copy">
               <span className="metric-row-drag-grip"><GripVertical size={16} /></span>
               <strong>{overlayMetric.label}</strong>
-              <span>{overlayMetric.detail}</span>
+              <span>{hideMarketDataVendor(overlayMetric.detail)}</span>
             </div>
             {!comparisonAvailable ? (
               <div className="metric-row-drag-value"><MetricValue metric={displayedOverlayMetric} /></div>
@@ -1011,7 +1010,7 @@ export function PassiveReplicaMetricComparison({
           <tbody>
             {replica.comparison_metrics.map((metric) => (
               <tr className="metric-comparison-row" key={metric.key}>
-                <th scope="row" title={metric.detail}>{metric.label}<span>{metric.detail}</span></th>
+                <th scope="row" title={hideMarketDataVendor(metric.detail)}>{metric.label}<span>{hideMarketDataVendor(metric.detail)}</span></th>
                 <td>{metric.benchmark_value === null ? <span className="metric-comparison-empty">—</span> : <strong>{formatTearSheetValue(metric.benchmark_value, metric.format)}</strong>}</td>
                 <td>{metric.replica_value === null ? <span className="metric-comparison-empty">—</span> : <strong>{formatTearSheetValue(metric.replica_value, metric.format)}</strong>}</td>
                 <td>{metric.portfolio_value === null ? <span className="metric-comparison-empty">—</span> : <strong>{formatTearSheetValue(metric.portfolio_value, metric.format)}</strong>}</td>

@@ -38,16 +38,15 @@ test("opens with the active-versus-passive decision before the separate portfoli
     <OverviewPage data={dashboardFixture()} onSelect={vi.fn()} onUpload={vi.fn()} />,
   );
 
-  const goal = screen.getByRole("region", { name: "Product goal" });
   const decisionHeading = screen.getByRole("heading", { level: 1, name: "Are you beating passive?" });
   const decisionSummary = screen.getByRole("region", { name: "Active versus passive decision summary" });
   const snapshotHeading = screen.getByRole("heading", { level: 2, name: "Illustrative strategy" });
   const availability = screen.getByRole("region", { name: "Analysis availability" });
 
-  expect(goal).toHaveTextContent("Decide whether stock picking is outperforming a comparable passive benchmark");
+  expect(screen.queryByRole("region", { name: "Product goal" })).not.toBeInTheDocument();
+  expect(container.querySelector(".tear-sheet-report-header")).not.toBeInTheDocument();
   expect(screen.getByText("Current portfolio snapshot")).toBeInTheDocument();
   expect(container.querySelector(".dashboard-decision-gate")).not.toBeInTheDocument();
-  expectBefore(goal, decisionHeading);
   expectBefore(decisionHeading, decisionSummary);
   expectBefore(decisionSummary, snapshotHeading);
   expectBefore(decisionSummary, availability);

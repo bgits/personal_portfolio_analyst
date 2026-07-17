@@ -1,10 +1,13 @@
 import { Check, LockKeyhole, TriangleAlert } from "lucide-react";
+import { hideMarketDataVendor } from "../lib/presentationCopy";
 import type { Capability } from "../types";
 
 export function CapabilityStrip({ capabilities }: { capabilities: Capability[] }) {
   return (
     <section className="capability-strip" aria-label="Analysis availability">
       {capabilities.map((capability) => {
+        const status = hideMarketDataVendor(capability.status);
+        const detail = hideMarketDataVendor(capability.detail);
         const Icon = capability.available
           ? Check
           : ["risk", "factors"].includes(capability.key)
@@ -14,12 +17,12 @@ export function CapabilityStrip({ capabilities }: { capabilities: Capability[] }
           <div
             className="capability"
             key={capability.key}
-            title={capability.detail}
-            aria-label={`${capability.label}: ${capability.status}. ${capability.detail}`}
+            title={detail}
+            aria-label={`${capability.label}: ${status}. ${detail}`}
           >
             <Icon size={15} />
             <span>{capability.label}</span>
-            <strong>{capability.status}</strong>
+            <strong>{status}</strong>
           </div>
         );
       })}

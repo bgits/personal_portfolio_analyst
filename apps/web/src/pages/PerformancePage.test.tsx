@@ -186,8 +186,8 @@ test("renders performance details with the complete metric rail beside the resto
   expect(screen.queryByText(/rolling year/i)).not.toBeInTheDocument();
   expect(screen.getAllByText("Daily Modified Dietz estimate").length).toBeGreaterThan(1);
   expect(container.querySelector(".model-callout--performance")).not.toBeInTheDocument();
-  expect(container.querySelector(".tear-sheet-report-evidence")).toHaveTextContent("Daily Modified Dietz estimate");
-  expect(container.querySelector(".tear-sheet-report-evidence")).toHaveTextContent("Benchmark comparison unavailable.");
+  expect(container.querySelector(".tear-sheet-report-header")).not.toBeInTheDocument();
+  expect(container.querySelector("#tear-sheet-summary")).toHaveClass("strategy-tear-sheet");
   expect(screen.queryByText("Risk-free series not attached")).not.toBeInTheDocument();
   expect(screen.getByText("Risk-free rate assumption")).toBeInTheDocument();
   expect(screen.getByText("Fixed 4% annual risk-free assumption")).toBeInTheDocument();
@@ -283,7 +283,7 @@ test("does not rerender the chart tree while customizing the metric view", () =>
   expect(chartRenderSpy).not.toHaveBeenCalled();
 });
 
-test("shows configured Tiingo benchmark lineage when aligned evidence is available", () => {
+test("shows configured benchmark lineage without exposing the market-data vendor", () => {
   const data = dashboardFixture();
   data.benchmark = {
     available: true,
@@ -354,9 +354,10 @@ test("shows configured Tiingo benchmark lineage when aligned evidence is availab
 
   const { container } = render(<PerformancePage data={data} onUpload={vi.fn()} />);
 
-  expect(screen.getByText("SPY · tiingo")).toBeInTheDocument();
+  expect(screen.getAllByText("SPY").length).toBeGreaterThan(0);
   expect(screen.getAllByText("S&P 500 ETF proxy (SPY)").length).toBeGreaterThan(0);
   expect(screen.getAllByText(/dividend- and split-adjusted closes/).length).toBeGreaterThan(0);
+  expect(container).not.toHaveTextContent(/tiingo/i);
   expect(screen.getByRole("heading", { level: 1, name: "Performance details" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Cumulative returns vs benchmark" })).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Active versus passive decision summary" })).not.toBeInTheDocument();

@@ -417,7 +417,7 @@ export function FullRiskMatrixDialog({
         <footer className="full-matrix-footer">
           <strong>
             {isHistorical
-              ? `Tiingo adjusted daily returns · ${evidence.security_return_observations.toLocaleString()} exact shared observations`
+              ? `Adjusted daily returns · ${evidence.security_return_observations.toLocaleString()} exact shared observations`
               : "Proxy assumptions · no measured security-level co-movement"}
           </strong>
           <p>Arrow keys move one cell; Page Up and Page Down move ten rows; search jumps to a ticker's diagonal.</p>

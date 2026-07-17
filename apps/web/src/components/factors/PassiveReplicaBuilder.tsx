@@ -14,6 +14,7 @@ import {
   startPassiveReplicaCompilation,
 } from "../../api";
 import { shortDateTime } from "../../lib/format";
+import { hideMarketDataVendor } from "../../lib/presentationCopy";
 import type {
   DashboardData,
   PassiveReplicaCompilation,
@@ -183,12 +184,12 @@ export function PassiveReplicaBuilder({
       {unavailable && (
         <p className="passive-replica-builder__message">Reviewed daily account values and cash flows are required before the historical replica can be built.</p>
       )}
-      {error && <p className="factor-automation-error" role="alert">{error}</p>}
+      {error && <p className="factor-automation-error" role="alert">{hideMarketDataVendor(error)}</p>}
 
       <div className="passive-replica-run" data-status={compilation?.status ?? "empty"}>
         <div className="passive-replica-run__summary">
           <div><span>Replica run</span><strong>{statusLabel}</strong></div>
-          <small>{compilation ? `${compilation.provider.replaceAll("_", " ")} · Requested ${shortDateTime(compilation.requested_at)}` : "No provider work starts until you ask for it."}</small>
+          <small>{compilation ? `Requested ${shortDateTime(compilation.requested_at)}` : "No market-data work starts until you ask for it."}</small>
         </div>
         {compilation && (
           <ol className="passive-replica-stages" aria-label="Passive replica generation stages">
@@ -218,7 +219,7 @@ export function PassiveReplicaBuilder({
         {compilation?.issue && (
           <div className="passive-replica-run__issue" role="status">
             <CircleAlert size={16} />
-            <p><strong>{compilation.issue.message}</strong>{compilation.prior_result_preserved ? " The prior validated replica remains available on Performance." : ""}</p>
+            <p><strong>{hideMarketDataVendor(compilation.issue.message)}</strong>{compilation.prior_result_preserved ? " The prior validated replica remains available on Performance." : ""}</p>
           </div>
         )}
         {compilation?.status === "ready" && (

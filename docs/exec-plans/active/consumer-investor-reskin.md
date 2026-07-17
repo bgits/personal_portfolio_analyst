@@ -101,6 +101,9 @@ with a white shell, green navigation state, and graphite benchmark treatment.
 
 ## Decision log
 
+- 2026-07-17: Keep market-data vendor identity inside the ingestion and service layers. The
+  investor-facing UI names the benchmark proxy, evidence method, coverage, and alignment state
+  without exposing provider brands or repeating provider diagnostics.
 - 2026-07-14: Treat direct geometric active return as the first decision metric, followed by
   risk-adjusted efficiency, absolute outcome, realized risk, drawdown, and then supporting
   relationship/distribution diagnostics.
@@ -129,6 +132,9 @@ with a white shell, green navigation state, and graphite benchmark treatment.
 
 ## Progress log
 
+- 2026-07-17: Removed market-data vendor names and repeated unavailable-state diagnostics from
+  the Overview, Performance, Risk, Factors, and Data presentation layers while retaining the
+  analytical gates and provider identifiers in internal contracts.
 - 2026-07-14: Audited the repository sources of truth, report components, metric projection,
   responsive styling, and focused frontend tests.
 - 2026-07-14: Created this execution plan before behavior and visual implementation.

@@ -1,4 +1,5 @@
 import { percent, shortDate } from "../../lib/format";
+import { hideMarketDataVendor } from "../../lib/presentationCopy";
 import type { RiskSummary } from "../../types";
 
 export function RiskEvidencePanel({
@@ -24,7 +25,6 @@ export function RiskEvidencePanel({
           <div><dt>Confidence</dt><dd className={`confidence-text confidence-text--${risk.evidence.confidence ?? "none"}`}>{formatConfidence(risk.evidence.confidence)}</dd></div>
           <div><dt>Snapshot</dt><dd>{shortDate(snapshotDate)}</dd></div>
           <div><dt>Security return observations</dt><dd>{risk.evidence.security_return_observations.toLocaleString()}</dd></div>
-          {risk.evidence.provider && <div><dt>Market-data provider</dt><dd>{risk.evidence.provider}</dd></div>}
           {risk.evidence.estimator && <div><dt>Estimator</dt><dd>{risk.evidence.estimator}</dd></div>}
           {risk.evidence.start_date && risk.evidence.end_date && (
             <div><dt>Return window</dt><dd>{shortDate(risk.evidence.start_date)}–{shortDate(risk.evidence.end_date)}</dd></div>
@@ -67,7 +67,7 @@ function EvidenceList({ label, items, emptyLabel }: { label: string; items: stri
     <article>
       <h3>{label}</h3>
       {items.length ? (
-        <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
+        <ul>{items.map((item) => <li key={item}>{hideMarketDataVendor(item)}</li>)}</ul>
       ) : <p>{emptyLabel}</p>}
     </article>
   );

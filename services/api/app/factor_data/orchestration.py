@@ -56,7 +56,7 @@ def unavailable_provider_issues(
             FactorCompilationIssue(
                 code="provider_not_configured",
                 message=(
-                    "Configure backend Tiingo market data or a reviewed normalized factor "
+                    "Configure backend market data or a reviewed normalized factor "
                     "provider before generating factor evidence."
                 ),
                 stage="provider_preflight",

@@ -51,7 +51,7 @@ from portfolio_analyst.types import (
 )
 
 FRONTIER_RETURN_METHODOLOGY = (
-    "Same-window annualized arithmetic mean of Tiingo adjusted-close simple returns"
+    "Same-window annualized arithmetic mean of adjusted-close simple returns"
 )
 
 
@@ -247,7 +247,7 @@ def build_dashboard(
                 annualization_periods=HISTORICAL_ANNUALIZATION_PERIODS,
                 shrinkage=historical.shrinkage,
                 observed_inputs=[
-                    "Tiingo split- and dividend-adjusted daily closes",
+                    "Split- and dividend-adjusted daily closes",
                     "Exact shared price dates ending at the portfolio snapshot",
                     "Current snapshot market values for eligible-universe weights",
                     *(
@@ -284,7 +284,7 @@ def build_dashboard(
                 history_exceptions=historical.history_exceptions,
             )
             detail = (
-                "Ledoit-Wolf covariance from exact-calendar Tiingo adjusted daily returns, "
+                "Ledoit-Wolf covariance from exact-calendar adjusted daily returns, "
                 "annualized over 252 return periods."
                 + (
                     " Material near-history exception: "
@@ -661,11 +661,7 @@ def build_dashboard(
             key="benchmark",
             label="Daily benchmark",
             available=benchmark.available,
-            status=(
-                f"{benchmark.symbol} · {benchmark.provider}"
-                if benchmark.available
-                else "Unavailable"
-            ),
+            status=(benchmark.symbol if benchmark.available else "Unavailable"),
             detail=benchmark.detail,
         ),
         Capability(

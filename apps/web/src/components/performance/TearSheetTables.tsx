@@ -1,4 +1,5 @@
 import { formatDays, percent, shortDate, signedPercent } from "../../lib/format";
+import { hideMarketDataVendor } from "../../lib/presentationCopy";
 import { tearSheetStatusLabel } from "../../lib/tearSheet";
 import type {
   TearSheetCalendarReturn,
@@ -45,7 +46,7 @@ export function TrailingReturnsTable({
                   <span className="table-qualifier">Annualized</span>
                 )}
                 <span>{item.observations} strategy observations</span>
-                {item.status !== "available" && <span>{item.detail}</span>}
+                {item.status !== "available" && <span>{hideMarketDataVendor(item.detail)}</span>}
               </th>
               <td className="number-cell">{trailingValue(benchmarkByKey.get(item.key))}</td>
               <td className="number-cell">{trailingValue(item)}</td>
@@ -194,7 +195,7 @@ export function DistributionRanges({ distributions }: { distributions: TearSheet
           return (
             <div className="distribution-row distribution-row--unavailable" role="listitem" key={item.horizon}>
               <div><strong>{item.label}</strong><span>{item.observations} observation{item.observations === 1 ? "" : "s"}</span></div>
-              <p>{item.detail}</p>
+              <p>{hideMarketDataVendor(item.detail)}</p>
             </div>
           );
         }

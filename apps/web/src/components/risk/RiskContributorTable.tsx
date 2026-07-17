@@ -1,5 +1,6 @@
 import { ChevronRight, RefreshCcw } from "lucide-react";
 import { percent } from "../../lib/format";
+import { hideMarketDataVendor } from "../../lib/presentationCopy";
 import type { HoldingMetric, RiskSummary } from "../../types";
 import { RiskMetricHelp } from "./RiskMetricHelp";
 
@@ -138,7 +139,7 @@ export function RiskContributorTable({
             {excluded.map((holding) => (
               <button type="button" key={holding.symbol} onClick={() => onSelect(holding)}>
                 <span><strong>{holding.symbol}</strong>{holding.name}</span>
-                <small>{holding.exclusion_reason ?? historicalExclusions.get(holding.symbol) ?? "This position is not eligible for the current risk model."}</small>
+                <small>{hideMarketDataVendor(holding.exclusion_reason ?? historicalExclusions.get(holding.symbol) ?? "This position is not eligible for the current risk model.")}</small>
                 <ChevronRight size={15} />
               </button>
             ))}

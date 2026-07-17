@@ -1038,7 +1038,7 @@ class PassiveReplicaAnalysis(BaseModel):
     generated_at: datetime | None = None
     as_of_date: date | None = None
     evidence_status: DailySeriesEvidence = "unavailable"
-    source_label: str = "Tiingo ETF proxies with public factor returns"
+    source_label: str = "ETF proxies with public factor returns"
     factor_source_version: str | None = None
     training_start_date: date | None = None
     training_end_date: date | None = None

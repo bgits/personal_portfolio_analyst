@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, CircleAlert } from "lucide-react";
-import { shortDate, shortDateTime } from "../../lib/format";
+import { shortDate } from "../../lib/format";
+import { hideMarketDataVendor } from "../../lib/presentationCopy";
 import {
   getPerformanceMetricKeys,
   setPerformanceMetricKeys,
@@ -67,12 +68,6 @@ function filterByRange<T>(
   cutoff.setUTCFullYear(cutoff.getUTCFullYear() - years);
   const filtered = points.filter((point) => new Date(`${date(point)}T00:00:00Z`) >= cutoff);
   return filtered.length > 1 ? filtered : points;
-}
-
-function evidenceLabel(status: DashboardData["tear_sheet"]["evidence_status"]): string {
-  if (status === "modified_dietz_estimate") return "Date-level flow estimates";
-  if (status === "cash_flow_reviewed") return "Cash-flow reviewed";
-  return "Unavailable";
 }
 
 function ReportChartBlock({
@@ -155,7 +150,6 @@ function MetricRailSection({
         strategyLabel={strategyLabel}
         benchmarkLabel={benchmarkLabel}
         comparisonAvailable={metricComparisonAvailable}
-        comparisonDetail={report.comparison_detail}
         variant="rail"
         selectedMetricKeys={selectedMetricKeys}
         onSelectedMetricKeysChange={updateSelectedMetricKeys}
@@ -228,15 +222,7 @@ export function StrategyTearSheet({
     />
   );
   return (
-    <div className="strategy-tear-sheet" data-evidence-status={report.evidence_status} data-comparison-available={comparisonAvailable}>
-      <header className="tear-sheet-report-header" id="tear-sheet-summary">
-        <div className="tear-sheet-report-identity">
-          <span>Selected strategy</span>
-          <strong>{strategyLabel}</strong>
-        </div>
-        <p className="tear-sheet-report-evidence"><b>{report.methodology}</b><span>{report.observations} observations</span><span>{evidenceLabel(report.evidence_status)}</span><span>{comparisonAvailable ? `${benchmarkLabel} aligned` : "Benchmark comparison unavailable."}</span><span>Updated {shortDateTime(data.generated_at)}</span></p>
-      </header>
-
+    <div className="strategy-tear-sheet" id="tear-sheet-summary" data-evidence-status={report.evidence_status} data-comparison-available={comparisonAvailable}>
       <nav className="tear-sheet-nav" aria-label="Tear sheet sections">
         {SECTION_LINKS.map(([id, label]) => <a href={`#${id}`} key={id}>{label}</a>)}
       </nav>
@@ -372,7 +358,7 @@ export function StrategyTearSheet({
               <div><dt>Coverage</dt><dd>{report.start_date && report.end_date ? `${shortDate(report.start_date)} – ${shortDate(report.end_date)}` : "Unavailable"}</dd></div>
               <div><dt>Return intervals</dt><dd>{data.daily_returns.return_observations}</dd></div>
               <div><dt>Flow-adjusted dates</dt><dd>{data.daily_returns.external_flow_dates}</dd></div>
-              <div><dt>Benchmark</dt><dd>{comparisonAvailable ? `${data.benchmark.symbol} · ${data.benchmark.provider}` : "Unavailable"}</dd></div>
+              <div><dt>Benchmark</dt><dd>{comparisonAvailable ? data.benchmark.symbol : "Unavailable"}</dd></div>
               <div><dt>Unavailable gates</dt><dd>{unavailableGates.length}</dd></div>
             </dl>
           </section>
@@ -393,7 +379,7 @@ export function StrategyTearSheet({
                   <Icon size={18} />
                   <div>
                     <strong>{gate.label}</strong>
-                    <p>{gate.detail}</p>
+                    <p>{hideMarketDataVendor(gate.detail)}</p>
                     {!gate.available && gate.affected_metrics.length > 0 && (
                       <small>Affects: {gate.affected_metrics.map(affectedMetricLabel).join(", ")}</small>
                     )}
@@ -405,7 +391,7 @@ export function StrategyTearSheet({
         </section>
         <footer className="methodology-footer tear-sheet-footer">
           <strong>Methodology boundary</strong>
-          <p><b>{report.methodology}.</b> {report.detail} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Sharpe-family metrics use the disclosed fixed 4% annual effective risk-free assumption. {comparisonAvailable ? `${data.benchmark.detail} Benchmark-relative metrics use identical aligned intervals.` : report.comparison_detail} Target-return-, trade-, and exposure-dependent results remain unavailable.</p>
+          <p><b>{report.methodology}.</b> {hideMarketDataVendor(report.detail)} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Sharpe-family metrics use the disclosed fixed 4% annual effective risk-free assumption. {comparisonAvailable && "Benchmark-relative metrics use identical aligned intervals. "}Target-return-, trade-, and exposure-dependent results remain unavailable.</p>
         </footer>
       </section>
     </div>

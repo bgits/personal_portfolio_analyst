@@ -28,6 +28,7 @@ import {
 } from "../api";
 import { HelpTooltip } from "../components/HelpTooltip";
 import { percent, shortDate, shortDateTime } from "../lib/format";
+import { hideMarketDataVendor, publicSourceVersion } from "../lib/presentationCopy";
 import type {
   DashboardData,
   FactorBandStatus,
@@ -327,7 +328,7 @@ function CompilationIssues({
               <div key={`${issue.code}-${issue.symbol ?? "portfolio"}-${index}`}>
                 <CircleAlert size={15} aria-hidden="true" />
                 <p>
-                  <b>{issue.symbol ? `${issue.symbol} · ` : ""}{issue.message}</b>
+                  <b>{issue.symbol ? `${issue.symbol} · ` : ""}{hideMarketDataVendor(issue.message)}</b>
                   <small>{issue.code.replaceAll("_", " ")} · {issueResolutionLabel(issue, compilation.status)}</small>
                 </p>
               </div>
@@ -346,7 +347,6 @@ function CompilationLedger({
   compilation: FactorCompilation;
   scenarioConfigurable: boolean;
 }) {
-  const providerLabel = compilation.provider.replaceAll("_", " ");
   const superseded = compilation.status === "ready" && !compilation.current_model;
   const providerFormulaPending = compilation.formula_version === "pending_provider_formula";
   const hasRebalanceIssues = !scenarioConfigurable
@@ -368,7 +368,7 @@ function CompilationLedger({
         <div>
           <span>{superseded ? "Previous run" : "Latest run"}</span>
           <h3>{superseded ? "Ready run · superseded" : compilationStatusLabel[compilation.status]}</h3>
-          <p>{providerLabel} · Requested {shortDateTime(compilation.requested_at)}</p>
+          <p>Requested {shortDateTime(compilation.requested_at)}</p>
         </div>
         <div className={`factor-compilation-status factor-compilation-status--${compilation.status}`}>
           {paused
@@ -897,7 +897,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
           <CircleAlert size={28} />
           <span>Factor capability unavailable</span>
           <h2>Resolve the portfolio scope before attaching evidence.</h2>
-          <p>{analysis.detail}</p>
+          <p>{hideMarketDataVendor(analysis.detail)}</p>
         </div>
       )}
 
@@ -918,7 +918,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
 
             <div className="factor-privacy-boundary">
               <LockKeyhole size={17} aria-hidden="true" />
-              <p><strong>Private by design.</strong> The built-in path sends Tiingo only a symbol and requested date range; the French factor library receives no portfolio data. A configured normalized provider may receive symbol, display name, security type, and snapshot date. Position values, weights, quantities, and cost basis stay local.</p>
+              <p><strong>Private by design.</strong> Public market-data requests contain only a symbol and requested date range; the factor library receives no portfolio data. A configured normalized provider may receive symbol, display name, security type, and snapshot date. Position values, weights, quantities, and cost basis stay local.</p>
             </div>
 
             {automationError && <p className="factor-automation-error" role="alert">{automationError}</p>}
@@ -955,7 +955,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
                   <div className="factor-exclusions">
                     <strong>Current model gaps</strong>
                     {analysis.exclusions.map((item) => (
-                      <p key={item.symbol}>{item.symbol} · {percent.format(item.weight)} · {item.reason}</p>
+                      <p key={item.symbol}>{item.symbol} · {percent.format(item.weight)} · {hideMarketDataVendor(item.reason)}</p>
                     ))}
                   </div>
                 )}
@@ -1070,15 +1070,15 @@ export function FactorPage({ data, onData }: FactorPageProps) {
           <section className="methodology-footer factor-methodology">
             <strong><ShieldCheck size={16} /> Model boundary</strong>
             <div>
-              <p>Model <b>{analysis.model_id}</b> · <b>{analysis.source_label}</b> · As of {analysis.as_of_date ? shortDate(analysis.as_of_date) : "unavailable"} · {analysis.benchmark}.</p>
+              <p>Model <b>{analysis.model_id}</b> · <b>{hideMarketDataVendor(analysis.source_label)}</b> · As of {analysis.as_of_date ? shortDate(analysis.as_of_date) : "unavailable"} · {analysis.benchmark}.</p>
               <p>{analysis.centering}. Sector, theme, and country weights use attached security-level classifications, not implied fund look-through. {hasReturnsBasedEvidence ? "Returns-based estimates describe historical factor co-movement and do not directly measure current issuer fundamentals. " : ""}{hasProvidedEvidence ? "Provided-model evidence preserves attached lineage without asserting a direct or returns-based method. " : ""}{analysis.risk_attribution_detail}</p>
               {analysis.source_manifest.length > 0 && (
                 <div className="factor-source-lineage" role="region" aria-label="Factor source lineage">
                   <span>Source lineage</span>
                   {analysis.source_manifest.map((source) => (
                     <p key={`${source.source_label}-${source.source_version}`}>
-                      <b>{source.source_label}</b>
-                      <small>{source.source_version} · Evidence through {source.as_of_date ? shortDate(source.as_of_date) : "unavailable"}{source.retrieved_at ? ` · Retrieved ${shortDateTime(source.retrieved_at)}` : ""}</small>
+                      <b>{hideMarketDataVendor(source.source_label)}</b>
+                      <small>{publicSourceVersion(source.source_version)} · Evidence through {source.as_of_date ? shortDate(source.as_of_date) : "unavailable"}{source.retrieved_at ? ` · Retrieved ${shortDateTime(source.retrieved_at)}` : ""}</small>
                     </p>
                   ))}
                 </div>

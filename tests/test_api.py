@@ -493,7 +493,7 @@ def test_security_history_refresh_endpoint_returns_typed_provider_state(
         "cached_assets": 0,
         "failed_assets": 0,
         "deferred_assets": 0,
-        "detail": "TIINGO_API_KEY is not available to the backend process.",
+        "detail": "The market-data source is not configured.",
         "issue_code": "provider_not_configured",
     }
 

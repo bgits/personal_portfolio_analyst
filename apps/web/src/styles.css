@@ -1211,33 +1211,6 @@ a {
   line-height: 1.6;
 }
 
-.performance-goal {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 16px;
-  padding: 12px 18px;
-  border: 1px solid #bfe5bf;
-  border-radius: 12px;
-  color: #205d27;
-  background: var(--accent-soft);
-}
-
-.performance-goal svg {
-  flex: 0 0 auto;
-  color: var(--accent-dark);
-}
-
-.performance-goal p {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.performance-goal strong {
-  color: var(--ink);
-}
-
 .dashboard-decision-surface {
   min-width: 0;
 }
@@ -3159,6 +3132,7 @@ td span {
 
 .strategy-tear-sheet {
   min-width: 0;
+  scroll-margin-top: calc(var(--shell-header-height) + 16px);
 }
 
 .comparison-status {
@@ -3172,60 +3146,6 @@ td span {
 
 .comparison-status--available b {
   color: var(--accent-dark);
-}
-
-.tear-sheet-report-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 0 2px 14px;
-  scroll-margin-top: calc(var(--shell-header-height) + 16px);
-}
-
-.tear-sheet-report-identity {
-  display: flex;
-  min-width: max-content;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.tear-sheet-report-identity span {
-  color: var(--accent-dark);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.tear-sheet-report-identity strong {
-  font-size: 14px;
-}
-
-.tear-sheet-report-header .tear-sheet-report-evidence {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.tear-sheet-report-evidence > * {
-  display: inline-flex;
-  align-items: center;
-}
-
-.tear-sheet-report-evidence > * + *::before {
-  margin: 0 8px;
-  color: var(--line-strong);
-  content: "•";
-}
-
-.tear-sheet-report-evidence b {
-  color: var(--ink);
 }
 
 .tear-sheet-report-meta {
@@ -9732,16 +9652,6 @@ td span {
     grid-template-columns: 1fr;
   }
 
-  .tear-sheet-report-header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .tear-sheet-report-header .tear-sheet-report-evidence {
-    justify-content: flex-start;
-    flex-wrap: wrap;
-  }
-
   .tear-sheet-decision-summary {
     grid-template-columns: 1fr;
     grid-template-areas:
@@ -9873,16 +9783,6 @@ td span {
     width: 100%;
     justify-content: flex-start;
     flex-wrap: wrap;
-  }
-
-  .performance-goal {
-    align-items: flex-start;
-    margin-top: 14px;
-    padding: 12px 14px;
-  }
-
-  .performance-goal p {
-    font-size: 14px;
   }
 
   .risk-heading-meta {
@@ -10348,22 +10248,9 @@ td span {
     scroll-margin-top: 118px;
   }
 
-  .tear-sheet-report-header,
+  .strategy-tear-sheet,
   .tear-sheet-report-section {
     scroll-margin-top: 118px;
-  }
-
-  .tear-sheet-report-header {
-    padding-block: 12px 18px;
-  }
-
-  .tear-sheet-report-header .tear-sheet-report-evidence {
-    display: grid;
-    gap: 3px;
-  }
-
-  .tear-sheet-report-evidence > * + *::before {
-    display: none;
   }
 
   .return-comparison-panels {
@@ -11386,11 +11273,6 @@ td span {
     print-color-adjust: exact;
   }
 
-  .tear-sheet-report-header {
-    padding: 20px 0 16px;
-  }
-
-  .performance-goal,
   .strategy-comparison-card,
   .primary-performance-card,
   .effort-readout,

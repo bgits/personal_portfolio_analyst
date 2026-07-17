@@ -51,7 +51,7 @@ class TiingoAdjustedCloseProvider:
         request_gate: ProviderRequestGate | None = None,
     ) -> None:
         if not api_key.strip():
-            raise ValueError("Tiingo API key is required")
+            raise ValueError("Market-data API key is required")
         self._api_key = api_key.strip()
         self._base_url = base_url.rstrip("/")
         self._client = client
@@ -88,7 +88,7 @@ class TiingoAdjustedCloseProvider:
             except ProviderQuotaDeferred as exc:
                 raise MarketDataProviderError(
                     "provider_rate_limited",
-                    "Tiingo request capacity is reserved until the next quota window.",
+                    "Market-data request capacity is reserved until the next quota window.",
                     retry_at=exc.retry_at,
                 ) from exc
         try:
@@ -100,23 +100,23 @@ class TiingoAdjustedCloseProvider:
         except httpx.TimeoutException as exc:
             raise MarketDataProviderError(
                 "provider_timeout",
-                "Tiingo did not respond before the price-history request timeout.",
+                "The market-data source did not respond before the price-history timeout.",
             ) from exc
         except httpx.HTTPError as exc:
             raise MarketDataProviderError(
                 "provider_transport_failed",
-                "Tiingo price-history transport failed.",
+                "Market-data transport failed.",
             ) from exc
 
         if response.status_code in {401, 403}:
             raise MarketDataProviderError(
                 "provider_auth_failed",
-                "Tiingo rejected the configured API credentials.",
+                "The market-data source rejected the configured credentials.",
             )
         if response.status_code == 404:
             raise MarketDataProviderError(
                 "market_symbol_not_found",
-                "Tiingo does not provide the requested market symbol.",
+                "The market-data source does not provide the requested symbol.",
             )
         if response.status_code == 429:
             retry_at = (
@@ -126,13 +126,13 @@ class TiingoAdjustedCloseProvider:
             )
             raise MarketDataProviderError(
                 "provider_rate_limited",
-                "Tiingo rate-limited the price-history refresh.",
+                "The market-data source rate-limited the price-history refresh.",
                 retry_at=retry_at,
             )
         if response.status_code >= 400:
             raise MarketDataProviderError(
                 "provider_http_failed",
-                f"Tiingo price-history refresh failed with HTTP {response.status_code}.",
+                f"Price-history refresh failed with HTTP {response.status_code}.",
             )
 
         try:
@@ -140,7 +140,7 @@ class TiingoAdjustedCloseProvider:
         except ValueError as exc:
             raise MarketDataProviderError(
                 "provider_payload_invalid",
-                "Tiingo returned malformed price-history JSON.",
+                "The market-data source returned malformed price-history data.",
             ) from exc
         return self._parse_prices(payload)
 
@@ -149,7 +149,7 @@ class TiingoAdjustedCloseProvider:
         if not isinstance(payload, list) or not payload:
             raise MarketDataProviderError(
                 "provider_payload_empty",
-                "Tiingo returned no adjusted-close observations.",
+                "The market-data source returned no adjusted-close observations.",
             )
 
         points: list[BenchmarkPricePoint] = []
@@ -157,14 +157,14 @@ class TiingoAdjustedCloseProvider:
             if not isinstance(row, dict):
                 raise MarketDataProviderError(
                     "provider_payload_invalid",
-                    "Tiingo returned an invalid price observation.",
+                    "The market-data source returned an invalid price observation.",
                 )
             raw_date = row.get("date")
             raw_close = row.get("adjClose")
             if not isinstance(raw_date, str) or isinstance(raw_close, bool):
                 raise MarketDataProviderError(
                     "provider_payload_invalid",
-                    "Tiingo observations require date and adjClose fields.",
+                    "Price observations require date and adjusted-close fields.",
                 )
             try:
                 price_date = date.fromisoformat(raw_date[:10])
@@ -172,12 +172,12 @@ class TiingoAdjustedCloseProvider:
             except (TypeError, ValueError) as exc:
                 raise MarketDataProviderError(
                     "provider_payload_invalid",
-                    "Tiingo returned an invalid price date or adjusted close.",
+                    "The market-data source returned an invalid price date or adjusted close.",
                 ) from exc
             if not isfinite(adjusted_close) or adjusted_close <= 0:
                 raise MarketDataProviderError(
                     "provider_payload_invalid",
-                    "Tiingo returned a non-positive adjusted close.",
+                    "The market-data source returned a non-positive adjusted close.",
                 )
             points.append(
                 BenchmarkPricePoint(
@@ -190,7 +190,7 @@ class TiingoAdjustedCloseProvider:
         if len({point.price_date for point in points}) != len(points):
             raise MarketDataProviderError(
                 "provider_payload_invalid",
-                "Tiingo returned duplicate price dates.",
+                "The market-data source returned duplicate price dates.",
             )
         return points
 

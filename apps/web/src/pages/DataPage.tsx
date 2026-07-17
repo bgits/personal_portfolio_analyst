@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchPortfolioRevisions, holdingsExportUrl } from "../api";
 import { percent, shortDate } from "../lib/format";
 import type { DataSection } from "../lib/navigation";
+import { hideMarketDataVendor } from "../lib/presentationCopy";
 import type { DashboardData, PortfolioRevisionSummary } from "../types";
 
 const DATA_SECTION_LABELS: Array<{ key: DataSection; label: string }> = [
@@ -67,7 +68,7 @@ export function DataPage({
         {data.capabilities.map((capability) => (
           <article key={capability.key}>
             {capability.available ? <CheckCircle2 size={20} /> : <CircleAlert size={20} />}
-            <div><span>{capability.label}</span><h2>{capability.status}</h2><p>{capability.detail}</p></div>
+            <div><span>{capability.label}</span><h2>{hideMarketDataVendor(capability.status)}</h2><p>{hideMarketDataVendor(capability.detail)}</p></div>
           </article>
         ))}
       </section>
@@ -105,7 +106,7 @@ export function DataPage({
             <div><dt>Snapshot stresses</dt><dd>{data.risk.stress_scenarios.length} deterministic scenarios</dd></div>
             <div><dt>Daily returns</dt><dd>{data.daily_returns.available ? data.daily_returns.methodology : "Not attached"}</dd></div>
             {data.daily_returns.available && <div><dt>Daily coverage</dt><dd>{data.daily_returns.start_date} to {data.daily_returns.end_date}</dd></div>}
-            <div><dt>Benchmark</dt><dd>{data.benchmark.available ? `${data.benchmark.name} (${data.benchmark.symbol}) · ${data.benchmark.provider}` : "Not aligned"}</dd></div>
+            <div><dt>Benchmark</dt><dd>{data.benchmark.available ? `${data.benchmark.name} (${data.benchmark.symbol})` : "Not aligned"}</dd></div>
             <div><dt>Storage</dt><dd>SQLite · normalized records</dd></div>
           </dl>
         </article>
@@ -114,7 +115,7 @@ export function DataPage({
           <div className="issue-list">
             {data.validation_issues.length ? data.validation_issues.map((issue) => (
               <div className={`issue issue--${issue.severity}`} key={`${issue.code}-${issue.row ?? 0}`}>
-                <span>{issue.severity}</span><p>{issue.message}</p>
+                <span>{issue.severity}</span><p>{hideMarketDataVendor(issue.message)}</p>
               </div>
             )) : <div className="clean-state"><ShieldCheck size={22} /><p>No validation issues were recorded.</p></div>}
           </div>
@@ -125,7 +126,7 @@ export function DataPage({
         <div className="data-methodology-sections">
           <section aria-labelledby="portfolio-risk-methodology-heading">
             <h2 id="portfolio-risk-methodology-heading">Portfolio and risk methodology</h2>
-            <p>Risk uses the longest exact common span available from up to five calendar years of cached Tiingo adjusted closes after at least two non-cash assets establish the 757-price three-year core. A shorter-history holding may join only when it is at least 10% of portfolio value, has at least 90% of the standard observations, and retains at least 85% of the core's exact shared dates; every exception is disclosed. The model calculates simple daily returns, estimates Ledoit-Wolf covariance, annualizes by 252 return periods, and derives correlation from that same matrix. Rebalance uses those same returns as annualized historical arithmetic means for a capped long-only efficient frontier, deterministic feasible portfolio cloud, ex-post maximum-Sharpe scenario, and equal-risk-contribution risk-parity scenario with the fixed 4% annual risk-free assumption. Selecting Maximum Sharpe opens a user-assumption inspector: entered absolute annual returns and per-asset confidence are combined with a neutral 4% prior through Black-Litterman posterior return and covariance, then used to rebuild a compact capped long-only frontier, feasible cloud, and named portfolio presets beside the dashed historical reference. Views and results are not saved. Historical returns are not forecasts, user views are not application forecasts, and neither surface is a recommendation; proxy covariance never receives an invented return axis or a Black-Litterman allocation. Ineligible assets are excluded and disclosed; if the historical gate fails, the complete type-level proxy model is shown instead. Security returns are not broker-verified account returns. Snapshot shocks remain deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a separate Tiingo adjusted-close ETF total-return proxy and does not change portfolio evidence status.</p>
+            <p>Risk uses the longest exact common span available from up to five calendar years of adjusted closes after at least two non-cash assets establish the 757-price three-year core. A shorter-history holding may join only when it is at least 10% of portfolio value, has at least 90% of the standard observations, and retains at least 85% of the core's exact shared dates; every exception is disclosed. The model calculates simple daily returns, estimates Ledoit-Wolf covariance, annualizes by 252 return periods, and derives correlation from that same matrix. Rebalance uses those same returns as annualized historical arithmetic means for a capped long-only efficient frontier, deterministic feasible portfolio cloud, ex-post maximum-Sharpe scenario, and equal-risk-contribution risk-parity scenario with the fixed 4% annual risk-free assumption. Selecting Maximum Sharpe opens a user-assumption inspector: entered absolute annual returns and per-asset confidence are combined with a neutral 4% prior through Black-Litterman posterior return and covariance, then used to rebuild a compact capped long-only frontier, feasible cloud, and named portfolio presets beside the dashed historical reference. Views and results are not saved. Historical returns are not forecasts, user views are not application forecasts, and neither surface is a recommendation; proxy covariance never receives an invented return axis or a Black-Litterman allocation. Ineligible assets are excluded and disclosed; if the historical gate fails, the complete type-level proxy model is shown instead. Security returns are not broker-verified account returns. Snapshot shocks remain deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a separate adjusted-close ETF total-return proxy and does not change portfolio evidence status.</p>
           </section>
           <section aria-labelledby="style-exposure-methodology-heading">
             <h2 id="style-exposure-methodology-heading">Style-exposure methodology</h2>

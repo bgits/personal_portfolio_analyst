@@ -5,19 +5,12 @@ import {
   CircleAlert,
   LockKeyhole,
   Scale,
-  Target,
   Trophy,
 } from "lucide-react";
-import { formatTearSheetValue, shortDate, shortDateTime } from "../../lib/format";
+import { formatTearSheetValue, shortDate } from "../../lib/format";
 import type { DashboardData, TearSheetMetric } from "../../types";
 import { PerformanceKeyStatistics } from "./PerformanceMetricCatalog";
 import { CumulativeReturnChart } from "./TearSheetCharts";
-
-function evidenceLabel(status: DashboardData["tear_sheet"]["evidence_status"]): string {
-  if (status === "modified_dietz_estimate") return "Date-level flow estimates";
-  if (status === "cash_flow_reviewed") return "Cash-flow reviewed";
-  return "Unavailable";
-}
 
 function metricByKey(metrics: TearSheetMetric[], key: string): TearSheetMetric | undefined {
   return metrics.find((metric) => metric.key === key);
@@ -43,7 +36,7 @@ interface DecisionReadout {
   comparisonTone: "positive" | "negative" | "neutral";
   effortTone: "positive" | "negative" | "neutral";
   headline: string;
-  detail: string;
+  detail: string | null;
   effortHeadline: string;
   signals: DecisionSignal[];
 }
@@ -57,7 +50,7 @@ function buildDecisionReadout(
       comparisonTone: "neutral",
       effortTone: "neutral",
       headline: "Benchmark comparison is not ready.",
-      detail: report.comparison_detail,
+      detail: null,
       effortHeadline: "The active case cannot be assessed yet.",
       signals: [{ text: "A completely aligned benchmark is required for a fair comparison.", tone: "neutral" }],
     };
@@ -185,28 +178,22 @@ function buildDecisionReadout(
 export function ActiveVsPassiveIntro({ data }: { data: DashboardData }) {
   const report = data.tear_sheet;
   return (
-    <>
-      <section className="performance-goal" aria-label="Product goal">
-        <Target size={22} />
-        <p><strong>Goal:</strong> Decide whether stock picking is outperforming a comparable passive benchmark after accounting for risk — and whether the evidence justifies the added time and effort.</p>
-      </section>
-      <section className="page-heading page-heading--performance dashboard-decision-heading">
-        <div>
-          <span>Active vs passive</span>
-          <h1>Are you beating passive?</h1>
-          <p>Start with the return edge, then check whether it survived volatility, drawdowns, and benchmark sensitivity.</p>
-        </div>
-        <div className="page-heading-actions">
-          {report.available && report.start_date && report.end_date && (
-            <div className="period-chip" aria-label={`Report period ${shortDate(report.start_date)} through ${shortDate(report.end_date)}`}>
-              <CalendarDays size={18} />
-              <span>{shortDate(report.start_date)} – {shortDate(report.end_date)}</span>
-            </div>
-          )}
-          {data.portfolio.is_demo && <div className="demo-badge">Illustrative data</div>}
-        </div>
-      </section>
-    </>
+    <section className="page-heading page-heading--performance dashboard-decision-heading">
+      <div>
+        <span>Active vs passive</span>
+        <h1>Are you beating passive?</h1>
+        <p>Start with the return edge, then check whether it survived volatility, drawdowns, and benchmark sensitivity.</p>
+      </div>
+      <div className="page-heading-actions">
+        {report.available && report.start_date && report.end_date && (
+          <div className="period-chip" aria-label={`Report period ${shortDate(report.start_date)} through ${shortDate(report.end_date)}`}>
+            <CalendarDays size={18} />
+            <span>{shortDate(report.start_date)} – {shortDate(report.end_date)}</span>
+          </div>
+        )}
+        {data.portfolio.is_demo && <div className="demo-badge">Illustrative data</div>}
+      </div>
+    </section>
   );
 }
 
@@ -233,10 +220,8 @@ export function ActiveVsPassiveEvidenceGate({
 
 export function ActiveVsPassiveDecisionSummary({
   data,
-  sectionId,
 }: {
   data: DashboardData;
-  sectionId?: string;
 }) {
   const report = data.tear_sheet;
   const comparisonAvailable = report.comparison_available;
@@ -264,14 +249,6 @@ export function ActiveVsPassiveDecisionSummary({
 
   return (
     <div className="dashboard-decision-surface" data-evidence-status={report.evidence_status} data-comparison-available={comparisonAvailable}>
-      <header className="tear-sheet-report-header" id={sectionId}>
-        <div className="tear-sheet-report-identity">
-          <span>Selected strategy</span>
-          <strong>{strategyLabel}</strong>
-        </div>
-        <p className="tear-sheet-report-evidence"><b>{report.methodology}</b><span>{report.observations} observations</span><span>{evidenceLabel(report.evidence_status)}</span><span>{comparisonAvailable ? `${benchmarkLabel} aligned` : "Benchmark comparison unavailable."}</span><span>Updated {shortDateTime(data.generated_at)}</span></p>
-      </header>
-
       <section className="tear-sheet-decision-summary" aria-label="Active versus passive decision summary">
         <section className="strategy-comparison-card" aria-labelledby={comparisonHeadingId}>
           <h2 className="sr-only" id={comparisonHeadingId}>Strategy and benchmark return comparison</h2>
@@ -287,16 +264,16 @@ export function ActiveVsPassiveDecisionSummary({
               <span>Benchmark · {comparisonAvailable ? benchmarkShortLabel : "Unavailable"}</span>
               <strong>{metricDisplay(benchmarkReturnMetric)}</strong>
               <small>{returnMetricLabel}</small>
-              <p>{comparisonAvailable ? data.benchmark.name : report.comparison_detail}</p>
+              {comparisonAvailable && <p>{data.benchmark.name}</p>}
             </article>
           </div>
           <div className={`comparison-verdict comparison-verdict--${decision.comparisonTone}`}>
             <div className="comparison-verdict-icon">
               {decision.comparisonTone === "positive" ? <Trophy size={23} /> : <CircleAlert size={23} />}
             </div>
-            <div><strong>{decision.headline}</strong><p>{decision.detail}</p></div>
+            <div><strong>{decision.headline}</strong>{decision.detail && <p>{decision.detail}</p>}</div>
           </div>
-          <p className="comparison-methodology-note">{report.methodology}. {comparisonAvailable ? "Both return paths use identical aligned intervals." : report.comparison_detail}</p>
+          <p className="comparison-methodology-note">{report.methodology}.{comparisonAvailable && " Both return paths use identical aligned intervals."}</p>
         </section>
 
         <section className="key-statistics-card" aria-labelledby={statisticsHeadingId}>
@@ -344,11 +321,9 @@ export function ActiveVsPassiveDecisionSummary({
           </div>
           <dl>
             <div><dt>Benchmark</dt><dd>{comparisonAvailable ? `${data.benchmark.name} (${data.benchmark.symbol})` : `${data.benchmark.symbol} · unavailable`}</dd></div>
-            <div><dt>Provider</dt><dd>{data.benchmark.provider || "Unavailable"}</dd></div>
             <div><dt>Coverage</dt><dd>{data.benchmark.start_date && data.benchmark.end_date ? `${shortDate(data.benchmark.start_date)} – ${shortDate(data.benchmark.end_date)}` : "Unavailable"}</dd></div>
             <div><dt>Alignment</dt><dd>{comparisonAvailable ? "Complete" : "Not ready"}</dd></div>
           </dl>
-          <p>{data.benchmark.detail}</p>
         </section>
       </section>
     </div>

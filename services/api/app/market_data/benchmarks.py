@@ -113,7 +113,7 @@ def sync_benchmark_cache(
             observations=metadata["observations"] if metadata else 0,
             start_date=metadata["start_date"] if metadata else None,
             end_date=metadata["end_date"] if metadata else None,
-            detail="TIINGO_API_KEY is not available to the backend process.",
+            detail="The market-data source is not configured.",
             issue_code="provider_not_configured",
         )
 
@@ -182,7 +182,7 @@ def load_cached_benchmark(
             config.symbol,
             config.name,
             config.provider,
-            "No cached Tiingo benchmark prices cover this portfolio return series.",
+            "Benchmark history does not cover this portfolio return series.",
         )
     return align_benchmark_prices(
         portfolio,

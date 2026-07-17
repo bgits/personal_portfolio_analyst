@@ -320,7 +320,6 @@ test("uses a strategy-only metric rail when complete benchmark alignment is unav
       strategyLabel="Selected strategy"
       benchmarkLabel="SPY"
       comparisonAvailable={false}
-      comparisonDetail="The benchmark interval is incomplete."
       variant="rail"
     />,
   );

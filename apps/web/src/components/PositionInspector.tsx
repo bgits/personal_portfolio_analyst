@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { currency, currencyPrecise, percent, shortDate } from "../lib/format";
+import { hideMarketDataVendor } from "../lib/presentationCopy";
 import type { HoldingMetric, RiskSummary } from "../types";
 
 export function PositionInspector({ holding, onClose, risk }: { holding: HoldingMetric | null; onClose: () => void; risk?: RiskSummary }) {
@@ -94,11 +95,11 @@ export function PositionInspector({ holding, onClose, risk }: { holding: Holding
             </dl>
             <div className="method-note">
               <strong>{isModeled ? (isHistorical ? "Historical adjusted returns" : "Assumption-based proxy") : "Excluded from model"}</strong>
-              <p>{holding.exclusion_reason ?? historicalExclusion ?? (isModeled
+              <p>{hideMarketDataVendor(holding.exclusion_reason ?? historicalExclusion ?? (isModeled
                 ? isHistorical
-                  ? "Volatility and correlation come from the shared Tiingo adjusted-return matrix shown on Risk."
+                  ? "Volatility and correlation come from the shared adjusted-return matrix shown on Risk."
                   : "Volatility and correlation are type-level assumptions. They are not measured from this security's return history."
-                : "This position is not part of the modeled positive-value holdings set.")}</p>
+                : "This position is not part of the modeled positive-value holdings set."))}</p>
             </div>
           </>
         )}

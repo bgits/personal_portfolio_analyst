@@ -446,9 +446,10 @@ describe("FactorPage", () => {
   it("states the public-source and normalized-provider privacy boundaries", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 
-    expect(screen.getByText(/Tiingo only a symbol and requested date range/)).toBeInTheDocument();
-    expect(screen.getByText(/French factor library receives no portfolio data/)).toBeInTheDocument();
+    expect(screen.getByText(/Public market-data requests contain only a symbol and requested date range/)).toBeInTheDocument();
+    expect(screen.getByText(/factor library receives no portfolio data/)).toBeInTheDocument();
     expect(screen.getByText(/Position values, weights, quantities, and cost basis stay local/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/tiingo/i);
   });
 
   it("labels a ready compilation as superseded when it is no longer the current model", () => {

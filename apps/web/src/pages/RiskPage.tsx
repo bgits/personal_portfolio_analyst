@@ -6,6 +6,7 @@ import { RiskEvidencePanel } from "../components/risk/RiskEvidencePanel";
 import { RiskMatrixPanel } from "../components/risk/RiskMatrixPanel";
 import { RiskStressPanel } from "../components/risk/RiskStressPanel";
 import { percent } from "../lib/format";
+import { hideMarketDataVendor } from "../lib/presentationCopy";
 import type {
   DashboardData,
   HoldingMetric,
@@ -60,7 +61,7 @@ export function RiskPage({
             <CircleAlert size={19} />
             <div>
               <strong>{isHistorical ? "Historical adjusted-return covariance." : "Proxy assumptions; historical gates were not met."}</strong>
-              <p>{data.risk.detail} The model covers {percent.format(data.risk.coverage)} of total positive portfolio value. {isHistorical ? "Excluded assets are not filled or assigned proxy rows." : "Type-level rules make the ranking primarily a concentration signal, not company-specific measured risk."}</p>
+              <p>{hideMarketDataVendor(data.risk.detail)} The model covers {percent.format(data.risk.coverage)} of total positive portfolio value. {isHistorical ? "Excluded assets are not filled or assigned proxy rows." : "Type-level rules make the ranking primarily a concentration signal, not company-specific measured risk."}</p>
             </div>
           </div>
 
@@ -113,7 +114,7 @@ function HistoryRefreshStatus({
   error: string | null;
 }) {
   if (error) {
-    return <div className="risk-history-status risk-history-status--error" role="alert">History refresh failed · {error}</div>;
+    return <div className="risk-history-status risk-history-status--error" role="alert">History refresh failed · {hideMarketDataVendor(error)}</div>;
   }
   if (!result) return null;
   const hasProblem = result.status === "partial" || result.status === "failed" || result.status === "disabled";
@@ -150,14 +151,14 @@ function UnavailableRisk({ data }: { data: DashboardData }) {
       <div>
         <span>Unavailable</span>
         <h2 id="risk-unavailable-heading">Risk analysis is unavailable for this snapshot</h2>
-        <p>{data.risk.detail}</p>
+        <p>{hideMarketDataVendor(data.risk.detail)}</p>
         <p>Current positive-value coverage: {percent.format(data.risk.coverage)}.</p>
         {exclusions.length > 0 && (
           <div className="risk-unavailable__exclusions">
             <h3>Recorded exclusions</h3>
             <ul>
               {exclusions.map((holding) => (
-                <li key={holding.symbol}><strong>{holding.symbol}</strong> — {holding.exclusion_reason ?? "Not supported by the current proxy."}</li>
+                <li key={holding.symbol}><strong>{holding.symbol}</strong> — {hideMarketDataVendor(holding.exclusion_reason ?? "Not supported by the current proxy.")}</li>
               ))}
             </ul>
           </div>

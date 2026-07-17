@@ -153,7 +153,7 @@ def build_historical_risk_model(
     exclusions = [
         RiskAssetExclusion(
             symbol=item.symbol,
-            reason="Cash has no governed Tiingo EOD return-series contract.",
+            reason="Cash has no governed end-of-day return-series contract.",
         )
         for item in holdings
         if item.supported and item.market_value > 0 and normalized_security_type(item) == "cash"
@@ -166,7 +166,7 @@ def build_historical_risk_model(
             exclusions.append(
                 RiskAssetExclusion(
                     symbol=holding.symbol,
-                    reason="No cached Tiingo adjusted-close history is available.",
+                    reason="No cached adjusted-close history is available.",
                 )
             )
             continue

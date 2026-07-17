@@ -209,7 +209,7 @@ export function RiskMatrixPanel({
       <div className="risk-matrix-evidence" id="risk-matrix-evidence">
         <strong>
           {isHistorical
-            ? `Tiingo adjusted daily returns · ${risk.evidence.security_return_observations.toLocaleString()} exact shared observations`
+            ? `Adjusted daily returns · ${risk.evidence.security_return_observations.toLocaleString()} exact shared observations`
             : `Proxy assumptions · ${risk.evidence.security_return_observations.toLocaleString()} historical security-return observations`}
         </strong>
         <p>

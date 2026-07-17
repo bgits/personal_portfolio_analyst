@@ -575,7 +575,7 @@ def create_passive_replica_compilation(
             compilation.id,
             PassiveReplicaCompilationIssue(
                 code="provider_not_configured",
-                message="Configure backend Tiingo adjusted-close data before building a replica.",
+                message="Market data must be configured before building a replica.",
                 stage="market_data",
             ),
         )
@@ -1507,7 +1507,7 @@ def methodology() -> dict[str, object]:
     return {
         "risk_model": "historical_shrinkage_v1 with proxy_covariance_v1 fallback",
         "risk_detail": (
-            "Up to five calendar years of Tiingo adjusted closes, a 757-price exact-shared "
+            "Up to five calendar years of adjusted closes, a 757-price exact-shared "
             "core, disclosed 10%-weight/90%-history/85%-date-retention material exceptions, "
             "simple daily returns, Ledoit-Wolf covariance, and 252-period annualization."
         ),
@@ -1546,7 +1546,7 @@ def methodology() -> dict[str, object]:
             "estimates on external-flow intervals."
         ),
         "benchmark": (
-            "Configured Tiingo adjusted-close ETF proxy, aligned backward to reviewed "
+            "Configured adjusted-close ETF proxy, aligned backward to reviewed "
             "portfolio valuation dates from a normalized local cache."
         ),
         "factor_model": (

@@ -48,7 +48,7 @@ from app.market_data.quota import (
 )
 from app.repo import PortfolioRepository
 
-TIINGO_SOURCE_LABEL = "Tiingo end-of-day market data"
+TIINGO_SOURCE_LABEL = "End-of-day market data"
 TIINGO_SOURCE_VERSION = "tiingo_eod_v1"
 FRENCH_SOURCE_LABEL = "Kenneth R. French Data Library FF5 plus momentum"
 POLICY_SOURCE_LABEL = "Public-source factor evidence policy"
@@ -205,7 +205,7 @@ class TiingoFactorPriceSource:
         request_gate: ProviderRequestGate | None = None,
     ) -> None:
         if not api_key.strip():
-            raise ValueError("Tiingo API key is required")
+            raise ValueError("Market-data API key is required")
         self._api_key = api_key.strip()
         self._client = client
         self._base_url = base_url.rstrip("/")
@@ -226,7 +226,7 @@ class TiingoFactorPriceSource:
             except ProviderQuotaDeferred as exc:
                 raise FactorProviderError(
                     "provider_rate_limited",
-                    f"Tiingo request capacity is reserved until {exc.retry_at.isoformat()}.",
+                    f"Market-data request capacity is reserved until {exc.retry_at.isoformat()}.",
                     retryable=True,
                     retry_at=exc.retry_at,
                 ) from exc
@@ -247,7 +247,7 @@ class TiingoFactorPriceSource:
                 },
                 timeout_seconds=self._timeout_seconds,
                 max_response_bytes=MAX_TIINGO_PRICE_BYTES,
-                source_name="Tiingo",
+                source_name="Market-data source",
             )
         except FactorProviderError as exc:
             if exc.code == "provider_rate_limited" and self._request_gate is not None:
@@ -264,7 +264,7 @@ class TiingoFactorPriceSource:
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise FactorProviderError(
                 "source_payload_invalid",
-                "Tiingo returned malformed factor price JSON.",
+                "The market-data source returned malformed factor-price data.",
             ) from exc
         return self._parse_prices(payload)
 
@@ -273,14 +273,14 @@ class TiingoFactorPriceSource:
         if not isinstance(payload, list) or not payload:
             raise FactorProviderError(
                 "source_payload_empty",
-                "Tiingo returned no factor price observations.",
+                "The market-data source returned no factor-price observations.",
             )
         points: list[MarketObservation] = []
         for row in payload:
             if not isinstance(row, dict):
                 raise FactorProviderError(
                     "source_payload_invalid",
-                    "Tiingo returned an invalid factor price observation.",
+                    "The market-data source returned an invalid factor-price observation.",
                 )
             try:
                 raw_date = row["date"]
@@ -302,14 +302,14 @@ class TiingoFactorPriceSource:
             except (KeyError, TypeError, ValueError) as exc:
                 raise FactorProviderError(
                     "source_payload_invalid",
-                    "Tiingo returned an invalid factor price field.",
+                    "The market-data source returned an invalid factor-price field.",
                 ) from exc
             points.append(point)
         points.sort(key=lambda point: point.observation_date)
         if len({point.observation_date for point in points}) != len(points):
             raise FactorProviderError(
                 "source_payload_invalid",
-                "Tiingo returned duplicate factor price dates.",
+                "The market-data source returned duplicate factor-price dates.",
             )
         return points
 
@@ -403,14 +403,14 @@ class TiingoInstrumentUniverseSource:
             params=None,
             timeout_seconds=self._timeout_seconds,
             max_response_bytes=MAX_TIINGO_UNIVERSE_BYTES,
-            source_name="Tiingo supported-ticker list",
+            source_name="Supported-ticker list",
         )
-        rows = _zip_csv_rows(content, "Tiingo supported-ticker list")
+        rows = _zip_csv_rows(content, "Supported-ticker list")
         expected = {"ticker", "exchange", "assetType", "priceCurrency", "startDate", "endDate"}
         if not rows or not expected.issubset(rows[0]):
             raise FactorProviderError(
                 "source_payload_invalid",
-                "Tiingo supported-ticker data has an unexpected schema.",
+                "Supported-ticker data has an unexpected schema.",
             )
         candidates: dict[str, list[TiingoAsset]] = {}
         for row in rows:
@@ -586,7 +586,7 @@ class PublicSourceFactorEvidenceProvider:
         request_gate: ProviderRequestGate | None = None,
     ) -> None:
         if not api_key.strip():
-            raise ValueError("Tiingo API key is required")
+            raise ValueError("Market-data API key is required")
         if deadline_seconds <= 0 or not 1 <= max_workers <= 8:
             raise ValueError("Public-source deadline or worker count is invalid")
         self._api_key = api_key.strip()
@@ -758,7 +758,7 @@ class PublicSourceFactorEvidenceProvider:
                     source_version=TIINGO_SOURCE_VERSION,
                     formula_version="tiingo_price_characteristic_v1",
                     reason_code=reason_code,
-                    reason="Validated Tiingo daily evidence is unavailable for this symbol.",
+                    reason="Validated daily market evidence is unavailable for this symbol.",
                 )
 
             if factor_dataset is not None and security_points:
@@ -911,7 +911,7 @@ class PublicSourceFactorEvidenceProvider:
 
         return FactorModelEvidence(
             model_id=PUBLIC_SOURCE_MODEL_ID,
-            source_label="Tiingo characteristics with public factor-return fallback",
+            source_label="Public characteristics with factor-return fallback",
             as_of_date=request.as_of_date,
             benchmark="Current portfolio cross-section with SPY market reference",
             centering=(
@@ -1073,7 +1073,7 @@ def _optional_date(value: str | None) -> date | None:
     except ValueError as exc:
         raise FactorProviderError(
             "source_payload_invalid",
-            "Tiingo supported-ticker data contains an invalid date.",
+            "Supported-ticker data contains an invalid date.",
         ) from exc
 
 

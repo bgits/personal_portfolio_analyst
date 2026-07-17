@@ -71,7 +71,7 @@ def _integer_env(name: str, default: int, minimum: int, maximum: int) -> int:
 def provider_symbol(symbol: str) -> str:
     normalized = symbol.strip().upper()
     if not re.fullmatch(r"[A-Z0-9.^_-]{1,24}", normalized):
-        raise ValueError("Security symbol is not valid for the Tiingo adapter")
+        raise ValueError("Security symbol is not valid for the market-data adapter")
     return TIINGO_SYMBOL_OVERRIDES.get(normalized, normalized)
 
 
@@ -124,7 +124,7 @@ def sync_security_history_cache(
             status="disabled",
             provider=config.provider,
             requested_assets=len(eligible),
-            detail="TIINGO_API_KEY is not available to the backend process.",
+            detail="The market-data source is not configured.",
             issue_code="provider_not_configured",
         )
 

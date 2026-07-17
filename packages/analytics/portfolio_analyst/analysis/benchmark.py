@@ -123,10 +123,10 @@ def align_benchmark_prices(
         symbol=symbol,
         name=name,
         provider=provider,
-        methodology="Tiingo adjusted-close total-return proxy",
+        methodology="Adjusted-close total-return proxy",
         detail=(
-            f"{name} ({symbol}) uses dividend- and split-adjusted closes from {provider}. "
-            "Prices are aligned backward to each portfolio valuation date with no "
+            f"{name} ({symbol}) uses dividend- and split-adjusted closes. Prices are "
+            "aligned backward to each portfolio valuation date with no "
             f"look-ahead and a {max_asof_gap_days}-calendar-day staleness ceiling."
         ),
         observations=len(points),

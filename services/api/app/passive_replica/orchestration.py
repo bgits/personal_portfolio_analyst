@@ -309,7 +309,7 @@ def run_passive_replica_compilation(
                     PassiveReplicaCompilationIssue(
                         code=exc.code,
                         message=(
-                            "Tiingo request capacity is paused. This run will resume "
+                            "Market-data request capacity is paused. This run will resume "
                             "automatically after the next quota window."
                         ),
                         stage=current_stage,
