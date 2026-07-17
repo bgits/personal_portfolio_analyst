@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync publication-check test lint check build browser-smoke clean
+.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync publication-check test lint check build browser-smoke crap clean
 
 setup:
 	uv sync --extra dev
@@ -84,7 +84,10 @@ build:
 browser-smoke:
 	./scripts/browser_smoke.sh
 
+crap:
+	uv run python scripts/crap_report.py $(CRAP_ARGS)
+
 check: lint test build browser-smoke
 
 clean:
-	rm -rf .pytest_cache .ruff_cache apps/web/dist apps/web/coverage
+	rm -rf .crap .pytest_cache .ruff_cache apps/web/dist apps/web/coverage

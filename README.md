@@ -134,6 +134,7 @@ can explore the complete interface before importing private data.
 - [Style-factor methodology](docs/factor-methodology.md)
 - [Provider configuration](docs/provider-configuration.md)
 - [Local operations](docs/operations.md)
+- [CRAP hotspot analysis](docs/crap-analysis.md)
 - [Security and privacy](docs/SECURITY.md)
 - [Product specification](docs/product-specs/v1-dashboard.md)
 - [Contributing](CONTRIBUTING.md)

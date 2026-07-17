@@ -70,6 +70,8 @@ an advanced reviewed-evidence path.
 - [x] Add plain-language, pointer- and keyboard-accessible definitions to the Risk summary
   metrics and contributor table's financial-modeling headers.
 - [x] Add unit, integration, frontend, documentation, and architecture checks.
+- [x] Add one coverage-backed CRAP hotspot command for backend Python and frontend
+  TypeScript/JavaScript, with native AST analyzers, filtering, and machine-readable output.
 - [x] Run the complete local harness and browser-validate the critical journey.
 - [x] Attach a configured Tiingo adjusted-close benchmark to reviewed daily returns and
   enable correctly gated benchmark-relative tear-sheet analytics.
@@ -481,12 +483,16 @@ an advanced reviewed-evidence path.
   the unchanged three-year risk gate enables the complete efficient frontier, feasible cloud,
   four named presets, and Maximum-Sharpe return-view workflow. Demo paths remain outside the
   provider cache and are labeled synthetic in Risk and Rebalance.
+- 2026-07-17: Added `make crap`, adapting the `crap4clj` formula and coverage-first workflow to
+  Python AST plus coverage.py and the TypeScript compiler AST plus Vitest V8 coverage. The
+  report ranks hotspots without turning the initial repository baseline into a failing gate.
 
 ## Validation commands
 
 ```bash
 make setup
 make check
+make crap
 make dev
 ```
 

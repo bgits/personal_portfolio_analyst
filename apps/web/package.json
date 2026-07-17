@@ -10,8 +10,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "crap:analyze": "node scripts/crap-analyzer.mjs --coverage coverage/coverage-final.json",
     "lint": "eslint . && tsc -b --pretty false",
-    "test": "vitest"
+    "test": "vitest",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -27,6 +29,7 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^5.1.1",
+    "@vitest/coverage-v8": "^3.2.0",
     "eslint": "^9.30.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",

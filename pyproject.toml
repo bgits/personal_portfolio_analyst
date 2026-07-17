@@ -33,6 +33,7 @@ include = ["portfolio_analyst*", "app*"]
 
 [tool.pytest.ini_options]
 addopts = "-q --strict-config --strict-markers --maxfail=1"
+pythonpath = ["."]
 testpaths = ["tests"]
 filterwarnings = [
   "error",

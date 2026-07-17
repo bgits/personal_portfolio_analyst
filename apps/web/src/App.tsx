@@ -390,7 +390,11 @@ export default function App() {
       {!dashboard && !loadingError && <div className="loading-state"><span />Loading private workspace…</div>}
       {dashboard && (
         <Suspense fallback={<div className="loading-state"><span />Loading analysis…</div>}>
-          {page !== "performance" && page !== "home" && page !== "passive-comparison" && <CapabilityStrip capabilities={dashboard.capabilities} />}
+          {page !== "performance"
+            && page !== "home"
+            && page !== "exposures"
+            && page !== "passive-comparison"
+            && <CapabilityStrip capabilities={dashboard.capabilities} />}
           {page === "home" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} updateSummary={lastUpdate?.portfolio_id === dashboard.portfolio.id ? lastUpdate : null} onDismissUpdateSummary={() => setLastUpdate(null)} />}
           {page === "risk" && (
             <RiskPage

@@ -102,7 +102,8 @@ forecasts.
   tiered plan and cannot enter this plan's solver.
 - Available factor output displays model ID, source, exposure date, benchmark, score
   convention, coverage, factor directions, drivers, and classification summaries.
-- Factors leads with plain-language estimated-exposure and missing-coverage disclosure. Data &
+- Factors shows evidence type and missing coverage beside the analysis where they are useful,
+  without a redundant page-level capability strip or estimated-exposure callout. Data &
   assumptions contains the explicit style-exposure licensing and model boundary: the scores
   are unlicensed style-factor proxy exposures, not official z-scores, expected returns, factor
   returns, or factor-risk shares.
@@ -146,8 +147,9 @@ forecasts.
   full-model readiness while allowing a user-selected subset of fully covered factors and
   explicitly approved compatible destinations.
 - 2026-07-17: Lead Factors with investor-readable style lean, three largest tilts, holding
-  drivers, evidence state, and missing coverage. Keep the top-level estimate disclosure in
-  plain language and move the explicit Barra licensing boundary into Data & assumptions.
+  drivers, evidence state, and missing coverage. Keep those disclosures beside the relevant
+  factor analysis, remove the redundant page-level status and estimate surfaces, and retain the
+  explicit licensing boundary in Data & assumptions.
 
 ## Progress log
 
@@ -168,6 +170,29 @@ forecasts.
 - 2026-07-17: Renamed the acquisition action to `Analyze style exposures`, added the
   current-lean first layer, and relocated the institutional licensing disclaimer to the
   nested style-exposure methodology section.
+- 2026-07-17: Removed the shell capability strip and repeated estimated-exposure callout from
+  Factors, tightened the page-heading and largest-tilts rhythm, and collapsed three stacked
+  section rules into one divider so the current-style analysis begins immediately and more of
+  the working surface fits in the first viewport. Detailed evidence state and missing coverage
+  remain attached to the factor results in a compact two-column row.
+- 2026-07-17: Made the three largest-tilt cards read-only summaries. Factor selection remains
+  in the detailed posture workspace where its driver-rail update is immediately visible;
+  removing the duplicate off-screen interaction avoids a selection cue that appeared inert.
+- 2026-07-17: Raised the detailed factor-workspace type scale to readable 11–15 px supporting
+  and primary text, and increased chart contrast with a darker baseline, a bordered medium-
+  green review range, and a larger score marker. Analytical values and status colors are
+  unchanged.
+- 2026-07-17: Removed the implementation-heavy model-boundary and source-lineage footer from
+  Factors, and raised sector, theme, and country row text from 10 px to 13 px with thicker
+  capital-share bars. Typed source lineage and governing documentation remain unchanged.
+- 2026-07-17: Removed the repeated “Current capital” eyebrow from the sector, theme, and
+  country summaries so their descriptive headings lead directly, with a tighter heading gap.
+- 2026-07-17: Explained the factor chart's green area as a factor-specific no-flag range rather
+  than a target, identified the marker as the portfolio score, and replaced band jargon with
+  `No review flag`, `Above review range`, and `Below review range` row states. The summary now
+  counts `Factors flagged for review` instead of referring to review bands.
+- 2026-07-17: Replaced the white help-tooltip surface with a dark, high-contrast surface and
+  matched its pointer so the existing light tooltip text remains clearly readable.
 
 ## Validation commands
 

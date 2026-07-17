@@ -13,7 +13,9 @@ vi.mock("./api", () => ({
   previewFidelityCashFlows: vi.fn(),
   refreshSecurityHistory: vi.fn(),
 }));
-vi.mock("./components/CapabilityStrip", () => ({ CapabilityStrip: () => null }));
+vi.mock("./components/CapabilityStrip", () => ({
+  CapabilityStrip: () => <div role="region" aria-label="Analysis availability" />,
+}));
 vi.mock("./components/PositionInspector", () => ({
   PositionInspector: ({ holding }: { holding?: { symbol: string } | null }) => (
     holding ? <div>Inspector {holding.symbol}</div> : null
@@ -86,5 +88,16 @@ describe("App route state", () => {
     expect(await screen.findByRole("heading", { name: "Passive view" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/portfolios/two/passive-comparison");
     expect(fetchDashboard).toHaveBeenCalledWith("two");
+  });
+
+  it("keeps the analysis availability strip off the Factors page", async () => {
+    window.history.replaceState(null, "", "/portfolios/one/exposures");
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Exposure view" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Analysis availability" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "Portfolio" }));
+    expect(screen.getByRole("region", { name: "Analysis availability" })).toBeInTheDocument();
   });
 });

@@ -58,6 +58,7 @@ untrusted file shapes at the ingestion boundary before analysis.
 - `make lint`: run Ruff, TypeScript, ESLint, and repository checks
 - `make check`: run the complete local validation harness
 - `make build`: build the production web application
+- `make crap`: rank complex, under-tested Python and frontend functions
 
 Use the bundled project tools through these commands instead of inventing one-off
 commands. If a command is missing, add it to the harness.

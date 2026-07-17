@@ -80,6 +80,18 @@ make build
 make publication-check
 ```
 
+## Find change hotspots
+
+Generate a fresh function-level complexity and coverage report for backend Python and frontend
+TypeScript/JavaScript:
+
+```bash
+make crap
+```
+
+The command reports hotspots without failing on score thresholds. See
+[CRAP hotspot analysis](crap-analysis.md) for filters, scoring semantics, and limitations.
+
 ## Local state
 
 The default normalized application database is `data/app.sqlite3`. Raw uploads and provider

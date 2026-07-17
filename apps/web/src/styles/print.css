@@ -80,8 +80,7 @@
 
   .factor-row,
   .factor-concentration,
-  .factor-scenario-row,
-  .factor-methodology {
+  .factor-scenario-row {
     break-inside: avoid-page;
   }
 
