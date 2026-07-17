@@ -25,7 +25,7 @@ import {
   startFactorCompilation,
 } from "../api";
 import { HelpTooltip } from "../components/HelpTooltip";
-import { percent, shortDate, shortDateTime } from "../lib/format";
+import { percent, shortDateTime } from "../lib/format";
 import type {
   DashboardData,
   FactorBandStatus,
@@ -812,12 +812,6 @@ export function FactorPage({ data, onData }: FactorPageProps) {
     ? Math.min(...analysis.exposures.map((exposure) => coveredWeight(exposure.coverage)))
     : analysis.coverage;
   const hasFactorResults = analysis.exposures.length > 0;
-  const hasReturnsBasedEvidence = analysis.exposures.some(
-    (exposure) => exposure.coverage.returns_based_weight > 0,
-  );
-  const hasProvidedEvidence = analysis.exposures.some(
-    (exposure) => exposure.coverage.provided_weight > 0,
-  );
   const automationInProgress = automationBusy || Boolean(
     compilation && compilationIsActive(compilation),
   );
@@ -1005,25 +999,6 @@ export function FactorPage({ data, onData }: FactorPageProps) {
             <ConcentrationList title="Portfolio sectors" rows={analysis.sectors} />
             <ConcentrationList title="Economic themes" rows={analysis.themes} />
             <ConcentrationList title="Countries" rows={analysis.countries} />
-          </section>
-
-          <section className="methodology-footer factor-methodology">
-            <strong><ShieldCheck size={16} /> Model boundary</strong>
-            <div>
-              <p>Model <b>{analysis.model_id}</b> · <b>{analysis.source_label}</b> · As of {analysis.as_of_date ? shortDate(analysis.as_of_date) : "unavailable"} · {analysis.benchmark}.</p>
-              <p>{analysis.centering}. Sector, theme, and country weights use attached security-level classifications, not implied fund look-through. {hasReturnsBasedEvidence ? "Returns-based estimates describe historical factor co-movement and do not directly measure current issuer fundamentals. " : ""}{hasProvidedEvidence ? "Provided-model evidence preserves attached lineage without asserting a direct or returns-based method. " : ""}{analysis.risk_attribution_detail}</p>
-              {analysis.source_manifest.length > 0 && (
-                <div className="factor-source-lineage" role="region" aria-label="Factor source lineage">
-                  <span>Source lineage</span>
-                  {analysis.source_manifest.map((source) => (
-                    <p key={`${source.source_label}-${source.source_version}`}>
-                      <b>{source.source_label}</b>
-                      <small>{source.source_version} · Evidence through {source.as_of_date ? shortDate(source.as_of_date) : "unavailable"}{source.retrieved_at ? ` · Retrieved ${shortDateTime(source.retrieved_at)}` : ""}</small>
-                    </p>
-                  ))}
-                </div>
-              )}
-            </div>
           </section>
         </>
       )}

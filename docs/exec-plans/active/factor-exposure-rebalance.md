@@ -182,6 +182,9 @@ forecasts.
   and primary text, and increased chart contrast with a darker baseline, a bordered medium-
   green review range, and a larger score marker. Analytical values and status colors are
   unchanged.
+- 2026-07-17: Removed the implementation-heavy model-boundary and source-lineage footer from
+  Factors, and raised sector, theme, and country row text from 10 px to 13 px with thicker
+  capital-share bars. Typed source lineage and governing documentation remain unchanged.
 
 ## Validation commands
 

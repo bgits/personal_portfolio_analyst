@@ -189,8 +189,9 @@ quality, momentum, or residual-volatility loadings after identical-interval, obs
 full-rank, and 62-calendar-day freshness gates. CMA is not relabeled growth, leverage is not
 inferred from returns, and growth or leverage remains unavailable without governed direct
 evidence. Scores are robust z-scores relative to comparable covered holdings in the current
-portfolio, not a market or benchmark universe. Factors also shows the source manifest's
-version, eligible effective date, and retrieval time for each acquired source.
+portfolio, not a market or benchmark universe. The typed dashboard projection retains each
+source manifest's version, eligible effective date, and retrieval time, but Factors does not
+repeat that implementation-heavy lineage in a page footer.
 
 Compilation reports analysis readiness and strict full-model rebalance readiness separately. A factor with
 positive evidence coverage may show a covered-holdings-only score with exact direct,

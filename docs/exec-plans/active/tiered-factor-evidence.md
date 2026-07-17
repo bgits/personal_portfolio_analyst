@@ -94,8 +94,9 @@ semantics.
 - The model stores a versioned source manifest. Compilation progress distinguishes completed
   holdings from direct, returns-based, and unavailable estimates; these counts are not
   presented as model quality or portfolio coverage. The interface labels the holding count as
-  holdings with any score and displays each manifest source, version, effective date, and
-  retrieval time so a lagged return source cannot masquerade as snapshot-date evidence.
+  holdings with any score and exposes factor-specific evidence type and effective coverage;
+  manifest source, version, effective date, and retrieval time remain in the typed projection
+  rather than an implementation-heavy Factors footer.
 - Every factor result reports direct, returns-based, provided-model, and unavailable portfolio
   weight. Missing weight never disappears from a re-normalized coverage display.
 - A generated factor may emit a covered-holdings-only score when it has positive coverage.
@@ -132,7 +133,8 @@ semantics.
 - [x] Persist the normalized tiered model atomically, preserve prior valid evidence on every
   failure, and migrate existing SQLite databases additively.
 - [x] Surface per-factor tier coverage, missing weight, evidence labels, covered-only score
-  semantics, analysis versus rebalance blockers, and source lineage in Factors.
+  semantics, and analysis versus rebalance blockers in Factors while retaining source lineage
+  in the typed projection.
 - [x] Mirror backend readiness in Rebalance Lab so a useful partial analysis can submit only
   fully covered factors with compatible user-approved destinations.
 - [x] Enforce a true wall-clock compilation deadline, bounded holding dispatch, duplicate-date

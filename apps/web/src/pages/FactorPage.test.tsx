@@ -124,14 +124,13 @@ describe("FactorPage", () => {
     expect(coverageTooltip).not.toHaveClass("is-visible");
   });
 
-  it("surfaces versioned source lineage and each source effective date", () => {
+  it("keeps the implementation-heavy model boundary footer off the Factors page", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 
-    expect(screen.getByRole("region", { name: "Factor source lineage" })).toBeInTheDocument();
-    expect(screen.getByText("Synthetic direct characteristics")).toBeInTheDocument();
-    expect(screen.getByText(/direct-fixture-v1 · Evidence through Jul 10, 2026/)).toBeInTheDocument();
-    expect(screen.getByText("Synthetic return loadings")).toBeInTheDocument();
-    expect(screen.getByText(/returns-fixture-v1 · Evidence through Jun 30, 2026/)).toBeInTheDocument();
+    expect(screen.queryByText("Model boundary")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Factor source lineage" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Synthetic direct characteristics")).not.toBeInTheDocument();
+    expect(screen.queryByText("Synthetic return loadings")).not.toBeInTheDocument();
   });
 
   it("shows factor-specific direct and returns-based coverage with driver evidence labels", () => {
