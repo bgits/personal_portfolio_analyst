@@ -1,16 +1,108 @@
-# Portfolio Analyst
+# Personal Portfolio Analyst
 
-An upload-first Fidelity portfolio analysis dashboard with explicit data-quality
-gates, deterministic risk analytics, SQLite persistence, and print-ready reports.
+**See whether your stock-picking decisions added value, or whether a simpler passive portfolio
+would have done as well or better.**
 
-The current V1 accepts a Fidelity-style positions CSV and an optional normalized
-monthly-history CSV. It always provides allocation and concentration analysis.
-Proxy risk, risk contribution, and risk-first rebalance comparisons are clearly
-labeled as modeled results. Historical performance remains unavailable unless the
-uploaded evidence supports it. Style-factor analysis can be generated from backend Tiingo
-market evidence with a public factor-return fallback, supplied by a configured normalized
-provider, or attached as reviewed normalized evidence. Every path remains an unlicensed proxy
-and is not presented as Barra output.
+Personal Portfolio Analyst is a private, local application for self-directed Fidelity
+investors. Add your positions, balance history, and activity exports; review any ambiguous
+money movements; then compare your portfolio with a benchmark across performance, risk,
+concentration, style exposure, and a historical passive alternative.
+
+The app never asks for your Fidelity password, never places trades, and clearly labels missing
+data, assumptions, estimates, and unsupported results.
+
+> Personal Portfolio Analyst is a research and decision-support tool, not investment advice.
+
+[Try the local demo](#quick-start) · [Run locally](#quick-start) ·
+[See how it works](#how-it-works)
+
+> **Visual placeholder:** Add a publication-ready dashboard screenshot or short GIF made only
+> with the bundled synthetic portfolio. Never use private or customer portfolio data here.
+
+## What can it help me understand?
+
+- Did my portfolio outperform after accounting for deposits and withdrawals?
+- Was any additional return accompanied by additional risk?
+- Which holdings drove the portfolio's return and risk?
+- Where is the portfolio concentrated?
+- What styles and characteristics does the portfolio lean toward?
+- Could a simpler passive mix have produced a similar historical result?
+- Which results are observed, estimated, partial, or unavailable?
+
+## How it works
+
+1. Export positions, balance history, and activity data from Fidelity.
+2. Add the files locally.
+3. Review duplicate holdings and ambiguous money movements.
+4. Confirm that the evidence covers the same account and period.
+5. Compare performance, risk, exposures, and passive alternatives.
+
+## What data is required?
+
+| Evidence | Why it is needed | Required? |
+| --- | --- | --- |
+| Positions export | Current holdings and weights | Yes |
+| BalanceHistory response | Daily account values | Yes for daily performance |
+| Activity & Orders exports | Deposits, withdrawals, and transfers | Yes for cash-flow-aware returns |
+| Monthly history template | Reduced legacy analysis | Optional |
+
+Use the same account boundary for all three primary inputs. Activity exports should cover the
+entire BalanceHistory period without gaps.
+
+```mermaid
+flowchart LR
+    F["Fidelity"] --> P["Portfolio → Positions → Download CSV"]
+    F --> B["Portfolio Summary → Balance chart → DevTools Response JSON"]
+    F --> A["Activity & Orders → Custom range → Download CSV"]
+    P --> L["Add locally"]
+    B --> L
+    A --> L
+    L --> R["Review and confirm evidence"]
+    R --> C["Compare active and passive outcomes"]
+```
+
+- **Positions:** Open **Portfolio → Positions**, select the intended account or account group,
+  confirm that the holdings table is populated, and choose **Download** from the table actions.
+- **Balance history:** Open **Portfolio Summary** and find the Balance card. In browser DevTools,
+  choose **Network → Fetch/XHR**, filter for `BalanceHistory`, switch the chart to its longest
+  range, select the successful request, and copy only its **Response** JSON. Never copy request
+  headers, cookies, variables, or cURL commands.
+- **Activity:** Open **Activity & Orders** for the same account. Choose a custom date range,
+  keep every activity category enabled, and select **Download → Download as CSV**. Fidelity
+  exports cover up to 365 days, so longer histories need contiguous files.
+
+The exact parser and evidence contracts live in the
+[V1 dashboard specification](docs/product-specs/v1-dashboard.md#inputs).
+
+## Privacy and boundaries
+
+- You sign in to Fidelity yourself; the app never collects passwords or MFA codes.
+- The app does not automate brokerage login and cannot place or execute trades.
+- Raw uploads are parsed in memory and discarded by default.
+- Normalized portfolio and analysis records stay in the local application database.
+- Missing evidence, unsupported holdings, exclusions, assumptions, and failed analyses remain
+  visible instead of being filled with guesses.
+- The included demo portfolio and committed fixtures are synthetic and visibly illustrative.
+
+See [Security and privacy](docs/SECURITY.md) for the complete data-handling and deployment
+boundary.
+
+## Product tour
+
+The application is organized around the questions an investor asks, not the order in which
+the analytics are calculated.
+
+| View | What it shows | Visual status |
+| --- | --- | --- |
+| Dashboard | The active-versus-passive decision summary and current portfolio snapshot | Synthetic screenshot placeholder |
+| Performance / Strategy Tear Sheet | Growth, benchmark-relative results, drawdowns, and supporting statistics | Synthetic screenshot placeholder |
+| Risk / Portfolio | Concentration, modeled risk, holding contributions, and disclosed exclusions | Synthetic screenshot placeholder |
+| Style & exposures / Factors | Portfolio characteristics, evidence coverage, and unavailable factors | Synthetic screenshot placeholder |
+| Passive comparison | A historical passive alternative, freeze boundary, and held-out comparison | Synthetic screenshot placeholder |
+| Transition plan / Rebalance | Constrained what-if allocations and their stated assumptions | Synthetic screenshot placeholder |
+| Data & assumptions | Sources, capabilities, methodology, revisions, and limitations | Synthetic screenshot placeholder |
+
+All tour images must be captured from the bundled synthetic portfolio before publication.
 
 ## Quick start
 
@@ -19,72 +111,29 @@ make setup
 make dev
 ```
 
-Open `http://127.0.0.1:5173`. The app creates an illustrative portfolio on first
-run so the complete interface can be inspected before importing private data.
+Open `http://127.0.0.1:5173`. The app creates an illustrative portfolio on first run so you
+can explore the complete interface before importing private data.
 
-For the configured daily benchmark, copy `.env.example` to the ignored root `.env`, set
-`TIINGO_API_KEY`, and keep the file mode `0600`. `make dev` loads the key only into backend
-processes. The default benchmark is the `SPY` ETF proxy; change
-`PORTFOLIO_BENCHMARK_SYMBOL` and `PORTFOLIO_BENCHMARK_NAME` to use another reviewed Tiingo
-symbol. The application coordinates its Tiingo work with persisted conservative Starter limits
-of 50 requests per hour and 1,000 per day. If the configured key has a higher provider allowance,
-set `PORTFOLIO_TIINGO_HOURLY_REQUEST_LIMIT` and `PORTFOLIO_TIINGO_DAILY_REQUEST_LIMIT` to the
-matching account limits; an upstream rate-limit response still pauses new work until its retry
-window.
+## Current limitations
 
-Refresh the normalized benchmark cache without restarting the app with:
+- Some analyses require complete daily account history and complete cash-flow review.
+- Some assets cannot be modeled or may be excluded from a particular analysis.
+- Historical results and scenarios are not forecasts.
+- Tax effects are not modeled.
+- Transition scenarios are research comparisons, not trade instructions.
+- One benchmark may not represent every portfolio equally well.
+- Style and risk results can be partial when the available evidence does not cover every
+  holding or characteristic.
 
-```bash
-make benchmark-sync
-```
+## Developer documentation
 
-### Automated factor evidence
-
-The Factors page starts a durable compilation only when the user chooses **Generate factor
-analysis**. With the `TIINGO_API_KEY` already used for benchmark data, the backend calculates
-direct price characteristics and eligible public factor-return loadings. The browser receives
-neither the key nor raw source data.
-
-An optional normalized provider takes precedence when configured in `.env`:
-
-```bash
-PORTFOLIO_FACTOR_PROVIDER_URL=https://provider.example/v1/compile
-PORTFOLIO_FACTOR_PROVIDER_TOKEN=replace-with-a-backend-token
-```
-
-The URL must use HTTPS, except for an explicit loopback development service, and
-must not contain credentials or query parameters. The browser never receives the
-token. The provider receives only symbol, display name, current brokerage security
-type, and snapshot date; portfolio values, weights, quantities, cost basis, and
-transactions remain local.
-
-Tiingo-derived beta, momentum, residual volatility, liquidity, and dividend yield are direct
-characteristics. Fama-French five-factor plus momentum regressions may supply returns-based
-size, value, and quality evidence when their history gates pass and their latest aligned return
-is no more than 62 calendar days before the snapshot. Growth, leverage, short histories, and
-unmapped evidence remain explicitly unavailable. Factors shows exact direct, returns-based,
-and missing portfolio weight plus versioned source effective dates. Partial scores are
-covered-holdings-only, have no policy-band status, and cannot enable factor rebalancing.
-
-## Validation
-
-```bash
-make check
-```
-
-The check command runs unit tests, boundary tests, frontend tests, type checking,
-linting, a production build, documentation checks, and architecture checks.
-
-## Import formats
-
-- Example Fidelity positions export: `fixtures/fidelity_positions_sample.csv`
-- Optional monthly history template: `fixtures/monthly_history_sample.csv`
-
-Files are parsed in memory. The V1 stores only normalized records in
-`data/app.sqlite3`.
-
-## Repository knowledge
-
-`AGENTS.md` is the map. Product, architecture, design, quality, security,
-reliability, and execution decisions live under `docs/` and in
-`ARCHITECTURE.md`.
+- [Architecture](ARCHITECTURE.md)
+- [Data model and storage](ARCHITECTURE.md#storage)
+- [Import formats](docs/product-specs/v1-dashboard.md#inputs)
+- [Analytics and reliability methodology](docs/RELIABILITY.md)
+- [Style-factor methodology](docs/factor-methodology.md)
+- [Provider configuration](docs/provider-configuration.md)
+- [Local operations](docs/operations.md)
+- [Security and privacy](docs/SECURITY.md)
+- [Product specification](docs/product-specs/v1-dashboard.md)
+- [Contributing](CONTRIBUTING.md)
