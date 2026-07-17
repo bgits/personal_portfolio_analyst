@@ -67,7 +67,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("FactorPage", () => {
-  it("leads with investor-readable tilts and lets the summary change the driver rail", () => {
+  it("keeps the tilt summary static and reserves selection for the detailed workspace", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "Style & exposures" })).toBeInTheDocument();
@@ -81,7 +81,8 @@ describe("FactorPage", () => {
     expect(screen.getAllByText("Missing coverage")).toHaveLength(2);
     expect(screen.queryByText(/Barra/i)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Growth" })).toBeInTheDocument();
-    const valueRow = screen.getByRole("button", { name: "Inspect Value exposure" });
+    expect(screen.queryByRole("button", { name: "Inspect Value exposure" })).not.toBeInTheDocument();
+    const valueRow = screen.getByRole("button", { name: /Value Positive = cheaper/ });
     fireEvent.click(valueRow);
     expect(valueRow).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Value" })).toBeInTheDocument();

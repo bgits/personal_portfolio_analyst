@@ -1772,35 +1772,15 @@ td span {
   padding-right: 0;
 }
 
-.factor-tilt-list article.is-selected {
-  box-shadow: inset 0 3px var(--accent);
-}
-
-.factor-tilt-list article > button {
+.factor-tilt-heading {
   display: grid;
-  width: calc(100% + 16px);
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 16px;
-  margin: 0 -8px;
-  padding: 14px 8px 12px;
-  border: 0;
+  padding: 14px 0 12px;
   color: var(--ink);
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
 }
 
-.factor-tilt-list article > button:hover,
-.factor-tilt-list article > button:focus-visible {
-  background: rgb(255 255 255 / 58%);
-  outline: none;
-}
-
-.factor-tilt-list article > button:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-
-.factor-tilt-list article > button span,
+.factor-tilt-heading span,
 .factor-tilt-drivers > span,
 .factor-tilt-evidence dt {
   color: var(--muted);
@@ -1810,18 +1790,18 @@ td span {
   text-transform: uppercase;
 }
 
-.factor-tilt-list article > button span {
+.factor-tilt-heading span {
   grid-column: 1 / -1;
 }
 
-.factor-tilt-list article > button strong {
+.factor-tilt-heading strong {
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: 21px;
   letter-spacing: -0.025em;
 }
 
-.factor-tilt-list article > button b {
+.factor-tilt-heading b {
   color: var(--accent-dark);
   font-size: 17px;
   font-variant-numeric: tabular-nums;

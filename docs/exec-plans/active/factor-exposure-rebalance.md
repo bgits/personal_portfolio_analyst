@@ -175,6 +175,9 @@ forecasts.
   section rules into one divider so the current-style analysis begins immediately and more of
   the working surface fits in the first viewport. Detailed evidence state and missing coverage
   remain attached to the factor results in a compact two-column row.
+- 2026-07-17: Made the three largest-tilt cards read-only summaries. Factor selection remains
+  in the detailed posture workspace where its driver-rail update is immediately visible;
+  removing the duplicate off-screen interaction avoids a selection cue that appeared inert.
 
 ## Validation commands
 

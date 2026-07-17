@@ -536,14 +536,8 @@ function tiltEvidenceSummary(coverage: FactorEvidenceCoverage): string {
   return parts.join(" · ") || "No supported evidence";
 }
 
-function LargestTilts({
-  exposures,
-  selectedKey,
-  onSelect,
-}: {
+function LargestTilts({ exposures }: {
   exposures: FactorExposure[];
-  selectedKey: FactorKey;
-  onSelect: (key: FactorKey) => void;
 }) {
   const tilts = exposures
     .filter((exposure) => exposure.score !== null && exposure.score !== 0)
@@ -575,17 +569,12 @@ function LargestTilts({
             .sort((left, right) => Math.abs(right.contribution) - Math.abs(left.contribution))
             .slice(0, 3);
           return (
-            <article className={selectedKey === exposure.key ? "is-selected" : ""} key={exposure.key}>
-              <button
-                type="button"
-                aria-label={`Inspect ${exposure.label} exposure`}
-                aria-pressed={selectedKey === exposure.key}
-                onClick={() => onSelect(exposure.key)}
-              >
+            <article key={exposure.key}>
+              <header className="factor-tilt-heading">
                 <span>{lean.direction === "toward" ? "Leans toward" : "Leans away from"}</span>
                 <strong>{lean.label}</strong>
                 <b>{exposure.score === null ? "—" : signed.format(exposure.score)}</b>
-              </button>
+              </header>
               <div className="factor-tilt-drivers">
                 <span>Top holdings driving this tilt</span>
                 {drivers.length ? drivers.map((driver) => (
@@ -846,11 +835,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
       </section>
 
       {hasFactorResults && (
-        <LargestTilts
-          exposures={analysis.exposures}
-          selectedKey={selected?.key ?? selectedKey}
-          onSelect={setSelectedKey}
-        />
+        <LargestTilts exposures={analysis.exposures} />
       )}
 
       {!analysis.available && !canAttachEvidence && (
