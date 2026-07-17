@@ -370,6 +370,34 @@ describe("RebalancePage factor guardrails", () => {
     expect(screen.queryByText("Illustrative deltas")).not.toBeInTheDocument();
   });
 
+  it("saves and reloads browser-local transition assumptions without retaining a solver result", () => {
+    const data = dashboardFixture();
+    const first = render(<RebalancePage data={data} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Factor guardrails" }));
+    const positionCap = screen.getByLabelText("Maximum position weight percent");
+    fireEvent.change(positionCap, { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Draft name"), {
+      target: { value: "Lower concentration" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(screen.getByText(/Solver results were not saved/)).toBeInTheDocument();
+
+    fireEvent.change(positionCap, { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load" }));
+    expect(screen.getByLabelText("Maximum position weight percent")).toHaveValue(4);
+    expect(runFactorRebalance).not.toHaveBeenCalled();
+
+    first.unmount();
+    render(<RebalancePage data={data} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Factor guardrails" }));
+    const savedOption = screen.getByRole("option", { name: "Lower concentration" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Saved transition drafts" }), {
+      target: { value: savedOption.getAttribute("value") },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Load" }));
+    expect(screen.getByLabelText("Maximum position weight percent")).toHaveValue(4);
+  });
+
   it("shows auditable constraints and sleeve target percentages on success", async () => {
     const data = dashboardFixture();
     vi.mocked(runFactorRebalance).mockResolvedValue({

@@ -426,3 +426,26 @@ test("preserves the setup action when no performance evidence is available", () 
   expect(onUpload).toHaveBeenCalledOnce();
   expect(screen.getByText("Daily performance unavailable")).toBeInTheDocument();
 });
+
+test("applies the inspectable chart range and keeps advanced diagnostics behind the detail mode", () => {
+  const onRangeChange = vi.fn();
+  render(
+    <PerformancePage
+      data={dashboardFixture()}
+      onUpload={vi.fn()}
+      range="3y"
+      onRangeChange={onRangeChange}
+      viewMode="basic"
+    />,
+  );
+
+  expect(screen.getByRole("status")).toHaveTextContent(/Growth charts show/);
+  expect(screen.getByRole("status")).toHaveTextContent(/full evidence period/);
+  expect(screen.queryByRole("heading", { name: "Risk and efficiency through time" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Methodology" })).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Performance date range" }), {
+    target: { value: "5y" },
+  });
+  expect(onRangeChange).toHaveBeenCalledWith("5y");
+});

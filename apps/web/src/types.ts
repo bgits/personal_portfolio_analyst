@@ -1,4 +1,15 @@
-export type PageKey = "overview" | "risk" | "factors" | "rebalance" | "performance" | "data";
+export type PageKey =
+  | "home"
+  | "performance"
+  | "risk"
+  | "exposures"
+  | "passive-comparison"
+  | "transition"
+  | "data";
+
+export type PerformanceRange = "all" | "1y" | "3y" | "5y";
+
+export type AnalysisViewMode = "basic" | "advanced";
 
 export interface PortfolioRecord {
   id: string;

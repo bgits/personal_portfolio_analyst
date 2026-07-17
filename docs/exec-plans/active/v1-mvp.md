@@ -195,6 +195,13 @@ an advanced reviewed-evidence path.
 - 2026-07-14: Treat metric search as discovery and pinned chips as the custom table-view
   contract. Keep selection session-local and presentation-only, preserve governed table order,
   and hide the controls rather than the selected rows in print.
+- 2026-07-16: Supersede session-local page and presentation preferences with canonical
+  portfolio-scoped routes plus a versioned browser-local workspace profile. Explicit routes
+  win over saved fallback state. Persist only view preferences and factor-policy drafts; keep
+  raw evidence, account values, returns, solver output, targets, and dollar changes out of URLs
+  and browser storage.
+- 2026-07-16: Permit `all|1y|3y|5y` as a Growth-chart presentation range. The full-evidence
+  report interval, key statistics, and precomputed tables remain unchanged and visibly labeled.
 - 2026-07-15: Preserve the governed order for the complete default catalog, but treat reordered
   pinned chips as explicit user intent for a custom table. Reordering remains presentation-only
   and cannot alter calculations, evidence status, or benchmark gates.
@@ -254,6 +261,11 @@ an advanced reviewed-evidence path.
 
 ## Progress log
 
+- 2026-07-16: Added typed canonical navigation for all seven portfolio workspaces, browser
+  history and direct-link restoration, bounded `holding`, `range`, and `section` queries, and
+  visible invalid-route fallback. Added schema-validated local persistence for the last
+  portfolio/view, basic or advanced mode, table selections, Performance range, and
+  portfolio-scoped factor-policy drafts that require a fresh solve after loading.
 - 2026-07-15: Added the typed historical efficient-frontier projection with 41 constrained
   minimum-variance points, current/minimum-variance/maximum-Sharpe scenarios, exact turnover and
   weight changes, solver and evidence gates, and proxy-only unavailable state. Rebalance now

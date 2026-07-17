@@ -75,7 +75,7 @@ export function OverviewPage({
           <div><span>Holdings</span><h2>Position detail</h2><p>Select a holding to inspect its modeled contribution.</p></div>
           <button className="text-button" onClick={() => window.print()}>Full report <ArrowUpRight size={15} /></button>
         </div>
-        <HoldingsTable holdings={data.holdings} onSelect={onSelect} />
+        <HoldingsTable holdings={data.holdings} onSelect={onSelect} portfolioId={data.portfolio.id} />
       </section>
     </div>
   );

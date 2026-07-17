@@ -63,6 +63,11 @@ The structural rule is checked by `scripts/check_architecture.py`.
 ## Storage
 
 - SQLite is the V1 system of record for normalized portfolios and analysis inputs.
+- Browser storage is a versioned, schema-validated workspace profile, not an analytical system
+  of record. It may retain the last portfolio and route, presentation preferences, selected
+  table columns, metric-view keys, and portfolio-scoped factor-policy drafts. It must never
+  contain raw inputs, account values, return series, solver outputs, target weights, modeled
+  dollar changes, provider payloads, or credentials. Invalid or obsolete entries fail closed.
 - Raw uploads are parsed in memory and discarded.
 - Return-view CSV import follows that in-memory boundary. An explicit Codex return-view handoff
   may instead create one owner-readable temporary worksheet plus metadata outside SQLite for no

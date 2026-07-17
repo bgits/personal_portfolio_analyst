@@ -2,7 +2,7 @@
 
 Status: Completed 2026-07-15
 Started: 2026-07-14
-Extended: 2026-07-15
+Extended: 2026-07-16
 
 ## Outcome
 
@@ -16,7 +16,7 @@ governed catalog in its decision-first order.
 - Changing metric definitions, calculations, evidence status, benchmark gates, or the default
   complete-catalog order
 - Hiding unavailable metrics from search results or allowing a filter to manufacture evidence
-- Saving named views, syncing filters to the API, or persisting the view across app sessions
+- Saving named or server-synchronized views, or syncing filters to the API
 - Adding the detailed-catalog filter to Dashboard's seven-statistic decision summary
 - Replacing the complete default catalog with a permanently reduced preset
 
@@ -29,8 +29,8 @@ governed catalog in its decision-first order.
 - Matching may use labels, keys, groups, and definitions. The complete default view retains the
   stable governed order; a pinned custom view uses explicit chip order while retaining all
   original values, availability, and benchmark semantics.
-- Selection state must survive the rail's responsive and print-media reparenting within the
-  mounted Strategy Tear Sheet.
+- Selection state must survive the rail's responsive and print-media reparenting and reload
+  through the portfolio-scoped browser-local workspace profile.
 - The control must expose combobox, listbox, option, live-result, removal, and clear-all
   semantics without creating a false scroll focus stop.
 
@@ -111,6 +111,9 @@ governed catalog in its decision-first order.
   order.
 - 2026-07-14: Keep the view session-local and presentation-only; named or persisted views need a
   separate product contract.
+- 2026-07-16: Supersede the session-local portion of that decision under
+  `route-navigation-and-persistence.md`. Metric keys and user-authored order persist locally per
+  portfolio; the view remains presentation-only, unnamed, unsynchronized, and outside the API.
 - 2026-07-15: Supersede the custom-view portion of the canonical-order decision: the unfiltered
   catalog remains governed, while a pinned view is an explicit user-authored order. Keep the
   same metric values and evidence boundaries.
@@ -151,6 +154,9 @@ governed catalog in its decision-first order.
   mobile had no document overflow, and the console had no errors or warnings.
 - 2026-07-15: `make check` passed with 68 Python and 33 frontend tests plus lint, type,
   documentation, architecture, and production-build checks.
+- 2026-07-16: Connected selected metric keys and user-authored order to the versioned,
+  portfolio-scoped workspace profile. Malformed and obsolete keys are ignored, while transient
+  search text remains session-only.
 - 2026-07-15: Reopened drag performance after private validation reported janky row movement.
   A Chrome DevTools Protocol CPU profile of eight Alpha moves showed 18,531 ms of script work,
   a 50 ms p95 frame interval, and 250 of 729 frames over 16.7 ms. Recharts object/path work,
@@ -209,5 +215,5 @@ keyboard movement, empty results, reduced motion, and print-media inspection.
 
 ## Remaining external inputs
 
-- User feedback on whether named or persistent custom views are valuable after the session-
-  local interaction is used with a real account
+- User feedback on whether named or cross-browser synchronized custom views are valuable after
+  the browser-local interaction is used with a real account

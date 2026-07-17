@@ -49,6 +49,9 @@ owns the decision you need.
 - `exec-plans/active/performance-metric-view-filters.md`: fuzzy metric discovery, reorderable
   chip and table-row custom views, and clear-all behavior for the complete Strategy Tear Sheet
   catalog
+- `exec-plans/active/route-navigation-and-persistence.md`: canonical portfolio routes, browser
+  history, deep-link query state, browser-local presentation preferences, and factor-policy
+  drafts
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/joint-wros-methodology.md`: provenance of the initial research
