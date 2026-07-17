@@ -5768,19 +5768,19 @@ td span {
 
 .factor-evidence-heading span {
   color: var(--muted);
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 750;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .factor-evidence-heading strong {
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .factor-evidence-heading > b {
   color: var(--ink);
-  font-size: 10px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -5788,7 +5788,7 @@ td span {
 .factor-evidence-coverage > p {
   margin: 9px 0 15px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.55;
 }
 
@@ -5864,12 +5864,12 @@ td span {
 
 .factor-evidence-legend strong,
 .factor-evidence-legend > div > b {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .factor-evidence-legend small {
   color: var(--muted);
-  font-size: 8px;
+  font-size: 11px;
   line-height: 1.4;
 }
 
@@ -6153,7 +6153,7 @@ td span {
   grid-template-columns: repeat(3, 1fr);
   margin: 0 132px 4px 182px;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 
 .factor-axis span:nth-child(2) {
@@ -6203,13 +6203,13 @@ td span {
 
 .factor-row > span:first-child strong,
 .factor-row-value strong {
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .factor-row small {
   color: var(--muted);
-  font-size: 8px;
-  line-height: 1.35;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .factor-row-value {
@@ -6234,11 +6234,11 @@ td span {
 
 .factor-track::before {
   position: absolute;
-  top: 9px;
+  top: 8px;
   right: 0;
   left: 0;
-  height: 2px;
-  background: var(--line-strong);
+  height: 3px;
+  background: #aeb8b0;
   content: "";
 }
 
@@ -6254,24 +6254,25 @@ td span {
 
 .factor-track b {
   position: absolute;
-  top: 5px;
+  top: 4px;
   left: var(--factor-lower);
   width: calc(var(--factor-upper) - var(--factor-lower));
-  height: 10px;
+  height: 12px;
+  border: 1px solid #5f9868;
   border-radius: 10px;
-  background: var(--accent-soft);
+  background: #a9d1ae;
 }
 
 .factor-track em {
   position: absolute;
   z-index: 2;
-  top: 3px;
+  top: 2px;
   left: var(--factor-score);
-  width: 5px;
-  height: 14px;
-  border-radius: 3px;
+  width: 7px;
+  height: 16px;
+  border-radius: 4px;
   background: var(--accent);
-  box-shadow: 0 0 0 2px var(--surface);
+  box-shadow: 0 0 0 2px var(--paper), 0 1px 2px rgb(11 15 12 / 24%);
   transform: translateX(-50%);
 }
 
@@ -6308,7 +6309,7 @@ td span {
   display: block;
   padding: 12px 0 7px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
 }
@@ -6329,13 +6330,13 @@ td span {
 
 .factor-driver-group b,
 .factor-driver-group > div > strong {
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .factor-driver-group small,
 .factor-driver-group p {
   color: var(--muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 
 .factor-concentration-grid {

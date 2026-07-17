@@ -178,6 +178,10 @@ forecasts.
 - 2026-07-17: Made the three largest-tilt cards read-only summaries. Factor selection remains
   in the detailed posture workspace where its driver-rail update is immediately visible;
   removing the duplicate off-screen interaction avoids a selection cue that appeared inert.
+- 2026-07-17: Raised the detailed factor-workspace type scale to readable 11–15 px supporting
+  and primary text, and increased chart contrast with a darker baseline, a bordered medium-
+  green review range, and a larger score marker. Analytical values and status colors are
+  unchanged.
 
 ## Validation commands
 
