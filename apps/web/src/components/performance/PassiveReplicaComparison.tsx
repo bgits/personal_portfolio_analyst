@@ -14,7 +14,7 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
           <div>
             <span>Passive comparison</span>
             <h2 id="passive-replica-heading">No validated passive replica yet</h2>
-            <p>Build one from Factors after reviewed daily evidence is available. The result will remain separate from the configured broad-market benchmark.</p>
+            <p>Build one above after reviewed daily evidence is available. The result remains separate from the configured broad-market benchmark.</p>
           </div>
         </div>
         <div className="passive-replica-boundary">
@@ -55,7 +55,7 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
             <figcaption>
               <span>{completePath ? "Complete comparable path" : "Holdout path"}</span>
               <h3 id="passive-replica-chart-title">Portfolio, frozen replica, and broad benchmark</h3>
-              <p>{completePath ? "Full history includes a fitted backcast and independent holdout." : "This stored replica predates full-history tracking; refit it on Factors to add the backcast."}</p>
+              <p>{completePath ? "Full history includes a fitted backcast and independent holdout." : "This stored replica predates full-history tracking; refit it above to add the backcast."}</p>
             </figcaption>
             <PassiveReplicaPathChart replica={replica} height={330} />
           </figure>

@@ -1,41 +1,20 @@
-import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fetchDashboard,
   fetchFactorCompilation,
-  fetchPassiveReplicaCompilation,
   importFactorModel,
   startFactorCompilation,
-  startPassiveReplicaCompilation,
 } from "../api";
 import { dashboardFixture } from "../test/dashboardFixture";
-import type { FactorCompilation, PassiveReplicaCompilation } from "../types";
+import type { FactorCompilation } from "../types";
 import { FactorPage } from "./FactorPage";
-
-vi.mock("recharts", () => {
-  const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
-  const Empty = () => null;
-  return {
-    CartesianGrid: Empty,
-    Legend: Empty,
-    Line: Empty,
-    LineChart: Container,
-    ReferenceLine: Empty,
-    ResponsiveContainer: Container,
-    Tooltip: Empty,
-    XAxis: Empty,
-    YAxis: Empty,
-  };
-});
 
 vi.mock("../api", () => ({
   fetchDashboard: vi.fn(),
   fetchFactorCompilation: vi.fn(),
-  fetchPassiveReplicaCompilation: vi.fn(),
   importFactorModel: vi.fn(),
   startFactorCompilation: vi.fn(),
-  startPassiveReplicaCompilation: vi.fn(),
 }));
 
 function blockedCompilation(overrides: Partial<FactorCompilation> = {}): FactorCompilation {
@@ -81,128 +60,30 @@ function blockedCompilation(overrides: Partial<FactorCompilation> = {}): FactorC
 beforeEach(() => {
   vi.mocked(fetchDashboard).mockReset();
   vi.mocked(fetchFactorCompilation).mockReset();
-  vi.mocked(fetchPassiveReplicaCompilation).mockReset();
   vi.mocked(importFactorModel).mockReset();
   vi.mocked(startFactorCompilation).mockReset();
-  vi.mocked(startPassiveReplicaCompilation).mockReset();
 });
 
 afterEach(cleanup);
 
 describe("FactorPage", () => {
-  it("shows the completed replica weights and held-out time series on Factors", () => {
-    const data = dashboardFixture();
-    data.passive_replica = {
-      ...data.passive_replica,
-      available: true,
-      gate: "ready",
-      compilation_id: "replica-1",
-      generated_at: "2026-07-15T14:00:00Z",
-      as_of_date: "2026-07-10",
-      evidence_status: "cash_flow_reviewed",
-      factor_source_version: "ff5_momentum_fixture_v1",
-      training_start_date: "2024-01-02",
-      training_end_date: "2024-12-31",
-      training_observations: 252,
-      holdout_start_date: "2025-01-02",
-      holdout_end_date: "2025-04-02",
-      holdout_observations: 63,
-      full_start_date: "2024-01-02",
-      full_end_date: "2025-04-02",
-      full_observations: 315,
-      weights: [
-        { symbol: "IWM", name: "IWM", category: "U.S. small-cap broad market", weight: 0.65, official_url: "https://example.com/iwm" },
-        { symbol: "MTUM", name: "MTUM", category: "U.S. momentum factor", weight: 0.35, official_url: "https://example.com/mtum" },
-      ],
-      diagnostics: {
-        training_tracking_error: 0.08,
-        holdout_tracking_error: 0.09,
-        holdout_correlation: 0.91,
-        holdout_r_squared: 0.83,
-        holdout_portfolio_return: 0.12,
-        holdout_replica_return: 0.1,
-        holdout_residual_return: 0.018,
-        factor_loading_rmse: 0.06,
-      },
-      points: [
-        { observation_date: "2025-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0, portfolio_volatility_matched_to_replica_cumulative_return: 0 },
-        { observation_date: "2025-04-02", portfolio_cumulative_return: 0.12, replica_cumulative_return: 0.1, benchmark_cumulative_return: 0.08, portfolio_volatility_matched_to_replica_cumulative_return: 0.1 },
-      ],
-      full_period_metrics: [],
-      full_points: [
-        { observation_date: "2024-01-02", portfolio_cumulative_return: 0, replica_cumulative_return: 0, benchmark_cumulative_return: 0, portfolio_volatility_matched_to_replica_cumulative_return: 0 },
-        { observation_date: "2025-01-02", portfolio_cumulative_return: 0.18, replica_cumulative_return: 0.16, benchmark_cumulative_return: 0.12, portfolio_volatility_matched_to_replica_cumulative_return: 0.17 },
-        { observation_date: "2025-04-02", portfolio_cumulative_return: 0.32, replica_cumulative_return: 0.28, benchmark_cumulative_return: 0.21, portfolio_volatility_matched_to_replica_cumulative_return: 0.29 },
-      ],
-    };
-
-    render(<FactorPage data={data} onData={vi.fn()} />);
-
-    expect(screen.getByRole("heading", { name: "Component weights and complete return path" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "2 selected proxies" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /IWM.*65%/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /MTUM.*35%/ })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Portfolio, passive replica, and SPY" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Full history" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/Jan 2, 2024 – Apr 2, 2025 · dashed before weights froze, solid afterward/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Holdout only" }));
-    expect(screen.getByText(/63 held-out observations, rebased to zero/)).toBeInTheDocument();
-  });
-
-  it("explains and explicitly starts the historical passive-replica workflow", async () => {
-    const data = dashboardFixture();
-    const completed: PassiveReplicaCompilation = {
-      id: "replica-1",
-      portfolio_id: data.portfolio.id,
-      status: "ready",
-      stage: "complete",
-      provider: "tiingo_french_public",
-      catalog_version: "us_equity_index_proxies_v1",
-      input_fingerprint: "daily-fingerprint",
-      requested_at: "2026-07-15T14:00:00Z",
-      started_at: "2026-07-15T14:00:01Z",
-      completed_at: "2026-07-15T14:00:02Z",
-      issue: null,
-      progress: {
-        total_symbols: 8,
-        completed_symbols: 8,
-        cached_symbols: 1,
-        fetched_symbols: 7,
-        active_symbol: null,
-        completed_symbol_ids: ["SPY", "IWM", "IVE", "IVW", "QUAL", "MTUM", "USMV", "VYM"],
-      },
-      next_retry_at: null,
-      prior_result_preserved: false,
-      current_result: true,
-    };
-    const refreshed = dashboardFixture();
-    refreshed.passive_replica_compilation = completed;
-    vi.mocked(startPassiveReplicaCompilation).mockResolvedValue(completed);
-    vi.mocked(fetchDashboard).mockResolvedValue(refreshed);
-    const onData = vi.fn();
-
-    render(<FactorPage data={data} onData={onData} />);
-
-    expect(screen.getByRole("heading", { name: /Approximate the portfolio with standard index proxies/i })).toBeInTheDocument();
-    expect(screen.getByText(/Current Factors scores describe today/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Build passive replica" }));
-
-    await waitFor(() => expect(startPassiveReplicaCompilation).toHaveBeenCalledWith("portfolio-1", expect.any(AbortSignal)));
-    await waitFor(() => expect(onData).toHaveBeenCalledWith(refreshed));
-  });
-
-  it("labels the proxy and lets keyboard-accessible rows change the driver rail", () => {
+  it("leads with investor-readable tilts and lets the summary change the driver rail", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 
-    expect(
-      screen.getByText("This is a style-factor proxy, not licensed MSCI Barra output."),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Style & exposures" })).toBeInTheDocument();
+    expect(screen.getByText("Understand the characteristics your portfolio currently leans toward.")).toBeInTheDocument();
+    expect(screen.getByText("Some exposures are estimated from available market data. They are clearly labeled below.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2 available tilts" })).toBeInTheDocument();
+    expect(screen.getByText("Your portfolio currently leans toward Growth and away from Value.")).toBeInTheDocument();
+    expect(screen.getAllByText("Top holdings driving this tilt")).toHaveLength(2);
+    expect(screen.getAllByText("Missing coverage")).toHaveLength(2);
+    expect(screen.queryByText(/Barra/i)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Growth" })).toBeInTheDocument();
-    const valueRow = screen.getByRole("button", { name: /Value/ });
+    const valueRow = screen.getByRole("button", { name: "Inspect Value exposure" });
     fireEvent.click(valueRow);
     expect(valueRow).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Value" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Refresh factor analysis" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh style exposures" })).toBeInTheDocument();
     expect(screen.getByText(/Advanced · Attach external factor evidence/)).toBeInTheDocument();
   });
 
@@ -382,8 +263,8 @@ describe("FactorPage", () => {
 
     render(<FactorPage data={data} onData={vi.fn()} />);
 
-    expect(screen.getByRole("heading", { name: "Generate factor analysis" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Generate factor analysis" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Analyze style exposures" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Analyze style exposures" })).toBeInTheDocument();
     expect(screen.getByText(/Advanced · Attach external factor evidence/).closest("details")).not.toHaveAttribute("open");
     expect(screen.queryByText("Current factor posture")).not.toBeInTheDocument();
 
@@ -637,7 +518,7 @@ describe("FactorPage", () => {
     vi.mocked(fetchDashboard).mockResolvedValue(refreshed);
 
     const firstRender = render(<FactorPage data={data} onData={onData} />);
-    fireEvent.click(screen.getByRole("button", { name: "Generate factor analysis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze style exposures" }));
 
     await waitFor(() => expect(startFactorCompilation).toHaveBeenCalledWith("portfolio-1", expect.any(AbortSignal)));
     expect(await screen.findByRole("heading", { name: "Action required" })).toBeInTheDocument();
@@ -668,7 +549,7 @@ describe("FactorPage", () => {
     vi.mocked(fetchDashboard).mockResolvedValue(refreshed);
 
     render(<FactorPage data={data} onData={onData} />);
-    fireEvent.click(screen.getByRole("button", { name: "Generate factor analysis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze style exposures" }));
 
     await waitFor(() => expect(fetchFactorCompilation).toHaveBeenCalledWith("compilation-1", expect.any(AbortSignal)), { timeout: 2_000 });
     await waitFor(() => expect(onData).toHaveBeenCalledWith(refreshed));
@@ -714,52 +595,12 @@ describe("FactorPage", () => {
     vi.mocked(fetchDashboard).mockResolvedValue(refreshed);
 
     render(<FactorPage data={data} onData={onData} />);
-    fireEvent.click(screen.getByRole("button", { name: "Generate factor analysis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze style exposures" }));
 
-    expect(await screen.findByRole("button", { name: "Compiling factor evidence…" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Analyzing style exposures…" })).toBeDisabled();
     await waitFor(() => expect(fetchFactorCompilation).toHaveBeenCalledWith("compilation-1", expect.any(AbortSignal)), { timeout: 2_000 });
     await waitFor(() => expect(fetchDashboard).toHaveBeenCalledWith("portfolio-1", expect.any(AbortSignal)));
     expect(onData).toHaveBeenCalledWith(refreshed);
-  });
-
-  it("shows durable proxy progress and locks the action while quota-paused", () => {
-    const data = dashboardFixture();
-    data.passive_replica_compilation = {
-      id: "replica-paused",
-      portfolio_id: data.portfolio.id,
-      status: "paused",
-      stage: "market_data",
-      provider: "tiingo_french_public",
-      catalog_version: "us_equity_index_proxies_v1",
-      input_fingerprint: "daily-fingerprint",
-      requested_at: "2026-07-15T23:32:00Z",
-      started_at: "2026-07-15T23:32:01Z",
-      completed_at: null,
-      issue: {
-        code: "provider_rate_limited",
-        message: "Tiingo request capacity is paused.",
-        stage: "market_data",
-        retryable: true,
-      },
-      progress: {
-        total_symbols: 8,
-        completed_symbols: 2,
-        cached_symbols: 1,
-        fetched_symbols: 1,
-        active_symbol: "IVE",
-        completed_symbol_ids: ["SPY", "IWM"],
-      },
-      next_retry_at: "2026-07-16T00:00:05Z",
-      prior_result_preserved: false,
-      current_result: false,
-    };
-
-    render(<FactorPage data={data} onData={vi.fn()} />);
-
-    expect(screen.getByRole("button", { name: "Waiting for quota reset" })).toBeDisabled();
-    expect(screen.getByText("2 of 8")).toBeInTheDocument();
-    expect(screen.getByText("1 reused · 1 fetched")).toBeInTheDocument();
-    expect(screen.getByText(/Resumes automatically after/)).toBeInTheDocument();
   });
 
   it("cancels an in-flight generation request when the portfolio changes", async () => {
@@ -771,7 +612,7 @@ describe("FactorPage", () => {
       return new Promise<FactorCompilation>(() => undefined);
     });
     const { rerender } = render(<FactorPage data={first} onData={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Generate factor analysis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze style exposures" }));
     await waitFor(() => expect(requestSignal).toBeDefined());
 
     const second = dashboardFixture();

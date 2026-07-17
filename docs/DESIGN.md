@@ -62,9 +62,10 @@ matrix; three deterministic current-snapshot shocks; then complete evidence and 
 Unsupported holdings and partial coverage remain visible beside the affected chart, table,
 matrix, and shock output.
 
-Factors also owns the explicit passive-replica generation entry point because that is where
-the current-snapshot versus historical-loading distinction can be made before provider work
-starts. A ready run expands in place to show frozen selected weights beside a complete
+Passive comparison owns the explicit passive-replica generation entry point so a central
+active-versus-passive question is never buried inside current-holdings style analysis. The page
+states the current-snapshot versus historical-loading distinction before provider work starts.
+A ready run expands in place to show frozen selected weights beside a complete
 portfolio/replica/SPY path. The teal portfolio and muted-gold SPY lines remain continuous;
 the clay replica is muted and dashed before the labeled freeze boundary, then solid afterward.
 A compact full-history/holdout-only control changes scope without hiding the validation split.
@@ -80,11 +81,15 @@ the phase legend.
 Each view has one job. Explanatory copy is limited to scope, freshness,
 methodology, or action.
 
-Factors owns the cross-sectional model workspace. Its available state begins with the model
-ID and unlicensed-proxy boundary, then moves through compact coverage and classification
-metrics, zero-centered style-exposure rails, a selected-factor driver rail, direct-sector and
-economic-theme capital summaries, and model lineage. Its unavailable state leads with one
-Generate factor analysis action and the exact source or evidence gate. Compilation is a quiet
+Factors owns the cross-sectional model workspace. Its available state is titled `Style &
+exposures` and begins with a plain-language current-lean narrative, the three largest tilts,
+top holdings driving each tilt, evidence state, and exact missing coverage. Compact coverage
+and classification metrics, zero-centered style-exposure rails, a selected-factor driver rail,
+direct-sector and economic-theme capital summaries, and model lineage follow. The top-level
+boundary says that estimated exposures are clearly labeled; the unfamiliar institutional
+licensing boundary lives under Data & assumptions, Style-exposure methodology, Licensing and
+model boundaries. Its unavailable state leads with one `Analyze style exposures` action and
+the exact source or evidence gate. Compilation is a quiet
 acquisition rail: a persistent stage ledger and factor-specific direct, returns-based,
 provided, and unavailable coverage rails replace modal progress or decorative cards. Partial
 scores say `Covered holdings only`, omit policy-band state, and retain exact missing weight.
@@ -223,7 +228,7 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   as provider lineage.
 - Passive-replica generation uses a separate compact stage rail for proxy prices, factor
   alignment, fit, holdout validation, and persistence. The eligible catalog is a disclosure,
-  not a product grid. A ready run shows selected weights and the held-out path on Factors and
+  not a product grid. A ready run shows selected weights and the held-out path on Passive comparison and
   directs the user to Performance for deeper diagnostics; a failed refresh states when the
   prior validated result remains visible.
 - Quota waiting is not styled as failure. A paused replica keeps its action locked, replaces the

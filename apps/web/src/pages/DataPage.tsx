@@ -9,7 +9,7 @@ const DATA_SECTION_LABELS: Array<{ key: DataSection; label: string }> = [
   { key: "capabilities", label: "Capabilities" },
   { key: "sources", label: "Sources" },
   { key: "exclusions", label: "Exclusions" },
-  { key: "methodology", label: "Methodology" },
+  { key: "methodology", label: "Assumptions & methods" },
 ];
 
 export function DataPage({
@@ -47,7 +47,7 @@ export function DataPage({
   return (
     <div className="page-enter">
       <section className="page-heading">
-        <div><span>Data & Methodology</span><h1>What this analysis can support</h1><p>Source coverage, validation findings, model versions, and explicit limitations.</p></div>
+        <div><span>Data &amp; assumptions</span><h1>What this analysis can support</h1><p>Source coverage, validation findings, model versions, and explicit limitations.</p></div>
         <a className="secondary-button" href={holdingsExportUrl(data.portfolio.id)}><Download size={17} />Export normalized holdings</a>
       </section>
       <nav className="data-section-navigation" aria-label="Data sections">
@@ -121,8 +121,18 @@ export function DataPage({
         </article>
       </section>
       <section className="methodology-footer" id="data-methodology" tabIndex={-1}>
-        <strong>Methodology boundary</strong>
-        <p>Risk uses the longest exact common span available from up to five calendar years of cached Tiingo adjusted closes after at least two non-cash assets establish the 757-price three-year core. A shorter-history holding may join only when it is at least 10% of portfolio value, has at least 90% of the standard observations, and retains at least 85% of the core's exact shared dates; every exception is disclosed. The model calculates simple daily returns, estimates Ledoit-Wolf covariance, annualizes by 252 return periods, and derives correlation from that same matrix. Rebalance uses those same returns as annualized historical arithmetic means for a capped long-only efficient frontier, deterministic feasible portfolio cloud, ex-post maximum-Sharpe scenario, and equal-risk-contribution risk-parity scenario with the fixed 4% annual risk-free assumption. Selecting Maximum Sharpe opens a user-assumption inspector: entered absolute annual returns and per-asset confidence are combined with a neutral 4% prior through Black-Litterman posterior return and covariance, then used to rebuild a compact capped long-only frontier, feasible cloud, and named portfolio presets beside the dashed historical reference. Views and results are not saved. Historical returns are not forecasts, user views are not application forecasts, and neither surface is a recommendation; proxy covariance never receives an invented return axis or a Black-Litterman allocation. Ineligible assets are excluded and disclosed; if the historical gate fails, the complete type-level proxy model is shown instead. Security returns are not broker-verified account returns. Snapshot shocks remain deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a separate Tiingo adjusted-close ETF total-return proxy and does not change portfolio evidence status.</p>
+        <strong>Methodology &amp; assumptions</strong>
+        <div className="data-methodology-sections">
+          <section aria-labelledby="portfolio-risk-methodology-heading">
+            <h2 id="portfolio-risk-methodology-heading">Portfolio and risk methodology</h2>
+            <p>Risk uses the longest exact common span available from up to five calendar years of cached Tiingo adjusted closes after at least two non-cash assets establish the 757-price three-year core. A shorter-history holding may join only when it is at least 10% of portfolio value, has at least 90% of the standard observations, and retains at least 85% of the core's exact shared dates; every exception is disclosed. The model calculates simple daily returns, estimates Ledoit-Wolf covariance, annualizes by 252 return periods, and derives correlation from that same matrix. Rebalance uses those same returns as annualized historical arithmetic means for a capped long-only efficient frontier, deterministic feasible portfolio cloud, ex-post maximum-Sharpe scenario, and equal-risk-contribution risk-parity scenario with the fixed 4% annual risk-free assumption. Selecting Maximum Sharpe opens a user-assumption inspector: entered absolute annual returns and per-asset confidence are combined with a neutral 4% prior through Black-Litterman posterior return and covariance, then used to rebuild a compact capped long-only frontier, feasible cloud, and named portfolio presets beside the dashed historical reference. Views and results are not saved. Historical returns are not forecasts, user views are not application forecasts, and neither surface is a recommendation; proxy covariance never receives an invented return axis or a Black-Litterman allocation. Ineligible assets are excluded and disclosed; if the historical gate fails, the complete type-level proxy model is shown instead. Security returns are not broker-verified account returns. Snapshot shocks remain deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance is a Modified Dietz estimate when supplied. The configured benchmark is a separate Tiingo adjusted-close ETF total-return proxy and does not change portfolio evidence status.</p>
+          </section>
+          <section aria-labelledby="style-exposure-methodology-heading">
+            <h2 id="style-exposure-methodology-heading">Style-exposure methodology</h2>
+            <h3>Licensing and model boundaries</h3>
+            <p>This is a style-factor proxy, not licensed MSCI Barra output. Model <b>{data.factor_analysis.model_id}</b> combines clearly labeled direct characteristics, returns-based estimates, and provided evidence when available. Scores describe the current covered holdings relative to the model&apos;s stated reference; they are not official z-scores, expected returns, factor returns, or factor-risk shares. Missing weight remains explicit, and partial scores apply only to covered holdings.</p>
+          </section>
+        </div>
       </section>
     </div>
   );

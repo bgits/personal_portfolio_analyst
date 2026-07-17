@@ -390,7 +390,7 @@ export default function App() {
           )}
           {page === "exposures" && <FactorPage data={dashboard} onData={acceptDashboard} />}
           {page === "passive-comparison" && (
-            <PassiveComparisonPage data={dashboard} onOpenExposures={() => handlePageChange("exposures")} />
+            <PassiveComparisonPage data={dashboard} onData={acceptDashboard} />
           )}
           {page === "transition" && <RebalancePage data={dashboard} />}
           {page === "performance" && (

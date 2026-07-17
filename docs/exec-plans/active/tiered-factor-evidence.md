@@ -145,7 +145,7 @@ semantics.
 
 ## Acceptance criteria
 
-- With only a valid backend `TIINGO_API_KEY`, **Generate factor analysis** performs real
+- With only a valid backend `TIINGO_API_KEY`, **Analyze style exposures** performs real
   snapshot-bound compilation instead of returning the former EOD-only setup blocker.
 - A Tiingo-supported holding receives direct beta, momentum, residual-volatility, liquidity,
   and dividend-yield estimates only when each formula's own evidence gate passes.

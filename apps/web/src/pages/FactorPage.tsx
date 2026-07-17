@@ -26,7 +26,6 @@ import {
   startFactorCompilation,
 } from "../api";
 import { HelpTooltip } from "../components/HelpTooltip";
-import { PassiveReplicaBuilder } from "../components/factors/PassiveReplicaBuilder";
 import { percent, shortDate, shortDateTime } from "../lib/format";
 import type {
   DashboardData,
@@ -493,6 +492,122 @@ function ConcentrationList({ title, rows }: { title: string; rows: FactorGroupEx
   );
 }
 
+function joinNarrativeList(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
+}
+
+function factorLean(exposure: FactorExposure): { direction: "toward" | "away"; label: string } {
+  if (exposure.key === "size") {
+    return exposure.score !== null && exposure.score < 0
+      ? { direction: "toward", label: "smaller companies" }
+      : { direction: "away", label: "smaller companies" };
+  }
+  return exposure.score !== null && exposure.score < 0
+    ? { direction: "away", label: exposure.label }
+    : { direction: "toward", label: exposure.label };
+}
+
+function factorNarrative(exposures: FactorExposure[]): string {
+  const strongest = exposures
+    .filter((exposure) => exposure.score !== null && exposure.score !== 0)
+    .sort((left, right) => Math.abs(right.score ?? 0) - Math.abs(left.score ?? 0))
+    .slice(0, 5)
+    .map(factorLean);
+  if (!strongest.length) {
+    return "Available evidence does not show a directional style lean yet.";
+  }
+  const toward = strongest.filter((item) => item.direction === "toward").map((item) => item.label);
+  const away = strongest.filter((item) => item.direction === "away").map((item) => item.label);
+  const clauses = [
+    toward.length ? `toward ${joinNarrativeList(toward)}` : "",
+    away.length ? `away from ${joinNarrativeList(away)}` : "",
+  ].filter(Boolean);
+  return `Your portfolio currently leans ${clauses.join(" and ")}.`;
+}
+
+function tiltEvidenceSummary(coverage: FactorEvidenceCoverage): string {
+  const parts = [
+    coverage.direct_weight > 0 ? `${percent.format(coverage.direct_weight)} direct` : "",
+    coverage.returns_based_weight > 0 ? `${percent.format(coverage.returns_based_weight)} returns-based` : "",
+    coverage.provided_weight > 0 ? `${percent.format(coverage.provided_weight)} provided` : "",
+  ].filter(Boolean);
+  return parts.join(" · ") || "No supported evidence";
+}
+
+function LargestTilts({
+  exposures,
+  selectedKey,
+  onSelect,
+}: {
+  exposures: FactorExposure[];
+  selectedKey: FactorKey;
+  onSelect: (key: FactorKey) => void;
+}) {
+  const tilts = exposures
+    .filter((exposure) => exposure.score !== null && exposure.score !== 0)
+    .sort((left, right) => Math.abs(right.score ?? 0) - Math.abs(left.score ?? 0))
+    .slice(0, 3);
+  if (!tilts.length) return null;
+
+  return (
+    <section className="factor-first-look" aria-labelledby="factor-first-look-heading">
+      <div className="section-heading factor-first-look__heading">
+        <div>
+          <span>Current posture</span>
+          <h2 id="factor-first-look-heading">
+            {tilts.length >= 3 ? "Three largest tilts" : `${tilts.length} available ${tilts.length === 1 ? "tilt" : "tilts"}`}
+          </h2>
+          <p>{factorNarrative(exposures)}</p>
+        </div>
+      </div>
+      <div className="factor-tilt-list">
+        {tilts.map((exposure) => {
+          const lean = factorLean(exposure);
+          const preferredDrivers = exposure.score !== null && exposure.score < 0
+            ? exposure.negative_drivers
+            : exposure.positive_drivers;
+          const drivers = (preferredDrivers.length
+            ? [...preferredDrivers]
+            : [...exposure.positive_drivers, ...exposure.negative_drivers]
+          )
+            .sort((left, right) => Math.abs(right.contribution) - Math.abs(left.contribution))
+            .slice(0, 3);
+          return (
+            <article className={selectedKey === exposure.key ? "is-selected" : ""} key={exposure.key}>
+              <button
+                type="button"
+                aria-label={`Inspect ${exposure.label} exposure`}
+                aria-pressed={selectedKey === exposure.key}
+                onClick={() => onSelect(exposure.key)}
+              >
+                <span>{lean.direction === "toward" ? "Leans toward" : "Leans away from"}</span>
+                <strong>{lean.label}</strong>
+                <b>{exposure.score === null ? "—" : signed.format(exposure.score)}</b>
+              </button>
+              <div className="factor-tilt-drivers">
+                <span>Top holdings driving this tilt</span>
+                {drivers.length ? drivers.map((driver) => (
+                  <p key={driver.symbol}>
+                    <b>{driver.symbol}</b>
+                    <span>{percent.format(driver.portfolio_weight)} weight</span>
+                    <strong>{signed.format(driver.contribution)}</strong>
+                  </p>
+                )) : <p className="factor-tilt-drivers__empty">No single holding driver was reported.</p>}
+              </div>
+              <dl className="factor-tilt-evidence">
+                <div><dt>Evidence</dt><dd>{tiltEvidenceSummary(exposure.coverage)}</dd></div>
+                <div><dt>Missing coverage</dt><dd>{percent.format(exposure.coverage.unavailable_weight)}</dd></div>
+              </dl>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function FactorMetric({
   help,
   label,
@@ -725,21 +840,26 @@ export function FactorPage({ data, onData }: FactorPageProps) {
       <section className="page-heading">
         <div>
           <span>Factors</span>
-          <h1>Style-factor exposure</h1>
-          <p>Separate direct characteristics, returns-based estimates, and unresolved evidence before setting portfolio guardrails.</p>
-        </div>
-        <div className="factor-heading-actions">
-          <div className="model-badge">{analysis.model_id}</div>
+          <h1>Style &amp; exposures</h1>
+          <p>Understand the characteristics your portfolio currently leans toward.</p>
         </div>
       </section>
 
       <div className="model-callout">
-        <CircleAlert size={19} />
+        <ShieldCheck size={19} />
         <div>
-          <strong>This is a style-factor proxy, not licensed MSCI Barra output.</strong>
-          <p>{analysis.detail} Evidence method and portfolio-value coverage are shown separately for every factor.</p>
+          <strong>Some exposures are estimated from available market data. They are clearly labeled below.</strong>
+          <p>Evidence type and missing portfolio-value coverage are shown separately for every factor.</p>
         </div>
       </div>
+
+      {hasFactorResults && (
+        <LargestTilts
+          exposures={analysis.exposures}
+          selectedKey={selected?.key ?? selectedKey}
+          onSelect={setSelectedKey}
+        />
+      )}
 
       {!analysis.available && !canAttachEvidence && (
         <div className="locked-surface factor-scope-lock">
@@ -756,12 +876,12 @@ export function FactorPage({ data, onData }: FactorPageProps) {
             <div className="factor-automation-intro">
               <div>
                 <span>{analysis.available ? "Automated refresh" : "Automated evidence"}</span>
-                <h2 id="factor-automation-title">{analysis.available ? "Refresh factor analysis" : "Generate factor analysis"}</h2>
+                <h2 id="factor-automation-title">{analysis.available ? "Refresh style exposures" : "Analyze style exposures"}</h2>
                 <p>Direct characteristics are used first. Supported gaps use labeled returns-based estimates; unresolved holdings remain visible instead of being filled with invented values.</p>
               </div>
               <button className="primary-button factor-generate-button" type="button" disabled={automationInProgress || importBusy} onClick={() => void handleGenerate()}>
                 {automationInProgress || importBusy ? <LoaderCircle className="factor-spin" size={16} /> : <RefreshCw size={16} />}
-                {importBusy ? "Attaching external evidence…" : automationInProgress ? "Compiling factor evidence…" : analysis.available ? "Refresh factor analysis" : "Generate factor analysis"}
+                {importBusy ? "Attaching external evidence…" : automationInProgress ? "Analyzing style exposures…" : analysis.available ? "Refresh style exposures" : "Analyze style exposures"}
               </button>
             </div>
 
@@ -831,8 +951,6 @@ export function FactorPage({ data, onData }: FactorPageProps) {
           </details>
         </>
       )}
-
-      <PassiveReplicaBuilder data={data} onData={onData} />
 
       {hasFactorResults && (
         <>
@@ -921,7 +1039,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
           <section className="methodology-footer factor-methodology">
             <strong><ShieldCheck size={16} /> Model boundary</strong>
             <div>
-              <p><b>{analysis.source_label}</b> · As of {analysis.as_of_date ? shortDate(analysis.as_of_date) : "unavailable"} · {analysis.benchmark}.</p>
+              <p>Model <b>{analysis.model_id}</b> · <b>{analysis.source_label}</b> · As of {analysis.as_of_date ? shortDate(analysis.as_of_date) : "unavailable"} · {analysis.benchmark}.</p>
               <p>{analysis.centering}. Sector, theme, and country weights use attached security-level classifications, not implied fund look-through. {hasReturnsBasedEvidence ? "Returns-based estimates describe historical factor co-movement and do not directly measure current issuer fundamentals. " : ""}{hasProvidedEvidence ? "Provided-model evidence preserves attached lineage without asserting a direct or returns-based method. " : ""}{analysis.risk_attribution_detail}</p>
               {analysis.source_manifest.length > 0 && (
                 <div className="factor-source-lineage" role="region" aria-label="Factor source lineage">

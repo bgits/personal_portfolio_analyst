@@ -136,8 +136,11 @@ remain available when Tiingo is unavailable.
 
 ### Automated style-factor compilation
 
-The Factors view leads with a Generate factor analysis action. The mutation creates a durable
-compilation for the current normalized holdings snapshot, and the interface follows its
+The Factors view is titled `Style & exposures` and leads with a plain-language current-lean
+narrative, the three largest scored tilts, their top holding drivers, evidence state, and exact
+missing coverage. When no usable score exists, the view leads with an `Analyze style exposures`
+action. The mutation creates a durable compilation for the current normalized holdings snapshot,
+and the interface follows its
 `queued`, `running`, `ready`, `blocked`, or `failed` state across `queued`,
 `provider_preflight`, `provider_request`, `validation`, `persistence`, and `complete` stages.
 Dashboard reads expose only persisted status and never start provider work. A compilation is
@@ -201,7 +204,7 @@ returns, or factor-risk attribution.
 
 ### Historical factor-loading passive replica
 
-Factors contains an explicit `Build passive replica` action. It creates a separate durable
+The dedicated Passive comparison view contains an explicit `Build passive replica` action. It creates a separate durable
 run bound to the exact reviewed daily-return series and catalog version. The action does not
 use the current portfolio-relative factor z-scores as ETF targets. Instead, the analytics
 layer compounds portfolio and proxy returns to identical public-factor observation dates,
@@ -536,7 +539,7 @@ Every view is addressable under the selected portfolio and participates in brows
 - `/portfolios/:portfolioId/exposures`: Factors
 - `/portfolios/:portfolioId/passive-comparison`: passive-replica evidence
 - `/portfolios/:portfolioId/transition`: Rebalance Lab
-- `/portfolios/:portfolioId/data`: Data & Methodology
+- `/portfolios/:portfolioId/data`: Data & assumptions
 
 The explicit route wins over saved workspace state. The unscoped root restores a valid last
 portfolio and view, then falls back to the first current API portfolio. Bounded query state is

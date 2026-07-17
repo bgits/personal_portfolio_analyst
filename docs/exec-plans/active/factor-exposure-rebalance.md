@@ -102,8 +102,10 @@ forecasts.
   tiered plan and cannot enter this plan's solver.
 - Available factor output displays model ID, source, exposure date, benchmark, score
   convention, coverage, factor directions, drivers, and classification summaries.
-- Every factor surface states that the scores are unlicensed style-factor proxy exposures,
-  not official z-scores, expected returns, factor returns, or factor-risk shares.
+- Factors leads with plain-language estimated-exposure and missing-coverage disclosure. Data &
+  assumptions contains the explicit style-exposure licensing and model boundary: the scores
+  are unlicensed style-factor proxy exposures, not official z-scores, expected returns, factor
+  returns, or factor-risk shares.
 - Factor-risk attribution remains explicitly unavailable without factor covariance and
   security-specific risk forecasts.
 - Successful targets are long-only, sum to one, satisfy factor bands, caps, core minimum, and
@@ -143,6 +145,9 @@ forecasts.
 - 2026-07-15: Continue scenario productization in `scoped-factor-guardrails.md`. Preserve strict
   full-model readiness while allowing a user-selected subset of fully covered factors and
   explicitly approved compatible destinations.
+- 2026-07-17: Lead Factors with investor-readable style lean, three largest tilts, holding
+  drivers, evidence state, and missing coverage. Keep the top-level estimate disclosure in
+  plain language and move the explicit Barra licensing boundary into Data & assumptions.
 
 ## Progress log
 
@@ -160,6 +165,9 @@ forecasts.
 - 2026-07-14: Added canonical instrument-kind support for generated profiles and moved the
   primary acquisition/status experience into the automated compilation plan. Advanced CSV
   continues to feed this plan's existing typed boundary.
+- 2026-07-17: Renamed the acquisition action to `Analyze style exposures`, added the
+  current-lean first layer, and relocated the institutional licensing disclaimer to the
+  nested style-exposure methodology section.
 
 ## Validation commands
 

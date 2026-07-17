@@ -1,27 +1,24 @@
+import { PassiveReplicaBuilder } from "../components/factors/PassiveReplicaBuilder";
 import { PassiveReplicaComparison } from "../components/performance/PassiveReplicaComparison";
 import type { DashboardData } from "../types";
 
 export function PassiveComparisonPage({
   data,
-  onOpenExposures,
+  onData,
 }: {
   data: DashboardData;
-  onOpenExposures: () => void;
+  onData: (data: DashboardData) => void;
 }) {
   return (
     <div className="page-enter passive-comparison-page">
       <section className="page-heading">
         <div>
           <span>Passive comparison</span>
-          <h1>Historical passive replica</h1>
-          <p>Inspect the governed frozen-weight replica separately from the configured broad-market benchmark.</p>
+          <h1>Could passive do the same job?</h1>
+          <p>Build and inspect a governed index-proxy mix separately from the configured broad-market benchmark.</p>
         </div>
-        {!data.passive_replica.available && (
-          <button className="primary-button" type="button" onClick={onOpenExposures}>
-            Open Factors to build
-          </button>
-        )}
       </section>
+      <PassiveReplicaBuilder data={data} onData={onData} />
       <PassiveReplicaComparison data={data} />
     </div>
   );

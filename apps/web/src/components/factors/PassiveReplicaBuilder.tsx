@@ -19,7 +19,6 @@ import type {
   PassiveReplicaCompilation,
   PassiveReplicaCompilationStage,
 } from "../../types";
-import { PassiveReplicaResult } from "./PassiveReplicaResult";
 
 const STAGES: Array<[PassiveReplicaCompilationStage, string]> = [
   ["queued", "Queued"],
@@ -178,7 +177,7 @@ export function PassiveReplicaBuilder({
 
       <div className="passive-replica-boundary">
         <CircleAlert size={17} aria-hidden="true" />
-        <p><strong>Different evidence, different question.</strong> Current Factors scores describe today&apos;s covered holdings. This replica uses historical daily returns and public factor returns; it is not a custom index, licensed Barra model, product recommendation, or trade.</p>
+        <p><strong>Historical comparison.</strong> This replica uses reviewed daily returns and public factor returns, then tests frozen proxy weights on later observations. It is not a custom index, product recommendation, or trade.</p>
       </div>
 
       {unavailable && (
@@ -226,8 +225,6 @@ export function PassiveReplicaBuilder({
           <p className="passive-replica-run__ready">The full comparison path, frozen weights, factor-loading differences, and holdout validation are ready on Performance.</p>
         )}
       </div>
-
-      <PassiveReplicaResult replica={data.passive_replica} />
 
       <details className="passive-replica-catalog">
         <summary>Eligible proxy catalog · {data.passive_replica_catalog.length} research instruments</summary>

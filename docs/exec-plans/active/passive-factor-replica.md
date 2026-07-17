@@ -78,11 +78,11 @@ catalog version and all selected proxy labels.
 
 ## User experience
 
-- Factors owns the entry point and the current factor-versus-historical-loading distinction.
+- Passive comparison owns the entry point and states the current factor-versus-historical-loading distinction.
 - The action is `Build passive replica`; it is unavailable without reviewed daily returns.
 - A durable run rail shows market-data, factor-alignment, fit, holdout-validation, and
   persistence stages. Reloading never starts provider work.
-- A ready result remains visible on Factors with its frozen component weights and a complete
+- A ready result remains visible on Passive comparison with its frozen component weights and a complete
   portfolio/replica/SPY path. The replica changes from muted dashed backcast to solid holdout
   at a labeled freeze boundary; a holdout-only control restores the rebased validation view.
   Catalog eligibility stays separate from selected weights.
@@ -119,14 +119,14 @@ catalog version and all selected proxy labels.
   subset selection, constrained weights, and post-solve validation.
 - [x] Persist ready replicas atomically and preserve them across failed refreshes.
 - [x] Add explicit generation and polling APIs with snapshot and daily-series fingerprints.
-- [x] Add the Factors entry point and Performance comparison workspace.
-- [x] Surface ready weights and the held-out path on Factors, and add the replica as a
+- [x] Add the Passive comparison entry point and Performance comparison workspace.
+- [x] Surface ready weights and the held-out path on Passive comparison, and add the replica as a
   separately scoped second benchmark in Performance Key Statistics.
 - [x] Decouple the frozen performance path from factor-source end dates and extend it through
   the reviewed portfolio end date using selected proxy adjusted prices.
 - [x] Persist complete-history points, full-period metric rows, phase lineage, and the explicit
   constant-weight daily-rebalanced convention without breaking stored V1 replicas.
-- [x] Replace holdout-only charts on Factors and Performance with a full-history default,
+- [x] Replace holdout-only charts on Passive comparison and Performance with a full-history default,
   visible freeze boundary, differentiated backcast/holdout treatments, and holdout-only view.
 - [x] Add the passive replica as the third full-period Key Statistics series while preserving
   the separately dated holdout validation table.
@@ -162,7 +162,7 @@ catalog version and all selected proxy labels.
 - A previously stored full-path replica can derive the portfolio-to-replica volatility-matched
   path on read; the matched-risk selector appears without a refit, provider call, or database
   mutation.
-- Factors shows selected component weights and the complete portfolio/replica/SPY time series,
+- Passive comparison shows selected component weights and the complete portfolio/replica/SPY time series,
   with a labeled freeze boundary and an optional holdout-only view.
 - Performance Key Statistics compares SPY, the passive replica, and the portfolio over one
   explicitly dated complete comparable interval and labels the replica's pre-freeze portion
@@ -201,6 +201,9 @@ catalog version and all selected proxy labels.
   as the ex-post volatility target while leaving both reference paths unchanged. Version the
   added portfolio-to-replica matched path as formula `ff6_frozen_path_v3` for newly generated
   results; older V2 full-path results derive the same diagnostic in memory on read.
+- 2026-07-17: Move generation, durable run status, selected weights, and the phase-aware result
+  out of Factors and into the existing dedicated Passive comparison destination. Keep Factors
+  focused on current cross-sectional style characteristics.
 
 ## Progress log
 
@@ -249,12 +252,15 @@ catalog version and all selected proxy labels.
   `make check` passed with 156 Python and 50 frontend tests. Live acceptance against the
   existing `ff6_frozen_path_v2` Joint result verified both selector states, unchanged SPY and
   replica reference paths, zero console errors or warnings, and no 390-pixel overflow.
+- 2026-07-17: Moved the passive-replica builder and result workflow from Factors to the
+  portfolio-scoped Passive comparison page, retaining the same durable compilation and
+  historical evidence gates.
 
 ## Validation commands
 
 ```bash
 uv run pytest tests/test_passive_replica.py tests/test_benchmarks.py tests/test_api.py
-pnpm --dir apps/web test -- --run src/pages/FactorPage.test.tsx \
+pnpm --dir apps/web test -- --run src/pages/PassiveComparisonPage.test.tsx \
   src/pages/PerformancePage.test.tsx \
   src/components/performance/TearSheetCharts.test.tsx
 make check

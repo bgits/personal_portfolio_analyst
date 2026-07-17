@@ -258,6 +258,10 @@ an advanced reviewed-evidence path.
   ten-factor model. Point-in-time fundamentals entitlement, a versioned external normalization
   universe, fund coverage, completion sleeves, and redistribution review remain explicit
   production release gates.
+- 2026-07-17: Make Factors investor-readable before methodological detail: title it `Style &
+  exposures`, lead with the strongest tilts, drivers, evidence, and missing coverage, rename the
+  mutation `Analyze style exposures`, and place the explicit licensing boundary under Data &
+  assumptions. Move passive-replica generation into its dedicated navigation destination.
 
 ## Progress log
 
@@ -462,6 +466,9 @@ an advanced reviewed-evidence path.
   missing-first, checkpointed, pausable, and automatically resumable as the same compilation.
   The Factors UI exposes durable progress and retry timing. `make check` passed with 178 Python
   tests, 83 frontend tests, and a production build.
+- 2026-07-17: Refined Factors into a current-style decision surface and moved the historical
+  passive builder into the dedicated Passive comparison workspace without changing analytics,
+  persistence, provider, or evidence contracts.
 
 ## Validation commands
 
