@@ -72,7 +72,8 @@ describe("FactorPage", () => {
 
     expect(screen.getByRole("heading", { name: "Style & exposures" })).toBeInTheDocument();
     expect(screen.getByText("Understand the characteristics your portfolio currently leans toward.")).toBeInTheDocument();
-    expect(screen.getByText("Some exposures are estimated from available market data. They are clearly labeled below.")).toBeInTheDocument();
+    expect(screen.queryByText(/Some exposures are estimated from available market data/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Evidence type and missing portfolio-value coverage/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "2 available tilts" })).toBeInTheDocument();
     expect(screen.getByText("Your portfolio currently leans toward Growth and away from Value.")).toBeInTheDocument();
     expect(screen.getAllByText("Top holdings driving this tilt")).toHaveLength(2);

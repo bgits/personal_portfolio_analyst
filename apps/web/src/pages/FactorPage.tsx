@@ -845,14 +845,6 @@ export function FactorPage({ data, onData }: FactorPageProps) {
         </div>
       </section>
 
-      <div className="model-callout">
-        <ShieldCheck size={19} />
-        <div>
-          <strong>Some exposures are estimated from available market data. They are clearly labeled below.</strong>
-          <p>Evidence type and missing portfolio-value coverage are shown separately for every factor.</p>
-        </div>
-      </div>
-
       {hasFactorResults && (
         <LargestTilts
           exposures={analysis.exposures}

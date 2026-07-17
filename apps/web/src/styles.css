@@ -1721,10 +1721,6 @@ td span {
   line-height: 1.5;
 }
 
-.factor-page .model-callout svg {
-  color: var(--accent);
-}
-
 .factor-first-look {
   padding: 48px 0 28px;
   border-bottom: 1px solid var(--line-strong);
