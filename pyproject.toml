@@ -32,6 +32,7 @@ include = ["portfolio_analyst*", "app*"]
 
 [tool.pytest.ini_options]
 addopts = "-q --disable-warnings --maxfail=1"
+pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]

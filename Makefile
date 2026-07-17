@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync publication-check test lint check build clean
+.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync publication-check test lint check build crap clean
 
 setup:
 	uv sync --extra dev
@@ -75,7 +75,10 @@ lint:
 build:
 	pnpm --dir apps/web build
 
+crap:
+	uv run python scripts/crap_report.py $(CRAP_ARGS)
+
 check: lint test build
 
 clean:
-	rm -rf .pytest_cache .ruff_cache apps/web/dist apps/web/coverage
+	rm -rf .crap .pytest_cache .ruff_cache apps/web/dist apps/web/coverage

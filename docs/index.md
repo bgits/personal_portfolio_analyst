@@ -9,6 +9,7 @@ owns the decision you need.
 - `factor-methodology.md`: style-factor evidence tiers, regressions, freshness and coverage
   gates, score interpretation, and model-labeling boundaries
 - `operations.md`: local startup, cache refresh, guarded import, and validation commands
+- `crap-analysis.md`: cross-language complexity-and-coverage hotspot analysis
 - `product-specs/v1-dashboard.md`: supported users, inputs, outputs, and gates
 - `DESIGN.md`: visual thesis, content plan, and interaction thesis
 - `SECURITY.md`: private financial-data rules

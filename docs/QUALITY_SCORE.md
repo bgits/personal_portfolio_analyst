@@ -1,10 +1,10 @@
 # Quality score
 
-Updated: 2026-07-16
+Updated: 2026-07-17
 
 | Domain | Grade | Evidence | Next gap |
 |---|---|---|---|
-| Repository harness | A | Green one-command checks, CI, architecture and docs linters | Add release packaging |
+| Repository harness | A | Green one-command checks, CI, architecture and docs linters, plus cross-language function-level CRAP hotspot reporting | Add release packaging |
 | Ingestion | B | Flexible Fidelity parsers, tested BalanceHistory JSON ingestion, strict reviewed factor CSVs, bounded Tiingo/French adapters, and a privacy-minimized normalized-provider boundary | Validate additional real exports and add governed point-in-time SEC and fund look-through adapters |
 | Data quality | B | Typed issues, duplicate and continuity checks, capability gates, tier/source/reason lineage, per-factor missing weight, snapshot fingerprints, additive migrations, and atomic prior-model preservation | Add statement PDF fixtures and validate an external normalization universe and direct fund coverage |
 | Analytics | B | Up-to-five-year Tiingo adjusted-return histories with a three-year exact-calendar core, typed material near-history exceptions, Ledoit-Wolf covariance, explicit exclusions and proxy fallback, constrained historical efficient frontier, deterministic feasible cloud, ex-post maximum-Sharpe and equal-risk-contribution risk-parity scenarios, request-scoped Black-Litterman absolute views with Idzorek confidence and posterior covariance, complete matrix projections, deterministic shocks, paired benchmarks, direct price characteristics, FF loading fallbacks, partial-score gates, weighted exposures, and constrained complete-model transitions | Add rolling out-of-sample return and shrinkage validation, relative-view support, direct fundamentals, factor covariance, specific risk, and a sourced risk-free series |

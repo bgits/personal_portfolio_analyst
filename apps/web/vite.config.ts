@@ -9,6 +9,13 @@ export default defineConfig({
     },
   },
   test: {
+    coverage: {
+      exclude: ["src/**/*.test.{ts,tsx}", "src/test/**"],
+      include: ["src/**/*.{ts,tsx}"],
+      provider: "v8",
+      reporter: ["text-summary", "json"],
+      reportsDirectory: "coverage",
+    },
     environment: "jsdom",
     setupFiles: "./src/test/setup.ts",
   },
