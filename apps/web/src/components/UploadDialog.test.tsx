@@ -228,7 +228,7 @@ test("raw Fidelity activity candidates require explicit local classifications", 
   });
   fireEvent.click(screen.getByRole("button", { name: "Review selected activity" }));
 
-  await waitFor(() => expect(onPreviewCashFlows).toHaveBeenCalledWith([cashFlows]));
+  await waitFor(() => expect(onPreviewCashFlows).toHaveBeenCalledWith([cashFlows], false));
   expect(screen.getByRole("checkbox")).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Classify cash-flow candidate cash-flow-1"), {
     target: { value: "withdrawal" },
@@ -243,5 +243,97 @@ test("raw Fidelity activity candidates require explicit local classifications", 
     balanceHistory,
     [cashFlows],
     { "cash-flow-1": "withdrawal" },
+  );
+});
+
+test("an existing portfolio defaults to preflighted update and reuses exact decisions", async () => {
+  const selectedPortfolio = {
+    id: "portfolio-1",
+    name: "Long-term account",
+    source_label: "Fidelity",
+    snapshot_date: "2026-07-10",
+    created_at: "2026-07-10T12:00:00Z",
+    is_demo: false,
+    revision_number: 1,
+    updated_at: "2026-07-10T12:00:00Z",
+  };
+  const onPreviewCashFlows = vi.fn().mockResolvedValue({
+    input_kind: "fidelity_activity",
+    total_candidates: 1,
+    accepted_external_flows: 1,
+    resolved_non_external: 0,
+    review_candidates: [{
+      id: "cash-flow-1",
+      date: "2026-07-10",
+      amount: "-10.00",
+      direction: "unknown",
+      rule: "transfer_requires_boundary_review",
+      reused_resolution: "withdrawal",
+    }],
+  });
+  const updatePreview = {
+    portfolio_id: selectedPortfolio.id,
+    portfolio_name: selectedPortfolio.name,
+    current_revision_number: 1,
+    next_revision_number: 2,
+    preview_fingerprint: "a".repeat(64),
+    current_date_range: { start_date: "2026-07-09", end_date: "2026-07-10" },
+    proposed_date_range: { start_date: "2026-07-09", end_date: "2026-07-11" },
+    overlapping_valuation_dates: 2,
+    added_valuation_dates: 1,
+    holdings_added: ["BBB"],
+    holdings_removed: [],
+    holdings_changed: ["AAA"],
+    reused_cash_flow_decisions: 1,
+    new_cash_flow_decisions: 0,
+    factor_analysis_invalidated: true,
+    passive_replica_invalidated: false,
+  };
+  const onPreviewUpdate = vi.fn().mockResolvedValue(updatePreview);
+  const onUpdate = vi.fn().mockResolvedValue(undefined);
+  render(
+    <UploadDialog
+      open
+      busy={false}
+      error={null}
+      onClose={vi.fn()}
+      selectedPortfolio={selectedPortfolio}
+      onPreviewCashFlows={onPreviewCashFlows}
+      onImport={vi.fn()}
+      onPreviewUpdate={onPreviewUpdate}
+      onUpdate={onUpdate}
+    />,
+  );
+
+  expect(screen.getByRole("button", { name: /Update this portfolio/ })).toHaveClass("active");
+  expect(screen.getByLabelText("Account display name")).toHaveValue("Long-term account");
+  const positions = new File(["positions"], "positions.csv", { type: "text/csv" });
+  const cashFlows = new File(["activity"], "activity.csv", { type: "text/csv" });
+  fireEvent.change(screen.getByLabelText("Choose Positions CSV"), {
+    target: { files: [positions] },
+  });
+  fireEvent.change(screen.getByLabelText("Fidelity BalanceHistory response JSON"), {
+    target: { value: '{"balHistoryDetail":{"balances":[]}}' },
+  });
+  fireEvent.change(screen.getByLabelText("Choose Fidelity activity or reviewed cash flows CSV"), {
+    target: { files: [cashFlows] },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Review selected activity" }));
+  await waitFor(() => expect(onPreviewCashFlows).toHaveBeenCalledWith([cashFlows], true));
+  expect(screen.getByLabelText("Classify cash-flow candidate cash-flow-1")).toHaveValue("withdrawal");
+  expect(screen.getByText(/Prior decision reused/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Review proposed update" }));
+
+  await waitFor(() => expect(onPreviewUpdate).toHaveBeenCalledOnce());
+  expect(screen.getByLabelText("Proposed portfolio changes")).toHaveTextContent("1 → 2");
+  fireEvent.click(screen.getByRole("button", { name: "Apply revision 2" }));
+  expect(onUpdate).toHaveBeenCalledWith(
+    "Long-term account",
+    [positions],
+    '{"balHistoryDetail":{"balances":[]}}',
+    [cashFlows],
+    { "cash-flow-1": "withdrawal" },
+    updatePreview,
   );
 });

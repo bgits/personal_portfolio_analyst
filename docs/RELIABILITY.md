@@ -23,6 +23,14 @@
   reviewed cash-flow CSV plus the prepared CSV or pasted BalanceHistory response parses
   successfully, the activity review is explicitly confirmed, and the complete daily series
   is available.
+- Existing-portfolio updates have a separate preflight/apply gate. Apply must repeat the exact
+  normalized evidence fingerprint and expected current revision returned by preflight. The
+  prior dashboard archive, normalized input replacement, revision increment, reviewed-decision
+  upserts, and stale snapshot-analysis removal share one SQLite transaction; any conflict or
+  failure preserves the prior current revision.
+- Cash-flow decision reuse is fail-closed. Only an exact fingerprint of normalized date, amount,
+  direction, rule, and source row can supply a prior resolution. Changed or ambiguous
+  candidates remain `needs_review` and block the daily series.
 - Benchmark alignment requires a positive, unique adjusted close on or before every
   portfolio valuation date. It never looks forward, rejects as-of gaps greater than four
   calendar days, and fails the whole benchmark capability instead of emitting partial
@@ -341,6 +349,9 @@
 - Health checks do not mutate state.
 - The illustrative demo is idempotently seeded only when the database is empty.
 - Every imported portfolio receives a stable identifier and source label.
+- Every accepted update preserves that stable identifier, increments a monotonic revision,
+  archives the superseded dashboard, and requires factor and passive-replica regeneration for
+  the new snapshot. Updates are rejected while either snapshot-bound compiler is active.
 - Codex-led imports are recalculated at the API boundary rather than trusting a precomputed
   return file.
 - Tiingo benchmark and security-history refreshes run at lifecycle mutation points or

@@ -1,7 +1,12 @@
-import { Bot, Check, ClipboardPaste, FileSpreadsheet, LockKeyhole, Upload, X } from "lucide-react";
+import { Bot, Check, ClipboardPaste, FileSpreadsheet, LockKeyhole, RefreshCcw, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { DragEvent } from "react";
-import type { CashFlowResolution, CashFlowReviewPreview } from "../types";
+import type {
+  CashFlowResolution,
+  CashFlowReviewPreview,
+  PortfolioRecord,
+  PortfolioUpdatePreview,
+} from "../types";
 import { HelpTooltip } from "./HelpTooltip";
 
 interface UploadDialogProps {
@@ -9,13 +14,32 @@ interface UploadDialogProps {
   busy: boolean;
   error: string | null;
   onClose: () => void;
-  onPreviewCashFlows: (cashFlows: File[]) => Promise<CashFlowReviewPreview>;
+  selectedPortfolio?: PortfolioRecord;
+  onPreviewCashFlows: (
+    cashFlows: File[],
+    reusePriorDecisions: boolean,
+  ) => Promise<CashFlowReviewPreview>;
   onImport: (
     name: string,
     positions: File[],
     balanceHistoryPayload: string,
     cashFlows: File[],
     cashFlowResolutions: Record<string, CashFlowResolution>,
+  ) => Promise<void>;
+  onPreviewUpdate?: (
+    name: string,
+    positions: File[],
+    balanceHistoryPayload: string,
+    cashFlows: File[],
+    cashFlowResolutions: Record<string, CashFlowResolution>,
+  ) => Promise<PortfolioUpdatePreview>;
+  onUpdate?: (
+    name: string,
+    positions: File[],
+    balanceHistoryPayload: string,
+    cashFlows: File[],
+    cashFlowResolutions: Record<string, CashFlowResolution>,
+    preview: PortfolioUpdatePreview,
   ) => Promise<void>;
 }
 
@@ -40,7 +64,17 @@ function formatCashFlowRule(rule: string | null): string {
   return (rule ?? "boundary review required").replaceAll("_", " ");
 }
 
-export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, onImport }: UploadDialogProps) {
+export function UploadDialog({
+  open,
+  busy,
+  error,
+  onClose,
+  selectedPortfolio,
+  onPreviewCashFlows,
+  onImport,
+  onPreviewUpdate,
+  onUpdate,
+}: UploadDialogProps) {
   const [name, setName] = useState("");
   const [positions, setPositions] = useState<File[]>([]);
   const [balanceHistoryPayload, setBalanceHistoryPayload] = useState("");
@@ -54,9 +88,16 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
   const [cashFlowResolutions, setCashFlowResolutions] = useState<Record<string, CashFlowResolution>>({});
   const [cashFlowPreviewBusy, setCashFlowPreviewBusy] = useState(false);
   const [cashFlowPreviewError, setCashFlowPreviewError] = useState<string | null>(null);
+  const [operation, setOperation] = useState<"create" | "update">("create");
+  const [updatePreview, setUpdatePreview] = useState<PortfolioUpdatePreview | null>(null);
+  const [updatePreviewBusy, setUpdatePreviewBusy] = useState(false);
+  const [updatePreviewError, setUpdatePreviewError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
+      const nextOperation = selectedPortfolio && !selectedPortfolio.is_demo ? "update" : "create";
+      setOperation(nextOperation);
+      setName(nextOperation === "update" ? selectedPortfolio?.name ?? "" : "");
       setMode("manual");
       setCopyStatus("idle");
       setPositions([]);
@@ -69,9 +110,21 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
       setCashFlowResolutions({});
       setCashFlowPreviewBusy(false);
       setCashFlowPreviewError(null);
+      setUpdatePreview(null);
+      setUpdatePreviewBusy(false);
+      setUpdatePreviewError(null);
     } else {
       setBalanceHistoryPayload("");
     }
+  }, [open, selectedPortfolio]);
+
+  useEffect(() => {
+    if (!open) return;
+    const priorOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = priorOverflow;
+    };
   }, [open]);
 
   async function copyPrompt() {
@@ -88,6 +141,8 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
     setCashFlowResolutions({});
     setCashFlowPreviewError(null);
     setFlowReviewComplete(false);
+    setUpdatePreview(null);
+    setUpdatePreviewError(null);
   }
 
   function addCsvs(target: CsvTarget, files: File[]) {
@@ -107,7 +162,10 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
         ...files.filter((file) => !known.has(`${file.name}:${file.size}:${file.lastModified}`)),
       ];
     };
-    if (target === "positions") setPositions(addUnique);
+    if (target === "positions") {
+      setPositions(addUnique);
+      setUpdatePreview(null);
+    }
     else {
       setCashFlows(addUnique);
       resetCashFlowReview();
@@ -116,7 +174,10 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
   }
 
   function removeCsv(target: CsvTarget, index: number) {
-    if (target === "positions") setPositions((current) => current.filter((_, itemIndex) => itemIndex !== index));
+    if (target === "positions") {
+      setPositions((current) => current.filter((_, itemIndex) => itemIndex !== index));
+      setUpdatePreview(null);
+    }
     else {
       setCashFlows((current) => current.filter((_, itemIndex) => itemIndex !== index));
       resetCashFlowReview();
@@ -149,8 +210,13 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
     setCashFlowPreviewError(null);
     setFlowReviewComplete(false);
     try {
-      setCashFlowPreview(await onPreviewCashFlows(cashFlows));
-      setCashFlowResolutions({});
+      const preview = await onPreviewCashFlows(cashFlows, operation === "update");
+      setCashFlowPreview(preview);
+      setCashFlowResolutions(Object.fromEntries(
+        preview.review_candidates
+          .filter((candidate) => candidate.reused_resolution)
+          .map((candidate) => [candidate.id, candidate.reused_resolution!]),
+      ));
     } catch (previewError) {
       setCashFlowPreview(null);
       setCashFlowPreviewError(
@@ -177,19 +243,66 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
   ].filter((requirement): requirement is string => Boolean(requirement));
   const manualReady = missingManualRequirements.length === 0;
 
+  async function previewUpdate() {
+    if (!onPreviewUpdate) return;
+    setUpdatePreviewBusy(true);
+    setUpdatePreviewError(null);
+    try {
+      setUpdatePreview(await onPreviewUpdate(
+        name.trim(),
+        positions,
+        balanceHistoryPayload.trim(),
+        cashFlows,
+        cashFlowResolutions,
+      ));
+    } catch (previewError) {
+      setUpdatePreviewError(
+        previewError instanceof Error ? previewError.message : "Update preview failed",
+      );
+    } finally {
+      setUpdatePreviewBusy(false);
+    }
+  }
+
   if (!open) return null;
   return (
-    <div className="dialog-backdrop" role="presentation">
+    <div className="dialog-backdrop setup-backdrop" role="presentation">
       <section className="upload-dialog setup-dialog" role="dialog" aria-modal="true" aria-labelledby="upload-title">
         <div className="dialog-heading">
           <div>
-            <span>New analysis</span>
-            <h2 id="upload-title">Set up Fidelity analysis</h2>
+            <span>{operation === "update" ? "Returning workflow" : "New analysis"}</span>
+            <h2 id="upload-title">{operation === "update" ? "Update Fidelity data" : "Set up Fidelity analysis"}</h2>
           </div>
           <button className="icon-button" onClick={onClose} aria-label="Close account setup" disabled={busy}>
             <X size={19} />
           </button>
         </div>
+        {selectedPortfolio && (
+          <div className="update-operation" role="group" aria-label="Data workflow">
+            <button
+              className={operation === "update" ? "active" : ""}
+              onClick={() => {
+                setOperation("update");
+                setName(selectedPortfolio.name);
+                resetCashFlowReview();
+              }}
+            >
+              <RefreshCcw size={17} />
+              <span><strong>Update this portfolio</strong><small>Keep its history and identity</small></span>
+            </button>
+            <button
+              className={operation === "create" ? "active" : ""}
+              onClick={() => {
+                setOperation("create");
+                setName("");
+                resetCashFlowReview();
+              }}
+            >
+              <Upload size={17} />
+              <span><strong>Create another portfolio</strong><small>Start a separate account history</small></span>
+            </button>
+          </div>
+        )}
         <div className="setup-mode" role="tablist" aria-label="Account setup method">
           <button role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "active" : ""} onClick={() => setMode("manual")}>Import files manually</button>
           <button role="tab" aria-selected={mode === "codex"} className={mode === "codex" ? "active" : ""} onClick={() => setMode("codex")}>Use Codex</button>
@@ -235,7 +348,10 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
                 <textarea
                   aria-label="Fidelity BalanceHistory response JSON"
                   value={balanceHistoryPayload}
-                  onChange={(event) => setBalanceHistoryPayload(event.target.value)}
+                  onChange={(event) => {
+                    setBalanceHistoryPayload(event.target.value);
+                    setUpdatePreview(null);
+                  }}
                   placeholder={'{"balHistoryDetail":{"balances":[{"date":"MM/DD/YYYY","value":0}]}}'}
                   spellCheck={false}
                 />
@@ -365,6 +481,7 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
                         <span>
                           <strong>{candidate.date}</strong>
                           <small>{amount === null ? "Amount unavailable" : cashFlowAmountFormatter.format(amount)} · {formatCashFlowRule(candidate.rule)}</small>
+                          {candidate.reused_resolution && <small className="cash-flow-reused">Prior decision reused · change if needed</small>}
                         </span>
                         <select
                           aria-label={`Classify cash-flow candidate ${candidate.id}`}
@@ -380,6 +497,7 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
                               return { ...current, [candidate.id]: resolution };
                             });
                             setFlowReviewComplete(false);
+                            setUpdatePreview(null);
                           }}
                         >
                           <option value="">Choose classification</option>
@@ -399,7 +517,10 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
                 type="checkbox"
                 checked={flowReviewComplete}
                 disabled={!cashFlowDecisionsComplete}
-                onChange={(event) => setFlowReviewComplete(event.target.checked)}
+                onChange={(event) => {
+                  setFlowReviewComplete(event.target.checked);
+                  setUpdatePreview(null);
+                }}
               />
               <span>
                 {cashFlowDecisionsComplete
@@ -409,7 +530,7 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
             </label>
             <label className="field-label setup-action-name">
               Account display name
-              <input aria-label="Account display name" required value={name} onChange={(event) => { setName(event.target.value); setCopyStatus("idle"); }} placeholder="e.g. Joint brokerage" />
+              <input aria-label="Account display name" required value={name} onChange={(event) => { setName(event.target.value); setCopyStatus("idle"); setUpdatePreview(null); }} placeholder="e.g. Joint brokerage" />
               <small>Used only as the local label for this analysis.</small>
             </label>
             {error && <p className="dialog-error">{error}</p>}
@@ -422,14 +543,45 @@ export function UploadDialog({ open, busy, error, onClose, onPreviewCashFlows, o
                 ? "Ready to validate through the local Fidelity ETL."
                 : `Still needed: ${formatRequirements(missingManualRequirements)}.`}
             </p>
+            {updatePreviewError && <p className="dialog-error" role="alert">{updatePreviewError}</p>}
+            {operation === "update" && updatePreview && (
+              <div className="update-preview" aria-label="Proposed portfolio changes">
+                <div><span>Revision</span><strong>{updatePreview.current_revision_number} → {updatePreview.next_revision_number}</strong></div>
+                <div><span>New valuation days</span><strong>{updatePreview.added_valuation_dates}</strong></div>
+                <div><span>Holdings added</span><strong>{updatePreview.holdings_added.length}</strong></div>
+                <div><span>Holdings removed</span><strong>{updatePreview.holdings_removed.length}</strong></div>
+                <p>
+                  {updatePreview.holdings_changed.length} changed · {updatePreview.reused_cash_flow_decisions} prior cash-flow {updatePreview.reused_cash_flow_decisions === 1 ? "decision" : "decisions"} reused
+                </p>
+                {(updatePreview.factor_analysis_invalidated || updatePreview.passive_replica_invalidated) && (
+                  <p>Snapshot-bound factor or passive-replica results will be cleared and can be regenerated from the new revision.</p>
+                )}
+              </div>
+            )}
             <button
               className="primary-button primary-button--wide"
               aria-describedby="manual-import-readiness"
-              disabled={busy || !manualReady}
-              onClick={() => positions.length && cashFlows.length && onImport(name.trim(), positions, balanceHistoryPayload.trim(), cashFlows, cashFlowResolutions)}
+              disabled={busy || updatePreviewBusy || !manualReady}
+              onClick={() => {
+                if (!positions.length || !cashFlows.length) return;
+                if (operation === "update") {
+                  if (!updatePreview) void previewUpdate();
+                  else if (onUpdate) void onUpdate(name.trim(), positions, balanceHistoryPayload.trim(), cashFlows, cashFlowResolutions, updatePreview);
+                } else {
+                  void onImport(name.trim(), positions, balanceHistoryPayload.trim(), cashFlows, cashFlowResolutions);
+                }
+              }}
             >
-              <Upload size={17} />
-              {busy ? "Validating data…" : "Import data"}
+              {operation === "update" ? <RefreshCcw size={17} /> : <Upload size={17} />}
+              {busy
+                ? "Applying update…"
+                : updatePreviewBusy
+                  ? "Comparing revisions…"
+                  : operation === "update"
+                    ? updatePreview
+                      ? `Apply revision ${updatePreview.next_revision_number}`
+                      : "Review proposed update"
+                    : "Import data"}
             </button>
           </div>
         )}

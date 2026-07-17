@@ -10,8 +10,8 @@ afterEach(() => {
 });
 
 const portfolios = [
-  { id: "one", name: "Long-term account", source_label: "test", snapshot_date: "2026-07-14", created_at: "2026-07-14T12:00:00Z", is_demo: false },
-  { id: "two", name: "Second account", source_label: "test", snapshot_date: "2026-07-13", created_at: "2026-07-13T12:00:00Z", is_demo: false },
+  { id: "one", name: "Long-term account", source_label: "test", snapshot_date: "2026-07-14", created_at: "2026-07-14T12:00:00Z", is_demo: false, revision_number: 1, updated_at: "2026-07-14T12:00:00Z" },
+  { id: "two", name: "Second account", source_label: "test", snapshot_date: "2026-07-13", created_at: "2026-07-13T12:00:00Z", is_demo: false, revision_number: 1, updated_at: "2026-07-13T12:00:00Z" },
 ];
 
 test("keeps reference-aligned navigation prominent and contains focus in the mobile dialog", async () => {

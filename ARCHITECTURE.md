@@ -69,11 +69,18 @@ The structural rule is checked by `scripts/check_architecture.py`.
   more than two hours. The metadata stores a token digest rather than the completion token;
   expiry removes the directory.
 - Raw Fidelity Activity exports may be previewed through the local API for conservative
-  candidate classification. The preview and submitted resolution map are ephemeral and are
-  not stored as source evidence.
+  candidate classification. The preview and raw submitted map are ephemeral. SQLite may retain
+  only a description-free exact candidate fingerprint and its reviewed resolution so a later
+  revision can safely reuse the same decision.
 - Validated daily return summaries and points, including their normalized account values,
   may be stored after the complete import passes; raw positions, pasted BalanceHistory
   responses, and activity exports are not stored.
+- A portfolio ID is stable across accepted updates. The current normalized inputs remain in the
+  existing projection tables; before replacement, the prior normalized dashboard is serialized
+  into an immutable `(portfolio_id, revision_number)` row. Apply uses one `BEGIN IMMEDIATE`
+  transaction to check the expected revision, archive the prior dashboard, replace inputs,
+  advance the revision, retain exact reviewed-decision fingerprints, and remove stale
+  snapshot-bound factor and passive-replica results.
 - V1 market caches store only normalized portfolio/provider symbols, provider, price date,
   adjusted close, request status, and timestamps in SQLite. Raw provider responses and API
   credentials are never persisted there.
@@ -214,6 +221,11 @@ FastAPI, or SQLite. Dashboard and status GET requests remain cache-only.
 - Security-history refresh: API startup for one portfolio, successful import,
   `make security-history-sync PORTFOLIO_ID=...`, or
   `POST /api/portfolios/{id}/security-history/refresh`; dashboard GET requests are cache-only.
+- Existing-portfolio update: preflight with
+  `POST /api/portfolios/{id}/updates/fidelity-evidence/preview`, then apply the returned
+  revision and fingerprint at `POST /api/portfolios/{id}/updates/fidelity-evidence`.
+- Revision history: `GET /api/portfolios/{id}/revisions` and
+  `GET /api/portfolios/{id}/revisions/{revision_number}`.
 - Full risk matrix: `GET /api/portfolios/{id}/risk-matrix` computes the complete typed
   presentation projection on demand; the normal dashboard response remains capped at the
   top-20 display projection.

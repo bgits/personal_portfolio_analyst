@@ -13,6 +13,8 @@ owns the decision you need.
 - `QUALITY_SCORE.md`: current quality grade and gaps
 - `PLANS.md`: how execution plans are written and maintained
 - `exec-plans/active/v1-mvp.md`: current implementation plan
+- `exec-plans/active/longitudinal-portfolio-updates.md`: stable portfolio updates, preflight
+  diffs, immutable analysis revisions, exact cash-flow decision reuse, and change summaries
 - `exec-plans/active/factor-exposure-rebalance.md`: normalized style-factor evidence,
   weighted exposures, and factor-guardrail transition plan
 - `exec-plans/active/black-litterman-rebalance.md`: user-authored absolute return views,

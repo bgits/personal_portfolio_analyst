@@ -9,6 +9,8 @@ export function dashboardFixture(): DashboardData {
       snapshot_date: "2026-07-10",
       created_at: "2026-07-10T12:00:00Z",
       is_demo: true,
+      revision_number: 1,
+      updated_at: "2026-07-10T12:00:00Z",
     },
     concentration: {
       total_value: 100_000,

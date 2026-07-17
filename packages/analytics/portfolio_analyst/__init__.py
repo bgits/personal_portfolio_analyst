@@ -17,6 +17,7 @@ from portfolio_analyst.ingest.fidelity import (
 )
 from portfolio_analyst.ingest.fidelity_activity import (
     apply_cash_flow_resolutions,
+    cash_flow_candidate_fingerprint,
     cash_flow_candidate_id,
     parse_cash_flow_evidence_files,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "calculate_daily_return_series",
     "calculate_strategy_tear_sheet",
     "apply_cash_flow_resolutions",
+    "cash_flow_candidate_fingerprint",
     "cash_flow_candidate_id",
     "parse_cash_flow_candidate_files",
     "parse_cash_flow_candidates",

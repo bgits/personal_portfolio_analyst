@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  applyPortfolioUpdate,
   fetchDashboard,
   fetchFullRiskMatrix,
   fetchPortfolios,
   importFidelityEvidence,
+  previewPortfolioUpdate,
   previewFidelityCashFlows,
   refreshSecurityHistory,
 } from "./api";
@@ -23,6 +25,7 @@ import type {
   HoldingMetric,
   PageKey,
   PortfolioRecord,
+  PortfolioUpdatePreview,
   SecurityHistorySyncResult,
 } from "./types";
 
@@ -41,6 +44,7 @@ export default function App() {
   const [historyRefreshResult, setHistoryRefreshResult] =
     useState<SecurityHistorySyncResult | null>(null);
   const [historyRefreshError, setHistoryRefreshError] = useState<string | null>(null);
+  const [lastUpdate, setLastUpdate] = useState<PortfolioUpdatePreview | null>(null);
   const dashboardRequest = useRef(0);
   const selectedIdRef = useRef("");
 
@@ -73,6 +77,7 @@ export default function App() {
     selectedIdRef.current = id;
     setDashboard(undefined);
     setSelectedHolding(null);
+    setLastUpdate(null);
     setSelectedId(id);
   }
 
@@ -141,6 +146,58 @@ export default function App() {
     }
   }
 
+  async function handlePreviewUpdate(
+    name: string,
+    positions: File[],
+    balanceHistoryPayload: string,
+    cashFlows: File[],
+    cashFlowResolutions: Record<string, CashFlowResolution>,
+  ) {
+    if (!selectedId) throw new Error("Choose a portfolio before updating it");
+    return previewPortfolioUpdate(
+      selectedId,
+      name,
+      positions,
+      balanceHistoryPayload,
+      cashFlows,
+      cashFlowResolutions,
+    );
+  }
+
+  async function handleUpdate(
+    name: string,
+    positions: File[],
+    balanceHistoryPayload: string,
+    cashFlows: File[],
+    cashFlowResolutions: Record<string, CashFlowResolution>,
+    preview: PortfolioUpdatePreview,
+  ) {
+    if (!selectedId) return;
+    setUploadBusy(true);
+    setUploadError(null);
+    try {
+      const result = await applyPortfolioUpdate(
+        selectedId,
+        name,
+        positions,
+        balanceHistoryPayload,
+        cashFlows,
+        cashFlowResolutions,
+        preview,
+      );
+      const items = await fetchPortfolios();
+      setPortfolios(items);
+      setDashboard(result.dashboard);
+      setLastUpdate(result.changes);
+      setUploadOpen(false);
+      setPage("overview");
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "Update failed");
+    } finally {
+      setUploadBusy(false);
+    }
+  }
+
   return (
     <Shell
       page={page}
@@ -158,7 +215,7 @@ export default function App() {
       {dashboard && (
         <>
           {page !== "performance" && page !== "overview" && <CapabilityStrip capabilities={dashboard.capabilities} />}
-          {page === "overview" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} />}
+          {page === "overview" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} updateSummary={lastUpdate?.portfolio_id === dashboard.portfolio.id ? lastUpdate : null} onDismissUpdateSummary={() => setLastUpdate(null)} />}
           {page === "risk" && (
             <RiskPage
               data={dashboard}
@@ -176,7 +233,20 @@ export default function App() {
           {page === "data" && <DataPage data={dashboard} />}
         </>
       )}
-      <UploadDialog open={uploadOpen} busy={uploadBusy} error={uploadError} onClose={() => setUploadOpen(false)} onPreviewCashFlows={previewFidelityCashFlows} onImport={handleImport} />
+      <UploadDialog
+        open={uploadOpen}
+        busy={uploadBusy}
+        error={uploadError}
+        onClose={() => setUploadOpen(false)}
+        selectedPortfolio={portfolios.find((portfolio) => portfolio.id === selectedId)}
+        onPreviewCashFlows={(cashFlows, reusePriorDecisions) => previewFidelityCashFlows(
+          cashFlows,
+          reusePriorDecisions ? selectedId : undefined,
+        )}
+        onImport={handleImport}
+        onPreviewUpdate={handlePreviewUpdate}
+        onUpdate={handleUpdate}
+      />
       <PositionInspector holding={selectedHolding} onClose={() => setSelectedHolding(null)} risk={dashboard?.risk} />
     </Shell>
   );

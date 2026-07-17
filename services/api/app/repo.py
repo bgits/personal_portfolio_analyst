@@ -21,6 +21,7 @@ from portfolio_analyst.types import (
     BenchmarkPricePoint,
     DailyReturnPoint,
     DailyReturnSeries,
+    DashboardData,
     FactorCompilation,
     FactorCompilationIssue,
     FactorCompilationProgress,
@@ -74,6 +75,14 @@ class ProviderRequestReservation(TypedDict):
 
 class ActiveFactorCompilationError(RuntimeError):
     """Manual evidence cannot race an active automated replacement."""
+
+
+class PortfolioRevisionConflictError(RuntimeError):
+    """A portfolio changed after an update preflight was prepared."""
+
+
+class PortfolioUpdateActiveAnalysisError(RuntimeError):
+    """A snapshot-bound analysis is active while an update is requested."""
 
 
 class FactorCompilationTransitionError(RuntimeError):
@@ -142,7 +151,9 @@ class PortfolioRepository:
                     source_label TEXT NOT NULL,
                     snapshot_date TEXT NOT NULL,
                     created_at TEXT NOT NULL,
-                    is_demo INTEGER NOT NULL DEFAULT 0
+                    is_demo INTEGER NOT NULL DEFAULT 0,
+                    current_revision_number INTEGER NOT NULL DEFAULT 1,
+                    updated_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS holdings (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -206,6 +217,23 @@ class PortfolioRepository:
                 CREATE INDEX IF NOT EXISTS history_portfolio_idx ON history_periods(portfolio_id);
                 CREATE INDEX IF NOT EXISTS daily_return_points_portfolio_idx
                     ON daily_return_points(portfolio_id, valuation_date);
+                CREATE TABLE IF NOT EXISTS portfolio_revisions (
+                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                    revision_number INTEGER NOT NULL CHECK(revision_number >= 1),
+                    snapshot_date TEXT NOT NULL,
+                    accepted_at TEXT NOT NULL,
+                    dashboard_json TEXT NOT NULL,
+                    PRIMARY KEY(portfolio_id, revision_number)
+                );
+                CREATE TABLE IF NOT EXISTS portfolio_cash_flow_resolutions (
+                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                    candidate_fingerprint TEXT NOT NULL,
+                    resolution TEXT NOT NULL CHECK(
+                        resolution IN ('deposit', 'withdrawal', 'non_external')
+                    ),
+                    reviewed_at TEXT NOT NULL,
+                    PRIMARY KEY(portfolio_id, candidate_fingerprint)
+                );
                 CREATE TABLE IF NOT EXISTS benchmark_prices (
                     symbol TEXT NOT NULL,
                     provider TEXT NOT NULL,
@@ -351,6 +379,16 @@ class PortfolioRepository:
             )
             self._ensure_column(
                 connection,
+                "portfolios",
+                "current_revision_number",
+                "INTEGER NOT NULL DEFAULT 1",
+            )
+            self._ensure_column(connection, "portfolios", "updated_at", "TEXT")
+            connection.execute(
+                "UPDATE portfolios SET updated_at = created_at WHERE updated_at IS NULL"
+            )
+            self._ensure_column(
+                connection,
                 "factor_profiles",
                 "instrument_kind",
                 "TEXT NOT NULL DEFAULT 'unknown'",
@@ -426,10 +464,17 @@ class PortfolioRepository:
             snapshot_date=snapshot_date,
             created_at=datetime.now(UTC),
             is_demo=is_demo,
+            revision_number=1,
         )
+        record = record.model_copy(update={"updated_at": record.created_at})
         with self._connect() as connection:
             connection.execute(
-                "INSERT INTO portfolios VALUES (?, ?, ?, ?, ?, ?)",
+                """
+                INSERT INTO portfolios (
+                    id, name, source_label, snapshot_date, created_at, is_demo,
+                    current_revision_number, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
                 (
                     record.id,
                     record.name,
@@ -437,110 +482,314 @@ class PortfolioRepository:
                     record.snapshot_date.isoformat(),
                     record.created_at.isoformat(),
                     int(record.is_demo),
+                    record.revision_number,
+                    record.updated_at.isoformat(),
                 ),
             )
-            connection.executemany(
-                """
+            self._insert_portfolio_inputs(
+                connection,
+                record.id,
+                holdings,
+                history,
+                issues,
+                daily_returns,
+            )
+        return record
+
+    @staticmethod
+    def _insert_portfolio_inputs(
+        connection: sqlite3.Connection,
+        portfolio_id: str,
+        holdings: list[Holding],
+        history: list[HistoryPeriod],
+        issues: list[ValidationIssue],
+        daily_returns: DailyReturnSeries | None,
+    ) -> None:
+        connection.executemany(
+            """
                 INSERT INTO holdings (
                     portfolio_id, symbol, name, quantity, price, market_value, cost_basis,
                     security_type, price_as_of, supported, exclusion_reason
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                [
-                    (
-                        record.id,
-                        item.symbol,
-                        item.name,
-                        item.quantity,
-                        item.price,
-                        item.market_value,
-                        item.cost_basis,
-                        item.security_type,
-                        item.price_as_of.isoformat() if item.price_as_of else None,
-                        int(item.supported),
-                        item.exclusion_reason,
-                    )
-                    for item in holdings
-                ],
-            )
-            connection.executemany(
-                """
+            [
+                (
+                    portfolio_id,
+                    item.symbol,
+                    item.name,
+                    item.quantity,
+                    item.price,
+                    item.market_value,
+                    item.cost_basis,
+                    item.security_type,
+                    item.price_as_of.isoformat() if item.price_as_of else None,
+                    int(item.supported),
+                    item.exclusion_reason,
+                )
+                for item in holdings
+            ],
+        )
+        connection.executemany(
+            """
                 INSERT INTO history_periods (
                     portfolio_id, period_end, beginning_value, ending_value,
                     contributions, withdrawals, fees, benchmark_return
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                [
-                    (
-                        record.id,
-                        item.period_end.isoformat(),
-                        item.beginning_value,
-                        item.ending_value,
-                        item.contributions,
-                        item.withdrawals,
-                        item.fees,
-                        item.benchmark_return,
-                    )
-                    for item in history
-                ],
-            )
-            connection.executemany(
-                """
+            [
+                (
+                    portfolio_id,
+                    item.period_end.isoformat(),
+                    item.beginning_value,
+                    item.ending_value,
+                    item.contributions,
+                    item.withdrawals,
+                    item.fees,
+                    item.benchmark_return,
+                )
+                for item in history
+            ],
+        )
+        connection.executemany(
+            """
                 INSERT INTO validation_issues (
                     portfolio_id, code, severity, message, field, row_number
                 ) VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                [
-                    (record.id, item.code, item.severity, item.message, item.field, item.row)
-                    for item in issues
-                ],
-            )
-            if daily_returns and daily_returns.available:
-                if not daily_returns.start_date or not daily_returns.end_date:
-                    raise ValueError("Available daily returns require a date range")
-                connection.execute(
-                    """
+            [
+                (portfolio_id, item.code, item.severity, item.message, item.field, item.row)
+                for item in issues
+            ],
+        )
+        if daily_returns and daily_returns.available:
+            if not daily_returns.start_date or not daily_returns.end_date:
+                raise ValueError("Available daily returns require a date range")
+            connection.execute(
+                """
                     INSERT INTO daily_return_series (
                         portfolio_id, evidence_status, methodology, detail, observations,
                         return_observations, external_flow_dates, start_date, end_date,
                         annualized_volatility, max_drawdown
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (
-                        record.id,
-                        daily_returns.evidence_status,
-                        daily_returns.methodology,
-                        daily_returns.detail,
-                        daily_returns.observations,
-                        daily_returns.return_observations,
-                        daily_returns.external_flow_dates,
-                        daily_returns.start_date.isoformat(),
-                        daily_returns.end_date.isoformat(),
-                        daily_returns.annualized_volatility,
-                        daily_returns.max_drawdown,
-                    ),
-                )
-                connection.executemany(
-                    """
+                (
+                    portfolio_id,
+                    daily_returns.evidence_status,
+                    daily_returns.methodology,
+                    daily_returns.detail,
+                    daily_returns.observations,
+                    daily_returns.return_observations,
+                    daily_returns.external_flow_dates,
+                    daily_returns.start_date.isoformat(),
+                    daily_returns.end_date.isoformat(),
+                    daily_returns.annualized_volatility,
+                    daily_returns.max_drawdown,
+                ),
+            )
+            connection.executemany(
+                """
                     INSERT INTO daily_return_points (
                         portfolio_id, valuation_date, account_value, external_flow,
                         daily_return, cumulative_return, evidence_status
                     ) VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
-                    [
-                        (
-                            record.id,
-                            point.valuation_date.isoformat(),
-                            format(point.account_value, "f"),
-                            format(point.external_flow, "f"),
-                            point.daily_return,
-                            point.cumulative_return,
-                            point.evidence_status,
-                        )
-                        for point in daily_returns.points
-                    ],
+                [
+                    (
+                        portfolio_id,
+                        point.valuation_date.isoformat(),
+                        format(point.account_value, "f"),
+                        format(point.external_flow, "f"),
+                        point.daily_return,
+                        point.cumulative_return,
+                        point.evidence_status,
+                    )
+                    for point in daily_returns.points
+                ],
+            )
+
+    def update_portfolio(
+        self,
+        portfolio_id: str,
+        *,
+        expected_revision_number: int,
+        name: str,
+        source_label: str,
+        snapshot_date: date,
+        holdings: list[Holding],
+        history: list[HistoryPeriod],
+        issues: list[ValidationIssue],
+        daily_returns: DailyReturnSeries,
+        prior_dashboard: DashboardData,
+        cash_flow_resolutions: dict[str, str],
+    ) -> PortfolioRecord:
+        accepted_at = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM portfolios WHERE id = ?", (portfolio_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError("Portfolio not found")
+            if row["current_revision_number"] != expected_revision_number:
+                raise PortfolioRevisionConflictError(
+                    "Portfolio changed after preview. Review the latest data before applying again."
                 )
-        return record
+            active_factor = connection.execute(
+                """
+                SELECT 1 FROM factor_compilations
+                WHERE portfolio_id = ? AND status IN ('queued', 'running')
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            active_replica = connection.execute(
+                """
+                SELECT 1 FROM passive_replica_compilations
+                WHERE portfolio_id = ? AND status IN ('queued', 'running', 'paused')
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            if active_factor is not None or active_replica is not None:
+                raise PortfolioUpdateActiveAnalysisError(
+                    "Wait for active factor and passive-replica work to finish before updating."
+                )
+
+            connection.execute(
+                """
+                INSERT INTO portfolio_revisions (
+                    portfolio_id, revision_number, snapshot_date, accepted_at, dashboard_json
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    portfolio_id,
+                    expected_revision_number,
+                    row["snapshot_date"],
+                    row["updated_at"],
+                    prior_dashboard.model_dump_json(),
+                ),
+            )
+
+            for table in (
+                "passive_replicas",
+                "passive_replica_compilations",
+                "factor_profiles",
+                "factor_models",
+                "factor_compilations",
+                "daily_return_points",
+                "daily_return_series",
+                "validation_issues",
+                "history_periods",
+                "holdings",
+            ):
+                connection.execute(f"DELETE FROM {table} WHERE portfolio_id = ?", (portfolio_id,))
+
+            next_revision = expected_revision_number + 1
+            connection.execute(
+                """
+                UPDATE portfolios SET name = ?, source_label = ?, snapshot_date = ?,
+                    current_revision_number = ?, updated_at = ?, is_demo = 0
+                WHERE id = ?
+                """,
+                (
+                    name.strip() or row["name"],
+                    source_label,
+                    snapshot_date.isoformat(),
+                    next_revision,
+                    accepted_at.isoformat(),
+                    portfolio_id,
+                ),
+            )
+            self._insert_portfolio_inputs(
+                connection,
+                portfolio_id,
+                holdings,
+                history,
+                issues,
+                daily_returns,
+            )
+            self._upsert_cash_flow_resolutions(
+                connection,
+                portfolio_id,
+                cash_flow_resolutions,
+                accepted_at,
+            )
+            updated = connection.execute(
+                "SELECT * FROM portfolios WHERE id = ?", (portfolio_id,)
+            ).fetchone()
+        if updated is None:
+            raise KeyError("Portfolio not found")
+        return self._portfolio(updated)
+
+    def get_cash_flow_resolutions(self, portfolio_id: str) -> dict[str, str]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT candidate_fingerprint, resolution
+                FROM portfolio_cash_flow_resolutions WHERE portfolio_id = ?
+                """,
+                (portfolio_id,),
+            ).fetchall()
+        return {row["candidate_fingerprint"]: row["resolution"] for row in rows}
+
+    def upsert_cash_flow_resolutions(
+        self,
+        portfolio_id: str,
+        resolutions: dict[str, str],
+    ) -> None:
+        with self._connect() as connection:
+            self._upsert_cash_flow_resolutions(
+                connection,
+                portfolio_id,
+                resolutions,
+                datetime.now(UTC),
+            )
+
+    @staticmethod
+    def _upsert_cash_flow_resolutions(
+        connection: sqlite3.Connection,
+        portfolio_id: str,
+        resolutions: dict[str, str],
+        reviewed_at: datetime,
+    ) -> None:
+        connection.executemany(
+            """
+            INSERT INTO portfolio_cash_flow_resolutions (
+                portfolio_id, candidate_fingerprint, resolution, reviewed_at
+            ) VALUES (?, ?, ?, ?)
+            ON CONFLICT(portfolio_id, candidate_fingerprint) DO UPDATE SET
+                resolution = excluded.resolution,
+                reviewed_at = excluded.reviewed_at
+            """,
+            [
+                (portfolio_id, fingerprint, resolution, reviewed_at.isoformat())
+                for fingerprint, resolution in resolutions.items()
+            ],
+        )
+
+    def list_portfolio_revision_rows(self, portfolio_id: str) -> list[sqlite3.Row]:
+        with self._connect() as connection:
+            return connection.execute(
+                """
+                SELECT revision_number, snapshot_date, accepted_at
+                FROM portfolio_revisions WHERE portfolio_id = ?
+                ORDER BY revision_number DESC
+                """,
+                (portfolio_id,),
+            ).fetchall()
+
+    def get_portfolio_revision_dashboard(
+        self,
+        portfolio_id: str,
+        revision_number: int,
+    ) -> DashboardData | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT dashboard_json FROM portfolio_revisions
+                WHERE portfolio_id = ? AND revision_number = ?
+                """,
+                (portfolio_id, revision_number),
+            ).fetchone()
+        return DashboardData.model_validate_json(row["dashboard_json"]) if row else None
 
     def replace_factor_model(self, portfolio_id: str, evidence: FactorModelEvidence) -> None:
         with self._connect() as connection:
@@ -2258,6 +2507,8 @@ class PortfolioRepository:
             snapshot_date=date.fromisoformat(row["snapshot_date"]),
             created_at=datetime.fromisoformat(row["created_at"]),
             is_demo=bool(row["is_demo"]),
+            revision_number=row["current_revision_number"],
+            updated_at=datetime.fromisoformat(row["updated_at"]),
         )
 
     @staticmethod

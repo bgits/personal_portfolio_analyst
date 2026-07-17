@@ -21,6 +21,9 @@ V1 is local-first and intended for private beta use.
 - A completed import may store normalized account values, daily return points, and
   methodology, but not pasted Fidelity responses, activity descriptions, or account
   identifiers.
+- Revision history stores only normalized dashboard output that is already permitted in local
+  SQLite. It never stores raw positions files, pasted BalanceHistory JSON, activity rows,
+  filenames, private paths, request headers, or browser secrets.
 - Full account numbers are neither required nor stored.
 - Logs must not include pasted responses, uploaded rows, or statement contents.
 - Logs must not include factor-profile rows, per-security factor exposures, classifications,
@@ -32,8 +35,9 @@ V1 is local-first and intended for private beta use.
   bodies, authorization headers, credentials, values, weights, or cost basis.
 - The local cash-flow preview may return a candidate date, signed amount, generic rule, and
   suggested direction to the same browser for explicit review. It never returns source
-  descriptions or account identifiers, and neither the preview nor its resolution map is
-  logged or persisted.
+  descriptions or account identifiers. The preview and raw resolution map are not logged or
+  persisted; only a one-way fingerprint of exact normalized candidate fields and the reviewed
+  resolution may remain locally for fail-closed reuse.
 - Codex and API diagnostics are limited to status, counts, date ranges, methodology, and
   issue codes; they do not include holdings, balances, returns, cash-flow amounts,
   transaction descriptions, filenames, or private paths.

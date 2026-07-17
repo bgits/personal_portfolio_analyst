@@ -1,10 +1,12 @@
 import asyncio
 import csv
+import hashlib
 import io
 import json
 import re
 from contextlib import asynccontextmanager, suppress
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Literal
@@ -26,6 +28,7 @@ from portfolio_analyst import (
     apply_cash_flow_resolutions,
     build_dashboard,
     calculate_daily_return_series,
+    cash_flow_candidate_fingerprint,
     cash_flow_candidate_id,
     parse_cash_flow_evidence_files,
     parse_daily_account_values,
@@ -37,7 +40,7 @@ from portfolio_analyst import (
 )
 from portfolio_analyst.analysis.black_litterman import analyze_black_litterman
 from portfolio_analyst.analysis.factors import analyze_factor_model, optimize_factor_transition
-from portfolio_analyst.ingest.fidelity_activity import CashFlowResolution
+from portfolio_analyst.ingest.fidelity_activity import CashFlowEvidence, CashFlowResolution
 from portfolio_analyst.types import (
     BenchmarkSeries,
     BlackLittermanAnalysis,
@@ -57,6 +60,7 @@ from portfolio_analyst.types import (
     PortfolioRecord,
     RiskMatrix,
     SecurityPriceSeries,
+    ValidationIssue,
 )
 from pydantic import BaseModel
 
@@ -108,7 +112,12 @@ from app.passive_replica.orchestration import (
     block_passive_replica_compilation,
     run_passive_replica_compilation,
 )
-from app.repo import ActiveFactorCompilationError, PortfolioRepository
+from app.repo import (
+    ActiveFactorCompilationError,
+    PortfolioRepository,
+    PortfolioRevisionConflictError,
+    PortfolioUpdateActiveAnalysisError,
+)
 from app.return_view_handoffs import (
     MAX_RETURN_VIEW_CSV_BYTES,
     HandoffAuthorizationError,
@@ -183,6 +192,7 @@ class CashFlowReviewCandidate(BaseModel):
     amount: str | None
     direction: Literal["deposit", "withdrawal", "unknown"]
     rule: str | None
+    reused_resolution: Literal["deposit", "withdrawal", "non_external"] | None = None
 
 
 class CashFlowReviewPreview(BaseModel):
@@ -191,6 +201,53 @@ class CashFlowReviewPreview(BaseModel):
     accepted_external_flows: int
     resolved_non_external: int
     review_candidates: list[CashFlowReviewCandidate]
+
+
+class PortfolioDateRange(BaseModel):
+    start_date: date | None
+    end_date: date | None
+
+
+class PortfolioUpdatePreview(BaseModel):
+    portfolio_id: str
+    portfolio_name: str
+    current_revision_number: int
+    next_revision_number: int
+    preview_fingerprint: str
+    current_date_range: PortfolioDateRange
+    proposed_date_range: PortfolioDateRange
+    overlapping_valuation_dates: int
+    added_valuation_dates: int
+    holdings_added: list[str]
+    holdings_removed: list[str]
+    holdings_changed: list[str]
+    reused_cash_flow_decisions: int
+    new_cash_flow_decisions: int
+    factor_analysis_invalidated: bool
+    passive_replica_invalidated: bool
+
+
+class PortfolioUpdateResult(BaseModel):
+    dashboard: DashboardData
+    changes: PortfolioUpdatePreview
+
+
+class PortfolioRevisionSummary(BaseModel):
+    revision_number: int
+    snapshot_date: date
+    accepted_at: datetime
+    current: bool
+
+
+@dataclass(frozen=True)
+class _PreparedReviewedEvidence:
+    holdings: list[Holding]
+    issues: list[ValidationIssue]
+    daily_returns: DailyReturnSeries
+    snapshot_date: date
+    resolution_fingerprints: dict[str, str]
+    reused_cash_flow_decisions: int
+    new_cash_flow_decisions: int
 
 
 @asynccontextmanager
@@ -955,8 +1012,31 @@ def _parse_cash_flow_resolutions(raw: str | None) -> dict[str, CashFlowResolutio
     return payload
 
 
-def _cash_flow_preview(contents: list[str]) -> CashFlowReviewPreview:
+def _resolved_cash_flow_map(
+    portfolio_id: str | None,
+    evidence: CashFlowEvidence,
+    submitted: dict[str, CashFlowResolution],
+) -> tuple[dict[str, CashFlowResolution], int]:
+    stored = repository.get_cash_flow_resolutions(portfolio_id) if portfolio_id else {}
+    resolved = dict(submitted)
+    reused = 0
+    for index, candidate in enumerate(evidence.candidates):
+        candidate_id = cash_flow_candidate_id(index)
+        if candidate.status != "needs_review" or candidate_id in resolved:
+            continue
+        prior = stored.get(cash_flow_candidate_fingerprint(candidate))
+        if prior in {"deposit", "withdrawal", "non_external"}:
+            resolved[candidate_id] = prior
+            reused += 1
+    return resolved, reused
+
+
+def _cash_flow_preview(
+    contents: list[str], portfolio_id: str | None = None
+) -> CashFlowReviewPreview:
     evidence = parse_cash_flow_evidence_files(contents)
+    resolutions, _ = _resolved_cash_flow_map(portfolio_id, evidence, {})
+    resolved_evidence = apply_cash_flow_resolutions(evidence, resolutions)
     review_candidates = [
         CashFlowReviewCandidate(
             id=cash_flow_candidate_id(index),
@@ -966,6 +1046,7 @@ def _cash_flow_preview(contents: list[str]) -> CashFlowReviewPreview:
             ),
             direction=candidate.direction,
             rule=candidate.rule,
+            reused_resolution=resolutions.get(cash_flow_candidate_id(index)),
         )
         for index, candidate in enumerate(evidence.candidates)
         if candidate.status == "needs_review"
@@ -975,10 +1056,11 @@ def _cash_flow_preview(contents: list[str]) -> CashFlowReviewPreview:
         total_candidates=len(evidence.candidates),
         accepted_external_flows=sum(
             candidate.status in {"explicit_external_flow", "resolved_external_flow"}
-            for candidate in evidence.candidates
+            for candidate in resolved_evidence.candidates
         ),
         resolved_non_external=sum(
-            candidate.status == "resolved_non_external" for candidate in evidence.candidates
+            candidate.status == "resolved_non_external"
+            for candidate in resolved_evidence.candidates
         ),
         review_candidates=review_candidates,
     )
@@ -987,6 +1069,7 @@ def _cash_flow_preview(contents: list[str]) -> CashFlowReviewPreview:
 @app.post(
     "/api/portfolios/import/fidelity-evidence/preview-cash-flows",
     response_model=CashFlowReviewPreview,
+    response_model_exclude_none=True,
 )
 async def preview_manual_cash_flows(
     cash_flows_files: Annotated[list[UploadFile], File()],
@@ -998,9 +1081,26 @@ async def preview_manual_cash_flows(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-async def _import_reviewed_fidelity_evidence(
+@app.post(
+    "/api/portfolios/{portfolio_id}/updates/fidelity-evidence/preview-cash-flows",
+    response_model=CashFlowReviewPreview,
+    response_model_exclude_none=True,
+)
+async def preview_update_cash_flows(
+    portfolio_id: str,
+    cash_flows_files: Annotated[list[UploadFile], File()],
+) -> CashFlowReviewPreview:
+    if repository.get_portfolio(portfolio_id) is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    contents = await _read_csv_files(cash_flows_files, "Cash flows")
+    try:
+        return _cash_flow_preview(contents, portfolio_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+async def _prepare_reviewed_fidelity_evidence(
     *,
-    name: str,
     positions_files: list[UploadFile],
     cash_flows_files: list[UploadFile],
     account_values_file: UploadFile | None = None,
@@ -1008,9 +1108,9 @@ async def _import_reviewed_fidelity_evidence(
     flow_review_complete: bool,
     default_flow_weight: str,
     max_calendar_gap_days: int,
-    source_label: str,
     cash_flow_resolutions: str | None = None,
-) -> DashboardData:
+    portfolio_id: str | None = None,
+) -> _PreparedReviewedEvidence:
     positions_contents = await _read_csv_files(positions_files, "Positions")
     cash_flows_contents = await _read_csv_files(cash_flows_files, "Cash flows")
     try:
@@ -1030,35 +1130,73 @@ async def _import_reviewed_fidelity_evidence(
             )
         else:
             raise HTTPException(status_code=400, detail="Daily account values are required")
-        cash_flow_evidence = apply_cash_flow_resolutions(
-            parse_cash_flow_evidence_files(cash_flows_contents),
-            _parse_cash_flow_resolutions(cash_flow_resolutions),
-        )
-        candidates = cash_flow_evidence.candidates
-        flow_issues = cash_flow_evidence.issues
+        raw_evidence = parse_cash_flow_evidence_files(cash_flows_contents)
+        submitted = _parse_cash_flow_resolutions(cash_flow_resolutions)
+        resolved, reused = _resolved_cash_flow_map(portfolio_id, raw_evidence, submitted)
+        cash_flow_evidence = apply_cash_flow_resolutions(raw_evidence, resolved)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     daily_returns = calculate_daily_return_series(
         values,
-        candidates,
+        cash_flow_evidence.candidates,
         flow_review_complete=flow_review_complete,
         default_flow_weight=_flow_weight(default_flow_weight),
-        input_issues=[*value_issues, *flow_issues],
+        input_issues=[*value_issues, *cash_flow_evidence.issues],
     )
     if not daily_returns.available:
         raise HTTPException(status_code=422, detail=_blocked_daily_import(daily_returns))
 
+    resolution_fingerprints = {
+        cash_flow_candidate_fingerprint(candidate): resolved[cash_flow_candidate_id(index)]
+        for index, candidate in enumerate(raw_evidence.candidates)
+        if candidate.status == "needs_review" and cash_flow_candidate_id(index) in resolved
+    }
     dated_prices = [item.price_as_of for item in holdings if item.price_as_of]
+    return _PreparedReviewedEvidence(
+        holdings=holdings,
+        issues=[*positions_issues, *daily_returns.issues],
+        daily_returns=daily_returns,
+        snapshot_date=max(dated_prices, default=date.today()),
+        resolution_fingerprints=resolution_fingerprints,
+        reused_cash_flow_decisions=reused,
+        new_cash_flow_decisions=len(resolution_fingerprints) - reused,
+    )
+
+
+async def _import_reviewed_fidelity_evidence(
+    *,
+    name: str,
+    positions_files: list[UploadFile],
+    cash_flows_files: list[UploadFile],
+    account_values_file: UploadFile | None = None,
+    balance_history_payload: str | None = None,
+    flow_review_complete: bool,
+    default_flow_weight: str,
+    max_calendar_gap_days: int,
+    source_label: str,
+    cash_flow_resolutions: str | None = None,
+) -> DashboardData:
+    prepared = await _prepare_reviewed_fidelity_evidence(
+        positions_files=positions_files,
+        cash_flows_files=cash_flows_files,
+        account_values_file=account_values_file,
+        balance_history_payload=balance_history_payload,
+        flow_review_complete=flow_review_complete,
+        default_flow_weight=default_flow_weight,
+        max_calendar_gap_days=max_calendar_gap_days,
+        cash_flow_resolutions=cash_flow_resolutions,
+    )
     record = repository.create_portfolio(
         name=name,
         source_label=source_label,
-        snapshot_date=max(dated_prices, default=date.today()),
-        holdings=holdings,
+        snapshot_date=prepared.snapshot_date,
+        holdings=prepared.holdings,
         history=[],
-        issues=[*positions_issues, *daily_returns.issues],
-        daily_returns=daily_returns,
+        issues=prepared.issues,
+        daily_returns=prepared.daily_returns,
     )
+    repository.upsert_cash_flow_resolutions(record.id, prepared.resolution_fingerprints)
     await asyncio.to_thread(_sync_benchmark, False)
     await asyncio.to_thread(_sync_security_history, record.id, False)
     return _dashboard(record.id)
@@ -1109,6 +1247,205 @@ async def import_portfolio_from_manual_evidence(
         source_label="Fidelity manual paste · reviewed daily evidence",
         cash_flow_resolutions=cash_flow_resolutions,
     )
+
+
+def _prepared_evidence_fingerprint(name: str, prepared: _PreparedReviewedEvidence) -> str:
+    payload = {
+        "name": name.strip(),
+        "snapshot_date": prepared.snapshot_date.isoformat(),
+        "holdings": [item.model_dump(mode="json") for item in prepared.holdings],
+        "issues": [item.model_dump(mode="json") for item in prepared.issues],
+        "daily_returns": prepared.daily_returns.model_dump(mode="json"),
+        "cash_flow_resolutions": prepared.resolution_fingerprints,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _portfolio_update_preview(
+    portfolio_id: str,
+    name: str,
+    prepared: _PreparedReviewedEvidence,
+) -> PortfolioUpdatePreview:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    current_holdings = {item.symbol: item for item in repository.get_holdings(portfolio_id)}
+    proposed_holdings = {item.symbol: item for item in prepared.holdings}
+    current_symbols = set(current_holdings)
+    proposed_symbols = set(proposed_holdings)
+    shared_symbols = current_symbols & proposed_symbols
+    changed = sorted(
+        symbol
+        for symbol in shared_symbols
+        if current_holdings[symbol].model_dump(mode="json")
+        != proposed_holdings[symbol].model_dump(mode="json")
+    )
+    current_returns = repository.get_daily_returns(portfolio_id)
+    current_dates = (
+        {point.valuation_date for point in current_returns.points} if current_returns else set()
+    )
+    proposed_dates = {point.valuation_date for point in prepared.daily_returns.points}
+    return PortfolioUpdatePreview(
+        portfolio_id=portfolio_id,
+        portfolio_name=name.strip() or portfolio.name,
+        current_revision_number=portfolio.revision_number,
+        next_revision_number=portfolio.revision_number + 1,
+        preview_fingerprint=_prepared_evidence_fingerprint(name, prepared),
+        current_date_range=PortfolioDateRange(
+            start_date=current_returns.start_date if current_returns else None,
+            end_date=current_returns.end_date if current_returns else None,
+        ),
+        proposed_date_range=PortfolioDateRange(
+            start_date=prepared.daily_returns.start_date,
+            end_date=prepared.daily_returns.end_date,
+        ),
+        overlapping_valuation_dates=len(current_dates & proposed_dates),
+        added_valuation_dates=len(proposed_dates - current_dates),
+        holdings_added=sorted(proposed_symbols - current_symbols),
+        holdings_removed=sorted(current_symbols - proposed_symbols),
+        holdings_changed=changed,
+        reused_cash_flow_decisions=prepared.reused_cash_flow_decisions,
+        new_cash_flow_decisions=prepared.new_cash_flow_decisions,
+        factor_analysis_invalidated=repository.get_factor_model(portfolio_id) is not None,
+        passive_replica_invalidated=repository.get_passive_replica(portfolio_id) is not None,
+    )
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/updates/fidelity-evidence/preview",
+    response_model=PortfolioUpdatePreview,
+)
+async def preview_portfolio_update(
+    portfolio_id: str,
+    name: Annotated[str, Form(min_length=1, max_length=100)],
+    positions_files: Annotated[list[UploadFile], File()],
+    cash_flows_files: Annotated[list[UploadFile], File()],
+    balance_history_payload: Annotated[str, Form(min_length=2)],
+    flow_review_complete: Annotated[bool, Form()] = False,
+    default_flow_weight: Annotated[str, Form()] = "0.5",
+    max_calendar_gap_days: Annotated[int, Form(ge=1, le=31)] = 4,
+    cash_flow_resolutions: Annotated[str | None, Form()] = None,
+) -> PortfolioUpdatePreview:
+    if repository.get_portfolio(portfolio_id) is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    prepared = await _prepare_reviewed_fidelity_evidence(
+        positions_files=positions_files,
+        cash_flows_files=cash_flows_files,
+        balance_history_payload=balance_history_payload,
+        flow_review_complete=flow_review_complete,
+        default_flow_weight=default_flow_weight,
+        max_calendar_gap_days=max_calendar_gap_days,
+        cash_flow_resolutions=cash_flow_resolutions,
+        portfolio_id=portfolio_id,
+    )
+    return _portfolio_update_preview(portfolio_id, name, prepared)
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/updates/fidelity-evidence",
+    response_model=PortfolioUpdateResult,
+)
+async def apply_portfolio_update(
+    portfolio_id: str,
+    name: Annotated[str, Form(min_length=1, max_length=100)],
+    positions_files: Annotated[list[UploadFile], File()],
+    cash_flows_files: Annotated[list[UploadFile], File()],
+    balance_history_payload: Annotated[str, Form(min_length=2)],
+    expected_revision_number: Annotated[int, Form(ge=1)],
+    preview_fingerprint: Annotated[str, Form(min_length=64, max_length=64)],
+    flow_review_complete: Annotated[bool, Form()] = False,
+    default_flow_weight: Annotated[str, Form()] = "0.5",
+    max_calendar_gap_days: Annotated[int, Form(ge=1, le=31)] = 4,
+    cash_flow_resolutions: Annotated[str | None, Form()] = None,
+) -> PortfolioUpdateResult:
+    prepared = await _prepare_reviewed_fidelity_evidence(
+        positions_files=positions_files,
+        cash_flows_files=cash_flows_files,
+        balance_history_payload=balance_history_payload,
+        flow_review_complete=flow_review_complete,
+        default_flow_weight=default_flow_weight,
+        max_calendar_gap_days=max_calendar_gap_days,
+        cash_flow_resolutions=cash_flow_resolutions,
+        portfolio_id=portfolio_id,
+    )
+    changes = _portfolio_update_preview(portfolio_id, name, prepared)
+    if changes.current_revision_number != expected_revision_number:
+        raise HTTPException(
+            status_code=409,
+            detail="Portfolio changed after preview. Review the latest data before applying again.",
+        )
+    if changes.preview_fingerprint != preview_fingerprint:
+        raise HTTPException(
+            status_code=409,
+            detail="Evidence changed after preview. Review the proposed changes before applying.",
+        )
+    prior_dashboard = _dashboard(portfolio_id)
+    try:
+        repository.update_portfolio(
+            portfolio_id,
+            expected_revision_number=expected_revision_number,
+            name=name,
+            source_label="Fidelity manual paste · reviewed daily evidence",
+            snapshot_date=prepared.snapshot_date,
+            holdings=prepared.holdings,
+            history=[],
+            issues=prepared.issues,
+            daily_returns=prepared.daily_returns,
+            prior_dashboard=prior_dashboard,
+            cash_flow_resolutions=prepared.resolution_fingerprints,
+        )
+    except PortfolioRevisionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except PortfolioUpdateActiveAnalysisError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await asyncio.to_thread(_sync_benchmark, False)
+    await asyncio.to_thread(_sync_security_history, portfolio_id, False)
+    return PortfolioUpdateResult(dashboard=_dashboard(portfolio_id), changes=changes)
+
+
+@app.get(
+    "/api/portfolios/{portfolio_id}/revisions",
+    response_model=list[PortfolioRevisionSummary],
+)
+def list_portfolio_revisions(portfolio_id: str) -> list[PortfolioRevisionSummary]:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    archived = [
+        PortfolioRevisionSummary(
+            revision_number=row["revision_number"],
+            snapshot_date=date.fromisoformat(row["snapshot_date"]),
+            accepted_at=datetime.fromisoformat(row["accepted_at"]),
+            current=False,
+        )
+        for row in repository.list_portfolio_revision_rows(portfolio_id)
+    ]
+    return [
+        PortfolioRevisionSummary(
+            revision_number=portfolio.revision_number,
+            snapshot_date=portfolio.snapshot_date,
+            accepted_at=portfolio.updated_at or portfolio.created_at,
+            current=True,
+        ),
+        *archived,
+    ]
+
+
+@app.get(
+    "/api/portfolios/{portfolio_id}/revisions/{revision_number}",
+    response_model=DashboardData,
+)
+def portfolio_revision(portfolio_id: str, revision_number: int) -> DashboardData:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    if revision_number == portfolio.revision_number:
+        return _dashboard(portfolio_id)
+    archived = repository.get_portfolio_revision_dashboard(portfolio_id, revision_number)
+    if archived is None:
+        raise HTTPException(status_code=404, detail="Portfolio revision not found")
+    return archived
 
 
 @app.get("/api/portfolios/{portfolio_id}/holdings.csv")
