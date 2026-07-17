@@ -71,6 +71,7 @@ describe("FactorPage", () => {
     render(<FactorPage data={dashboardFixture()} onData={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "Style & exposures" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Style & exposures" }).closest("section")).toHaveClass("page-heading--factors");
     expect(screen.getByText("Understand the characteristics your portfolio currently leans toward.")).toBeInTheDocument();
     expect(screen.queryByText(/Some exposures are estimated from available market data/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Evidence type and missing portfolio-value coverage/)).not.toBeInTheDocument();

@@ -837,7 +837,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
 
   return (
     <div className="page-enter factor-page">
-      <section className="page-heading">
+      <section className="page-heading page-heading--factors">
         <div>
           <span>Factors</span>
           <h1>Style &amp; exposures</h1>

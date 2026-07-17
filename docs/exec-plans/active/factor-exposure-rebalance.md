@@ -171,8 +171,10 @@ forecasts.
   current-lean first layer, and relocated the institutional licensing disclaimer to the
   nested style-exposure methodology section.
 - 2026-07-17: Removed the shell capability strip and repeated estimated-exposure callout from
-  Factors so the current-style analysis begins immediately after the page heading; detailed
-  evidence state and missing coverage remain attached to the factor results.
+  Factors, tightened the page-heading and largest-tilts rhythm, and collapsed three stacked
+  section rules into one divider so the current-style analysis begins immediately and more of
+  the working surface fits in the first viewport. Detailed evidence state and missing coverage
+  remain attached to the factor results in a compact two-column row.
 
 ## Validation commands
 
