@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { FactorPolicy } from "../types";
 import {
   deleteTransitionDraft,
-  getAnalysisViewMode,
   getHoldingColumns,
   getLastWorkspaceRoute,
   getPerformanceMetricKeys,
@@ -10,7 +9,6 @@ import {
   getSavedTransitionDrafts,
   rememberWorkspaceRoute,
   saveTransitionDraft,
-  setAnalysisViewMode,
   setHoldingColumns,
   setPerformanceMetricKeys,
   setPerformanceRange,
@@ -39,15 +37,13 @@ const policy: FactorPolicy = {
 };
 
 describe("browser-local workspace preferences", () => {
-  it("persists route, display, range, and table choices by portfolio", () => {
+  it("persists route, range, and table choices by portfolio", () => {
     rememberWorkspaceRoute("one", "risk");
-    setAnalysisViewMode("advanced");
     setPerformanceRange("one", "5y");
     setHoldingColumns("one", ["capital", "modeled-risk"]);
     setPerformanceMetricKeys("one", ["sharpe", "max_drawdown", "sharpe"]);
 
     expect(getLastWorkspaceRoute()).toEqual({ portfolioId: "one", page: "risk" });
-    expect(getAnalysisViewMode()).toBe("advanced");
     expect(getPerformanceRange("one")).toBe("5y");
     expect(getHoldingColumns("one")).toEqual(["capital", "modeled-risk"]);
     expect(getPerformanceMetricKeys("one")).toEqual(["sharpe", "max_drawdown"]);
@@ -73,7 +69,6 @@ describe("browser-local workspace preferences", () => {
       version: 1,
       lastPortfolioId: 42,
       lastPage: "secrets",
-      viewMode: "expert",
       portfolios: {
         one: {
           performanceRange: "lifetime",
@@ -85,7 +80,6 @@ describe("browser-local workspace preferences", () => {
     }));
 
     expect(getLastWorkspaceRoute()).toEqual({ portfolioId: null, page: "home" });
-    expect(getAnalysisViewMode()).toBe("advanced");
     expect(getPerformanceRange("one")).toBe("all");
     expect(getHoldingColumns("one")).toEqual(["capital"]);
     expect(getPerformanceMetricKeys("one")).toEqual(["sharpe"]);

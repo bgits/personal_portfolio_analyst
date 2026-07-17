@@ -144,9 +144,6 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
 - Every primary workspace has a canonical portfolio-scoped URL. Primary navigation and
   portfolio changes participate in browser Back and Forward history; reloads, bookmarks, and
   support links retain the selected portfolio, view, and bounded inspectable query state.
-- Basic mode keeps decision-critical evidence visible. Advanced mode reveals the complete
-  analytical workspace. The choice is a presentation preference and never changes calculations,
-  gates, evidence status, or disclosures.
 - Page changes use a short fade-and-rise sequence to preserve orientation.
 - Primary navigation uses a high-contrast active treatment and restrained horizontal motion
   so the current workspace remains obvious at a glance.

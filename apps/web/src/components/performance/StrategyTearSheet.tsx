@@ -6,7 +6,6 @@ import {
   setPerformanceMetricKeys,
 } from "../../lib/workspacePreferences";
 import type {
-  AnalysisViewMode,
   DashboardData,
   PerformanceRange,
 } from "../../types";
@@ -48,8 +47,6 @@ const SECTION_LINKS = [
   ["tear-sheet-distribution", "Distribution"],
   ["tear-sheet-methodology", "Methodology"],
 ];
-
-const BASIC_SECTION_IDS = new Set(["tear-sheet-summary", "tear-sheet-replica", "tear-sheet-growth"]);
 
 const RANGE_YEARS: Record<PerformanceRange, number | null> = {
   all: null,
@@ -190,11 +187,9 @@ function useInterleavedMetricLayout(): boolean {
 export function StrategyTearSheet({
   data,
   range,
-  viewMode,
 }: {
   data: DashboardData;
   range: PerformanceRange;
-  viewMode: AnalysisViewMode;
 }) {
   const interleaveMetrics = useInterleavedMetricLayout();
   const selectedMetricKeysRef = useRef<string[]>(getPerformanceMetricKeys(data.portfolio.id));
@@ -243,8 +238,7 @@ export function StrategyTearSheet({
       </header>
 
       <nav className="tear-sheet-nav" aria-label="Tear sheet sections">
-        {SECTION_LINKS.filter(([id]) => viewMode === "advanced" || BASIC_SECTION_IDS.has(id))
-          .map(([id, label]) => <a href={`#${id}`} key={id}>{label}</a>)}
+        {SECTION_LINKS.map(([id, label]) => <a href={`#${id}`} key={id}>{label}</a>)}
       </nav>
 
       <PassiveReplicaComparison data={data} />
@@ -280,7 +274,7 @@ export function StrategyTearSheet({
             )}
           </section>
 
-          {viewMode === "advanced" && <section className="tear-sheet-report-section" id="tear-sheet-calendar" aria-labelledby="tear-sheet-calendar-heading">
+          <section className="tear-sheet-report-section" id="tear-sheet-calendar" aria-labelledby="tear-sheet-calendar-heading">
             <div className="section-heading tear-sheet-section-heading">
               <div><span>Calendar behavior</span><h2 id="tear-sheet-calendar-heading">Period returns and active outcomes</h2><p>Partial periods remain marked and are excluded from complete-period averages.</p></div>
             </div>
@@ -299,9 +293,9 @@ export function StrategyTearSheet({
                 <ActiveReturnChart points={report.daily_points} methodology={report.methodology} />
               </ReportChartBlock>
             )}
-          </section>}
+          </section>
 
-          {viewMode === "advanced" && <section className="tear-sheet-report-section" id="tear-sheet-diagnostics" aria-labelledby="tear-sheet-diagnostics-heading">
+          <section className="tear-sheet-report-section" id="tear-sheet-diagnostics" aria-labelledby="tear-sheet-diagnostics-heading">
             <div className="section-heading tear-sheet-section-heading">
               <div><span>Rolling diagnostics</span><h2 id="tear-sheet-diagnostics-heading">Risk and efficiency through time</h2><p>Overlapping windows describe changing conditions; they are not independent observations.</p></div>
             </div>
@@ -319,9 +313,9 @@ export function StrategyTearSheet({
             <ReportChartBlock eyebrow="Long window" title="Rolling 252-observation strategy return" detail="Retained as a strategy-path diagnostic alongside the new comparison panels.">
               <RollingReturnChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} />
             </ReportChartBlock>
-          </section>}
+          </section>
 
-          {viewMode === "advanced" && <section className="tear-sheet-report-section" id="tear-sheet-drawdowns" aria-labelledby="tear-sheet-drawdowns-heading">
+          <section className="tear-sheet-report-section" id="tear-sheet-drawdowns" aria-labelledby="tear-sheet-drawdowns-heading">
             <div className="section-heading tear-sheet-section-heading">
               <div><span>Drawdowns</span><h2 id="tear-sheet-drawdowns-heading">Loss depth and recovery</h2><p>Ongoing episodes extend through the final observation and are never shown as recovered.</p></div>
             </div>
@@ -331,9 +325,9 @@ export function StrategyTearSheet({
             <ReportChartBlock eyebrow="Underwater" title="Drawdown from prior peak">
               <UnderwaterChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} />
             </ReportChartBlock>
-          </section>}
+          </section>
 
-          {viewMode === "advanced" && <section className="tear-sheet-report-section" id="tear-sheet-distribution" aria-labelledby="tear-sheet-distribution-heading">
+          <section className="tear-sheet-report-section" id="tear-sheet-distribution" aria-labelledby="tear-sheet-distribution-heading">
             <div className="section-heading tear-sheet-section-heading">
               <div><span>Distribution</span><h2 id="tear-sheet-distribution-heading">Calendar pattern and return ranges</h2><p>Signed values and partial-period markers remain visible independently of color.</p></div>
             </div>
@@ -349,28 +343,28 @@ export function StrategyTearSheet({
             <ReportChartBlock eyebrow="Extremes" title="Best and worst observed strategy periods">
               <ExtremesTable extremes={report.extremes} />
             </ReportChartBlock>
-          </section>}
+          </section>
         </div>
 
         <aside className="tear-sheet-comparison-rail" aria-label="Benchmark and strategy comparison tables">
           {!interleaveMetrics && metricRailSection}
 
-          {viewMode === "advanced" && <section className="comparison-rail-section comparison-rail-section--calendar">
+          <section className="comparison-rail-section comparison-rail-section--calendar">
             <RailHeading eyebrow="Calendar years" title={comparisonAvailable ? "EOY returns vs benchmark" : "Annual return evidence"} />
             {comparisonAvailable
               ? <AnnualComparisonTable comparisons={report.annual_comparisons} strategyLabel={strategyLabel} benchmarkLabel={benchmarkShortLabel} />
               : <AnnualReturnsTable returns={report.annual_returns} />}
-          </section>}
+          </section>
 
-          {viewMode === "advanced" && <section className="comparison-rail-section comparison-rail-section--trailing">
+          <section className="comparison-rail-section comparison-rail-section--trailing">
             <RailHeading eyebrow="Trailing windows" title="Available lookbacks" />
             <TrailingReturnsTable returns={report.trailing_returns} benchmarkReturns={comparisonAvailable ? report.benchmark_trailing_returns : []} strategyLabel={strategyLabel} benchmarkLabel={benchmarkShortLabel} />
-          </section>}
+          </section>
 
-          {viewMode === "advanced" && <section className="comparison-rail-section comparison-rail-section--drawdowns">
+          <section className="comparison-rail-section comparison-rail-section--drawdowns">
             <RailHeading eyebrow="Worst periods" title="Worst 10 strategy drawdowns" />
             <DrawdownPeriodsTable drawdowns={report.worst_drawdowns} />
-          </section>}
+          </section>
 
           <section className="comparison-rail-section comparison-rail-evidence" aria-label="Tear sheet evidence coverage">
             <RailHeading eyebrow="Evidence" title="Report coverage" />
@@ -385,7 +379,7 @@ export function StrategyTearSheet({
         </aside>
       </div>
 
-      {viewMode === "advanced" && <section className="tear-sheet-section tear-sheet-methodology-section" id="tear-sheet-methodology" aria-labelledby="tear-sheet-methodology-heading">
+      <section className="tear-sheet-section tear-sheet-methodology-section" id="tear-sheet-methodology" aria-labelledby="tear-sheet-methodology-heading">
         <div className="section-heading tear-sheet-section-heading">
           <div><span>Methodology</span><h2 id="tear-sheet-methodology-heading">Evidence gates and analytical boundaries</h2><p>Unavailable values remain visible in the metric rail; these gates explain the exact input or derivation that is missing.</p></div>
         </div>
@@ -413,7 +407,7 @@ export function StrategyTearSheet({
           <strong>Methodology boundary</strong>
           <p><b>{report.methodology}.</b> {report.detail} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Sharpe-family metrics use the disclosed fixed 4% annual effective risk-free assumption. {comparisonAvailable ? `${data.benchmark.detail} Benchmark-relative metrics use identical aligned intervals.` : report.comparison_detail} Target-return-, trade-, and exposure-dependent results remain unavailable.</p>
         </footer>
-      </section>}
+      </section>
     </div>
   );
 }

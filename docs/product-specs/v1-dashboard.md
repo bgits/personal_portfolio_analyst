@@ -543,8 +543,8 @@ portfolio and view, then falls back to the first current API portfolio. Bounded 
 inspectable: Risk accepts `holding`, Performance accepts `range`, and Data accepts `section`.
 Invalid portfolio IDs and unsupported query values are visibly and canonically replaced.
 
-The browser-local workspace profile persists the last portfolio/view, basic or advanced mode,
-Performance range, selectable holdings columns, metric-table keys/order, and named
+The browser-local workspace profile persists the last portfolio/view, Performance range,
+selectable holdings columns, metric-table keys/order, and named
 portfolio-scoped factor-transition policy drafts. Drafts store assumptions only and must be
 rerun after loading; results, targets, dollar changes, raw inputs, values, returns, credentials,
 and provider data are never stored in the browser.

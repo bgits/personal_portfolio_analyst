@@ -60,7 +60,7 @@ are removed by a canonical replace-navigation rather than becoming hidden applic
 - [x] Make app selection URL-driven and support Back, Forward, reload, invalid portfolios, and
   first-run redirects without stale dashboard races.
 - [x] Add the seven requested route-level views and navigation links.
-- [x] Persist the last selected portfolio/view, analysis-detail preference, holdings-table
+- [x] Persist the last selected portfolio/view, holdings-table
   columns, performance range, and metric-table selection/order in a versioned local profile.
 - [x] Add named portfolio-scoped factor-transition drafts with save, load, and delete controls.
 - [x] Make `holding`, `range`, and `section` query state visible in the corresponding view and
@@ -84,8 +84,6 @@ are removed by a canonical replace-navigation rather than becoming hidden applic
 - Risk accepts a normalized `holding` symbol and opens that holding's existing inspector when
   found. Data accepts `section=capabilities|sources|exclusions|methodology` and focuses the
   corresponding labeled section.
-- Basic view keeps the decision-critical surface; Advanced reveals the complete analytical
-  workspace. The preference survives reload without changing calculations.
 - Holdings-table column selection and Performance metric selection/order survive reload, are
   validated against the current catalogs, and retain mandatory identity columns.
 - Named transition drafts are scoped to one portfolio, store assumptions only, can be loaded
@@ -109,6 +107,9 @@ are removed by a canonical replace-navigation rather than becoming hidden applic
   dollar changes, or any imported evidence.
 - 2026-07-16: Treat performance range as a clearly labeled presentation filter over dated
   evidence until the deterministic analytics layer provides complete subperiod recomputation.
+- 2026-07-16: Remove the global Basic/Advanced selector after UI review. It affected only one
+  workspace, made the header look broken, and did not communicate a useful application-wide
+  state. Keep the complete analytical report as the single behavior.
 
 ## Progress log
 
@@ -119,9 +120,12 @@ are removed by a canonical replace-navigation rather than becoming hidden applic
 - 2026-07-16: Added the native History API route adapter, seven canonical navigation links,
   route-aware portfolio selection, direct Risk/Data/Performance query state, visible invalid-link
   fallback, and a dedicated passive-comparison route.
-- 2026-07-16: Added the versioned local workspace profile, Advanced-preserving first-run
-  default, Basic report mode, persisted holdings and metric-table choices, and named
+- 2026-07-16: Added the versioned local workspace profile, persisted holdings and metric-table
+  choices, and named
   assumptions-only factor-transition drafts with stale-evidence warnings and mandatory reruns.
+- 2026-07-16: Removed the Detail selector from desktop and mobile navigation and deleted its
+  dormant preference and conditional report branch. Strategy Tear Sheet always renders the
+  complete governed analysis.
 - 2026-07-16: Reconciled architecture, product, design, security, reliability, and predecessor
   execution-plan contracts. `make check` passed with 223 Python tests, 23 skill tests, and 104
   frontend tests plus lint, type, documentation, architecture, publication-safety, and

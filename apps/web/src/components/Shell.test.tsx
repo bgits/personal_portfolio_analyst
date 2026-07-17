@@ -29,8 +29,6 @@ test("keeps reference-aligned navigation prominent and contains focus in the mob
         portfolios={portfolios}
         selectedId="one"
         onPortfolioChange={onPortfolioChange}
-        viewMode="basic"
-        onViewModeChange={vi.fn()}
         onUpload={vi.fn()}
         onRefresh={vi.fn()}
         mobileOpen={mobileOpen}
@@ -87,8 +85,6 @@ test("returns to the top when navigating between analysis pages", () => {
       portfolios={portfolios}
       selectedId="one"
       onPortfolioChange={vi.fn()}
-      viewMode="basic"
-      onViewModeChange={vi.fn()}
       onUpload={vi.fn()}
       onRefresh={vi.fn()}
       mobileOpen={false}

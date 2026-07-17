@@ -9,8 +9,6 @@ export type PageKey =
 
 export type PerformanceRange = "all" | "1y" | "3y" | "5y";
 
-export type AnalysisViewMode = "basic" | "advanced";
-
 export interface PortfolioRecord {
   id: string;
   name: string;

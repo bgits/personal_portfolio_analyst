@@ -3,7 +3,6 @@ import { PerformanceChart } from "../components/Charts";
 import { StrategyTearSheet } from "../components/performance/StrategyTearSheet";
 import { percent, shortDate } from "../lib/format";
 import type {
-  AnalysisViewMode,
   DashboardData,
   PerformanceRange,
 } from "../types";
@@ -20,13 +19,11 @@ export function PerformancePage({
   onUpload,
   range = "all",
   onRangeChange = () => undefined,
-  viewMode = "advanced",
 }: {
   data: DashboardData;
   onUpload: () => void;
   range?: PerformanceRange;
   onRangeChange?: (range: PerformanceRange) => void;
-  viewMode?: AnalysisViewMode;
 }) {
   const daily = data.daily_returns;
   const monthly = data.performance;
@@ -73,7 +70,7 @@ export function PerformancePage({
           <button className="primary-button" onClick={onUpload}>Re-import reviewed evidence</button>
         </section>
       ) : daily.available ? (
-        <StrategyTearSheet data={data} range={range} viewMode={viewMode} />
+        <StrategyTearSheet data={data} range={range} />
       ) : monthly.available ? (
         <>
           <p className="performance-evidence-line">

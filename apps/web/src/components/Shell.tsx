@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, type PropsWithChildren } from "react";
-import type { AnalysisViewMode, PageKey, PortfolioRecord } from "../types";
+import type { PageKey, PortfolioRecord } from "../types";
 import { shortDate } from "../lib/format";
 
 const NAVIGATION: { key: PageKey; label: string; icon: typeof Gauge }[] = [
@@ -34,8 +34,6 @@ interface ShellProps extends PropsWithChildren {
   portfolios: PortfolioRecord[];
   selectedId: string;
   onPortfolioChange: (id: string) => void;
-  viewMode: AnalysisViewMode;
-  onViewModeChange: (mode: AnalysisViewMode) => void;
   onUpload: () => void;
   onRefresh: () => void;
   mobileOpen: boolean;
@@ -90,8 +88,6 @@ export function Shell({
   portfolios,
   selectedId,
   onPortfolioChange,
-  viewMode,
-  onViewModeChange,
   onUpload,
   onRefresh,
   mobileOpen,
@@ -179,17 +175,6 @@ export function Shell({
           </select>
           {selected && <span>As of {shortDate(selected.snapshot_date)}</span>}
         </div>
-        <div className="view-mode-picker desktop-view-mode">
-          <label htmlFor="analysis-view-mode">Detail</label>
-          <select
-            id="analysis-view-mode"
-            value={viewMode}
-            onChange={(event) => onViewModeChange(event.target.value as AnalysisViewMode)}
-          >
-            <option value="basic">Basic</option>
-            <option value="advanced">Advanced</option>
-          </select>
-        </div>
         <div className="topbar-actions">
           <button className="icon-button" onClick={onRefresh} aria-label="Refresh analysis">
             <RefreshCcw size={19} />
@@ -227,18 +212,6 @@ export function Shell({
                 onMobileOpen(false);
               }}
             />
-            <div className="sidebar-view-mode">
-              <label htmlFor="analysis-view-mode-mobile">Analysis detail</label>
-              <select
-                id="analysis-view-mode-mobile"
-                value={viewMode}
-                onChange={(event) => onViewModeChange(event.target.value as AnalysisViewMode)}
-              >
-                <option value="basic">Basic</option>
-                <option value="advanced">Advanced</option>
-              </select>
-              <p>Basic keeps the decision-critical report. Advanced adds the full diagnostic workspace.</p>
-            </div>
             <div className="sidebar-note">
               <span className="status-dot" />
               Local-first
