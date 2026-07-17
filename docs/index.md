@@ -4,6 +4,11 @@ The repository is the source of truth. Start with the narrowest document that
 owns the decision you need.
 
 - `../ARCHITECTURE.md`: system boundaries and dependency direction
+- `provider-configuration.md`: backend-only provider credentials, benchmark selection, quota
+  settings, normalized factor-provider rules, and data-sharing boundaries
+- `factor-methodology.md`: style-factor evidence tiers, regressions, freshness and coverage
+  gates, score interpretation, and model-labeling boundaries
+- `operations.md`: local startup, cache refresh, guarded import, and validation commands
 - `product-specs/v1-dashboard.md`: supported users, inputs, outputs, and gates
 - `DESIGN.md`: visual thesis, content plan, and interaction thesis
 - `SECURITY.md`: private financial-data rules
@@ -52,6 +57,8 @@ owns the decision you need.
 - `exec-plans/active/route-navigation-and-persistence.md`: canonical portfolio routes, browser
   history, deep-link query state, browser-local presentation preferences, and factor-policy
   drafts
+- `exec-plans/completed/investor-first-readme.md`: investor-first repository landing page,
+  screenshot placeholders, and provider/methodology/operations documentation split
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/joint-wros-methodology.md`: provenance of the initial research
