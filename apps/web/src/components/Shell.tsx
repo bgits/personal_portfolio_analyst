@@ -168,9 +168,9 @@ export function Shell({
             <Printer size={18} />
             Print
           </button>
-          <button className="primary-button setup-action" onClick={onUpload} aria-label="Set up account">
+          <button className="primary-button setup-action" onClick={onUpload} aria-label={selected && !selected.is_demo ? "Update data" : "Set up account"}>
             <Plus size={18} />
-            <span>Set up account</span>
+            <span>{selected && !selected.is_demo ? "Update data" : "Set up account"}</span>
           </button>
         </div>
       </header>

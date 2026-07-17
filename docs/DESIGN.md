@@ -237,11 +237,20 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   separate labels. Positive per-factor generated coverage may unlock covered-only analytical
   orientation. Only fully covered factors are selectable, and a scoped scenario also requires
   a compatible destination the user approves.
-- Fidelity account setup defaults to the recommended manual workflow: paste the response-only
+- For an existing non-demo account, the primary shell action says `Update data` and the setup
+  workspace defaults to `Update this portfolio`. `Create another portfolio` remains an explicit
+  adjacent choice; an update must never silently create a duplicate account.
+- Fidelity evidence collection defaults to the recommended manual workflow: paste the response-only
   BalanceHistory JSON first, then upload positions and raw Activity & Orders or reviewed
   cash-flow CSVs. Raw activity is normalized locally and every ambiguous candidate receives
   an explicit boundary classification before the coverage attestation becomes available.
   The Codex-led evidence workflow remains available as a guided collection option.
+- The update path uses the same evidence and cash-flow review gates, then replaces the final
+  action with `Review proposed update`. The confirmation summarizes revision number, new
+  valuation days, holdings added/removed/changed, reused decisions, and invalidated analyses.
+  After apply, Dashboard opens with a dismissible `What changed?` summary before the decision
+  surface. Snapshot-bound output is described as needing regeneration, never as silently
+  carried forward.
 - Both CSV evidence cards support multi-select browsing and desktop drag-and-drop, with a
   clear drag-over state and inline rejection of non-CSV files. Keep each removable filename
   list inside its dashed upload boundary so every file is visibly grouped with its evidence leg.

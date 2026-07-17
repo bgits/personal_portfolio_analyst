@@ -9,6 +9,9 @@ import type {
   FactorTransitionResult,
   PassiveReplicaCompilation,
   PortfolioRecord,
+  PortfolioRevisionSummary,
+  PortfolioUpdatePreview,
+  PortfolioUpdateResult,
   ReturnViewHandoffCreateResult,
   ReturnViewHandoffStatus,
   ReturnViewImportResult,
@@ -55,6 +58,15 @@ export async function fetchDashboard(
   signal?: AbortSignal,
 ): Promise<DashboardData> {
   return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/dashboard`, { signal }));
+}
+
+export async function fetchPortfolioRevisions(
+  portfolioId: string,
+  signal?: AbortSignal,
+): Promise<PortfolioRevisionSummary[]> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/revisions`, { signal }),
+  );
 }
 
 export async function startFactorCompilation(
@@ -239,13 +251,81 @@ export async function importFidelityEvidence(
   );
 }
 
+function fidelityEvidenceBody(
+  name: string,
+  positions: File[],
+  balanceHistoryPayload: string,
+  cashFlows: File[],
+  cashFlowResolutions: Record<string, CashFlowResolution>,
+): FormData {
+  const body = new FormData();
+  body.append("name", name);
+  positions.forEach((file) => body.append("positions_files", file));
+  body.append("balance_history_payload", balanceHistoryPayload);
+  cashFlows.forEach((file) => body.append("cash_flows_files", file));
+  body.append("flow_review_complete", "true");
+  body.append("cash_flow_resolutions", JSON.stringify(cashFlowResolutions));
+  return body;
+}
+
+export async function previewPortfolioUpdate(
+  portfolioId: string,
+  name: string,
+  positions: File[],
+  balanceHistoryPayload: string,
+  cashFlows: File[],
+  cashFlowResolutions: Record<string, CashFlowResolution>,
+): Promise<PortfolioUpdatePreview> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/updates/fidelity-evidence/preview`, {
+      method: "POST",
+      body: fidelityEvidenceBody(
+        name,
+        positions,
+        balanceHistoryPayload,
+        cashFlows,
+        cashFlowResolutions,
+      ),
+    }),
+  );
+}
+
+export async function applyPortfolioUpdate(
+  portfolioId: string,
+  name: string,
+  positions: File[],
+  balanceHistoryPayload: string,
+  cashFlows: File[],
+  cashFlowResolutions: Record<string, CashFlowResolution>,
+  preview: PortfolioUpdatePreview,
+): Promise<PortfolioUpdateResult> {
+  const body = fidelityEvidenceBody(
+    name,
+    positions,
+    balanceHistoryPayload,
+    cashFlows,
+    cashFlowResolutions,
+  );
+  body.append("expected_revision_number", String(preview.current_revision_number));
+  body.append("preview_fingerprint", preview.preview_fingerprint);
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/updates/fidelity-evidence`, {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
 export async function previewFidelityCashFlows(
   cashFlows: File[],
+  portfolioId?: string,
 ): Promise<CashFlowReviewPreview> {
   const body = new FormData();
   cashFlows.forEach((file) => body.append("cash_flows_files", file));
   return json(
-    await fetch(`${API_BASE}/api/portfolios/import/fidelity-evidence/preview-cash-flows`, {
+    await fetch(`${API_BASE}${portfolioId
+      ? `/api/portfolios/${portfolioId}/updates/fidelity-evidence/preview-cash-flows`
+      : "/api/portfolios/import/fidelity-evidence/preview-cash-flows"}`, {
       method: "POST",
       body,
     }),

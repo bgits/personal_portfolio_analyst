@@ -912,3 +912,127 @@ def test_manual_raw_activity_import_blocks_without_candidate_resolution(
     assert response.status_code == 422
     assert response.json()["detail"]["issue_counts"] == {"unresolved_cash_flow": 1}
     assert len(portfolios.json()) == 1
+
+
+def test_portfolio_update_preflight_reuses_exact_decisions_and_archives_revision(
+    tmp_path, monkeypatch
+) -> None:
+    repository = PortfolioRepository(tmp_path / "updates.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+    positions_v1 = b"""Symbol,Description,Quantity,Current Value,Cost Basis Total,Price As Of
+AAA,Synthetic A,1,$100,$80,07/10/2026
+"""
+    positions_v2 = b"""Symbol,Description,Quantity,Current Value,Cost Basis Total,Price As Of
+AAA,Synthetic A,2,$120,$90,07/11/2026
+BBB,Synthetic B,1,$30,$25,07/11/2026
+"""
+    raw_activity = b"""Run Date,Action,Symbol,Description,Type,Amount ($),Settlement Date
+07/10/2026,TRANSFERRED TO ANOTHER ACCOUNT,,Synthetic transfer,Cash,-10.00,07/10/2026
+"""
+    first_values = """{
+        "balHistoryDetail": {"balances": [
+            {"date": "07/09/2026", "value": 100},
+            {"date": "07/10/2026", "value": 95}
+        ]}
+    }"""
+    next_values = """{
+        "balHistoryDetail": {"balances": [
+            {"date": "07/09/2026", "value": 100},
+            {"date": "07/10/2026", "value": 95},
+            {"date": "07/11/2026", "value": 97}
+        ]}
+    }"""
+
+    def evidence_files(positions: bytes):
+        return {
+            "positions_files": ("positions.csv", positions, "text/csv"),
+            "cash_flows_files": ("activity.csv", raw_activity, "text/csv"),
+        }
+
+    with TestClient(api_main.app) as client:
+        imported = client.post(
+            "/api/portfolios/import/fidelity-evidence",
+            data={
+                "name": "Long-term account",
+                "flow_review_complete": "true",
+                "balance_history_payload": first_values,
+                "cash_flow_resolutions": json.dumps({"cash-flow-1": "withdrawal"}),
+            },
+            files=evidence_files(positions_v1),
+        )
+        assert imported.status_code == 200, imported.text
+        original = imported.json()
+        portfolio_id = original["portfolio"]["id"]
+        assert original["portfolio"]["revision_number"] == 1
+
+        cash_flow_preview = client.post(
+            f"/api/portfolios/{portfolio_id}/updates/fidelity-evidence/preview-cash-flows",
+            files={"cash_flows_files": ("activity.csv", raw_activity, "text/csv")},
+        )
+        assert cash_flow_preview.status_code == 200, cash_flow_preview.text
+        assert cash_flow_preview.json()["review_candidates"][0]["reused_resolution"] == (
+            "withdrawal"
+        )
+
+        preview = client.post(
+            f"/api/portfolios/{portfolio_id}/updates/fidelity-evidence/preview",
+            data={
+                "name": "Long-term account",
+                "flow_review_complete": "true",
+                "balance_history_payload": next_values,
+            },
+            files=evidence_files(positions_v2),
+        )
+        assert preview.status_code == 200, preview.text
+        changes = preview.json()
+        assert changes["current_revision_number"] == 1
+        assert changes["next_revision_number"] == 2
+        assert changes["added_valuation_dates"] == 1
+        assert changes["holdings_added"] == ["BBB"]
+        assert changes["holdings_changed"] == ["AAA"]
+        assert changes["reused_cash_flow_decisions"] == 1
+
+        applied = client.post(
+            f"/api/portfolios/{portfolio_id}/updates/fidelity-evidence",
+            data={
+                "name": "Long-term account",
+                "flow_review_complete": "true",
+                "balance_history_payload": next_values,
+                "expected_revision_number": changes["current_revision_number"],
+                "preview_fingerprint": changes["preview_fingerprint"],
+            },
+            files=evidence_files(positions_v2),
+        )
+        assert applied.status_code == 200, applied.text
+        updated = applied.json()["dashboard"]
+        assert updated["portfolio"]["id"] == portfolio_id
+        assert updated["portfolio"]["revision_number"] == 2
+        assert {item["symbol"] for item in updated["holdings"]} == {"AAA", "BBB"}
+
+        revisions = client.get(f"/api/portfolios/{portfolio_id}/revisions")
+        assert revisions.status_code == 200
+        assert [item["revision_number"] for item in revisions.json()] == [2, 1]
+        archived = client.get(f"/api/portfolios/{portfolio_id}/revisions/1")
+        assert archived.status_code == 200
+        assert archived.json()["daily_returns"] == original["daily_returns"]
+        assert {item["symbol"] for item in archived.json()["holdings"]} == {"AAA"}
+
+        stale_apply = client.post(
+            f"/api/portfolios/{portfolio_id}/updates/fidelity-evidence",
+            data={
+                "name": "Long-term account",
+                "flow_review_complete": "true",
+                "balance_history_payload": next_values,
+                "expected_revision_number": 1,
+                "preview_fingerprint": changes["preview_fingerprint"],
+            },
+            files=evidence_files(positions_v2),
+        )
+        assert stale_apply.status_code == 409
+        assert (
+            client.get(f"/api/portfolios/{portfolio_id}/dashboard").json()["portfolio"][
+                "revision_number"
+            ]
+            == 2
+        )
+        assert len(client.get("/api/portfolios").json()) == 2

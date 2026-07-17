@@ -179,6 +179,8 @@ class PortfolioRecord(BaseModel):
     snapshot_date: date
     created_at: datetime
     is_demo: bool = False
+    revision_number: int = Field(default=1, ge=1)
+    updated_at: datetime | None = None
 
 
 class Capability(BaseModel):

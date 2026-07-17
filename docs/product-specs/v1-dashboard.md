@@ -93,7 +93,10 @@ signs are accepted; transfers, journals, deliveries, adjustments, and ambiguous
 distributions appear in a local preview and require an explicit external-deposit,
 external-withdrawal, or non-external decision. The browser sends those decisions with the
 unchanged raw files on final import so the API can recalculate and validate the complete
-series atomically. Raw rows and review previews are not persisted.
+series atomically. Raw rows and review previews are not persisted. After an accepted import,
+the local database may retain only an exact, description-free fingerprint of a reviewed
+candidate and its resolution. A later update can reuse that decision only when date, amount,
+direction, rule, and source row all match; otherwise the candidate requires review again.
 
 The guarded `make codex-import` target sends three prepared CSV files to its localhost API
 boundary. The dashboard's manual setup form sends the pasted BalanceHistory JSON plus the
@@ -101,6 +104,22 @@ positions, Activity/reviewed-flow CSV collections, and candidate resolutions. Bo
 issue atomically, and persist normalized holdings, normalized daily account values, and the
 validated derived daily series. The raw JSON and uploads are discarded. Manual setup
 requires the same explicit complete-flow-review attestation as the Codex harness.
+
+### Existing portfolio updates and revisions
+
+When a non-demo portfolio is selected, the primary data action updates that portfolio rather
+than creating another one. The complete three-part evidence bundle is parsed and analyzed in
+memory first. Preflight shows the current and proposed date ranges, new valuation dates,
+holdings added, removed, or changed, prior cash-flow decisions reused, and any snapshot-bound
+factor or passive-replica output that will be invalidated.
+
+Apply requires both the current revision number and the deterministic fingerprint returned by
+preflight. A mismatch returns a conflict and writes nothing. A successful apply keeps the
+portfolio ID, archives the prior normalized dashboard as an immutable revision, atomically
+replaces current normalized holdings and daily-return inputs, increments the revision number,
+and clears prior factor and passive-replica outputs whose input snapshot no longer matches.
+The current revision and every superseded revision remain available through portfolio-scoped
+revision APIs. Raw evidence is never added to revision history.
 
 ### Configured daily benchmark
 

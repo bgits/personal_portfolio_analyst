@@ -7,6 +7,8 @@ export interface PortfolioRecord {
   snapshot_date: string;
   created_at: string;
   is_demo: boolean;
+  revision_number: number;
+  updated_at: string | null;
 }
 
 export interface Capability {
@@ -33,6 +35,7 @@ export interface CashFlowReviewCandidate {
   amount: string | null;
   direction: "deposit" | "withdrawal" | "unknown";
   rule: string | null;
+  reused_resolution?: CashFlowResolution;
 }
 
 export interface CashFlowReviewPreview {
@@ -41,6 +44,37 @@ export interface CashFlowReviewPreview {
   accepted_external_flows: number;
   resolved_non_external: number;
   review_candidates: CashFlowReviewCandidate[];
+}
+
+export interface PortfolioUpdatePreview {
+  portfolio_id: string;
+  portfolio_name: string;
+  current_revision_number: number;
+  next_revision_number: number;
+  preview_fingerprint: string;
+  current_date_range: { start_date: string | null; end_date: string | null };
+  proposed_date_range: { start_date: string | null; end_date: string | null };
+  overlapping_valuation_dates: number;
+  added_valuation_dates: number;
+  holdings_added: string[];
+  holdings_removed: string[];
+  holdings_changed: string[];
+  reused_cash_flow_decisions: number;
+  new_cash_flow_decisions: number;
+  factor_analysis_invalidated: boolean;
+  passive_replica_invalidated: boolean;
+}
+
+export interface PortfolioUpdateResult {
+  dashboard: DashboardData;
+  changes: PortfolioUpdatePreview;
+}
+
+export interface PortfolioRevisionSummary {
+  revision_number: number;
+  snapshot_date: string;
+  accepted_at: string;
+  current: boolean;
 }
 
 export interface HoldingMetric {

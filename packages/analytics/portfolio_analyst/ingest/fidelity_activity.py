@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
+import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -70,6 +72,21 @@ class _ActivityRecord:
 
 def cash_flow_candidate_id(index: int) -> str:
     return f"cash-flow-{index + 1}"
+
+
+def cash_flow_candidate_fingerprint(candidate: CashFlowCandidate) -> str:
+    """Return a stable, description-free fingerprint for exact decision reuse."""
+    payload = {
+        "date": candidate.flow_date.isoformat(),
+        "amount": (
+            format(candidate.flow_amount, "f") if candidate.flow_amount is not None else None
+        ),
+        "direction": candidate.direction,
+        "rule": candidate.rule,
+        "source_row": candidate.source_row,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _rows(content: str) -> list[list[str]]:

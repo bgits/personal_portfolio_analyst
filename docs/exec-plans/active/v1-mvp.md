@@ -108,6 +108,9 @@ an advanced reviewed-evidence path.
   durable lifecycle, and Performance comparison under `passive-factor-replica.md`.
 - [x] Make Tiingo acquisition quota-aware and the passive replica checkpointed, pausable, and
   automatically resumable under `tiingo-quota-resilience.md`.
+- [x] Add stable existing-portfolio updates, preflight diffs, immutable superseded dashboards,
+  exact cash-flow decision reuse, and post-apply change summaries under
+  `longitudinal-portfolio-updates.md`.
 
 ## Acceptance criteria
 

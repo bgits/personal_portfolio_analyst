@@ -1,9 +1,23 @@
 import { CheckCircle2, CircleAlert, Download, ShieldCheck } from "lucide-react";
-import { holdingsExportUrl } from "../api";
+import { useEffect, useState } from "react";
+import { fetchPortfolioRevisions, holdingsExportUrl } from "../api";
 import { percent, shortDate } from "../lib/format";
-import type { DashboardData } from "../types";
+import type { DashboardData, PortfolioRevisionSummary } from "../types";
 
 export function DataPage({ data }: { data: DashboardData }) {
+  const [revisions, setRevisions] = useState<PortfolioRevisionSummary[]>([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setRevisions([]);
+    void fetchPortfolioRevisions(data.portfolio.id, controller.signal)
+      .then(setRevisions)
+      .catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === "AbortError")) setRevisions([]);
+      });
+    return () => controller.abort();
+  }, [data.portfolio.id, data.portfolio.revision_number]);
+
   return (
     <div className="page-enter">
       <section className="page-heading">
@@ -17,6 +31,26 @@ export function DataPage({ data }: { data: DashboardData }) {
             <div><span>{capability.label}</span><h2>{capability.status}</h2><p>{capability.detail}</p></div>
           </article>
         ))}
+      </section>
+      <section className="section-block revision-history">
+        <div className="section-heading">
+          <div><span>Analysis history</span><h2>Portfolio revisions</h2><p>Accepted updates keep this portfolio ID and preserve every superseded normalized dashboard.</p></div>
+          <small>Current revision · {data.portfolio.revision_number}</small>
+        </div>
+        <ol>
+          {(revisions.length ? revisions : [{
+            revision_number: data.portfolio.revision_number,
+            snapshot_date: data.portfolio.snapshot_date,
+            accepted_at: data.portfolio.updated_at ?? data.portfolio.created_at,
+            current: true,
+          }]).map((revision) => (
+            <li key={revision.revision_number}>
+              <strong>Revision {revision.revision_number}</strong>
+              <span>Snapshot {shortDate(revision.snapshot_date)}</span>
+              <small>{revision.current ? "Current analysis" : `Superseded · ${new Date(revision.accepted_at).toLocaleString()}`}</small>
+            </li>
+          ))}
+        </ol>
       </section>
       <section className="two-column-section data-grid">
         <article className="section-block">

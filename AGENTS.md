@@ -21,6 +21,7 @@ the result without overstating the evidence.
   `docs/exec-plans/active/pre-publication-security-cleanup.md`
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
+- Longitudinal update plan: `docs/exec-plans/active/longitudinal-portfolio-updates.md`
 - Consumer-investor reskin plan: `docs/exec-plans/active/consumer-investor-reskin.md`
 - Style-factor exposure and guardrail plan: `docs/exec-plans/active/factor-exposure-rebalance.md`
 - Automated factor-evidence plan: `docs/exec-plans/active/factor-automation.md`

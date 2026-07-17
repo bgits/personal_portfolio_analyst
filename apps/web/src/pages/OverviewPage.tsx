@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Check, X } from "lucide-react";
 import { CapabilityStrip } from "../components/CapabilityStrip";
 import { AllocationChart, ConcentrationChart } from "../components/Charts";
 import { HoldingsTable } from "../components/HoldingsTable";
@@ -8,20 +8,40 @@ import {
   ActiveVsPassiveEvidenceGate,
   ActiveVsPassiveIntro,
 } from "../components/performance/ActiveVsPassiveDecision";
-import type { DashboardData, HoldingMetric } from "../types";
+import type { DashboardData, HoldingMetric, PortfolioUpdatePreview } from "../types";
 
 export function OverviewPage({
   data,
   onSelect,
   onUpload,
+  updateSummary,
+  onDismissUpdateSummary,
 }: {
   data: DashboardData;
   onSelect: (holding: HoldingMetric) => void;
   onUpload: () => void;
+  updateSummary?: PortfolioUpdatePreview | null;
+  onDismissUpdateSummary?: () => void;
 }) {
   const decisionEvidenceAvailable = data.daily_returns.available && data.tear_sheet.available;
   return (
     <div className="page-enter">
+      {updateSummary && (
+        <section className="update-result" aria-label="What changed in this portfolio update">
+          <div className="update-result__icon"><Check size={19} /></div>
+          <div>
+            <span>Revision {updateSummary.next_revision_number} accepted</span>
+            <h2>What changed?</h2>
+            <p>
+              {updateSummary.added_valuation_dates} new valuation days · {updateSummary.holdings_added.length} holdings added · {updateSummary.holdings_removed.length} removed · {updateSummary.holdings_changed.length} changed
+            </p>
+            {updateSummary.reused_cash_flow_decisions > 0 && (
+              <small>{updateSummary.reused_cash_flow_decisions} exact prior cash-flow {updateSummary.reused_cash_flow_decisions === 1 ? "decision was" : "decisions were"} safely reused.</small>
+            )}
+          </div>
+          <button className="icon-button" onClick={onDismissUpdateSummary} aria-label="Dismiss update summary"><X size={17} /></button>
+        </section>
+      )}
       <ActiveVsPassiveIntro data={data} />
       {decisionEvidenceAvailable
         ? <ActiveVsPassiveDecisionSummary data={data} />
