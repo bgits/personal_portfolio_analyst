@@ -3472,13 +3472,6 @@ td span {
   line-height: 1.4;
 }
 
-.comparison-methodology-note {
-  margin: 10px 4px 1px;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.45;
-}
-
 .primary-performance-card,
 .key-statistics-card,
 .benchmark-context-card {

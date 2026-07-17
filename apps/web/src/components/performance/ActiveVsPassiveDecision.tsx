@@ -273,7 +273,6 @@ export function ActiveVsPassiveDecisionSummary({
             </div>
             <div><strong>{decision.headline}</strong>{decision.detail && <p>{decision.detail}</p>}</div>
           </div>
-          <p className="comparison-methodology-note">{report.methodology}.{comparisonAvailable && " Both return paths use identical aligned intervals."}</p>
         </section>
 
         <section className="key-statistics-card" aria-labelledby={statisticsHeadingId}>

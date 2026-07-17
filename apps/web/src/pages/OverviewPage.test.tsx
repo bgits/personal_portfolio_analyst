@@ -96,9 +96,10 @@ test("does not infer an ahead-or-behind verdict from raw benchmark availability"
     detail: "This value must remain gated until the full comparison is aligned.",
   });
 
-  render(<OverviewPage data={data} onSelect={vi.fn()} onUpload={vi.fn()} />);
+  const { container } = render(<OverviewPage data={data} onSelect={vi.fn()} onUpload={vi.fn()} />);
 
   expect(screen.getByText("Benchmark comparison is not ready.")).toBeInTheDocument();
+  expect(container.querySelector(".comparison-methodology-note")).not.toBeInTheDocument();
   expect(screen.queryByText(/^Ahead of /)).not.toBeInTheDocument();
   expect(screen.queryByText(/^Behind /)).not.toBeInTheDocument();
   expect(screen.getByText("The active case cannot be assessed yet.")).toBeInTheDocument();
