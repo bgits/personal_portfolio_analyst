@@ -25,6 +25,9 @@ export function RiskEvidencePanel({
           <div><dt>Confidence</dt><dd className={`confidence-text confidence-text--${risk.evidence.confidence ?? "none"}`}>{formatConfidence(risk.evidence.confidence)}</dd></div>
           <div><dt>Snapshot</dt><dd>{shortDate(snapshotDate)}</dd></div>
           <div><dt>Security return observations</dt><dd>{risk.evidence.security_return_observations.toLocaleString()}</dd></div>
+          {risk.evidence.provider === "synthetic_demo" && (
+            <div><dt>Input source</dt><dd>Synthetic demo</dd></div>
+          )}
           {risk.evidence.estimator && <div><dt>Estimator</dt><dd>{risk.evidence.estimator}</dd></div>}
           {risk.evidence.start_date && risk.evidence.end_date && (
             <div><dt>Return window</dt><dd>{shortDate(risk.evidence.start_date)}–{shortDate(risk.evidence.end_date)}</dd></div>

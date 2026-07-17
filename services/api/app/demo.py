@@ -4,6 +4,7 @@ from math import cos, sin
 
 from portfolio_analyst.analysis.daily_returns import calculate_daily_return_series
 from portfolio_analyst.types import (
+    BenchmarkPricePoint,
     DailyAccountValue,
     DailyReturnSeries,
     FactorExposureVector,
@@ -11,8 +12,34 @@ from portfolio_analyst.types import (
     HistoryPeriod,
     Holding,
     SecurityFactorProfile,
+    SecurityPriceSeries,
     ValidationIssue,
 )
+
+DEMO_SNAPSHOT_DATE = date(2026, 7, 10)
+DEMO_RETURN_HISTORY_START = date(2023, 7, 3)
+DEMO_SECURITY_PRICE_PROVIDER = "synthetic_demo"
+
+_DEMO_SECURITY_RETURN_PARAMETERS = {
+    "SEZL": (0.00075, 1.55, 0.0068, 0.19, 0.4),
+    "CLS": (0.00055, 1.25, 0.0046, 0.17, 1.1),
+    "VTI": (0.00030, 1.00, 0.0018, 0.13, 2.0),
+    "VXUS": (0.00024, 0.85, 0.0026, 0.11, 2.8),
+    "MSFT": (0.00048, 1.15, 0.0034, 0.16, 3.5),
+    "BRK.B": (0.00034, 0.78, 0.0022, 0.14, 4.2),
+    "AVGO": (0.00060, 1.32, 0.0042, 0.18, 4.9),
+    "QQQ": (0.00045, 1.20, 0.0028, 0.15, 5.7),
+}
+
+
+def _demo_weekdays(start_date: date, end_date: date) -> list[date]:
+    current_date = start_date
+    dates: list[date] = []
+    while current_date <= end_date:
+        if current_date.weekday() < 5:
+            dates.append(current_date)
+        current_date += timedelta(days=1)
+    return dates
 
 
 def demo_holdings() -> list[Holding]:
@@ -36,10 +63,73 @@ def demo_holdings() -> list[Holding]:
             market_value=value,
             cost_basis=cost,
             security_type=security_type,
-            price_as_of=date(2026, 7, 10),
+            price_as_of=DEMO_SNAPSHOT_DATE,
         )
         for symbol, name, quantity, price, value, cost, security_type in rows
     ]
+
+
+def demo_security_prices(
+    holdings: list[Holding] | None = None,
+) -> list[SecurityPriceSeries]:
+    """Build deterministic in-memory price paths for the illustrative portfolio.
+
+    These paths exist only to exercise the governed historical-risk and Rebalance flows.
+    They are not provider observations and must never be added to the shared market cache.
+    """
+
+    dates = _demo_weekdays(DEMO_RETURN_HISTORY_START, DEMO_SNAPSHOT_DATE)
+    series: list[SecurityPriceSeries] = []
+    for holding in holdings or demo_holdings():
+        if (
+            not holding.supported
+            or holding.market_value <= 0
+            or holding.security_type.strip().casefold() == "cash"
+        ):
+            continue
+        parameters = _DEMO_SECURITY_RETURN_PARAMETERS.get(holding.symbol)
+        if parameters is None:
+            continue
+        drift, market_beta, cycle_amplitude, cycle_frequency, phase = parameters
+        wealth_path = [1.0]
+        for index in range(1, len(dates)):
+            market_cycle = 0.00012 + 0.0036 * sin(index * 0.071) + 0.0021 * cos(index * 0.019)
+            security_cycle = cycle_amplitude * sin(index * cycle_frequency + phase)
+            security_cycle += (
+                cycle_amplitude * 0.32 * cos(index * cycle_frequency * 0.43 + phase * 0.7)
+            )
+            drawdown = 0.0
+            if 170 <= index < 184:
+                drawdown -= 0.0035 * market_beta
+            if 420 <= index < 438:
+                drawdown -= 0.0045 * market_beta
+            if 650 <= index < 658:
+                drawdown -= 0.0025 * market_beta
+            daily_return = drift + market_beta * market_cycle + security_cycle + drawdown
+            wealth_path.append(wealth_path[-1] * (1.0 + daily_return))
+
+        snapshot_price = holding.price
+        if snapshot_price is None and holding.quantity > 0:
+            snapshot_price = holding.market_value / holding.quantity
+        if snapshot_price is None or snapshot_price <= 0:
+            continue
+        scale = snapshot_price / wealth_path[-1]
+        points = [
+            BenchmarkPricePoint(
+                price_date=price_date,
+                adjusted_close=wealth * scale,
+            )
+            for price_date, wealth in zip(dates, wealth_path, strict=True)
+        ]
+        series.append(
+            SecurityPriceSeries(
+                symbol=holding.symbol,
+                provider_symbol=holding.symbol,
+                provider=DEMO_SECURITY_PRICE_PROVIDER,
+                points=points,
+            )
+        )
+    return series
 
 
 def demo_factor_model() -> FactorModelEvidence:
@@ -234,13 +324,7 @@ def demo_history() -> list[HistoryPeriod]:
 
 
 def demo_daily_returns() -> DailyReturnSeries:
-    current_date = date(2023, 7, 3)
-    end_date = date(2026, 7, 10)
-    dates: list[date] = []
-    while current_date <= end_date:
-        if current_date.weekday() < 5:
-            dates.append(current_date)
-        current_date += timedelta(days=1)
+    dates = _demo_weekdays(DEMO_RETURN_HISTORY_START, DEMO_SNAPSHOT_DATE)
 
     wealth_path = [1.0]
     for index in range(1, len(dates)):

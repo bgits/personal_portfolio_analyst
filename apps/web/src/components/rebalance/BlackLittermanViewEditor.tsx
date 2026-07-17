@@ -78,6 +78,7 @@ export function BlackLittermanViewEditor({
   frontier,
   holdings,
   hidden,
+  isDemo,
   state,
   onStateChange,
 }: {
@@ -85,6 +86,7 @@ export function BlackLittermanViewEditor({
   frontier: EfficientFrontierAnalysis;
   holdings: HoldingMetric[];
   hidden?: boolean;
+  isDemo: boolean;
   state: FrontierViewState;
   onStateChange: Dispatch<SetStateAction<FrontierViewState>>;
 }) {
@@ -646,8 +648,9 @@ export function BlackLittermanViewEditor({
       <p className="frontier-views__boundary">
         <CircleAlert size={15} aria-hidden="true" />
         These are your assumptions, not application forecasts. Confidence controls influence;
-        it is not a probability that the return will occur. Historical security returns are not
-        broker-verified account returns.
+        it is not a probability that the return will occur. {isDemo
+          ? "The synthetic baseline is illustrative, not observed market or account history."
+          : "Historical security returns are not broker-verified account returns."}
       </p>
     </aside>
   );

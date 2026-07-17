@@ -65,11 +65,13 @@ from portfolio_analyst.types import (
 from pydantic import BaseModel
 
 from app.demo import (
+    DEMO_SECURITY_PRICE_PROVIDER,
     demo_daily_returns,
     demo_factor_model,
     demo_history,
     demo_holdings,
     demo_issues,
+    demo_security_prices,
 )
 from app.factor_data.orchestration import (
     AUTOMATED_FACTOR_FORMULA_VERSION,
@@ -420,6 +422,18 @@ def _sync_security_history(
             detail="Portfolio not found.",
             issue_code="portfolio_not_found",
         )
+    if portfolio.is_demo:
+        synthetic_series = demo_security_prices(repository.get_holdings(portfolio_id))
+        return SecurityHistorySyncResult(
+            status="cached",
+            provider=DEMO_SECURITY_PRICE_PROVIDER,
+            requested_assets=len(synthetic_series),
+            cached_assets=len(synthetic_series),
+            detail=(
+                "The illustrative portfolio uses deterministic in-memory security paths; "
+                "no market-data provider request or shared-cache write is required."
+            ),
+        )
     try:
         config = SecurityHistoryConfig.from_env()
     except ValueError as exc:
@@ -481,6 +495,8 @@ def _load_security_prices(
     portfolio: PortfolioRecord,
     holdings: list[Holding],
 ) -> list[SecurityPriceSeries]:
+    if portfolio.is_demo:
+        return demo_security_prices(holdings)
     try:
         security_config = SecurityHistoryConfig.from_env()
         return load_cached_security_history(

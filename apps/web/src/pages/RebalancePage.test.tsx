@@ -91,6 +91,7 @@ afterEach(() => {
 
 function frontierFixture() {
   const data = dashboardFixture();
+  data.portfolio.is_demo = false;
   data.risk = {
     ...data.risk,
     model: "historical_shrinkage_v1",
@@ -251,6 +252,29 @@ describe("RebalancePage efficient frontier", () => {
     expect(screen.getByRole("button", { name: /Risk parity/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "How Risk parity changes the mix" })).toBeInTheDocument();
     expect(screen.getAllByText(/15,000/)).toHaveLength(2);
+  });
+
+  it("shows the complete portfolio map with explicit synthetic provenance for the demo", () => {
+    const data = frontierFixture();
+    data.portfolio.is_demo = true;
+    data.risk.evidence.provider = "synthetic_demo";
+    data.efficient_frontier.return_methodology = "Same-window annualized arithmetic mean of deterministic synthetic adjusted-close simple returns";
+
+    render(<RebalancePage data={data} />);
+
+    expect(screen.getByText("Illustrative portfolio map")).toBeInTheDocument();
+    expect(screen.getByText("Illustrative demo")).toBeInTheDocument();
+    expect(screen.getByText("756 synthetic returns")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /illustrative efficient frontier/i })).toBeInTheDocument();
+    expect(screen.getAllByText("Illustrative return").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/synthetic demo's modeled universe/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/historically modeled universe/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Synthetic security paths are illustrative inputs/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Maximum Sharpe/ }));
+
+    expect(screen.getByRole("region", { name: /Expected return assumptions/ })).toBeInTheDocument();
+    expect(screen.getByText(/synthetic baseline is illustrative/i)).toBeInTheDocument();
   });
 
   it("lets the range control select any frontier target and update allocation changes", () => {

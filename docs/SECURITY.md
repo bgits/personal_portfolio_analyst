@@ -50,6 +50,9 @@ V1 is local-first and intended for private beta use.
   reading or writing them.
 - Supplied customer factor workbooks, narratives, and derived customer profiles remain outside
   Git. Factor fixtures and demo profiles are synthetic and visibly illustrative.
+- Demo security-price paths are deterministic synthetic values generated in process. They are
+  never fetched from a provider, persisted in SQLite, or inserted into the shared Tiingo cache;
+  Risk and Rebalance identify their provider and methodology as synthetic demo evidence.
 - `TIINGO_API_KEY` is a backend-only secret in the ignored repository-root `.env` file,
   which must remain mode `0600`. It is sent in an authorization header and must never use a
   `VITE_` prefix, enter browser code, appear in URLs, or be logged or returned.

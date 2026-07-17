@@ -36,6 +36,20 @@ positions may be displayed but are not promised full model coverage.
 
 ## Inputs
 
+### Illustrative demo evidence
+
+A fresh local database includes one visibly illustrative portfolio so the complete interface can
+be explored before private evidence is imported. In addition to synthetic holdings, account
+returns, monthly history, and factor profiles, the demo generates deterministic security-level
+adjusted-close paths for every supported non-cash holding. Those paths exceed the same 757-price
+exact-shared gate used by user portfolios and exercise the existing historical-risk, efficient-
+frontier, feasible-mix, named-preset, and Black-Litterman workflows without weakening a gate or
+handcrafting analytical output.
+
+Demo security paths are in-memory synthetic inputs, not Tiingo observations, market history,
+account returns, forecasts, or provider research. They are never written to the shared provider
+cache and are labeled illustrative beside the affected Risk and Rebalance results.
+
 ### Required positions CSV collection
 
 The manual path accepts one or more current-snapshot CSVs for the same account boundary.

@@ -11,7 +11,13 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from app import main as api_main
-from app.demo import demo_factor_model
+from app.demo import (
+    DEMO_SECURITY_PRICE_PROVIDER,
+    DEMO_SNAPSHOT_DATE,
+    demo_factor_model,
+    demo_holdings,
+    demo_security_prices,
+)
 from app.repo import PortfolioRepository
 from app.return_view_handoffs import ReturnViewHandoffStore
 from fastapi.testclient import TestClient
@@ -385,14 +391,48 @@ def factor_profile_csv() -> bytes:
     return output.getvalue().encode()
 
 
-def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch) -> None:
+def test_demo_security_prices_are_deterministic_aligned_and_snapshot_bounded() -> None:
+    holdings = demo_holdings()
+    first = demo_security_prices(holdings)
+    second = demo_security_prices(holdings)
+
+    assert first == second
+    assert {series.symbol for series in first} == {
+        holding.symbol for holding in holdings if holding.security_type != "Cash"
+    }
+    assert {series.provider for series in first} == {DEMO_SECURITY_PRICE_PROVIDER}
+    assert {len(series.points) for series in first} == {790}
+    assert {tuple(point.price_date for point in series.points) for series in first} == {
+        tuple(point.price_date for point in first[0].points)
+    }
+    assert all(point.adjusted_close > 0 for series in first for point in series.points)
+    assert all(series.points[-1].price_date == DEMO_SNAPSHOT_DATE for series in first)
+    holding_by_symbol = {holding.symbol: holding for holding in holdings}
+    assert all(
+        series.points[-1].adjusted_close == pytest.approx(holding_by_symbol[series.symbol].price)
+        for series in first
+    )
+
+
+def test_seeded_demo_exposes_complete_synthetic_analysis(tmp_path, monkeypatch) -> None:
     repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    unexpected_provider = Mock()
+    unexpected_provider.fetch_adjusted_closes.side_effect = AssertionError(
+        "The demo must not request provider history"
+    )
     monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(api_main, "security_history_provider", unexpected_provider)
 
     with TestClient(api_main.app) as client:
         portfolios = client.get("/api/portfolios").json()
-        dashboard = client.get(f"/api/portfolios/{portfolios[0]['id']}/dashboard")
-        full_matrix_response = client.get(f"/api/portfolios/{portfolios[0]['id']}/risk-matrix")
+        portfolio_id = portfolios[0]["id"]
+        dashboard = client.get(f"/api/portfolios/{portfolio_id}/dashboard")
+        full_matrix_response = client.get(f"/api/portfolios/{portfolio_id}/risk-matrix")
+        posterior = client.post(
+            f"/api/portfolios/{portfolio_id}/black-litterman",
+            json={"views": [{"symbol": "SEZL", "expected_return": 0.18, "confidence": 0.7}]},
+        )
+        refresh = client.post(f"/api/portfolios/{portfolio_id}/security-history/refresh")
 
     assert dashboard.status_code == 200
     payload = dashboard.json()
@@ -411,19 +451,31 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert payload["factor_analysis"]["model_id"] == "style_factor_proxy_v1"
     assert payload["factor_analysis"]["risk_attribution_available"] is False
     evidence = payload["risk"]["evidence"]
-    assert evidence["status"] == "assumption_based_proxy"
-    assert evidence["confidence"] == "low"
-    assert evidence["security_return_observations"] == 0
-    assert evidence["estimator"] == "proxy_covariance_v1"
-    assert evidence["provider"] is None
-    assert evidence["start_date"] is None
-    assert evidence["shrinkage"] is None
+    assert payload["risk"]["model"] == "historical_shrinkage_v1"
+    assert payload["risk"]["coverage"] == pytest.approx(0.95)
+    assert evidence["status"] == "historical_adjusted_returns"
+    assert evidence["confidence"] == "medium"
+    assert evidence["security_return_observations"] == 789
+    assert evidence["estimator"] == "Ledoit-Wolf shrinkage"
+    assert evidence["provider"] == DEMO_SECURITY_PRICE_PROVIDER
+    assert evidence["start_date"] is not None
+    assert evidence["shrinkage"] is not None
+    assert any("Deterministic synthetic" in item for item in evidence["observed_inputs"])
+    assert any("not observed market returns" in item for item in evidence["limitations"])
     frontier = payload["efficient_frontier"]
-    assert frontier["available"] is False
-    assert frontier["gate"] == "missing_historical_returns"
-    assert frontier["points"] == []
-    assert frontier["portfolios"] == []
-    assert len(evidence["exclusions"]) == 9
+    assert frontier["available"] is True
+    assert frontier["gate"] == "ready"
+    assert frontier["observations"] == 789
+    assert len(frontier["points"]) == 41
+    assert len(frontier["feasible_portfolios"]) == 160
+    assert [item["method"] for item in frontier["portfolios"]] == [
+        "current",
+        "minimum_variance",
+        "maximum_sharpe",
+        "risk_parity",
+    ]
+    assert "deterministic synthetic" in frontier["return_methodology"]
+    assert len(evidence["exclusions"]) == 1
     assert evidence["history_exceptions"] == []
     assert any(
         item["symbol"] == "SPAXX" and "Cash" in item["reason"] for item in evidence["exclusions"]
@@ -458,6 +510,23 @@ def test_seeded_demo_exposes_visibly_synthetic_tear_sheet(tmp_path, monkeypatch)
     assert contributor["modeled_capital_share"] is not None
     assert contributor["risk_share_delta"] == payload["risk"]["largest_contributor_delta"]
     assert contributor["weighted_average_correlation"] is not None
+    assert posterior.status_code == 200, posterior.text
+    assert posterior.json()["available"] is True
+    assert posterior.json()["frontier"]["available"] is True
+    assert posterior.json()["frontier"]["model"] == "black_litterman_v1"
+    assert refresh.status_code == 200
+    assert refresh.json()["status"] == "cached"
+    assert refresh.json()["provider"] == DEMO_SECURITY_PRICE_PROVIDER
+    unexpected_provider.fetch_adjusted_closes.assert_not_called()
+    assert (
+        repository.get_security_price_series(
+            [holding.symbol for holding in demo_holdings()],
+            "tiingo",
+            date(2021, 7, 10),
+            DEMO_SNAPSHOT_DATE,
+        )
+        == []
+    )
 
     with TestClient(api_main.app) as client:
         methodology = client.get("/api/methodology")
@@ -476,19 +545,30 @@ def test_security_history_refresh_endpoint_returns_typed_provider_state(
     monkeypatch,
 ) -> None:
     repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    repository.ensure_schema()
+    record = repository.create_portfolio(
+        "Synthetic provider-state test",
+        "Synthetic fixture",
+        date(2026, 7, 10),
+        [
+            Holding(symbol="ONE", name="One", quantity=1, market_value=60),
+            Holding(symbol="TWO", name="Two", quantity=1, market_value=40),
+        ],
+        [],
+        [],
+    )
     monkeypatch.setattr(api_main, "repository", repository)
     monkeypatch.setattr(api_main, "security_history_provider", None)
     monkeypatch.delenv("TIINGO_API_KEY", raising=False)
 
     with TestClient(api_main.app) as client:
-        portfolio_id = client.get("/api/portfolios").json()[0]["id"]
-        response = client.post(f"/api/portfolios/{portfolio_id}/security-history/refresh")
+        response = client.post(f"/api/portfolios/{record.id}/security-history/refresh")
 
     assert response.status_code == 200
     assert response.json() == {
         "status": "disabled",
         "provider": "tiingo",
-        "requested_assets": 8,
+        "requested_assets": 2,
         "refreshed_assets": 0,
         "cached_assets": 0,
         "failed_assets": 0,

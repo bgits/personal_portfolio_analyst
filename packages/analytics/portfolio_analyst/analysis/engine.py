@@ -53,6 +53,10 @@ from portfolio_analyst.types import (
 FRONTIER_RETURN_METHODOLOGY = (
     "Same-window annualized arithmetic mean of adjusted-close simple returns"
 )
+SYNTHETIC_DEMO_FRONTIER_RETURN_METHODOLOGY = (
+    "Same-window annualized arithmetic mean of deterministic synthetic adjusted-close "
+    "simple returns"
+)
 
 
 def _optimization_result(
@@ -160,12 +164,13 @@ def _unavailable_frontier(
     detail: str,
     *,
     historical_observations: int = 0,
+    return_methodology: str = FRONTIER_RETURN_METHODOLOGY,
 ) -> EfficientFrontierAnalysis:
     return EfficientFrontierAnalysis(
         available=False,
         gate=gate,
         detail=detail,
-        return_methodology=FRONTIER_RETURN_METHODOLOGY,
+        return_methodology=return_methodology,
         risk_free_rate=FRONTIER_RISK_FREE_RATE,
         observations=historical_observations,
     )
@@ -207,6 +212,15 @@ def build_dashboard(
         security_prices or [],
         portfolio.snapshot_date,
     )
+    security_price_providers = {
+        series.provider for series in security_prices or [] if series.points
+    }
+    synthetic_demo_history = portfolio.is_demo and security_price_providers == {"synthetic_demo"}
+    frontier_return_methodology = (
+        SYNTHETIC_DEMO_FRONTIER_RETURN_METHODOLOGY
+        if synthetic_demo_history
+        else FRONTIER_RETURN_METHODOLOGY
+    )
     model_name = (
         "historical_shrinkage_v1" if historical.model is not None else "proxy_covariance_v1"
     )
@@ -240,14 +254,19 @@ def build_dashboard(
                 status="historical_adjusted_returns",
                 confidence="medium",
                 security_return_observations=historical.observations,
-                provider="tiingo",
+                provider="synthetic_demo" if synthetic_demo_history else "tiingo",
                 estimator="Ledoit-Wolf shrinkage",
                 start_date=historical.start_date,
                 end_date=historical.end_date,
                 annualization_periods=HISTORICAL_ANNUALIZATION_PERIODS,
                 shrinkage=historical.shrinkage,
                 observed_inputs=[
-                    "Split- and dividend-adjusted daily closes",
+                    (
+                        "Deterministic synthetic adjusted daily closes for the "
+                        "illustrative portfolio"
+                        if synthetic_demo_history
+                        else "Split- and dividend-adjusted daily closes"
+                    ),
                     "Exact shared price dates ending at the portfolio snapshot",
                     "Current snapshot market values for eligible-universe weights",
                     *(
@@ -264,7 +283,17 @@ def build_dashboard(
                     "252 return periods per annualized covariance year",
                 ],
                 limitations=[
-                    "Security price returns are not broker-verified account returns.",
+                    (
+                        "Synthetic security paths are illustrative inputs, not observed "
+                        "market returns, forecasts, or provider research."
+                        if synthetic_demo_history
+                        else "Security price returns are not broker-verified account returns."
+                    ),
+                    *(
+                        ["Synthetic paths are not broker-verified account returns."]
+                        if synthetic_demo_history
+                        else []
+                    ),
                     "No issuer, sector, factor, intraday, or tail-risk probability model.",
                     (
                         "Historically ineligible holdings are excluded from covariance, "
@@ -284,15 +313,17 @@ def build_dashboard(
                 history_exceptions=historical.history_exceptions,
             )
             detail = (
-                "Ledoit-Wolf covariance from exact-calendar adjusted daily returns, "
-                "annualized over 252 return periods."
-                + (
-                    " Material near-history exception: "
-                    + ", ".join(item.symbol for item in historical.history_exceptions)
-                    + "."
-                    if historical.history_exceptions
-                    else ""
-                )
+                "Illustrative Ledoit-Wolf covariance from exact-calendar deterministic "
+                "synthetic adjusted daily returns, annualized over 252 return periods."
+                if synthetic_demo_history
+                else "Ledoit-Wolf covariance from exact-calendar adjusted daily "
+                "returns, annualized over 252 return periods."
+            ) + (
+                " Material near-history exception: "
+                + ", ".join(item.symbol for item in historical.history_exceptions)
+                + "."
+                if historical.history_exceptions
+                else ""
             )
         else:
             fallback_limitations = [
@@ -407,11 +438,16 @@ def build_dashboard(
                     available=True,
                     gate="ready",
                     detail=(
-                        "An ex-post constrained frontier from the same adjusted-return window "
-                        "as the historical covariance model; historical arithmetic returns are "
-                        "not forecasts."
+                        "An illustrative ex-post constrained frontier from the same "
+                        "deterministic synthetic adjusted-return window as the covariance "
+                        "model; synthetic arithmetic returns are not observations or "
+                        "forecasts."
+                        if synthetic_demo_history
+                        else "An ex-post constrained frontier from the same adjusted-return "
+                        "window as the historical covariance model; historical arithmetic "
+                        "returns are not forecasts."
                     ),
-                    return_methodology=FRONTIER_RETURN_METHODOLOGY,
+                    return_methodology=frontier_return_methodology,
                     risk_free_rate=FRONTIER_RISK_FREE_RATE,
                     weight_cap=position_weight_cap(len(model.symbols)),
                     start_date=historical.start_date,
@@ -517,6 +553,7 @@ def build_dashboard(
                     ),
                     frontier_failure,
                     historical_observations=historical.observations,
+                    return_methodology=frontier_return_methodology,
                 )
         else:
             frontier_analysis = _unavailable_frontier(
@@ -526,6 +563,7 @@ def build_dashboard(
                     "holdings that pass the shared historical adjusted-close gates. The "
                     "existing risk-only paths remain available from the proxy covariance model."
                 ),
+                return_methodology=frontier_return_methodology,
             )
     except ValueError as exc:
         modeled_value = sum(item.market_value for item in positive if item.supported)

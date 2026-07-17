@@ -166,7 +166,7 @@ def build_historical_risk_model(
             exclusions.append(
                 RiskAssetExclusion(
                     symbol=holding.symbol,
-                    reason="No cached adjusted-close history is available.",
+                    reason="No governed adjusted-close history is available.",
                 )
             )
             continue

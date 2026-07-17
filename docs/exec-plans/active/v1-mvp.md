@@ -111,6 +111,9 @@ an advanced reviewed-evidence path.
 - [x] Add stable existing-portfolio updates, preflight diffs, immutable superseded dashboards,
   exact cash-flow decision reuse, and post-apply change summaries under
   `longitudinal-portfolio-updates.md`.
+- [x] Complete the bundled demo's Rebalance portfolio map with deterministic in-memory synthetic
+  security histories and explicit illustrative provenance under
+  `demo-rebalance-frontier.md`.
 
 ## Acceptance criteria
 
@@ -474,6 +477,10 @@ an advanced reviewed-evidence path.
   validated holding-price histories, pauses without failure at Tiingo limits, and automatically
   resumes the same compilation after the persisted retry time. The waiting UI exposes prepared,
   reused, and fetched counts. `make check` passed with 226 Python and 106 frontend tests.
+- 2026-07-17: Added deterministic aligned security-level histories to the illustrative demo so
+  the unchanged three-year risk gate enables the complete efficient frontier, feasible cloud,
+  four named presets, and Maximum-Sharpe return-view workflow. Demo paths remain outside the
+  provider cache and are labeled synthetic in Risk and Rebalance.
 
 ## Validation commands
 

@@ -89,6 +89,10 @@ The structural rule is checked by `scripts/check_architecture.py`.
 - V1 market caches store only normalized portfolio/provider symbols, provider, price date,
   adjusted close, request status, and timestamps in SQLite. Raw provider responses and API
   credentials are never persisted there.
+- The illustrative demo's deterministic security adjusted-close paths are generated in process
+  at the service boundary and passed through the same analytics interfaces as cached provider
+  series. They are never inserted into SQLite or the shared Tiingo cache, and demo lifecycle
+  synchronization short-circuits before provider configuration or acquisition.
 - Validated public-factor price fields use a separate normalized SQLite cache for close,
   adjusted close, volume, dividend cash, split factor, and fetch time. Its adjusted closes also
   seed the shared benchmark/replica cache, so a later workflow does not download the same public
@@ -154,6 +158,10 @@ Every dashboard metric belongs to a capability tier:
   ordered symbol axis; service and React never recalculate returns, covariance, optimization,
   or Sharpe. Proxy covariance produces an explicit unavailable gate instead of an assumed
   return axis
+- Illustrative demo: the service supplies deterministic synthetic adjusted-close series through
+  the same typed security-price boundary. Analytics applies the unchanged three-year gate,
+  covariance, frontier, feasible-sampling, preset, and Black-Litterman paths. Provider and
+  methodology metadata remain synthetic, and the generated series never enter a shared cache
 - User return views: a request-scoped Black-Litterman calculation accepts only explicit
   absolute annual return views and confidence for symbols inside the governed historical
   universe. Analytics uses a neutral 4.00% prior, Idzorek uncertainty, and the same historical
