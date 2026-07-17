@@ -5,11 +5,12 @@ import io
 import json
 import re
 from contextlib import asynccontextmanager, suppress
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, cast
 
 from fastapi import (
     BackgroundTasks,
@@ -62,7 +63,6 @@ from portfolio_analyst.types import (
     SecurityPriceSeries,
     ValidationIssue,
 )
-from pydantic import BaseModel
 
 from app.demo import (
     DEMO_SECURITY_PRICE_PROVIDER,
@@ -88,6 +88,14 @@ from app.factor_data.provider import (
     factor_provider_from_env,
 )
 from app.factor_data.public_sources import public_source_factor_provider_from_env
+from app.http_models import (
+    CashFlowReviewCandidate,
+    CashFlowReviewPreview,
+    PortfolioDateRange,
+    PortfolioRevisionSummary,
+    PortfolioUpdatePreview,
+    PortfolioUpdateResult,
+)
 from app.market_data.benchmarks import (
     BenchmarkConfig,
     BenchmarkSyncResult,
@@ -148,13 +156,60 @@ TRUSTED_BROWSER_ORIGINS = {
     "http://localhost:8000",
     "http://[::1]:8000",
 }
-repository = PortfolioRepository()
+
+
+@dataclass(frozen=True)
+class ApplicationDependencies:
+    """Process-bound adapters and lifecycle policy for one API application."""
+
+    repository: PortfolioRepository
+    return_view_handoff_store: ReturnViewHandoffStore
+    benchmark_provider: BenchmarkPriceProvider | None = None
+    security_history_provider: AdjustedCloseProvider | None = None
+    factor_evidence_provider: FactorEvidenceProvider | None = None
+    passive_replica_price_provider: BenchmarkPriceProvider | None = None
+    passive_replica_factor_source: ReplicaFactorSource | None = None
+    seed_demo: bool = True
+    run_startup_sync: bool = True
+    run_background_jobs: bool = True
+
+
+_default_repository = PortfolioRepository()
+_default_return_view_handoff_store = ReturnViewHandoffStore()
+_application_dependencies: ContextVar[ApplicationDependencies | None] = ContextVar(
+    "portfolio_analyst_application_dependencies",
+    default=None,
+)
+
+
+class _DependencyProxy:
+    def __init__(self, attribute: str, fallback: object) -> None:
+        self.attribute = attribute
+        self.fallback = fallback
+
+    def _target(self) -> object:
+        dependencies = _application_dependencies.get()
+        return getattr(dependencies, self.attribute) if dependencies else self.fallback
+
+    def __getattr__(self, name: str):
+        return getattr(self._target(), name)
+
+
+repository = cast(PortfolioRepository, _DependencyProxy("repository", _default_repository))
 benchmark_provider: BenchmarkPriceProvider | None = None
 security_history_provider: AdjustedCloseProvider | None = None
 factor_evidence_provider: FactorEvidenceProvider | None = None
 passive_replica_price_provider: BenchmarkPriceProvider | None = None
 passive_replica_factor_source: ReplicaFactorSource | None = None
-return_view_handoff_store = ReturnViewHandoffStore()
+return_view_handoff_store = cast(
+    ReturnViewHandoffStore,
+    _DependencyProxy("return_view_handoff_store", _default_return_view_handoff_store),
+)
+
+
+def _dependency_override(name: str, fallback):
+    dependencies = _application_dependencies.get()
+    return getattr(dependencies, name) if dependencies else fallback
 
 
 def _tiingo_request_gate() -> TiingoQuotaCoordinator:
@@ -162,12 +217,17 @@ def _tiingo_request_gate() -> TiingoQuotaCoordinator:
 
 
 def _passive_replica_provider() -> BenchmarkPriceProvider | None:
-    return passive_replica_price_provider or tiingo_provider_from_env(_tiingo_request_gate())
+    configured = _dependency_override(
+        "passive_replica_price_provider",
+        passive_replica_price_provider,
+    )
+    return configured or tiingo_provider_from_env(_tiingo_request_gate())
 
 
 def _factor_provider() -> FactorEvidenceProvider | None:
+    configured = _dependency_override("factor_evidence_provider", factor_evidence_provider)
     return (
-        factor_evidence_provider
+        configured
         or factor_provider_from_env()
         or public_source_factor_provider_from_env(repository, _tiingo_request_gate())
     )
@@ -208,68 +268,19 @@ async def _resume_due_passive_replica_compilations() -> None:
             repository,
             compilation_id,
             provider,
-            passive_replica_factor_source,
+            _dependency_override(
+                "passive_replica_factor_source",
+                passive_replica_factor_source,
+            ),
         )
 
 
 async def _compilation_resume_loop() -> None:
     while True:
+        return_view_handoff_store.cleanup_expired()
         await _resume_due_factor_compilations()
         await _resume_due_passive_replica_compilations()
         await asyncio.sleep(5)
-
-
-class CashFlowReviewCandidate(BaseModel):
-    id: str
-    date: date
-    amount: str | None
-    direction: Literal["deposit", "withdrawal", "unknown"]
-    rule: str | None
-    reused_resolution: Literal["deposit", "withdrawal", "non_external"] | None = None
-
-
-class CashFlowReviewPreview(BaseModel):
-    input_kind: Literal["fidelity_activity", "reviewed_candidates"]
-    total_candidates: int
-    accepted_external_flows: int
-    resolved_non_external: int
-    review_candidates: list[CashFlowReviewCandidate]
-
-
-class PortfolioDateRange(BaseModel):
-    start_date: date | None
-    end_date: date | None
-
-
-class PortfolioUpdatePreview(BaseModel):
-    portfolio_id: str
-    portfolio_name: str
-    current_revision_number: int
-    next_revision_number: int
-    preview_fingerprint: str
-    current_date_range: PortfolioDateRange
-    proposed_date_range: PortfolioDateRange
-    overlapping_valuation_dates: int
-    added_valuation_dates: int
-    holdings_added: list[str]
-    holdings_removed: list[str]
-    holdings_changed: list[str]
-    reused_cash_flow_decisions: int
-    new_cash_flow_decisions: int
-    factor_analysis_invalidated: bool
-    passive_replica_invalidated: bool
-
-
-class PortfolioUpdateResult(BaseModel):
-    dashboard: DashboardData
-    changes: PortfolioUpdatePreview
-
-
-class PortfolioRevisionSummary(BaseModel):
-    revision_number: int
-    snapshot_date: date
-    accepted_at: datetime
-    current: bool
 
 
 @dataclass(frozen=True)
@@ -285,10 +296,12 @@ class _PreparedReviewedEvidence:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    dependencies = _application_dependencies.get()
+    return_view_handoff_store.cleanup_expired()
     repository.ensure_schema()
     repository.recover_stale_factor_compilations()
     repository.recover_stale_passive_replica_compilations()
-    if not repository.list_portfolios():
+    if (dependencies is None or dependencies.seed_demo) and not repository.list_portfolios():
         record = repository.create_portfolio(
             "Illustrative growth portfolio",
             "Synthetic demo",
@@ -304,19 +317,25 @@ async def lifespan(_: FastAPI):
         for portfolio in repository.list_portfolios():
             if portfolio.is_demo and repository.get_factor_model(portfolio.id) is None:
                 repository.replace_factor_model(portfolio.id, demo_factor_model())
-    await _resume_due_factor_compilations()
-    await _resume_due_passive_replica_compilations()
-    await asyncio.to_thread(_sync_benchmark, False)
-    portfolios = repository.list_portfolios()
-    if portfolios:
-        await asyncio.to_thread(_sync_security_history, portfolios[0].id, False)
-    resume_task = asyncio.create_task(_compilation_resume_loop())
+    if dependencies is None or dependencies.run_startup_sync:
+        await _resume_due_factor_compilations()
+        await _resume_due_passive_replica_compilations()
+        await asyncio.to_thread(_sync_benchmark, False)
+        portfolios = repository.list_portfolios()
+        if portfolios:
+            await asyncio.to_thread(_sync_security_history, portfolios[0].id, False)
+    resume_task = (
+        asyncio.create_task(_compilation_resume_loop())
+        if dependencies is None or dependencies.run_background_jobs
+        else None
+    )
     try:
         yield
     finally:
-        resume_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await resume_task
+        if resume_task is not None:
+            resume_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await resume_task
 
 
 app = FastAPI(
@@ -389,7 +408,10 @@ def _sync_benchmark(force: bool) -> BenchmarkSyncResult:
     return sync_benchmark_cache(
         repository,
         config,
-        provider=benchmark_provider or tiingo_provider_from_env(_tiingo_request_gate()),
+        provider=(
+            _dependency_override("benchmark_provider", benchmark_provider)
+            or tiingo_provider_from_env(_tiingo_request_gate())
+        ),
         force=force,
     )
 
@@ -449,7 +471,8 @@ def _sync_security_history(
         repository.get_holdings(portfolio_id),
         portfolio.snapshot_date,
         provider=(
-            security_history_provider or security_history_provider_from_env(_tiingo_request_gate())
+            _dependency_override("security_history_provider", security_history_provider)
+            or security_history_provider_from_env(_tiingo_request_gate())
         ),
         force=force,
         retry_failures=retry_failures,
@@ -461,31 +484,27 @@ def _dashboard(
     *,
     include_full_risk_matrix: bool = False,
 ) -> DashboardData:
-    portfolio = repository.get_portfolio(portfolio_id)
-    if portfolio is None:
+    inputs = repository.get_dashboard_inputs(portfolio_id)
+    if inputs is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    daily_returns = repository.get_daily_returns(portfolio_id)
-    benchmark = _load_benchmark(daily_returns) if daily_returns else None
-    holdings = repository.get_holdings(portfolio_id)
-    security_prices = _load_security_prices(portfolio, holdings)
+    benchmark = _load_benchmark(inputs.daily_returns) if inputs.daily_returns else None
+    security_prices = _load_security_prices(inputs.portfolio, inputs.holdings)
     result = build_dashboard(
-        portfolio,
-        holdings,
-        repository.get_history(portfolio_id),
-        repository.get_issues(portfolio_id),
-        daily_returns,
+        inputs.portfolio,
+        inputs.holdings,
+        inputs.history,
+        inputs.issues,
+        inputs.daily_returns,
         benchmark,
         security_prices=security_prices,
         include_full_risk_matrix=include_full_risk_matrix,
-        factor_model=repository.get_factor_model(portfolio_id),
-        passive_replica=repository.get_passive_replica(portfolio_id),
+        factor_model=inputs.factor_model,
+        passive_replica=inputs.passive_replica,
     )
     return result.model_copy(
         update={
-            "factor_compilation": repository.get_latest_factor_compilation(portfolio_id),
-            "passive_replica_compilation": (
-                repository.get_latest_passive_replica_compilation(portfolio_id)
-            ),
+            "factor_compilation": inputs.factor_compilation,
+            "passive_replica_compilation": inputs.passive_replica_compilation,
             "passive_replica_catalog": list(PASSIVE_REPLICA_CATALOG),
         }
     )
@@ -601,7 +620,10 @@ def create_passive_replica_compilation(
         repository,
         compilation.id,
         provider,
-        passive_replica_factor_source,
+        _dependency_override(
+            "passive_replica_factor_source",
+            passive_replica_factor_source,
+        ),
     )
     return compilation
 
@@ -957,7 +979,7 @@ async def import_portfolio(
     dated_prices = [item.price_as_of for item in holdings if item.price_as_of]
     record = repository.create_portfolio(
         name=name,
-        source_label=f"Fidelity CSV · {positions_file.filename}",
+        source_label="Fidelity CSV",
         snapshot_date=max(dated_prices, default=date.today()),
         holdings=holdings,
         history=history,
@@ -1239,8 +1261,8 @@ async def _import_reviewed_fidelity_evidence(
         history=[],
         issues=prepared.issues,
         daily_returns=prepared.daily_returns,
+        cash_flow_resolutions=prepared.resolution_fingerprints,
     )
-    repository.upsert_cash_flow_resolutions(record.id, prepared.resolution_fingerprints)
     await asyncio.to_thread(_sync_benchmark, False)
     await asyncio.to_thread(_sync_security_history, record.id, False)
     return _dashboard(record.id)
@@ -1598,3 +1620,43 @@ if WEB_DIST.is_dir():
     @app.get("/{path:path}", include_in_schema=False)
     def web_app(path: str) -> FileResponse:
         return FileResponse(_web_file_path(path))
+
+
+_route_template = app
+
+
+def create_app(dependencies: ApplicationDependencies) -> FastAPI:
+    """Build an isolated API instance around explicit process dependencies."""
+
+    @asynccontextmanager
+    async def scoped_lifespan(application: FastAPI):
+        token = _application_dependencies.set(dependencies)
+        try:
+            async with lifespan(application):
+                yield
+        finally:
+            _application_dependencies.reset(token)
+
+    created = FastAPI(
+        title=_route_template.title,
+        version=_route_template.version,
+        description=_route_template.description,
+        lifespan=scoped_lifespan,
+    )
+    framework_paths = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
+    created.router.routes.extend(
+        route
+        for route in _route_template.router.routes
+        if getattr(route, "path", None) not in framework_paths
+    )
+    created.user_middleware = list(_route_template.user_middleware)
+
+    @created.middleware("http")
+    async def bind_dependencies(request: Request, call_next):
+        token = _application_dependencies.set(dependencies)
+        try:
+            return await call_next(request)
+        finally:
+            _application_dependencies.reset(token)
+
+    return created

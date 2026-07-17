@@ -1,6 +1,7 @@
 import re
 import threading
 from datetime import UTC, datetime
+from typing import Protocol
 
 from portfolio_analyst.analysis.factors import (
     analyze_factor_model,
@@ -29,11 +30,58 @@ from app.factor_data.provider import (
 from app.repo import (
     FactorCompilationSnapshotChangedError,
     FactorCompilationTransitionError,
-    PortfolioRepository,
 )
 
 AUTOMATED_FACTOR_MODEL_ID = "style_factor_proxy_v3"
 AUTOMATED_FACTOR_FORMULA_VERSION = "pending_provider_formula"
+
+
+class FactorCompilationStore(Protocol):
+    """Persistence capabilities consumed by the factor-compilation use case."""
+
+    def claim_factor_compilation(self, compilation_id: str) -> str | None: ...
+
+    def get_factor_compilation(self, compilation_id: str) -> FactorCompilation | None: ...
+
+    def get_portfolio(self, portfolio_id: str) -> PortfolioRecord | None: ...
+
+    def get_holdings(self, portfolio_id: str) -> list[Holding]: ...
+
+    def get_factor_model(self, portfolio_id: str) -> FactorModelEvidence | None: ...
+
+    def set_factor_compilation_state(
+        self,
+        compilation_id: str,
+        **changes: object,
+    ) -> FactorCompilation: ...
+
+    def set_factor_compilation_progress(
+        self,
+        compilation_id: str,
+        progress: FactorCompilationProgress,
+        *,
+        worker_token: str,
+    ) -> FactorCompilation: ...
+
+    def pause_factor_compilation(
+        self,
+        compilation_id: str,
+        issue: FactorCompilationIssue,
+        progress: FactorCompilationProgress,
+        *,
+        retry_at: datetime,
+        worker_token: str,
+    ) -> FactorCompilation: ...
+
+    def complete_factor_compilation(
+        self,
+        compilation_id: str,
+        evidence: FactorModelEvidence,
+        progress: FactorCompilationProgress,
+        *,
+        issues: list[FactorCompilationIssue] | None = None,
+        worker_token: str,
+    ) -> FactorCompilation: ...
 
 
 def factor_model_readiness(
@@ -204,7 +252,7 @@ def _ready_issues(
 
 
 def block_factor_compilation(
-    repository: PortfolioRepository,
+    repository: FactorCompilationStore,
     compilation: FactorCompilation,
     issues: list[FactorCompilationIssue],
 ) -> FactorCompilation:
@@ -226,7 +274,7 @@ def block_factor_compilation(
 
 
 def _terminal_failure(
-    repository: PortfolioRepository,
+    repository: FactorCompilationStore,
     compilation: FactorCompilation,
     issue: FactorCompilationIssue,
     *,
@@ -258,7 +306,7 @@ def _terminal_failure(
 
 
 def run_factor_compilation(
-    repository: PortfolioRepository,
+    repository: FactorCompilationStore,
     compilation_id: str,
     provider: FactorEvidenceProvider,
 ) -> None:

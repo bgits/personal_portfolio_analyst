@@ -8,6 +8,7 @@ from portfolio_analyst.analysis.risk import (
     project_risk_matrix,
 )
 from portfolio_analyst.types import BenchmarkPricePoint, Holding, SecurityPriceSeries
+from pydantic import ValidationError
 
 
 def security_series(
@@ -191,6 +192,61 @@ def test_historical_risk_uses_exact_shared_adjusted_returns_and_shrinkage() -> N
     np.testing.assert_allclose(np.diag(result.model.correlation), [1, 1])
     assert result.model.risk_contribution.sum() == pytest.approx(1)
     assert [item.symbol for item in result.exclusions] == ["CASH"]
+
+
+def test_security_price_series_rejects_duplicate_dates_and_invalid_prices() -> None:
+    price_date = date(2026, 1, 2)
+
+    with pytest.raises(ValidationError, match="greater than 0"):
+        BenchmarkPricePoint(price_date=price_date, adjusted_close=0)
+    with pytest.raises(ValidationError, match="finite number"):
+        BenchmarkPricePoint(price_date=price_date, adjusted_close=float("nan"))
+    with pytest.raises(ValidationError, match="must be unique"):
+        SecurityPriceSeries(
+            symbol="AAA",
+            provider_symbol="AAA",
+            provider="tiingo",
+            points=[
+                BenchmarkPricePoint(price_date=price_date, adjusted_close=100),
+                BenchmarkPricePoint(price_date=price_date, adjusted_close=101),
+            ],
+        )
+
+
+def test_historical_risk_selects_best_valid_core_independently_of_input_order() -> None:
+    as_of = date(2026, 7, 10)
+    recent_dates = [as_of - timedelta(days=799 - index) for index in range(800)]
+    stale_end = recent_dates[0] - timedelta(days=1)
+    stale_dates = [stale_end - timedelta(days=799 - index) for index in range(800)]
+    holdings = [
+        Holding(symbol="LARGE", name="Large", quantity=1, market_value=50),
+        Holding(symbol="CORE-A", name="Core A", quantity=1, market_value=30),
+        Holding(symbol="CORE-B", name="Core B", quantity=1, market_value=20),
+    ]
+    series = [
+        security_series("LARGE", stale_dates),
+        security_series("CORE-A", recent_dates),
+        security_series("CORE-B", recent_dates),
+    ]
+
+    first = build_historical_risk_model(
+        holdings,
+        series,
+        as_of,
+        max_asof_gap_days=2_000,
+    )
+    second = build_historical_risk_model(
+        list(reversed(holdings)),
+        list(reversed(series)),
+        as_of,
+        max_asof_gap_days=2_000,
+    )
+
+    assert first.model is not None
+    assert second.model is not None
+    assert first.model.symbols == ["CORE-A", "CORE-B"]
+    assert second.model.symbols == ["CORE-A", "CORE-B"]
+    assert first.observations == second.observations == 799
 
 
 def test_historical_risk_includes_a_material_near_history_holding() -> None:

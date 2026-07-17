@@ -3,7 +3,11 @@
 ## Data gates
 
 - Snapshot metrics require a positive, reconciled portfolio value.
-- Duplicate symbols are explicitly aggregated and reported.
+- Financial values must be finite at ingestion and model boundaries. `NaN` and either infinity
+  are rejected rather than propagating into an available analysis.
+- Duplicate brokerage rows may be explicitly aggregated and reported at ingestion; a validated
+  portfolio snapshot rejects any remaining case-insensitive duplicate symbol identity.
+- Adjusted-close series require finite positive values and unique observation dates.
 - Missing cost basis is unknown, never zero.
 - An unvalued nine-character CUSIP-like position may be excluded under the temporary V1
   policy only when the exclusion is disclosed; its value is not inferred or recorded as zero.
@@ -22,7 +26,8 @@
 - Reviewed-evidence imports are atomic: no portfolio is created unless every positions and
   reviewed cash-flow CSV plus the prepared CSV or pasted BalanceHistory response parses
   successfully, the activity review is explicitly confirmed, and the complete daily series
-  is available.
+  is available. Portfolio creation and reusable exact reviewed-flow decisions then commit in
+  one SQLite transaction or roll back together.
 - Existing-portfolio updates have a separate preflight/apply gate. Apply must repeat the exact
   normalized evidence fingerprint and expected current revision returned by preflight. The
   prior dashboard archive, normalized input replacement, revision increment, reviewed-decision
@@ -38,10 +43,15 @@
 - The paired benchmark report is atomic. Its metric rail, calendar table, and comparative
   charts all use the validated aligned return pair and shared report interval; provider-cache
   availability alone cannot enable any comparison surface.
+- Dashboard input loading uses one SQLite transaction for the portfolio revision, holdings,
+  history, issues, benchmark inputs, factor evidence, passive replica, and latest job states.
+  Dashboard composition therefore cannot combine independently timed database snapshots.
 - Historical security risk requests at most five calendar years ending at the snapshot and
   never consumes a later cached price. Two securities must establish a standard core with 757
   positive unique adjusted closes each, a latest close within seven calendar days, and 757 exact
-  shared dates. A shorter-history holding can join only when it is at least 10% of total positive
+  shared dates. The qualifying pair with the greatest combined current value is selected first;
+  shared-date count and lexical symbols provide deterministic tie-breakers, making the result
+  independent of input ordering. A shorter-history holding can join only when it is at least 10% of total positive
   portfolio value, has at least 90% of the 757-price standard, and leaves at least 85% of the
   core's exact shared dates. The exception is typed and disclosed by symbol, weight, raw prices,
   standard prices, shared prices, and reason. The model uses the longest resulting common span
@@ -387,9 +397,10 @@
   factor provider.
 - Active compilations carry expiring leases. API startup, status reads, and new compilation requests convert
   only expired queued or running work to failed at its last stage with a retryable
-  `worker_lease_expired` issue. Conditional state transitions and completion prevent a late worker
-  from resurrecting a terminal row or attaching evidence after lease recovery. Only a ready
-  compilation reaches `complete`; blocked and failed records retain the problem stage.
+  `worker_lease_expired` issue. Every checkpoint, stage change, pause, failure, and completion
+  requires the matching worker token and an unexpired lease in the mutation itself. A late worker
+  therefore cannot renew itself, resurrect a terminal row, or attach evidence after lease recovery.
+  Only a ready compilation reaches `complete`; blocked and failed records retain the problem stage.
 - Manual and automated factor-model replacements are serialized in the same SQLite write
   boundary. Manual evidence receives HTTP 409 while a job is queued, running, or paused, and status
   projections compare compilation ID with the attached model so a later manual replacement

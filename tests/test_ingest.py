@@ -19,6 +19,7 @@ def test_fidelity_fixture_normalizes_positions() -> None:
     assert sum(item.market_value for item in holdings) == pytest.approx(380_000)
     assert holdings[0].symbol == "SEZL"
     assert holdings[0].price_as_of.isoformat() == "2026-07-10"
+    assert holdings[0].source_security_type == "Stock"
     assert next(item for item in holdings if item.symbol == "SPAXX").security_type == "Cash"
     assert issues == []
 
@@ -85,6 +86,16 @@ def test_fidelity_requires_market_value_column() -> None:
         parse_fidelity_positions("Symbol,Description\nVTI,Vanguard ETF\n")
 
 
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_fidelity_rejects_non_finite_position_values(value: str) -> None:
+    content = f"""Symbol,Description,Quantity,Current Value,Cost Basis Total
+AAA,Synthetic holding,1,{value},100
+"""
+
+    with pytest.raises(ValueError, match="must be finite"):
+        parse_fidelity_positions(content)
+
+
 def test_fidelity_rejects_more_than_v1_holding_limit() -> None:
     rows = ["Symbol,Description,Quantity,Current Value"]
     rows.extend(f"S{index},Holding {index},1,$1" for index in range(251))
@@ -113,6 +124,16 @@ def test_history_discontinuity_blocks_capability() -> None:
 
     assert [issue.code for issue in issues] == ["history_discontinuity"]
     assert issues[0].severity == "high"
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_monthly_history_rejects_non_finite_values(value: str) -> None:
+    content = f"""period_end,beginning_value,ending_value,contributions,withdrawals
+2026-01-31,100,{value},0,0
+"""
+
+    with pytest.raises(ValueError, match="must be finite"):
+        parse_monthly_history(content)
 
 
 def test_empty_history_is_rejected() -> None:

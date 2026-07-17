@@ -50,7 +50,7 @@ flowchart LR
 
 The enforced dependency direction is:
 
-1. `types`: stable domain shapes and enums
+1. `contracts` / `types`: context-owned domain shapes and compatibility re-exports
 2. `ingest`: untrusted file parsing and normalization
 3. `analysis`: pure calculations over validated types
 4. `service`: persistence, HTTP, and application orchestration
@@ -58,7 +58,15 @@ The enforced dependency direction is:
 
 `packages/analytics` cannot import service or UI modules. Cross-cutting concerns
 such as market data will enter analysis through explicit provider interfaces.
-The structural rule is checked by `scripts/check_architecture.py`.
+Factor and passive-replica orchestration depend on consumer-owned storage protocols rather than
+the concrete SQLite repository. The structural rule, including service and frontend boundary
+checks, is enforced by `scripts/check_architecture.py`.
+
+The FastAPI module exposes a production `app` for ASGI compatibility and a `create_app`
+composition root for isolated runtimes. `ApplicationDependencies` owns the repository, temporary
+handoff store, providers, seeding, startup synchronization, and background-work settings. Tests
+construct applications with temporary state instead of importing or mutating the configured
+local database.
 
 ## Storage
 
@@ -69,17 +77,24 @@ The structural rule is checked by `scripts/check_architecture.py`.
   contain raw inputs, account values, return series, solver outputs, target weights, modeled
   dollar changes, provider payloads, or credentials. Invalid or obsolete entries fail closed.
 - Raw uploads are parsed in memory and discarded.
+- Uploaded filenames are transport metadata only. Stored portfolio lineage uses a stable,
+  generic source label and never persists a client filename.
 - Return-view CSV import follows that in-memory boundary. An explicit Codex return-view handoff
   may instead create one owner-readable temporary worksheet plus metadata outside SQLite for no
   more than two hours. The metadata stores a token digest rather than the completion token;
-  expiry removes the directory.
+  staging and final publication are atomic, and startup plus periodic expiry removes stale,
+  incomplete, or malformed directories fail closed.
 - Raw Fidelity Activity exports may be previewed through the local API for conservative
   candidate classification. The preview and raw submitted map are ephemeral. SQLite may retain
   only a description-free exact candidate fingerprint and its reviewed resolution so a later
   revision can safely reuse the same decision.
 - Validated daily return summaries and points, including their normalized account values,
   may be stored after the complete import passes; raw positions, pasted BalanceHistory
-  responses, and activity exports are not stored.
+  responses, and activity exports are not stored. New reviewed imports write the portfolio and
+  reusable exact cash-flow resolutions in one transaction.
+- Dashboard composition reads the portfolio, holdings, history, issues, market returns, factor
+  evidence, passive-replica result, and latest durable-job states through one SQLite transaction,
+  so a response cannot mix revisions.
 - A portfolio ID is stable across accepted updates. The current normalized inputs remain in the
   existing projection tables; before replacement, the prior normalized dashboard is serialized
   into an immutable `(portfolio_id, revision_number)` row. Apply uses one `BEGIN IMMEDIATE`
@@ -132,8 +147,10 @@ The structural rule is checked by `scripts/check_architecture.py`.
 - Large future market histories belong in partitioned Parquet files, queried by
   the analytics layer through a provider adapter.
 - Database access is centralized in the API process and uses short transactions.
-- The schema stays portable so a later PostgreSQL migration does not reshape the
-  domain model.
+- Numbered schema migrations run transactionally and are recorded in `schema_migrations` plus
+  SQLite `user_version`. Stored dashboard archives and passive-replica results use versioned JSON
+  envelopes with explicit legacy upcasters and fail closed on unsupported future versions.
+- The schema stays portable so a later PostgreSQL migration does not reshape the domain model.
 
 ## Analytical trust boundary
 
@@ -141,7 +158,8 @@ Every dashboard metric belongs to a capability tier:
 
 - Snapshot: allocation, valuation, and concentration
 - Historical risk: eligible non-cash holdings use exact shared-date Tiingo adjusted-close
-  returns and Ledoit-Wolf covariance. Two assets must establish the 757-price standard core;
+  returns and Ledoit-Wolf covariance. The highest-value qualifying pair, with shared-date count
+  and symbol order as deterministic tie-breakers, establishes the 757-price standard core;
   a holding below that standard may join only through the typed material near-history exception
   when it is at least 10% of portfolio value, has at least 90% of the standard observations, and
   retains at least 85% of the core's shared dates. Exceptions and ineligible assets are disclosed,

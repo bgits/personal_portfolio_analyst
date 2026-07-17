@@ -355,6 +355,7 @@ class ReturnViewHandoffStore:
         handoff_id = str(uuid4())
         token = secrets.token_urlsafe(32)
         handoff_dir = self._handoff_dir(handoff_id)
+        staging_dir = self.root / f".tmp-{handoff_id}"
         metadata = {
             "handoff_id": handoff_id,
             "portfolio_id": portfolio_id,
@@ -371,9 +372,14 @@ class ReturnViewHandoffStore:
             self._cleanup_expired(now)
             self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
             self.root.chmod(0o700)
-            handoff_dir.mkdir(mode=0o700)
-            self._write_private_text(handoff_dir / "return-views.csv", content)
-            self._write_metadata(handoff_dir, metadata)
+            try:
+                staging_dir.mkdir(mode=0o700)
+                self._write_private_text(staging_dir / "return-views.csv", content)
+                self._write_metadata(staging_dir, metadata)
+                os.replace(staging_dir, handoff_dir)
+            except Exception:
+                shutil.rmtree(staging_dir, ignore_errors=True)
+                raise
         prompt = build_codex_prompt(
             browser_origin=origin,
             portfolio_id=portfolio_id,
@@ -389,6 +395,12 @@ class ReturnViewHandoffStore:
             row_count=len(symbols),
             view_count=len(views),
         )
+
+    def cleanup_expired(self) -> None:
+        """Remove expired, malformed, and abandoned private handoff artifacts."""
+
+        with self._lock:
+            self._cleanup_expired(self.clock())
 
     def status(self, *, portfolio_id: str, handoff_id: str) -> ReturnViewHandoffStatus:
         with self._lock:
@@ -471,12 +483,27 @@ class ReturnViewHandoffStore:
     def _load_active(self, portfolio_id: str, handoff_id: str) -> tuple[dict, Path]:
         handoff_dir = self._handoff_dir(handoff_id)
         metadata_path = handoff_dir / "metadata.json"
-        if not metadata_path.is_file():
+        if (
+            not handoff_dir.is_dir()
+            or handoff_dir.is_symlink()
+            or not metadata_path.is_file()
+            or metadata_path.is_symlink()
+        ):
             raise HandoffNotFoundError("Return-view handoff was not found")
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            expires_at = datetime.fromisoformat(metadata["expires_at"])
+            allowed_symbols = metadata["allowed_symbols"]
+            if not isinstance(allowed_symbols, list) or not all(
+                isinstance(symbol, str) for symbol in allowed_symbols
+            ):
+                raise ValueError("Invalid allowed-symbol metadata")
+        except (OSError, TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            shutil.rmtree(handoff_dir, ignore_errors=True)
+            raise HandoffNotFoundError("Return-view handoff was not found") from exc
         if metadata.get("portfolio_id") != portfolio_id:
             raise HandoffNotFoundError("Return-view handoff was not found")
-        if datetime.fromisoformat(metadata["expires_at"]) <= self.clock():
+        if expires_at <= self.clock():
             shutil.rmtree(handoff_dir)
             raise HandoffExpiredError("Return-view handoff expired; create a new one")
         return metadata, handoff_dir
@@ -487,14 +514,29 @@ class ReturnViewHandoffStore:
         for child in self.root.iterdir():
             if not child.is_dir() or child.is_symlink():
                 continue
+            if child.name.startswith(".tmp-"):
+                try:
+                    modified_at = datetime.fromtimestamp(child.stat().st_mtime, tz=UTC)
+                except OSError:
+                    continue
+                if modified_at + HANDOFF_LIFETIME <= now:
+                    shutil.rmtree(child, ignore_errors=True)
+                continue
+            try:
+                UUID(child.name)
+            except ValueError:
+                continue
             metadata_path = child / "metadata.json"
             try:
+                if metadata_path.is_symlink():
+                    raise ValueError("Metadata cannot be a symbolic link")
                 metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
                 expires_at = datetime.fromisoformat(metadata["expires_at"])
-            except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            except (OSError, TypeError, ValueError, KeyError, json.JSONDecodeError):
+                shutil.rmtree(child, ignore_errors=True)
                 continue
             if expires_at <= now:
-                shutil.rmtree(child)
+                shutil.rmtree(child, ignore_errors=True)
 
     def _write_metadata(self, handoff_dir: Path, metadata: dict) -> None:
         self._write_private_text(
@@ -504,7 +546,17 @@ class ReturnViewHandoffStore:
 
     @staticmethod
     def _write_private_text(path: Path, content: str) -> None:
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as handle:
-            handle.write(content)
-        path.chmod(0o600)
+        temporary_path = path.with_name(f".{path.name}.{uuid4()}.tmp")
+        try:
+            descriptor = os.open(
+                temporary_path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o600,
+            )
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as handle:
+                handle.write(content)
+            temporary_path.chmod(0o600)
+            os.replace(temporary_path, path)
+            path.chmod(0o600)
+        finally:
+            temporary_path.unlink(missing_ok=True)

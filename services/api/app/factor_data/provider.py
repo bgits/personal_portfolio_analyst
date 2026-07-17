@@ -37,7 +37,7 @@ class FactorProviderRequest(BaseModel):
                 FactorProviderHolding(
                     symbol=holding.symbol,
                     name=holding.name,
-                    security_type=holding.security_type,
+                    security_type=holding.source_security_type or holding.security_type,
                 )
                 for holding in holdings
                 if holding.market_value > 0

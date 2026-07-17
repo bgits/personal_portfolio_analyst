@@ -18,6 +18,11 @@ import type {
   RiskMatrix,
   SecurityHistorySyncResult,
 } from "./types";
+import {
+  validateDashboardData,
+  validateFactorCompilation,
+  validatePassiveReplicaCompilation,
+} from "./contracts/validate";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -57,7 +62,9 @@ export async function fetchDashboard(
   portfolioId: string,
   signal?: AbortSignal,
 ): Promise<DashboardData> {
-  return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/dashboard`, { signal }));
+  return validateDashboardData(
+    await json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/dashboard`, { signal })),
+  );
 }
 
 export async function fetchPortfolioRevisions(
@@ -73,53 +80,54 @@ export async function startFactorCompilation(
   portfolioId: string,
   signal?: AbortSignal,
 ): Promise<FactorCompilation> {
-  return json(
+  return validateFactorCompilation(await json(
     await fetch(`${API_BASE}/api/portfolios/${portfolioId}/factor-compilations`, {
       method: "POST",
       signal,
     }),
-  );
+  ));
 }
 
 export async function fetchLatestFactorCompilation(
   portfolioId: string,
   signal?: AbortSignal,
 ): Promise<FactorCompilation | null> {
-  return json(
+  const payload = await json<unknown>(
     await fetch(`${API_BASE}/api/portfolios/${portfolioId}/factor-compilations/latest`, {
       signal,
     }),
   );
+  return payload === null ? null : validateFactorCompilation(payload);
 }
 
 export async function fetchFactorCompilation(
   compilationId: string,
   signal?: AbortSignal,
 ): Promise<FactorCompilation> {
-  return json(
+  return validateFactorCompilation(await json(
     await fetch(`${API_BASE}/api/factor-compilations/${compilationId}`, { signal }),
-  );
+  ));
 }
 
 export async function startPassiveReplicaCompilation(
   portfolioId: string,
   signal?: AbortSignal,
 ): Promise<PassiveReplicaCompilation> {
-  return json(
+  return validatePassiveReplicaCompilation(await json(
     await fetch(`${API_BASE}/api/portfolios/${portfolioId}/passive-replica-compilations`, {
       method: "POST",
       signal,
     }),
-  );
+  ));
 }
 
 export async function fetchPassiveReplicaCompilation(
   compilationId: string,
   signal?: AbortSignal,
 ): Promise<PassiveReplicaCompilation> {
-  return json(
+  return validatePassiveReplicaCompilation(await json(
     await fetch(`${API_BASE}/api/passive-replica-compilations/${compilationId}`, { signal }),
-  );
+  ));
 }
 
 export async function importFactorModel(
@@ -139,12 +147,12 @@ export async function importFactorModel(
   body.append("as_of_date", metadata.asOfDate);
   body.append("benchmark", metadata.benchmark);
   body.append("centering", metadata.centering);
-  return json(
+  return validateDashboardData(await json(
     await fetch(`${API_BASE}/api/portfolios/${portfolioId}/factor-model`, {
       method: "POST",
       body,
     }),
-  );
+  ));
 }
 
 export async function runFactorRebalance(
@@ -243,12 +251,12 @@ export async function importFidelityEvidence(
   cashFlows.forEach((file) => body.append("cash_flows_files", file));
   body.append("flow_review_complete", "true");
   body.append("cash_flow_resolutions", JSON.stringify(cashFlowResolutions));
-  return json(
+  return validateDashboardData(await json(
     await fetch(`${API_BASE}/api/portfolios/import/fidelity-evidence`, {
       method: "POST",
       body,
     }),
-  );
+  ));
 }
 
 function fidelityEvidenceBody(
@@ -308,12 +316,13 @@ export async function applyPortfolioUpdate(
   );
   body.append("expected_revision_number", String(preview.current_revision_number));
   body.append("preview_fingerprint", preview.preview_fingerprint);
-  return json(
+  const result = await json<PortfolioUpdateResult>(
     await fetch(`${API_BASE}/api/portfolios/${portfolioId}/updates/fidelity-evidence`, {
       method: "POST",
       body,
     }),
   );
+  return { ...result, dashboard: validateDashboardData(result.dashboard) };
 }
 
 export async function previewFidelityCashFlows(

@@ -35,6 +35,7 @@ from fastapi.testclient import TestClient
 from portfolio_analyst.analysis.factors import default_factor_policy, optimize_factor_transition
 from portfolio_analyst.types import (
     FACTOR_KEYS,
+    FactorCompilationIssue,
     FactorCompilationProgress,
     FactorEstimate,
     FactorExposureVector,
@@ -971,6 +972,47 @@ def test_expired_worker_cannot_write_after_polling_api_recovers_job(tmp_path) ->
             worker_token=worker_token,
         )
     assert polling_api.get_factor_model(compilation.portfolio_id) is None
+
+
+def test_expired_factor_worker_cannot_extend_or_pause_its_lease(tmp_path) -> None:
+    path = tmp_path / "test.sqlite3"
+    repository = PortfolioRepository(path)
+    repository.ensure_schema()
+    _, compilation = _single_holding_compilation(repository)
+    worker_token = repository.claim_factor_compilation(compilation.id)
+    assert worker_token is not None
+    repository.set_factor_compilation_state(
+        compilation.id,
+        status="running",
+        stage="provider_request",
+        worker_token=worker_token,
+    )
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "UPDATE factor_compilations SET lease_expires_at = ? WHERE id = ?",
+            ("2000-01-01T00:00:00+00:00", compilation.id),
+        )
+
+    progress = FactorCompilationProgress(total_holdings=1)
+    with pytest.raises(FactorCompilationTransitionError):
+        repository.set_factor_compilation_progress(
+            compilation.id,
+            progress,
+            worker_token=worker_token,
+        )
+    with pytest.raises(FactorCompilationTransitionError):
+        repository.pause_factor_compilation(
+            compilation.id,
+            FactorCompilationIssue(
+                code="provider_rate_limited",
+                message="Synthetic pause.",
+                stage="provider_request",
+                retryable=True,
+            ),
+            progress,
+            retry_at=datetime.now(UTC) + timedelta(minutes=1),
+            worker_token=worker_token,
+        )
 
 
 def test_atomic_claim_prevents_duplicate_provider_fanout(tmp_path) -> None:

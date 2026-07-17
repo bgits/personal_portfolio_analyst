@@ -18,6 +18,8 @@ owns the decision you need.
 - `QUALITY_SCORE.md`: current quality grade and gaps
 - `PLANS.md`: how execution plans are written and maintained
 - `exec-plans/active/v1-mvp.md`: current implementation plan
+- `exec-plans/completed/code-quality-remediation.md`: correctness, SOLID/DDD boundaries,
+  upgradeability, frontend modularity, and harness enforcement remediation
 - `exec-plans/active/longitudinal-portfolio-updates.md`: stable portfolio updates, preflight
   diffs, immutable analysis revisions, exact cash-flow decision reuse, and change summaries
 - `exec-plans/active/factor-exposure-rebalance.md`: normalized style-factor evidence,

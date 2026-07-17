@@ -27,6 +27,11 @@ import {
   startFactorCompilation,
 } from "../api";
 import { HelpTooltip } from "../components/HelpTooltip";
+import {
+  durableJobIsActive,
+  isAbortError,
+  pollDurableJob,
+} from "../lib/durableJobPolling";
 import { percent, shortDate, shortDateTime } from "../lib/format";
 import { hideMarketDataVendor, publicSourceVersion } from "../lib/presentationCopy";
 import type {
@@ -230,37 +235,7 @@ const compilationBadgeLabel: Record<FactorCompilation["status"], string> = {
 };
 
 function compilationIsActive(compilation: FactorCompilation): boolean {
-  return compilation.status === "queued"
-    || compilation.status === "running"
-    || compilation.status === "paused";
-}
-
-function isAbortError(reason: unknown): boolean {
-  return reason instanceof Error && reason.name === "AbortError";
-}
-
-function pollDelay(compilation: FactorCompilation): number {
-  if (compilation.status !== "paused" || !compilation.next_retry_at) return 900;
-  const untilRetry = new Date(compilation.next_retry_at).getTime() - Date.now();
-  return Math.min(15_000, Math.max(1_000, untilRetry));
-}
-
-function waitForNextPoll(compilation: FactorCompilation, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new DOMException("Request cancelled", "AbortError"));
-      return;
-    }
-    const handleAbort = () => {
-      window.clearTimeout(timer);
-      reject(new DOMException("Request cancelled", "AbortError"));
-    };
-    const timer = window.setTimeout(() => {
-      signal.removeEventListener("abort", handleAbort);
-      resolve();
-    }, pollDelay(compilation));
-    signal.addEventListener("abort", handleAbort, { once: true });
-  });
+  return durableJobIsActive(compilation);
 }
 
 function stageState(
@@ -748,14 +723,18 @@ export function FactorPage({ data, onData }: FactorPageProps) {
     request: number,
     signal: AbortSignal,
   ) => {
-    let current = initial;
-    setCompilation(current);
-    while (compilationIsActive(current)) {
-      await waitForNextPoll(current, signal);
-      current = await fetchFactorCompilation(current.id, signal);
-      if (request !== automationRequest.current || current.portfolio_id !== portfolioId) return;
-      setCompilation(current);
-    }
+    const current = await pollDurableJob(initial, {
+      signal,
+      defaultDelayMs: 900,
+      fetchNext: (compilation, activeSignal) => (
+        fetchFactorCompilation(compilation.id, activeSignal)
+      ),
+      accept: (compilation) => (
+        request === automationRequest.current && compilation.portfolio_id === portfolioId
+      ),
+      onUpdate: setCompilation,
+    });
+    if (!current) return;
     const next = await fetchDashboard(portfolioId, signal);
     if (request === automationRequest.current && next.portfolio.id === portfolioId) onData(next);
   }, [onData]);

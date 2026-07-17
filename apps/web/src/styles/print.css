@@ -1,0 +1,369 @@
+@media print {
+  :root {
+    background: #ffffff;
+  }
+
+  body {
+    background: #ffffff;
+  }
+
+  .sidebar,
+  .topbar,
+  .capability-strip,
+  .tear-sheet-nav,
+  .metric-view-controls,
+  .metric-comparison-row-handle,
+  .metric-row-drag-overlay,
+  .dialog-backdrop,
+  .inspector-backdrop,
+  .text-button,
+  .risk-metric-help svg,
+  .risk-metric-tooltip,
+  .factor-policy-editor,
+  .factor-evidence-setup {
+    display: none !important;
+  }
+
+  .performance-range-control,
+  .table-column-picker,
+  .data-section-navigation,
+  .route-notice {
+    display: none !important;
+  }
+
+  .frontier-scenarios button:not(.is-selected),
+  .frontier-scrubber input {
+    display: none !important;
+  }
+
+  .frontier-scenarios {
+    grid-template-columns: 1fr;
+  }
+
+  .frontier-chart,
+  .frontier-main-grid,
+  .frontier-allocation {
+    break-inside: avoid;
+  }
+
+  .frontier-allocation-toggle {
+    display: none !important;
+  }
+
+  .frontier-allocation-list.is-expanded {
+    max-height: none;
+    padding-right: 0;
+    overflow: visible;
+  }
+
+  .workspace {
+    margin: 0;
+  }
+
+  .main-content {
+    width: 100%;
+    padding: 0 20px;
+  }
+
+  .page-heading {
+    padding-top: 18px;
+  }
+
+  .page-enter {
+    animation: none;
+  }
+
+  .metric-strip,
+  .two-column-section {
+    break-inside: avoid;
+  }
+
+  .factor-row,
+  .factor-concentration,
+  .factor-scenario-row,
+  .factor-methodology {
+    break-inside: avoid-page;
+  }
+
+  .chart-frame {
+    page-break-inside: avoid;
+  }
+
+  .risk-page,
+  .risk-page .recharts-surface {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .risk-heading-meta {
+    justify-content: flex-end;
+  }
+
+  .risk-metric-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .risk-analysis-section,
+  .risk-matrix-section,
+  .risk-stress-section,
+  .risk-evidence-section {
+    padding: 30px 0;
+  }
+
+  .risk-contributor-scroll {
+    overflow: visible;
+  }
+
+  .risk-matrix-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .risk-matrix-scroll-area {
+    display: block;
+  }
+
+  .risk-matrix-scroll-area .matrix-scrollbar,
+  .risk-matrix-scroll-area .matrix-scrollbar-corner {
+    display: none;
+  }
+
+  .risk-matrix-table {
+    width: 100%;
+    min-width: 0;
+    font-size: 6px;
+  }
+
+  .risk-matrix-table th,
+  .risk-matrix-table td {
+    height: 28px;
+    min-width: 25px;
+    padding: 3px;
+    font-size: 6px;
+  }
+
+  .risk-matrix-table thead th:first-child,
+  .risk-matrix-table tbody th {
+    min-width: 48px;
+    max-width: 58px;
+  }
+
+  .matrix-view-toggle button[aria-pressed="false"] {
+    display: none;
+  }
+
+  .matrix-view-toggle,
+  .matrix-view-toggle button[aria-pressed="true"] {
+    padding: 0;
+    border: 0;
+    color: var(--ink);
+    background: transparent;
+  }
+
+  .risk-contributor-table {
+    min-width: 0;
+  }
+
+  .risk-contributor-table tr,
+  .risk-exclusions,
+  .stress-result,
+  .risk-evidence-summary,
+  .risk-evidence-lists article {
+    break-inside: avoid-page;
+  }
+
+  .stress-selector {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stress-selector button {
+    min-height: 62px;
+    padding: 9px 10px;
+    pointer-events: none;
+  }
+
+  .stress-selector button + button {
+    border-left: 1px solid var(--line);
+  }
+
+  .stress-selector button.active {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .stress-selector button.active::after {
+    display: none;
+  }
+
+  .risk-stress-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .stress-result-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .stress-result-grid > div:nth-child(n) {
+    border-top: 0;
+  }
+
+  .stress-result-grid > div + div {
+    border-left: 1px solid var(--line);
+  }
+
+  .risk-evidence-lists {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .risk-evidence-lists article + article {
+    padding: 0 0 0 22px;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .strategy-tear-sheet,
+  .return-heatmap,
+  .heatmap-cell {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .strategy-comparison-card,
+  .primary-performance-card,
+  .effort-readout,
+  .key-statistics-card,
+  .benchmark-context-card {
+    box-shadow: none;
+  }
+
+  .tear-sheet-decision-summary {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "comparison"
+      "performance"
+      "statistics"
+      "readout"
+      "context";
+    gap: 12px;
+  }
+
+  .tear-sheet-report-meta {
+    min-width: 0;
+  }
+
+  .tear-sheet-report-grid {
+    display: block;
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .tear-sheet-report-section {
+    padding-top: 28px;
+  }
+
+  .tear-sheet-chart-block {
+    padding-bottom: 22px;
+    margin-bottom: 22px;
+  }
+
+  .tear-sheet-comparison-rail {
+    padding: 28px 0 0;
+    border-top: 1px solid var(--line-strong);
+    border-left: 0;
+  }
+
+  .comparison-rail-section {
+    margin-bottom: 26px;
+  }
+
+  .comparison-rail-section--metrics {
+    break-inside: auto;
+  }
+
+  .metric-comparison-table,
+  .comparison-rail-table,
+  .comparison-return-table {
+    min-width: 0;
+  }
+
+  .metric-comparison-scroll--rail {
+    overflow: visible;
+  }
+
+  .metric-comparison-table--rail thead {
+    display: table-header-group;
+  }
+
+  .metric-comparison-table--rail .metric-comparison-row {
+    break-inside: avoid-page;
+  }
+
+  .metric-comparison-table--rail .metric-comparison-row .metric-comparison-row-heading--reorderable {
+    padding-left: 0;
+  }
+
+  .supporting-metrics summary {
+    display: none;
+  }
+
+  .supporting-metrics:not([open]) > :not(summary) {
+    display: block !important;
+  }
+
+  .chart-figure,
+  .tear-sheet-table-block,
+  .gate-row,
+  .comparison-rail-section {
+    break-inside: avoid-page;
+  }
+
+  .comparison-rail-section--metrics {
+    break-inside: auto;
+  }
+
+  .tear-sheet-section-heading,
+  .section-heading--compact {
+    break-after: avoid-page;
+  }
+
+  .tear-sheet-summary-grid {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+
+  .tear-sheet-two-up,
+  .gate-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tear-sheet-evidence {
+    padding-top: 0;
+    padding-left: 24px;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .heatmap-scroll,
+  .report-table-scroll {
+    overflow: visible;
+  }
+
+  .return-heatmap,
+  .report-table {
+    min-width: 0;
+  }
+
+  .return-heatmap th:first-child {
+    position: static;
+    background: #ffffff;
+  }
+
+  .report-table thead {
+    display: table-header-group;
+  }
+
+  .recharts-tooltip-wrapper {
+    display: none !important;
+  }
+}

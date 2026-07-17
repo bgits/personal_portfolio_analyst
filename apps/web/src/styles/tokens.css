@@ -1,0 +1,25 @@
+:root {
+  color: #0b0f0c;
+  background: #f7f8f6;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  text-rendering: optimizeLegibility;
+  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --paper: #f7f8f6;
+  --surface: #f2f5f1;
+  --surface-strong: #ffffff;
+  --ink: #0b0f0c;
+  --muted: #58615a;
+  --line: #e1e6e1;
+  --line-strong: #ccd4cd;
+  --accent: #147d22;
+  --accent-bright: #2dd43b;
+  --accent-dark: #147d22;
+  --accent-soft: #eaf9e9;
+  --benchmark: #6f7580;
+  --warning: #805500;
+  --danger: #a3322a;
+  --sidebar: #ffffff;
+  --shell-header-height: 72px;
+  --card-radius: 16px;
+  --card-shadow: 0 10px 34px rgb(18 35 21 / 6%);
+}

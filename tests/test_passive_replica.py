@@ -16,7 +16,7 @@ from app.passive_replica.catalog import (
     PASSIVE_REPLICA_CATALOG,
     PASSIVE_REPLICA_CATALOG_VERSION,
 )
-from app.repo import PortfolioRepository
+from app.repo import PassiveReplicaCompilationTransitionError, PortfolioRepository
 from fastapi.testclient import TestClient
 from portfolio_analyst.analysis.factor_public_sources import PublicFactorObservation
 from portfolio_analyst.analysis.passive_replica import (
@@ -30,6 +30,8 @@ from portfolio_analyst.types import (
     DailyReturnSeries,
     Holding,
     PassiveReplicaAnalysis,
+    PassiveReplicaCompilationIssue,
+    PassiveReplicaCompilationProgress,
 )
 
 
@@ -487,6 +489,64 @@ def _api_portfolio(
         daily_returns=series,
     )
     return record.id
+
+
+def test_expired_passive_replica_worker_cannot_mutate_compilation(tmp_path) -> None:
+    series, _, _ = _synthetic_replica_inputs()
+    path = tmp_path / "replica-lease.sqlite3"
+    repository = PortfolioRepository(path)
+    repository.ensure_schema()
+    portfolio_id = _api_portfolio(repository, series)
+    progress = PassiveReplicaCompilationProgress(total_symbols=len(PASSIVE_REPLICA_CATALOG))
+    compilation, created = repository.create_or_get_passive_replica_compilation(
+        portfolio_id,
+        provider="synthetic-provider",
+        catalog_version=PASSIVE_REPLICA_CATALOG_VERSION,
+        input_fingerprint="synthetic-fingerprint",
+        progress=progress,
+    )
+    assert created is True
+    worker_token = repository.claim_passive_replica_compilation(compilation.id)
+    assert worker_token is not None
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "UPDATE passive_replica_compilations SET lease_expires_at = ? WHERE id = ?",
+            ("2000-01-01T00:00:00+00:00", compilation.id),
+        )
+
+    issue = PassiveReplicaCompilationIssue(
+        code="provider_rate_limited",
+        message="Synthetic pause.",
+        stage="market_data",
+        retryable=True,
+    )
+    with pytest.raises(PassiveReplicaCompilationTransitionError):
+        repository.set_passive_replica_compilation_stage(
+            compilation.id,
+            "market_data",
+            worker_token=worker_token,
+        )
+    with pytest.raises(PassiveReplicaCompilationTransitionError):
+        repository.set_passive_replica_compilation_progress(
+            compilation.id,
+            progress,
+            worker_token=worker_token,
+        )
+    with pytest.raises(PassiveReplicaCompilationTransitionError):
+        repository.pause_passive_replica_compilation(
+            compilation.id,
+            issue,
+            progress,
+            retry_at=datetime.now(UTC) + timedelta(minutes=1),
+            worker_token=worker_token,
+        )
+    with pytest.raises(PassiveReplicaCompilationTransitionError):
+        repository.fail_passive_replica_compilation(
+            compilation.id,
+            issue,
+            blocked=False,
+            worker_token=worker_token,
+        )
 
 
 def test_api_compiles_persists_and_reuses_cached_candidate_prices(tmp_path, monkeypatch) -> None:

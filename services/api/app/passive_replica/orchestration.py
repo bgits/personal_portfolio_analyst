@@ -10,6 +10,9 @@ from portfolio_analyst.analysis.passive_replica import (
     build_passive_replica,
 )
 from portfolio_analyst.types import (
+    DailyReturnSeries,
+    PassiveReplicaAnalysis,
+    PassiveReplicaCompilation,
     PassiveReplicaCompilationIssue,
     PassiveReplicaCompilationProgress,
 )
@@ -34,7 +37,6 @@ from app.passive_replica.catalog import (
 from app.passive_replica.fingerprint import passive_replica_input_fingerprint
 from app.repo import (
     PassiveReplicaCompilationTransitionError,
-    PortfolioRepository,
 )
 
 REPLICA_PRICE_LOOKBACK_DAYS = 10
@@ -42,6 +44,62 @@ REPLICA_PRICE_LOOKBACK_DAYS = 10
 
 class ReplicaFactorSource(Protocol):
     def fetch_daily_factors(self) -> PublicFactorDataset: ...
+
+
+class PassiveReplicaCompilationStore(Protocol):
+    """Persistence capabilities consumed by passive-replica orchestration."""
+
+    def claim_passive_replica_compilation(self, compilation_id: str) -> str | None: ...
+
+    def get_passive_replica_compilation(
+        self,
+        compilation_id: str,
+    ) -> PassiveReplicaCompilation | None: ...
+
+    def get_daily_returns(self, portfolio_id: str) -> DailyReturnSeries | None: ...
+
+    def set_passive_replica_compilation_stage(
+        self,
+        compilation_id: str,
+        stage: str,
+        *,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation: ...
+
+    def set_passive_replica_compilation_progress(
+        self,
+        compilation_id: str,
+        progress: PassiveReplicaCompilationProgress,
+        *,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation: ...
+
+    def pause_passive_replica_compilation(
+        self,
+        compilation_id: str,
+        issue: PassiveReplicaCompilationIssue,
+        progress: PassiveReplicaCompilationProgress,
+        *,
+        retry_at: object,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation: ...
+
+    def fail_passive_replica_compilation(
+        self,
+        compilation_id: str,
+        issue: PassiveReplicaCompilationIssue,
+        *,
+        blocked: bool,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation: ...
+
+    def complete_passive_replica_compilation(
+        self,
+        compilation_id: str,
+        analysis: PassiveReplicaAnalysis,
+        *,
+        worker_token: str,
+    ) -> PassiveReplicaCompilation: ...
 
 
 def replica_cache_ttl_hours() -> int:
@@ -56,7 +114,7 @@ def replica_cache_ttl_hours() -> int:
 
 
 def block_passive_replica_compilation(
-    repository: PortfolioRepository,
+    repository: PassiveReplicaCompilationStore,
     compilation_id: str,
     issue: PassiveReplicaCompilationIssue,
 ) -> None:
@@ -72,7 +130,7 @@ def block_passive_replica_compilation(
 
 
 def _fail(
-    repository: PortfolioRepository,
+    repository: PassiveReplicaCompilationStore,
     compilation_id: str,
     issue: PassiveReplicaCompilationIssue,
     *,
@@ -118,7 +176,7 @@ def _checkpoint(
 
 
 def run_passive_replica_compilation(
-    repository: PortfolioRepository,
+    repository: PassiveReplicaCompilationStore,
     compilation_id: str,
     price_provider: BenchmarkPriceProvider,
     factor_source: ReplicaFactorSource | None = None,

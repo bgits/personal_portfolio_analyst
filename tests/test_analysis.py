@@ -79,6 +79,16 @@ def test_dashboard_without_history_exposes_snapshot_but_not_performance() -> Non
     assert dashboard.efficient_frontier.portfolios == []
 
 
+def test_dashboard_rejects_case_insensitive_duplicate_holding_identity() -> None:
+    duplicated = [
+        Holding(symbol="AAA", name="Alpha", quantity=1, market_value=60),
+        Holding(symbol="aaa", name="Duplicate alpha", quantity=1, market_value=40),
+    ]
+
+    with pytest.raises(ValueError, match="duplicate holding symbols"):
+        build_dashboard(record(), duplicated, [], [])
+
+
 def test_dashboard_uses_historical_covariance_for_risk_and_optimizers() -> None:
     dates = [record().snapshot_date - timedelta(days=799 - index) for index in range(800)]
 

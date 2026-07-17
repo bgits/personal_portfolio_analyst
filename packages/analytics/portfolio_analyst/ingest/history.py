@@ -1,6 +1,7 @@
 import csv
 import io
 from datetime import date
+from math import isfinite
 
 from portfolio_analyst.types import HistoryPeriod, ValidationIssue
 
@@ -15,6 +16,8 @@ def _number(value: str | None, *, default: float | None = None) -> float | None:
         parsed = float(cleaned)
     except ValueError as exc:
         raise ValueError(f"Could not parse numeric history value: {value}") from exc
+    if not isfinite(parsed):
+        raise ValueError("History numeric values must be finite")
     return parsed / 100 if "%" in value else parsed
 
 

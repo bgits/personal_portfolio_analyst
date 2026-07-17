@@ -2,7 +2,9 @@ import csv
 import io
 import re
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import date, datetime
+from math import isfinite
 
 from portfolio_analyst.types import Holding, ValidationIssue
 
@@ -34,9 +36,12 @@ def _parse_number(value: str | None) -> float | None:
     if cleaned.lower() in {"", "--", "n/a", "na", "unknown"}:
         return None
     try:
-        return float(cleaned)
+        parsed = float(cleaned)
     except ValueError:
         return None
+    if not isfinite(parsed):
+        raise ValueError("Position numeric values must be finite")
+    return parsed
 
 
 def _parse_date(value: str | None) -> date | None:
@@ -66,7 +71,7 @@ def _header_index(lines: list[str]) -> int:
     return best_index
 
 
-def _column_map(fieldnames: list[str]) -> dict[str, str]:
+def _column_map(fieldnames: Sequence[str]) -> dict[str, str]:
     normalized = {_key(field): field for field in fieldnames}
     result: dict[str, str] = {}
     for canonical, aliases in ALIASES.items():
@@ -162,6 +167,7 @@ def parse_fidelity_positions(content: str) -> tuple[list[Holding], list[Validati
                 market_value=market_value,
                 cost_basis=_parse_number(row.get(columns.get("cost_basis", ""))),
                 security_type=security_type,
+                source_security_type=raw_type or None,
                 price_as_of=_parse_date(row.get(columns.get("price_as_of", ""))),
                 supported=supported,
                 exclusion_reason=None
@@ -193,6 +199,7 @@ def parse_fidelity_positions(content: str) -> tuple[list[Holding], list[Validati
                 if any(value is None for value in cost_values)
                 else sum(cost_values),
                 security_type=rows[0].security_type,
+                source_security_type=rows[0].source_security_type,
                 price_as_of=max(
                     (item.price_as_of for item in rows if item.price_as_of), default=None
                 ),
@@ -276,6 +283,7 @@ def parse_fidelity_position_files(
                     else sum(value for value in cost_values if value is not None)
                 ),
                 security_type=reference.security_type,
+                source_security_type=reference.source_security_type,
                 price_as_of=max(
                     (item.price_as_of for item in rows if item.price_as_of), default=None
                 ),

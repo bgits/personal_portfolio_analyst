@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   applyPortfolioUpdate,
   fetchDashboard,
@@ -13,13 +13,6 @@ import { CapabilityStrip } from "./components/CapabilityStrip";
 import { PositionInspector } from "./components/PositionInspector";
 import { Shell } from "./components/Shell";
 import { UploadDialog } from "./components/UploadDialog";
-import { DataPage } from "./pages/DataPage";
-import { FactorPage } from "./pages/FactorPage";
-import { OverviewPage } from "./pages/OverviewPage";
-import { PassiveComparisonPage } from "./pages/PassiveComparisonPage";
-import { PerformancePage } from "./pages/PerformancePage";
-import { RebalancePage } from "./pages/RebalancePage";
-import { RiskPage } from "./pages/RiskPage";
 import {
   buildAppPath,
   parseAppRoute,
@@ -43,6 +36,28 @@ import type {
   PortfolioUpdatePreview,
   SecurityHistorySyncResult,
 } from "./types";
+
+const DataPage = lazy(() => import("./pages/DataPage").then((module) => ({
+  default: module.DataPage,
+})));
+const FactorPage = lazy(() => import("./pages/FactorPage").then((module) => ({
+  default: module.FactorPage,
+})));
+const OverviewPage = lazy(() => import("./pages/OverviewPage").then((module) => ({
+  default: module.OverviewPage,
+})));
+const PassiveComparisonPage = lazy(() => import("./pages/PassiveComparisonPage").then((module) => ({
+  default: module.PassiveComparisonPage,
+})));
+const PerformancePage = lazy(() => import("./pages/PerformancePage").then((module) => ({
+  default: module.PerformancePage,
+})));
+const RebalancePage = lazy(() => import("./pages/RebalancePage").then((module) => ({
+  default: module.RebalancePage,
+})));
+const RiskPage = lazy(() => import("./pages/RiskPage").then((module) => ({
+  default: module.RiskPage,
+})));
 
 export default function App() {
   const [portfolios, setPortfolios] = useState<PortfolioRecord[]>([]);
@@ -374,7 +389,7 @@ export default function App() {
       {loadingError && <div className="fatal-error">{loadingError}</div>}
       {!dashboard && !loadingError && <div className="loading-state"><span />Loading private workspace…</div>}
       {dashboard && (
-        <>
+        <Suspense fallback={<div className="loading-state"><span />Loading analysis…</div>}>
           {page !== "performance" && page !== "home" && page !== "passive-comparison" && <CapabilityStrip capabilities={dashboard.capabilities} />}
           {page === "home" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} updateSummary={lastUpdate?.portfolio_id === dashboard.portfolio.id ? lastUpdate : null} onDismissUpdateSummary={() => setLastUpdate(null)} />}
           {page === "risk" && (
@@ -408,7 +423,7 @@ export default function App() {
               onSectionChange={handleDataSectionChange}
             />
           )}
-        </>
+        </Suspense>
       )}
       <UploadDialog
         open={uploadOpen}

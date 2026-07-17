@@ -13,6 +13,11 @@ import {
   fetchPassiveReplicaCompilation,
   startPassiveReplicaCompilation,
 } from "../../api";
+import {
+  durableJobIsActive,
+  isAbortError,
+  pollDurableJob,
+} from "../../lib/durableJobPolling";
 import { shortDateTime } from "../../lib/format";
 import { hideMarketDataVendor } from "../../lib/presentationCopy";
 import type {
@@ -34,29 +39,7 @@ const STAGES: Array<[PassiveReplicaCompilationStage, string]> = [
 const STAGE_INDEX = new Map(STAGES.map(([stage], index) => [stage, index]));
 
 function isActive(compilation: PassiveReplicaCompilation | null): boolean {
-  return compilation?.status === "queued"
-    || compilation?.status === "running"
-    || compilation?.status === "paused";
-}
-
-function isAbortError(reason: unknown): boolean {
-  return reason instanceof DOMException && reason.name === "AbortError";
-}
-
-function waitForPoll(signal: AbortSignal, delay: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(resolve, delay);
-    signal.addEventListener("abort", () => {
-      window.clearTimeout(timeout);
-      reject(new DOMException("Aborted", "AbortError"));
-    }, { once: true });
-  });
-}
-
-function pollDelay(compilation: PassiveReplicaCompilation): number {
-  if (compilation.status !== "paused" || !compilation.next_retry_at) return 750;
-  const untilRetry = new Date(compilation.next_retry_at).getTime() - Date.now();
-  return Math.min(15_000, Math.max(1_000, untilRetry));
+  return durableJobIsActive(compilation);
 }
 
 export function PassiveReplicaBuilder({
@@ -79,14 +62,18 @@ export function PassiveReplicaBuilder({
     request: number,
     signal: AbortSignal,
   ) => {
-    let current = initial;
-    setCompilation(current);
-    while (isActive(current)) {
-      await waitForPoll(signal, pollDelay(current));
-      current = await fetchPassiveReplicaCompilation(current.id, signal);
-      if (request !== requestRef.current || current.portfolio_id !== portfolioId) return;
-      setCompilation(current);
-    }
+    const current = await pollDurableJob(initial, {
+      signal,
+      defaultDelayMs: 750,
+      fetchNext: (compilation, activeSignal) => (
+        fetchPassiveReplicaCompilation(compilation.id, activeSignal)
+      ),
+      accept: (compilation) => (
+        request === requestRef.current && compilation.portfolio_id === portfolioId
+      ),
+      onUpdate: setCompilation,
+    });
+    if (!current) return;
     const next = await fetchDashboard(portfolioId, signal);
     if (request === requestRef.current && next.portfolio.id === portfolioId) onData(next);
   }, [onData]);

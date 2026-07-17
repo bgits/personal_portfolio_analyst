@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync publication-check test lint check build clean
+.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync publication-check test lint check build browser-smoke clean
 
 setup:
 	uv sync --extra dev
@@ -67,15 +67,24 @@ test:
 lint:
 	uv run ruff check packages services tests scripts
 	uv run ruff format --check packages services tests scripts
+	uv run mypy --follow-imports=skip \
+		services/api/app/stored_payloads.py services/api/app/return_view_handoffs.py \
+		packages/analytics/portfolio_analyst/ingest/fidelity.py \
+		packages/analytics/portfolio_analyst/ingest/history.py
 	pnpm --dir apps/web lint
 	uv run python scripts/check_docs.py
 	uv run python scripts/check_architecture.py
+	uv run python scripts/check_api_contract.py
+	uv run python scripts/check_frontend_styles.py
 	$(MAKE) publication-check
 
 build:
 	pnpm --dir apps/web build
 
-check: lint test build
+browser-smoke:
+	./scripts/browser_smoke.sh
+
+check: lint test build browser-smoke
 
 clean:
 	rm -rf .pytest_cache .ruff_cache apps/web/dist apps/web/coverage

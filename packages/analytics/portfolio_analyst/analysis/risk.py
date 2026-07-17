@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import combinations
 from math import ceil
 
 import numpy as np
@@ -48,6 +49,90 @@ class HistoricalRiskResult:
     exclusions: list[RiskAssetExclusion]
     history_exceptions: list[RiskHistoryException] = field(default_factory=list)
     failure_reason: str | None = None
+
+
+PriceHistory = tuple[Holding, dict[date, float]]
+
+
+@dataclass(frozen=True)
+class HistoricalCoreSelection:
+    selected: list[PriceHistory]
+    exception_candidates: list[PriceHistory]
+    common_dates: set[date]
+
+
+def _select_historical_core(
+    core_eligible: list[PriceHistory],
+    exception_candidates: list[PriceHistory],
+    min_price_observations: int,
+) -> HistoricalCoreSelection:
+    """Choose the most valuable qualifying pair, then expand it deterministically."""
+    pair_options: list[tuple[float, int, tuple[str, str], int, int, set[date]]] = []
+    for left_index, right_index in combinations(range(len(core_eligible)), 2):
+        left_holding, left_prices = core_eligible[left_index]
+        right_holding, right_prices = core_eligible[right_index]
+        shared_dates = set(left_prices).intersection(right_prices)
+        if len(shared_dates) < min_price_observations:
+            continue
+        pair_options.append(
+            (
+                left_holding.market_value + right_holding.market_value,
+                len(shared_dates),
+                tuple(sorted((left_holding.symbol, right_holding.symbol))),
+                left_index,
+                right_index,
+                shared_dates,
+            )
+        )
+
+    if not pair_options:
+        return HistoricalCoreSelection(
+            selected=[],
+            exception_candidates=[*exception_candidates, *core_eligible],
+            common_dates=set(),
+        )
+
+    pair_options.sort(key=lambda item: (-item[0], -item[1], item[2]))
+    _, _, _, left_index, right_index, common_dates = pair_options[0]
+    selected_indices = {left_index, right_index}
+    selected = [
+        candidate for index, candidate in enumerate(core_eligible) if index in selected_indices
+    ]
+    deferred = list(exception_candidates)
+    for index, candidate in enumerate(core_eligible):
+        if index in selected_indices:
+            continue
+        holding, prices = candidate
+        proposed_dates = common_dates.intersection(prices)
+        if len(proposed_dates) < min_price_observations:
+            deferred.append((holding, prices))
+            continue
+        selected.append(candidate)
+        common_dates = proposed_dates
+    return HistoricalCoreSelection(
+        selected=selected,
+        exception_candidates=deferred,
+        common_dates=common_dates,
+    )
+
+
+def _fit_historical_covariance(
+    selected: list[PriceHistory], common_dates: set[date]
+) -> tuple[RiskModel, np.ndarray, list[date], float]:
+    selected.sort(key=lambda item: item[0].market_value, reverse=True)
+    ordered_dates = sorted(common_dates)
+    prices = np.asarray(
+        [[price_map[price_date] for _, price_map in selected] for price_date in ordered_dates],
+        dtype=float,
+    )
+    returns = prices[1:] / prices[:-1] - 1.0
+    if not np.isfinite(returns).all():
+        raise ValueError("Historical adjusted-close returns must be finite")
+    estimator = LedoitWolf(store_precision=False).fit(returns)
+    covariance = np.asarray(estimator.covariance_, dtype=float)
+    covariance *= HISTORICAL_ANNUALIZATION_PERIODS
+    model = _build_risk_model([holding for holding, _ in selected], covariance)
+    return model, returns, ordered_dates, float(estimator.shrinkage_)
 
 
 def normalized_security_type(holding: Holding) -> str:
@@ -139,6 +224,8 @@ def build_historical_risk_model(
 ) -> HistoricalRiskResult:
     if min_price_observations < 3:
         raise ValueError("Historical risk requires at least three price observations")
+    if len({series.symbol for series in price_series}) != len(price_series):
+        raise ValueError("Historical risk price-series symbols must be unique")
     series_by_symbol = {series.symbol: series for series in price_series}
     candidates = sorted(
         (
@@ -158,8 +245,8 @@ def build_historical_risk_model(
         for item in holdings
         if item.supported and item.market_value > 0 and normalized_security_type(item) == "cash"
     ]
-    core_eligible: list[tuple[Holding, dict[date, float]]] = []
-    exception_candidates: list[tuple[Holding, dict[date, float]]] = []
+    core_eligible: list[PriceHistory] = []
+    exception_candidates: list[PriceHistory] = []
     for holding in candidates:
         series = series_by_symbol.get(holding.symbol)
         if series is None or not series.points:
@@ -192,15 +279,10 @@ def build_historical_risk_model(
             continue
         core_eligible.append((holding, prices))
 
-    selected: list[tuple[Holding, dict[date, float]]] = []
-    common_dates: set[date] = set()
-    for holding, prices in core_eligible:
-        proposed_dates = set(prices) if not selected else common_dates.intersection(prices)
-        if len(proposed_dates) < min_price_observations:
-            exception_candidates.append((holding, prices))
-            continue
-        selected.append((holding, prices))
-        common_dates = proposed_dates
+    core = _select_historical_core(core_eligible, exception_candidates, min_price_observations)
+    selected = core.selected
+    exception_candidates = core.exception_candidates
+    common_dates = core.common_dates
 
     if len(selected) < 2:
         exclusions.extend(
@@ -299,26 +381,14 @@ def build_historical_risk_model(
             )
         )
 
-    selected.sort(key=lambda item: item[0].market_value, reverse=True)
-    ordered_dates = sorted(common_dates)
-    prices = np.asarray(
-        [[price_map[price_date] for _, price_map in selected] for price_date in ordered_dates],
-        dtype=float,
-    )
-    returns = prices[1:] / prices[:-1] - 1.0
-    if not np.isfinite(returns).all():
-        raise ValueError("Historical adjusted-close returns must be finite")
-    estimator = LedoitWolf(store_precision=False).fit(returns)
-    covariance = np.asarray(estimator.covariance_, dtype=float)
-    covariance *= HISTORICAL_ANNUALIZATION_PERIODS
-    model = _build_risk_model([holding for holding, _ in selected], covariance)
+    model, returns, ordered_dates, shrinkage = _fit_historical_covariance(selected, common_dates)
     return HistoricalRiskResult(
         model=model,
         return_observations=returns,
         observations=len(returns),
         start_date=ordered_dates[1],
         end_date=ordered_dates[-1],
-        shrinkage=float(estimator.shrinkage_),
+        shrinkage=shrinkage,
         exclusions=exclusions,
         history_exceptions=history_exceptions,
     )

@@ -94,6 +94,7 @@ export interface HoldingMetric {
   market_value: number;
   cost_basis: number | null;
   security_type: string;
+  source_security_type: string | null;
   price_as_of: string | null;
   supported: boolean;
   exclusion_reason: string | null;

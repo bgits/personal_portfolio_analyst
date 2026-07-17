@@ -26,6 +26,7 @@ from portfolio_analyst.analysis.risk import (
     project_risk_matrix,
 )
 from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
+from portfolio_analyst.domain.portfolio import PortfolioSnapshot
 from portfolio_analyst.types import (
     AllocationSlice,
     BenchmarkSeries,
@@ -188,9 +189,10 @@ def build_dashboard(
     factor_model: FactorModelEvidence | None = None,
     passive_replica: PassiveReplicaAnalysis | None = None,
 ) -> DashboardData:
-    positive = [item for item in holdings if item.market_value > 0]
-    total_value = sum(item.market_value for item in positive)
-    weights = {item.symbol: item.market_value / total_value for item in positive}
+    snapshot = PortfolioSnapshot.from_holdings(holdings)
+    positive = list(snapshot.positive_holdings)
+    total_value = snapshot.total_value
+    weights = snapshot.weights
     sorted_weights = sorted(weights.values(), reverse=True)
     effective_holdings = 1.0 / sum(value**2 for value in weights.values())
     largest = max(positive, key=lambda item: item.market_value)

@@ -16,6 +16,7 @@ def holdings_fingerprint(portfolio: PortfolioRecord, holdings: list[Holding]) ->
                 "quantity": holding.quantity,
                 "market_value": holding.market_value,
                 "security_type": holding.security_type,
+                "source_security_type": holding.source_security_type,
                 "price_as_of": (holding.price_as_of.isoformat() if holding.price_as_of else None),
                 "supported": holding.supported,
             }

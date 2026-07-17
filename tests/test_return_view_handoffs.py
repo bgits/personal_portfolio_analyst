@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import os
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -183,3 +184,49 @@ def test_codex_handoff_is_private_scoped_reviewable_and_expiring(tmp_path: Path)
     with pytest.raises(HandoffExpiredError):
         store.status(portfolio_id="portfolio-1", handoff_id=created.handoff_id)
     assert not handoff_dir.exists()
+
+
+def test_handoff_creation_does_not_publish_partial_directory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = ReturnViewHandoffStore(tmp_path / "handoffs")
+
+    def fail_metadata(_handoff_dir: Path, _metadata: dict) -> None:
+        raise OSError("synthetic write failure")
+
+    monkeypatch.setattr(store, "_write_metadata", fail_metadata)
+    with pytest.raises(OSError, match="synthetic write failure"):
+        store.create(
+            portfolio_id="portfolio-1",
+            browser_origin="http://localhost:5173",
+            symbols=["AAA"],
+            names={"AAA": "Alpha"},
+            current_weights=[1.0],
+            views=[],
+        )
+
+    assert list(store.root.iterdir()) == []
+
+
+def test_periodic_cleanup_fails_closed_for_malformed_and_abandoned_artifacts(
+    tmp_path: Path,
+) -> None:
+    now = datetime(2026, 7, 16, 14, 0, tzinfo=UTC)
+    store = ReturnViewHandoffStore(tmp_path / "handoffs", clock=Clock(now))
+    store.root.mkdir(parents=True)
+    malformed = store.root / "00000000-0000-0000-0000-000000000001"
+    malformed.mkdir()
+    (malformed / "metadata.json").write_text("{not-json", encoding="utf-8")
+    abandoned = store.root / ".tmp-00000000-0000-0000-0000-000000000002"
+    abandoned.mkdir()
+    old_timestamp = (now - timedelta(hours=3)).timestamp()
+    os.utime(abandoned, (old_timestamp, old_timestamp))
+    unrelated = store.root / "operator-notes"
+    unrelated.mkdir()
+
+    store.cleanup_expired()
+
+    assert not malformed.exists()
+    assert not abandoned.exists()
+    assert unrelated.exists()

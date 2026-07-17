@@ -20,7 +20,8 @@ V1 is local-first and intended for private beta use.
   symbol set, so processing and retention terms require review before hosted release.
 - A completed import may store normalized account values, daily return points, and
   methodology, but not pasted Fidelity responses, activity descriptions, or account
-  identifiers.
+  identifiers. Client filenames are never portfolio lineage; imports retain only a generic
+  source label.
 - Revision history stores only normalized dashboard output that is already permitted in local
   SQLite. It never stores raw positions files, pasted BalanceHistory JSON, activity rows,
   filenames, private paths, request headers, or browser secrets.
@@ -97,7 +98,10 @@ V1 is local-first and intended for private beta use.
   active modeled universe, and discarded. Spreadsheet-sensitive exported text is guarded.
   `Work in Codex` is an explicit local exception to the raw-file rule: it writes one worksheet and
   sanitized metadata under an owner-only temporary directory for at most two hours. The handoff
-  accepts only `http://127.0.0.1` or `http://localhost` browser origins, stores only a one-way
+  is assembled under a private staging directory and atomically published only after both files
+  are durably written. Startup and periodic cleanup remove expired staging/final directories;
+  malformed UUIDs, missing metadata, symlinks, or unreadable metadata fail closed.
+  It accepts only `http://127.0.0.1` or `http://localhost` browser origins, stores only a one-way
   completion-token digest, requires the scoped token in a header, fails closed on expiry,
   portfolio mismatch, replay, or invalid symbols, and never writes rows, tokens, or drafts to
   SQLite. The prefilled prompt tells Codex not to invent returns and cannot apply the completed

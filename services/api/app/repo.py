@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
@@ -43,6 +44,8 @@ from portfolio_analyst.types import (
 )
 
 from app.factor_data.fingerprint import holdings_fingerprint
+from app.schema import SCHEMA_SQL
+from app.stored_payloads import decode_stored_payload, encode_stored_payload
 
 if TYPE_CHECKING:
     from portfolio_analyst.analysis.factor_public_sources import MarketObservation
@@ -71,6 +74,21 @@ class ProviderRequestReservation(TypedDict):
     hourly_requests: int
     daily_requests: int
     retry_at: datetime | None
+
+
+@dataclass(frozen=True)
+class PortfolioDashboardInputs:
+    """Snapshot-bound inputs used to build one dashboard revision."""
+
+    portfolio: PortfolioRecord
+    holdings: list[Holding]
+    history: list[HistoryPeriod]
+    issues: list[ValidationIssue]
+    daily_returns: DailyReturnSeries | None
+    factor_model: FactorModelEvidence | None
+    passive_replica: PassiveReplicaAnalysis | None
+    factor_compilation: FactorCompilation | None
+    passive_replica_compilation: PassiveReplicaCompilation | None
 
 
 class ActiveFactorCompilationError(RuntimeError):
@@ -141,243 +159,25 @@ class PortfolioRepository:
         self._secure_database_files()
         return connection
 
+    @staticmethod
+    def _worker_owns_live_lease(
+        row: sqlite3.Row,
+        worker_token: str,
+        now: datetime,
+    ) -> bool:
+        lease_expires_at = (
+            datetime.fromisoformat(row["lease_expires_at"]) if row["lease_expires_at"] else None
+        )
+        return (
+            row["status"] == "running"
+            and row["worker_token"] == worker_token
+            and lease_expires_at is not None
+            and lease_expires_at > now
+        )
+
     def ensure_schema(self) -> None:
         with self._connect() as connection:
-            connection.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS portfolios (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    source_label TEXT NOT NULL,
-                    snapshot_date TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    is_demo INTEGER NOT NULL DEFAULT 0,
-                    current_revision_number INTEGER NOT NULL DEFAULT 1,
-                    updated_at TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS holdings (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-                    symbol TEXT NOT NULL,
-                    name TEXT NOT NULL,
-                    quantity REAL NOT NULL,
-                    price REAL,
-                    market_value REAL NOT NULL,
-                    cost_basis REAL,
-                    security_type TEXT NOT NULL,
-                    price_as_of TEXT,
-                    supported INTEGER NOT NULL,
-                    exclusion_reason TEXT
-                );
-                CREATE TABLE IF NOT EXISTS history_periods (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-                    period_end TEXT NOT NULL,
-                    beginning_value REAL NOT NULL,
-                    ending_value REAL NOT NULL,
-                    contributions REAL NOT NULL,
-                    withdrawals REAL NOT NULL,
-                    fees REAL NOT NULL,
-                    benchmark_return REAL
-                );
-                CREATE TABLE IF NOT EXISTS validation_issues (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-                    code TEXT NOT NULL,
-                    severity TEXT NOT NULL,
-                    message TEXT NOT NULL,
-                    field TEXT,
-                    row_number INTEGER
-                );
-                CREATE TABLE IF NOT EXISTS daily_return_series (
-                    portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
-                    evidence_status TEXT NOT NULL,
-                    methodology TEXT NOT NULL,
-                    detail TEXT NOT NULL,
-                    observations INTEGER NOT NULL,
-                    return_observations INTEGER NOT NULL,
-                    external_flow_dates INTEGER NOT NULL,
-                    start_date TEXT NOT NULL,
-                    end_date TEXT NOT NULL,
-                    annualized_volatility REAL,
-                    max_drawdown REAL
-                );
-                CREATE TABLE IF NOT EXISTS daily_return_points (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-                    valuation_date TEXT NOT NULL,
-                    account_value TEXT NOT NULL,
-                    external_flow TEXT NOT NULL,
-                    daily_return REAL,
-                    cumulative_return REAL NOT NULL,
-                    evidence_status TEXT NOT NULL,
-                    UNIQUE(portfolio_id, valuation_date)
-                );
-                CREATE INDEX IF NOT EXISTS holdings_portfolio_idx ON holdings(portfolio_id);
-                CREATE INDEX IF NOT EXISTS history_portfolio_idx ON history_periods(portfolio_id);
-                CREATE INDEX IF NOT EXISTS daily_return_points_portfolio_idx
-                    ON daily_return_points(portfolio_id, valuation_date);
-                CREATE TABLE IF NOT EXISTS portfolio_revisions (
-                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-                    revision_number INTEGER NOT NULL CHECK(revision_number >= 1),
-                    snapshot_date TEXT NOT NULL,
-                    accepted_at TEXT NOT NULL,
-                    dashboard_json TEXT NOT NULL,
-                    PRIMARY KEY(portfolio_id, revision_number)
-                );
-                CREATE TABLE IF NOT EXISTS portfolio_cash_flow_resolutions (
-                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-                    candidate_fingerprint TEXT NOT NULL,
-                    resolution TEXT NOT NULL CHECK(
-                        resolution IN ('deposit', 'withdrawal', 'non_external')
-                    ),
-                    reviewed_at TEXT NOT NULL,
-                    PRIMARY KEY(portfolio_id, candidate_fingerprint)
-                );
-                CREATE TABLE IF NOT EXISTS benchmark_prices (
-                    symbol TEXT NOT NULL,
-                    provider TEXT NOT NULL,
-                    price_date TEXT NOT NULL,
-                    adjusted_close REAL NOT NULL CHECK(adjusted_close > 0),
-                    fetched_at TEXT NOT NULL,
-                    PRIMARY KEY(symbol, provider, price_date)
-                );
-                CREATE INDEX IF NOT EXISTS benchmark_prices_range_idx
-                    ON benchmark_prices(symbol, provider, price_date);
-                CREATE TABLE IF NOT EXISTS factor_market_prices (
-                    symbol TEXT NOT NULL,
-                    provider TEXT NOT NULL,
-                    price_date TEXT NOT NULL,
-                    close REAL NOT NULL CHECK(close > 0),
-                    adjusted_close REAL NOT NULL CHECK(adjusted_close > 0),
-                    volume REAL NOT NULL CHECK(volume >= 0),
-                    dividend_cash REAL NOT NULL CHECK(dividend_cash >= 0),
-                    split_factor REAL NOT NULL CHECK(split_factor > 0),
-                    fetched_at TEXT NOT NULL,
-                    PRIMARY KEY(symbol, provider, price_date)
-                );
-                CREATE INDEX IF NOT EXISTS factor_market_prices_range_idx
-                    ON factor_market_prices(symbol, provider, price_date);
-                CREATE TABLE IF NOT EXISTS provider_quota_windows (
-                    provider TEXT PRIMARY KEY,
-                    hourly_window_start TEXT NOT NULL,
-                    hourly_requests INTEGER NOT NULL CHECK(hourly_requests >= 0),
-                    daily_window_start TEXT NOT NULL,
-                    daily_requests INTEGER NOT NULL CHECK(daily_requests >= 0),
-                    blocked_until TEXT,
-                    updated_at TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS security_prices (
-                    symbol TEXT NOT NULL,
-                    provider_symbol TEXT NOT NULL,
-                    provider TEXT NOT NULL,
-                    price_date TEXT NOT NULL,
-                    adjusted_close REAL NOT NULL CHECK(adjusted_close > 0),
-                    fetched_at TEXT NOT NULL,
-                    PRIMARY KEY(symbol, provider, price_date)
-                );
-                CREATE INDEX IF NOT EXISTS security_prices_range_idx
-                    ON security_prices(symbol, provider, price_date);
-                CREATE TABLE IF NOT EXISTS security_price_syncs (
-                    symbol TEXT NOT NULL,
-                    provider_symbol TEXT NOT NULL,
-                    provider TEXT NOT NULL,
-                    requested_start TEXT NOT NULL,
-                    requested_end TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    issue_code TEXT,
-                    fetched_at TEXT NOT NULL,
-                    PRIMARY KEY(symbol, provider)
-                );
-                CREATE TABLE IF NOT EXISTS factor_compilations (
-                    id TEXT PRIMARY KEY,
-                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-                    status TEXT NOT NULL,
-                    stage TEXT NOT NULL,
-                    provider TEXT NOT NULL,
-                    model_id TEXT NOT NULL,
-                    formula_version TEXT NOT NULL,
-                    snapshot_fingerprint TEXT NOT NULL,
-                    requested_at TEXT NOT NULL,
-                    started_at TEXT,
-                    completed_at TEXT,
-                    progress_json TEXT NOT NULL,
-                    issues_json TEXT NOT NULL,
-                    analysis_ready INTEGER NOT NULL DEFAULT 0,
-                    rebalance_ready INTEGER NOT NULL DEFAULT 0,
-                    previous_model_preserved INTEGER NOT NULL DEFAULT 0,
-                    next_retry_at TEXT,
-                    lease_expires_at TEXT,
-                    worker_token TEXT
-                );
-                CREATE INDEX IF NOT EXISTS factor_compilations_portfolio_idx
-                    ON factor_compilations(portfolio_id, requested_at DESC);
-                CREATE UNIQUE INDEX IF NOT EXISTS factor_compilations_active_idx
-                    ON factor_compilations(portfolio_id)
-                    WHERE status IN ('queued', 'running', 'paused');
-                CREATE TABLE IF NOT EXISTS factor_models (
-                    portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
-                    model_id TEXT NOT NULL,
-                    source_label TEXT NOT NULL,
-                    as_of_date TEXT NOT NULL,
-                    benchmark TEXT NOT NULL,
-                    centering TEXT NOT NULL,
-                    origin TEXT NOT NULL DEFAULT 'manual_upload',
-                    compilation_id TEXT,
-                    formula_version TEXT,
-                    generated_at TEXT,
-                    provider TEXT,
-                    schema_version INTEGER NOT NULL DEFAULT 1,
-                    source_manifest_json TEXT NOT NULL DEFAULT '[]'
-                );
-                CREATE TABLE IF NOT EXISTS factor_profiles (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-                    symbol TEXT NOT NULL,
-                    name TEXT NOT NULL,
-                    profile_kind TEXT NOT NULL,
-                    instrument_kind TEXT NOT NULL DEFAULT 'unknown',
-                    sector TEXT NOT NULL,
-                    theme TEXT NOT NULL,
-                    country TEXT NOT NULL,
-                    exposures_json TEXT NOT NULL,
-                    factor_estimates_json TEXT NOT NULL DEFAULT '[]',
-                    UNIQUE(portfolio_id, symbol)
-                );
-                CREATE INDEX IF NOT EXISTS factor_profiles_portfolio_idx
-                    ON factor_profiles(portfolio_id, profile_kind);
-                CREATE TABLE IF NOT EXISTS passive_replica_compilations (
-                    id TEXT PRIMARY KEY,
-                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-                    status TEXT NOT NULL,
-                    stage TEXT NOT NULL,
-                    provider TEXT NOT NULL,
-                    catalog_version TEXT NOT NULL,
-                    input_fingerprint TEXT NOT NULL,
-                    requested_at TEXT NOT NULL,
-                    started_at TEXT,
-                    completed_at TEXT,
-                    issue_json TEXT,
-                    progress_json TEXT NOT NULL DEFAULT '{}',
-                    next_retry_at TEXT,
-                    prior_result_preserved INTEGER NOT NULL DEFAULT 0,
-                    lease_expires_at TEXT,
-                    worker_token TEXT
-                );
-                CREATE INDEX IF NOT EXISTS passive_replica_compilations_portfolio_idx
-                    ON passive_replica_compilations(portfolio_id, requested_at DESC);
-                CREATE UNIQUE INDEX IF NOT EXISTS passive_replica_compilations_active_idx
-                    ON passive_replica_compilations(portfolio_id)
-                    WHERE status IN ('queued', 'running', 'paused');
-                CREATE TABLE IF NOT EXISTS passive_replicas (
-                    portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
-                    compilation_id TEXT NOT NULL
-                        REFERENCES passive_replica_compilations(id) ON DELETE CASCADE,
-                    payload_json TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
-                """
-            )
+            connection.executescript(SCHEMA_SQL)
             self._ensure_column(
                 connection,
                 "portfolios",
@@ -394,6 +194,7 @@ class PortfolioRepository:
                 "instrument_kind",
                 "TEXT NOT NULL DEFAULT 'unknown'",
             )
+            self._ensure_column(connection, "holdings", "source_security_type", "TEXT")
             self._ensure_column(
                 connection,
                 "factor_profiles",
@@ -440,6 +241,19 @@ class PortfolioRepository:
                     WHERE status IN ('queued', 'running', 'paused')
                 """
             )
+            applied_at = datetime.now(UTC).isoformat()
+            connection.executemany(
+                """
+                INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
+                VALUES (?, ?, ?)
+                """,
+                [
+                    (1, "normalized_portfolio_schema", applied_at),
+                    (2, "durable_workflow_leases_and_progress", applied_at),
+                    (3, "raw_security_type_lineage", applied_at),
+                ],
+            )
+            connection.execute("PRAGMA user_version = 3")
 
     @staticmethod
     def _ensure_column(
@@ -465,6 +279,7 @@ class PortfolioRepository:
         *,
         daily_returns: DailyReturnSeries | None = None,
         is_demo: bool = False,
+        cash_flow_resolutions: dict[str, str] | None = None,
     ) -> PortfolioRecord:
         record = PortfolioRecord(
             id=str(uuid4()),
@@ -503,6 +318,13 @@ class PortfolioRepository:
                 issues,
                 daily_returns,
             )
+            if cash_flow_resolutions:
+                self._upsert_cash_flow_resolutions(
+                    connection,
+                    record.id,
+                    cash_flow_resolutions,
+                    record.created_at,
+                )
         return record
 
     @staticmethod
@@ -518,8 +340,8 @@ class PortfolioRepository:
             """
                 INSERT INTO holdings (
                     portfolio_id, symbol, name, quantity, price, market_value, cost_basis,
-                    security_type, price_as_of, supported, exclusion_reason
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    security_type, source_security_type, price_as_of, supported, exclusion_reason
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             [
                 (
@@ -531,6 +353,7 @@ class PortfolioRepository:
                     item.market_value,
                     item.cost_basis,
                     item.security_type,
+                    item.source_security_type,
                     item.price_as_of.isoformat() if item.price_as_of else None,
                     int(item.supported),
                     item.exclusion_reason,
@@ -673,7 +496,10 @@ class PortfolioRepository:
                     expected_revision_number,
                     row["snapshot_date"],
                     row["updated_at"],
-                    prior_dashboard.model_dump_json(),
+                    encode_stored_payload(
+                        "portfolio_revision_dashboard",
+                        prior_dashboard.model_dump(mode="json"),
+                    ),
                 ),
             )
 
@@ -798,7 +624,16 @@ class PortfolioRepository:
                 """,
                 (portfolio_id, revision_number),
             ).fetchone()
-        return DashboardData.model_validate_json(row["dashboard_json"]) if row else None
+        return (
+            DashboardData.model_validate(
+                decode_stored_payload(
+                    row["dashboard_json"],
+                    "portfolio_revision_dashboard",
+                )
+            )
+            if row
+            else None
+        )
 
     def replace_factor_model(self, portfolio_id: str, evidence: FactorModelEvidence) -> None:
         with self._connect() as connection:
@@ -894,18 +729,25 @@ class PortfolioRepository:
 
     def get_factor_model(self, portfolio_id: str) -> FactorModelEvidence | None:
         with self._connect() as connection:
-            model = connection.execute(
-                "SELECT * FROM factor_models WHERE portfolio_id = ?", (portfolio_id,)
-            ).fetchone()
-            if model is None:
-                return None
-            profiles = connection.execute(
-                """
-                SELECT * FROM factor_profiles
-                WHERE portfolio_id = ? ORDER BY profile_kind, symbol
-                """,
-                (portfolio_id,),
-            ).fetchall()
+            return self._get_factor_model(connection, portfolio_id)
+
+    @staticmethod
+    def _get_factor_model(
+        connection: sqlite3.Connection,
+        portfolio_id: str,
+    ) -> FactorModelEvidence | None:
+        model = connection.execute(
+            "SELECT * FROM factor_models WHERE portfolio_id = ?", (portfolio_id,)
+        ).fetchone()
+        if model is None:
+            return None
+        profiles = connection.execute(
+            """
+            SELECT * FROM factor_profiles
+            WHERE portfolio_id = ? ORDER BY profile_kind, symbol
+            """,
+            (portfolio_id,),
+        ).fetchall()
         return FactorModelEvidence(
             model_id=model["model_id"],
             source_label=model["source_label"],
@@ -1076,10 +918,9 @@ class PortfolioRepository:
             else:
                 raise FactorCompilationTransitionError("Unknown factor compilation state")
 
-            lease_expires_at = (
-                datetime.fromisoformat(row["lease_expires_at"]) if row["lease_expires_at"] else None
-            )
-            if lease_expires_at is None or lease_expires_at <= now:
+            if current_status == "running" and not self._worker_owns_live_lease(
+                row, worker_token or "", now
+            ):
                 raise FactorCompilationTransitionError("Factor compilation lease expired")
 
             stage_order = {
@@ -1201,12 +1042,14 @@ class PortfolioRepository:
                 """
                 UPDATE factor_compilations SET progress_json = ?, lease_expires_at = ?
                 WHERE id = ? AND status = 'running' AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
                 """,
                 (
                     progress.model_dump_json(),
                     lease_expires_at.isoformat(),
                     compilation_id,
                     worker_token,
+                    now.isoformat(),
                 ),
             )
             if cursor.rowcount != 1:
@@ -1249,6 +1092,7 @@ class PortfolioRepository:
                     previous_model_preserved = ?, next_retry_at = ?,
                     lease_expires_at = NULL, worker_token = NULL
                 WHERE id = ? AND status = 'running' AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
                 """,
                 (
                     issue.stage,
@@ -1258,6 +1102,7 @@ class PortfolioRepository:
                     retry_at.isoformat(),
                     compilation_id,
                     worker_token,
+                    now.isoformat(),
                 ),
             )
             if cursor.rowcount != 1:
@@ -1294,10 +1139,7 @@ class PortfolioRepository:
                 raise FactorCompilationTransitionError(
                     "Factor compilation is not persistence-ready for this worker"
                 )
-            lease_expires_at = (
-                datetime.fromisoformat(row["lease_expires_at"]) if row["lease_expires_at"] else None
-            )
-            if lease_expires_at is None or lease_expires_at <= now:
+            if not self._worker_owns_live_lease(row, worker_token, now):
                 raise FactorCompilationTransitionError("Factor compilation lease expired")
             portfolio_id = row["portfolio_id"]
             portfolio_row = connection.execute(
@@ -1567,6 +1409,100 @@ class PortfolioRepository:
             recovered += cursor.rowcount
         return recovered
 
+    def get_dashboard_inputs(self, portfolio_id: str) -> PortfolioDashboardInputs | None:
+        """Load all portfolio-revision-bound dashboard inputs in one SQLite snapshot."""
+
+        now = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._recover_expired_factor_compilations(
+                connection,
+                now,
+                portfolio_id=portfolio_id,
+            )
+            self._recover_expired_passive_replica_compilations(
+                connection,
+                now,
+                portfolio_id=portfolio_id,
+            )
+            portfolio_row = connection.execute(
+                "SELECT * FROM portfolios WHERE id = ?",
+                (portfolio_id,),
+            ).fetchone()
+            if portfolio_row is None:
+                return None
+            holding_rows = connection.execute(
+                "SELECT * FROM holdings WHERE portfolio_id = ? ORDER BY market_value DESC",
+                (portfolio_id,),
+            ).fetchall()
+            history_rows = connection.execute(
+                "SELECT * FROM history_periods WHERE portfolio_id = ? ORDER BY period_end",
+                (portfolio_id,),
+            ).fetchall()
+            issue_rows = connection.execute(
+                "SELECT * FROM validation_issues WHERE portfolio_id = ? ORDER BY id",
+                (portfolio_id,),
+            ).fetchall()
+            factor_compilation_row = connection.execute(
+                """
+                SELECT * FROM factor_compilations
+                WHERE portfolio_id = ? ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            passive_compilation_row = connection.execute(
+                """
+                SELECT * FROM passive_replica_compilations
+                WHERE portfolio_id = ? ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            factor_compilation = None
+            if factor_compilation_row is not None:
+                current_model = connection.execute(
+                    "SELECT 1 FROM factor_models WHERE compilation_id = ?",
+                    (factor_compilation_row["id"],),
+                ).fetchone()
+                factor_compilation = self._factor_compilation(factor_compilation_row).model_copy(
+                    update={"current_model": current_model is not None}
+                )
+
+            return PortfolioDashboardInputs(
+                portfolio=self._portfolio(portfolio_row),
+                holdings=[self._holding(row) for row in holding_rows],
+                history=[
+                    HistoryPeriod(
+                        period_end=date.fromisoformat(row["period_end"]),
+                        beginning_value=row["beginning_value"],
+                        ending_value=row["ending_value"],
+                        contributions=row["contributions"],
+                        withdrawals=row["withdrawals"],
+                        fees=row["fees"],
+                        benchmark_return=row["benchmark_return"],
+                    )
+                    for row in history_rows
+                ],
+                issues=[
+                    ValidationIssue(
+                        code=row["code"],
+                        severity=row["severity"],
+                        message=row["message"],
+                        field=row["field"],
+                        row=row["row_number"],
+                    )
+                    for row in issue_rows
+                ],
+                daily_returns=self._get_daily_returns(connection, portfolio_id),
+                factor_model=self._get_factor_model(connection, portfolio_id),
+                passive_replica=self._get_passive_replica(connection, portfolio_id),
+                factor_compilation=factor_compilation,
+                passive_replica_compilation=(
+                    self._passive_replica_compilation(connection, passive_compilation_row)
+                    if passive_compilation_row is not None
+                    else None
+                ),
+            )
+
     def list_portfolios(self) -> list[PortfolioRecord]:
         with self._connect() as connection:
             rows = connection.execute(
@@ -1627,18 +1563,25 @@ class PortfolioRepository:
 
     def get_daily_returns(self, portfolio_id: str) -> DailyReturnSeries | None:
         with self._connect() as connection:
-            summary = connection.execute(
-                "SELECT * FROM daily_return_series WHERE portfolio_id = ?", (portfolio_id,)
-            ).fetchone()
-            if summary is None:
-                return None
-            rows = connection.execute(
-                """
-                SELECT * FROM daily_return_points
-                WHERE portfolio_id = ? ORDER BY valuation_date
-                """,
-                (portfolio_id,),
-            ).fetchall()
+            return self._get_daily_returns(connection, portfolio_id)
+
+    @staticmethod
+    def _get_daily_returns(
+        connection: sqlite3.Connection,
+        portfolio_id: str,
+    ) -> DailyReturnSeries | None:
+        summary = connection.execute(
+            "SELECT * FROM daily_return_series WHERE portfolio_id = ?", (portfolio_id,)
+        ).fetchone()
+        if summary is None:
+            return None
+        rows = connection.execute(
+            """
+            SELECT * FROM daily_return_points
+            WHERE portfolio_id = ? ORDER BY valuation_date
+            """,
+            (portfolio_id,),
+        ).fetchall()
         return DailyReturnSeries(
             available=True,
             evidence_status=summary["evidence_status"],
@@ -2130,13 +2073,22 @@ class PortfolioRepository:
 
     def get_passive_replica(self, portfolio_id: str) -> PassiveReplicaAnalysis | None:
         with self._connect() as connection:
-            row = connection.execute(
-                "SELECT payload_json FROM passive_replicas WHERE portfolio_id = ?",
-                (portfolio_id,),
-            ).fetchone()
+            return self._get_passive_replica(connection, portfolio_id)
+
+    @staticmethod
+    def _get_passive_replica(
+        connection: sqlite3.Connection,
+        portfolio_id: str,
+    ) -> PassiveReplicaAnalysis | None:
+        row = connection.execute(
+            "SELECT payload_json FROM passive_replicas WHERE portfolio_id = ?",
+            (portfolio_id,),
+        ).fetchone()
         if row is None:
             return None
-        analysis = PassiveReplicaAnalysis.model_validate_json(row["payload_json"])
+        analysis = PassiveReplicaAnalysis.model_validate(
+            decode_stored_payload(row["payload_json"], "passive_replica_analysis")
+        )
         if analysis.available and not analysis.comparison_metrics:
             analysis = analysis.model_copy(
                 update={"comparison_metrics": passive_replica_comparison_metrics(analysis.points)}
@@ -2261,9 +2213,9 @@ class PortfolioRepository:
             ).fetchone()
             if row is None:
                 raise KeyError("Passive-replica compilation not found")
-            if row["status"] != "running" or row["worker_token"] != worker_token:
+            if not self._worker_owns_live_lease(row, worker_token, now):
                 raise PassiveReplicaCompilationTransitionError(
-                    "Passive-replica compilation is not owned by this worker"
+                    "Passive-replica compilation is not owned by a live worker lease"
                 )
             if stage_order[stage] < stage_order[row["stage"]]:
                 raise PassiveReplicaCompilationTransitionError(
@@ -2273,8 +2225,15 @@ class PortfolioRepository:
                 """
                 UPDATE passive_replica_compilations SET stage = ?, lease_expires_at = ?
                 WHERE id = ? AND status = 'running' AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
                 """,
-                (stage, lease_expires_at.isoformat(), compilation_id, worker_token),
+                (
+                    stage,
+                    lease_expires_at.isoformat(),
+                    compilation_id,
+                    worker_token,
+                    now.isoformat(),
+                ),
             )
             if cursor.rowcount != 1:
                 raise PassiveReplicaCompilationTransitionError(
@@ -2303,12 +2262,14 @@ class PortfolioRepository:
                 """
                 UPDATE passive_replica_compilations SET progress_json = ?, lease_expires_at = ?
                 WHERE id = ? AND status = 'running' AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
                 """,
                 (
                     progress.model_dump_json(),
                     lease_expires_at.isoformat(),
                     compilation_id,
                     worker_token,
+                    now.isoformat(),
                 ),
             )
             if cursor.rowcount != 1:
@@ -2348,6 +2309,7 @@ class PortfolioRepository:
                     completed_at = NULL, issue_json = ?, progress_json = ?, next_retry_at = ?,
                     prior_result_preserved = ?, lease_expires_at = NULL, worker_token = NULL
                 WHERE id = ? AND status = 'running' AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
                 """,
                 (
                     issue.stage,
@@ -2357,6 +2319,7 @@ class PortfolioRepository:
                     int(prior is not None),
                     compilation_id,
                     worker_token,
+                    now.isoformat(),
                 ),
             )
             if cursor.rowcount != 1:
@@ -2393,6 +2356,7 @@ class PortfolioRepository:
                     issue_json = ?, prior_result_preserved = ?, lease_expires_at = NULL,
                     worker_token = NULL, next_retry_at = NULL
                 WHERE id = ? AND status = 'running' AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
                 """,
                 (
                     "blocked" if blocked else "failed",
@@ -2402,6 +2366,7 @@ class PortfolioRepository:
                     int(prior is not None),
                     compilation_id,
                     worker_token,
+                    now.isoformat(),
                 ),
             )
             if cursor.rowcount != 1:
@@ -2434,9 +2399,8 @@ class PortfolioRepository:
             ).fetchone()
             if (
                 row is None
-                or row["status"] != "running"
                 or row["stage"] != "persistence"
-                or row["worker_token"] != worker_token
+                or not self._worker_owns_live_lease(row, worker_token, now)
             ):
                 raise PassiveReplicaCompilationTransitionError(
                     "Passive-replica compilation is not persistence-ready for this worker"
@@ -2454,7 +2418,10 @@ class PortfolioRepository:
                 (
                     row["portfolio_id"],
                     compilation_id,
-                    analysis.model_dump_json(),
+                    encode_stored_payload(
+                        "passive_replica_analysis",
+                        analysis.model_dump(mode="json"),
+                    ),
                     now.isoformat(),
                 ),
             )
@@ -2464,8 +2431,9 @@ class PortfolioRepository:
                     completed_at = ?, issue_json = NULL, prior_result_preserved = 0,
                     lease_expires_at = NULL, worker_token = NULL, next_retry_at = NULL
                 WHERE id = ? AND status = 'running' AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
                 """,
-                (now.isoformat(), compilation_id, worker_token),
+                (now.isoformat(), compilation_id, worker_token, now.isoformat()),
             )
             if cursor.rowcount != 1:
                 raise PassiveReplicaCompilationTransitionError(
@@ -2638,6 +2606,7 @@ class PortfolioRepository:
             market_value=row["market_value"],
             cost_basis=row["cost_basis"],
             security_type=row["security_type"],
+            source_security_type=row["source_security_type"],
             price_as_of=date.fromisoformat(row["price_as_of"]) if row["price_as_of"] else None,
             supported=bool(row["supported"]),
             exclusion_reason=row["exclusion_reason"],

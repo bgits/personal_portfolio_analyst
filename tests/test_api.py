@@ -36,8 +36,17 @@ ROOT = Path(__file__).resolve().parents[1]
         "[::1].attacker.example",
     ],
 )
-def test_api_rejects_untrusted_host_before_routing(host: str) -> None:
-    with TestClient(api_main.app) as client:
+def test_api_rejects_untrusted_host_before_routing(host: str, tmp_path: Path) -> None:
+    isolated_app = api_main.create_app(
+        api_main.ApplicationDependencies(
+            repository=PortfolioRepository(tmp_path / "host-boundary.sqlite3"),
+            return_view_handoff_store=ReturnViewHandoffStore(tmp_path / "handoffs"),
+            seed_demo=False,
+            run_startup_sync=False,
+            run_background_jobs=False,
+        )
+    )
+    with TestClient(isolated_app) as client:
         response = client.get(
             "/api/health",
             headers={"host": host},
@@ -45,6 +54,41 @@ def test_api_rejects_untrusted_host_before_routing(host: str) -> None:
 
     assert response.status_code == 400
     assert response.json() == {"detail": "untrusted_host"}
+
+
+def test_create_app_keeps_repository_and_handoff_dependencies_isolated(tmp_path: Path) -> None:
+    first_repository = PortfolioRepository(tmp_path / "first.sqlite3")
+    second_repository = PortfolioRepository(tmp_path / "second.sqlite3")
+    first_repository.ensure_schema()
+    first_repository.create_portfolio(
+        "First app only",
+        "Synthetic",
+        date(2026, 7, 10),
+        [Holding(symbol="AAA", name="Alpha", quantity=1, market_value=100)],
+        [],
+        [],
+    )
+
+    def isolated_app(repository: PortfolioRepository, name: str):
+        return api_main.create_app(
+            api_main.ApplicationDependencies(
+                repository=repository,
+                return_view_handoff_store=ReturnViewHandoffStore(tmp_path / name),
+                seed_demo=False,
+                run_startup_sync=False,
+                run_background_jobs=False,
+            )
+        )
+
+    with (
+        TestClient(isolated_app(first_repository, "first-handoffs")) as first,
+        TestClient(isolated_app(second_repository, "second-handoffs")) as second,
+    ):
+        first_portfolios = first.get("/api/portfolios")
+        second_portfolios = second.get("/api/portfolios")
+
+    assert [item["name"] for item in first_portfolios.json()] == ["First app only"]
+    assert second_portfolios.json() == []
 
 
 def test_api_rejects_untrusted_browser_origin_before_mutation(
@@ -675,7 +719,11 @@ def test_api_import_journey(tmp_path, monkeypatch) -> None:
                 "/api/portfolios/import",
                 data={"name": "Imported fixture"},
                 files={
-                    "positions_file": ("positions.csv", positions, "text/csv"),
+                    "positions_file": (
+                        "private-customer-account-1234.csv",
+                        positions,
+                        "text/csv",
+                    ),
                     "history_file": ("history.csv", history, "text/csv"),
                 },
             )
@@ -687,6 +735,8 @@ def test_api_import_journey(tmp_path, monkeypatch) -> None:
         assert imported.status_code == 200, imported.text
         payload = imported.json()
         assert payload["portfolio"]["name"] == "Imported fixture"
+        assert payload["portfolio"]["source_label"] == "Fidelity CSV"
+        assert "private-customer-account-1234.csv" not in imported.text
         assert payload["concentration"]["total_value"] == 380_000
         assert payload["performance"]["available"] is True
         assert payload["performance"]["methodology"] == "Modified Dietz estimate"
@@ -694,6 +744,59 @@ def test_api_import_journey(tmp_path, monkeypatch) -> None:
         export = client.get(f"/api/portfolios/{payload['portfolio']['id']}/holdings.csv")
         assert export.status_code == 200
         assert "SEZL" in export.text
+
+
+def test_reviewed_portfolio_creation_rolls_back_if_decision_storage_fails(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    repository = PortfolioRepository(tmp_path / "atomic-create.sqlite3")
+    repository.ensure_schema()
+
+    def fail_decision_storage(*_args, **_kwargs) -> None:
+        raise RuntimeError("synthetic decision write failure")
+
+    monkeypatch.setattr(repository, "_upsert_cash_flow_resolutions", fail_decision_storage)
+    with pytest.raises(RuntimeError, match="synthetic decision write failure"):
+        repository.create_portfolio(
+            "Atomic import",
+            "Fidelity reviewed evidence",
+            date(2026, 7, 10),
+            [Holding(symbol="AAA", name="Alpha", quantity=1, market_value=100)],
+            [],
+            [],
+            cash_flow_resolutions={"synthetic-fingerprint": "withdrawal"},
+        )
+
+    assert repository.list_portfolios() == []
+
+
+def test_dashboard_inputs_use_one_repository_connection(tmp_path, monkeypatch) -> None:
+    repository = PortfolioRepository(tmp_path / "dashboard-snapshot.sqlite3")
+    repository.ensure_schema()
+    record = repository.create_portfolio(
+        "Snapshot",
+        "Synthetic",
+        date(2026, 7, 10),
+        [Holding(symbol="AAA", name="Alpha", quantity=1, market_value=100)],
+        [],
+        [],
+    )
+    original_connect = repository._connect
+    connection_count = 0
+
+    def counted_connect():
+        nonlocal connection_count
+        connection_count += 1
+        return original_connect()
+
+    monkeypatch.setattr(repository, "_connect", counted_connect)
+
+    inputs = repository.get_dashboard_inputs(record.id)
+
+    assert inputs is not None
+    assert inputs.portfolio.revision_number == 1
+    assert connection_count == 1
 
 
 def test_api_rejects_non_csv_positions(tmp_path, monkeypatch) -> None:
