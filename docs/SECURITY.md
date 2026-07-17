@@ -78,8 +78,8 @@ V1 is local-first and intended for private beta use.
   with normalized cached covariance inputs and returns posterior estimates, a compact posterior
   frontier, portfolio presets, and target weights to the same browser. Views and results are not
   persisted, logged, sent to a provider, or included in dashboard reads.
-- The browser-local workspace profile may retain the last portfolio and route, basic or
-  advanced display mode, a chart presentation range, selected table columns and metric keys,
+- The browser-local workspace profile may retain the last portfolio and route, a chart
+  presentation range, selected table columns and metric keys,
   and named portfolio-scoped factor-policy drafts. Drafts contain only user-authored bounds,
   enabled factor keys, normalized approved symbols, and snapshot/model metadata. The profile
   is versioned, schema-validated, catalog-filtered, and capped. It never contains solver

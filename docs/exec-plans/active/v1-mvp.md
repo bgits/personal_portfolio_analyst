@@ -264,8 +264,11 @@ an advanced reviewed-evidence path.
 - 2026-07-16: Added typed canonical navigation for all seven portfolio workspaces, browser
   history and direct-link restoration, bounded `holding`, `range`, and `section` queries, and
   visible invalid-route fallback. Added schema-validated local persistence for the last
-  portfolio/view, basic or advanced mode, table selections, Performance range, and
+  portfolio/view, table selections, Performance range, and
   portfolio-scoped factor-policy drafts that require a fresh solve after loading.
+- 2026-07-16: Removed the global Detail selector after UI review because its Performance-only
+  branch did not represent meaningful application-wide state. The complete Strategy Tear Sheet
+  remains the sole report surface.
 - 2026-07-15: Added the typed historical efficient-frontier projection with 41 constrained
   minimum-variance points, current/minimum-variance/maximum-Sharpe scenarios, exact turnover and
   weight changes, solver and evidence gates, and proxy-only unavailable state. Rebalance now

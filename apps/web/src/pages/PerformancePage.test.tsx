@@ -427,7 +427,7 @@ test("preserves the setup action when no performance evidence is available", () 
   expect(screen.getByText("Daily performance unavailable")).toBeInTheDocument();
 });
 
-test("applies the inspectable chart range and keeps advanced diagnostics behind the detail mode", () => {
+test("applies the inspectable chart range without hiding full diagnostics", () => {
   const onRangeChange = vi.fn();
   render(
     <PerformancePage
@@ -435,14 +435,13 @@ test("applies the inspectable chart range and keeps advanced diagnostics behind 
       onUpload={vi.fn()}
       range="3y"
       onRangeChange={onRangeChange}
-      viewMode="basic"
     />,
   );
 
   expect(screen.getByRole("status")).toHaveTextContent(/Growth charts show/);
   expect(screen.getByRole("status")).toHaveTextContent(/full evidence period/);
-  expect(screen.queryByRole("heading", { name: "Risk and efficiency through time" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Methodology" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Risk and efficiency through time" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Methodology" })).toBeInTheDocument();
 
   fireEvent.change(screen.getByRole("combobox", { name: "Performance date range" }), {
     target: { value: "5y" },

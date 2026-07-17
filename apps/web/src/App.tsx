@@ -28,15 +28,12 @@ import {
   type DataSection,
 } from "./lib/navigation";
 import {
-  getAnalysisViewMode,
   getLastWorkspaceRoute,
   getPerformanceRange,
   rememberWorkspaceRoute,
-  setAnalysisViewMode,
   setPerformanceRange,
 } from "./lib/workspacePreferences";
 import type {
-  AnalysisViewMode,
   CashFlowResolution,
   DashboardData,
   HoldingMetric,
@@ -53,7 +50,6 @@ export default function App() {
     parseAppRoute(window.location.pathname, window.location.search)
   ));
   const [dashboard, setDashboard] = useState<DashboardData>();
-  const [viewMode, setViewMode] = useState<AnalysisViewMode>(() => getAnalysisViewMode());
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -227,11 +223,6 @@ export default function App() {
     ));
   }
 
-  function handleViewModeChange(nextMode: AnalysisViewMode) {
-    setAnalysisViewMode(nextMode);
-    setViewMode(nextMode);
-  }
-
   function handlePerformanceRangeChange(range: PerformanceRange) {
     if (!route || route.page !== "performance") return;
     setPerformanceRange(route.portfolioId, range);
@@ -374,8 +365,6 @@ export default function App() {
       portfolios={portfolios}
       selectedId={selectedId}
       onPortfolioChange={handlePortfolioChange}
-      viewMode={viewMode}
-      onViewModeChange={handleViewModeChange}
       onUpload={() => setUploadOpen(true)}
       onRefresh={() => selectedId && loadDashboard(selectedId)}
       mobileOpen={mobileOpen}
@@ -410,7 +399,6 @@ export default function App() {
               onUpload={() => setUploadOpen(true)}
               range={route?.performanceRange ?? getPerformanceRange(selectedId)}
               onRangeChange={handlePerformanceRangeChange}
-              viewMode={viewMode}
             />
           )}
           {page === "data" && (

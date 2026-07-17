@@ -1,5 +1,4 @@
 import type {
-  AnalysisViewMode,
   FactorBand,
   FactorKey,
   FactorPolicy,
@@ -41,7 +40,6 @@ interface WorkspacePreferences {
   version: 1;
   lastPortfolioId: string | null;
   lastPage: PageKey;
-  viewMode: AnalysisViewMode;
   portfolios: Record<string, PortfolioPreferences>;
 }
 
@@ -196,7 +194,6 @@ function emptyWorkspacePreferences(): WorkspacePreferences {
     version: STORAGE_VERSION,
     lastPortfolioId: null,
     lastPage: "home",
-    viewMode: "advanced",
     portfolios: {},
   };
 }
@@ -222,7 +219,6 @@ function readWorkspacePreferences(): WorkspacePreferences {
         ? parsed.lastPortfolioId.slice(0, 100)
         : null,
       lastPage: isPageKey(parsed.lastPage) ? parsed.lastPage : "home",
-      viewMode: parsed.viewMode === "basic" ? "basic" : "advanced",
       portfolios,
     };
   } catch {
@@ -269,14 +265,6 @@ export function rememberWorkspaceRoute(portfolioId: string, page: PageKey): void
     lastPortfolioId: portfolioId,
     lastPage: page,
   }));
-}
-
-export function getAnalysisViewMode(): AnalysisViewMode {
-  return readWorkspacePreferences().viewMode;
-}
-
-export function setAnalysisViewMode(viewMode: AnalysisViewMode): void {
-  updateWorkspacePreferences((current) => ({ ...current, viewMode }));
 }
 
 export function getPerformanceRange(portfolioId: string): PerformanceRange {
