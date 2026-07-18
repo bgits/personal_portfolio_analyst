@@ -290,6 +290,63 @@ test("reorders pinned chips and selected table rows from the accessible drag han
   expect(maximumRow).not.toHaveClass("metric-comparison-row--dragging");
 });
 
+test("reorders pinned metric chips with pointer placement", () => {
+  render(
+    <PerformanceMetricCatalog
+      metrics={[
+        metric("sharpe", "Sharpe ratio", 0.89, "available", "ratio"),
+        metric("max_drawdown", "Maximum drawdown", -0.143),
+        metric("cumulative_return", "Cumulative return", 0.142),
+      ]}
+      benchmarkMetrics={[]}
+      strategyLabel="Selected strategy"
+      benchmarkLabel="SPY"
+      variant="rail"
+    />,
+  );
+  const search = screen.getByRole("combobox", { name: "Find metrics" });
+  for (const label of ["Sharpe ratio", "Maximum drawdown", "Cumulative return"]) {
+    fireEvent.change(search, { target: { value: label } });
+    fireEvent.click(screen.getByRole("option", { name: new RegExp(label) }));
+  }
+
+  const source = screen.getByRole("button", {
+    name: "Reorder Cumulative return, position 3 of 3",
+  });
+  const target = screen.getByText("Sharpe ratio", { selector: ".metric-filter-chip-label" })
+    .closest<HTMLElement>("[data-metric-key]");
+  expect(target).not.toBeNull();
+  const targetRect = vi.spyOn(target!, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(20, 20, 120, 40),
+  );
+  const originalElementFromPoint = document.elementFromPoint;
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: () => target,
+  });
+
+  fireEvent.pointerDown(source, { pointerId: 7, pointerType: "mouse" });
+  fireEvent.pointerMove(source, {
+    clientX: 25,
+    clientY: 40,
+    pointerId: 7,
+    pointerType: "mouse",
+  });
+
+  const chips = screen.getByRole("list", { name: "Pinned performance metrics" });
+  expect(within(chips).getAllByRole("listitem").map((chip) =>
+    chip.querySelector(".metric-filter-chip-label")?.textContent,
+  )).toEqual(["Cumulative return", "Sharpe ratio", "Maximum drawdown"]);
+  expect(screen.getByText("Moved Cumulative return to position 1 of 3.")).toBeInTheDocument();
+  fireEvent.pointerUp(source, { pointerId: 7, pointerType: "mouse" });
+
+  targetRect.mockRestore();
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: originalElementFromPoint,
+  });
+});
+
 test("presents a relative metric as one strategy-versus-benchmark result in the metric rail", () => {
   render(
     <PerformanceMetricCatalog

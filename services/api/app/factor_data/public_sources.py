@@ -412,43 +412,55 @@ class TiingoInstrumentUniverseSource:
                 "source_payload_invalid",
                 "Supported-ticker data has an unexpected schema.",
             )
-        candidates: dict[str, list[TiingoAsset]] = {}
-        for row in rows:
-            symbol = (row.get("ticker") or "").strip().upper()
-            if not symbol:
-                continue
-            start = _optional_date(row.get("startDate"))
-            end = _optional_date(row.get("endDate"))
-            if start and start > as_of_date:
-                continue
-            if end and end < as_of_date - timedelta(days=4):
-                continue
-            asset_type = " ".join((row.get("assetType") or "").casefold().split())
-            kind: InstrumentKind = (
-                "equity"
-                if asset_type == "stock"
-                else "fund"
-                if asset_type in {"etf", "fund", "mutual fund"}
-                else "unknown"
-            )
-            candidates.setdefault(symbol, []).append(
-                TiingoAsset(
-                    symbol=symbol,
-                    instrument_kind=kind,
-                    start_date=start,
-                    end_date=end,
-                )
-            )
-        return {
-            symbol: max(
-                assets,
-                key=lambda asset: (
-                    asset.end_date or date.max,
-                    asset.start_date or date.min,
-                ),
-            )
-            for symbol, assets in candidates.items()
-        }
+        return _preferred_tiingo_assets(rows, as_of_date)
+
+
+def _tiingo_instrument_kind(asset_type: str | None) -> InstrumentKind:
+    normalized = " ".join((asset_type or "").casefold().split())
+    if normalized == "stock":
+        return "equity"
+    if normalized in {"etf", "fund", "mutual fund"}:
+        return "fund"
+    return "unknown"
+
+
+def _active_tiingo_asset(row: dict[str, str], as_of_date: date) -> TiingoAsset | None:
+    symbol = (row.get("ticker") or "").strip().upper()
+    if not symbol:
+        return None
+    start = _optional_date(row.get("startDate"))
+    end = _optional_date(row.get("endDate"))
+    if start and start > as_of_date:
+        return None
+    if end and end < as_of_date - timedelta(days=4):
+        return None
+    return TiingoAsset(
+        symbol=symbol,
+        instrument_kind=_tiingo_instrument_kind(row.get("assetType")),
+        start_date=start,
+        end_date=end,
+    )
+
+
+def _preferred_tiingo_assets(
+    rows: list[dict[str, str]],
+    as_of_date: date,
+) -> dict[str, TiingoAsset]:
+    candidates: dict[str, list[TiingoAsset]] = {}
+    for row in rows:
+        asset = _active_tiingo_asset(row, as_of_date)
+        if asset is not None:
+            candidates.setdefault(asset.symbol, []).append(asset)
+    return {
+        symbol: max(
+            assets,
+            key=lambda asset: (
+                asset.end_date or date.max,
+                asset.start_date or date.min,
+            ),
+        )
+        for symbol, assets in candidates.items()
+    }
 
 
 class FrenchFactorReturnSource:

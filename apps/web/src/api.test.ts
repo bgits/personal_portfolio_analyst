@@ -1,0 +1,56 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { fetchPortfolios } from "./api";
+
+function response(body: unknown, status = 400): Response {
+  return new Response(typeof body === "string" ? body : JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("API response handling", () => {
+  test("returns successful JSON", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([{ id: "portfolio-1" }], 200)));
+    await expect(fetchPortfolios()).resolves.toEqual([{ id: "portfolio-1" }]);
+  });
+
+  test("uses a plain API detail", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({ detail: "Portfolio not found" }, 404)));
+    await expect(fetchPortfolios()).rejects.toThrow("Portfolio not found");
+  });
+
+  test("formats validation fields without the transport body prefix", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({
+      detail: [
+        { loc: ["body", "holdings", 0, "symbol"], msg: "Required" },
+        { msg: "Invalid value" },
+      ],
+    }, 422)));
+    await expect(fetchPortfolios()).rejects.toThrow(
+      "holdings.0.symbol: Required; Invalid value",
+    );
+  });
+
+  test("includes structured issue codes", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({
+      detail: {
+        message: "Import blocked",
+        issue_counts: { unresolved_cash_flow: 2, missing_history: 1 },
+      },
+    })));
+    await expect(fetchPortfolios()).rejects.toThrow(
+      "Import blocked (unresolved_cash_flow, missing_history)",
+    );
+  });
+
+  test.each([
+    [response({ detail: [] }, 422), "Request failed with 422"],
+    [response({}, 503), "Request failed with 503"],
+    [response("not-json", 502), "Request failed"],
+  ])("falls back for an incomplete error payload", async (failedResponse, expected) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(failedResponse));
+    await expect(fetchPortfolios()).rejects.toThrow(expected);
+  });
+});

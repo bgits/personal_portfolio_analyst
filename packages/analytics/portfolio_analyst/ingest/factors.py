@@ -98,6 +98,108 @@ def _classification(row: dict[str, str | None], column: str, row_number: int) ->
     return " ".join(_required_text(row, column, row_number).split())
 
 
+def _evidence_metadata(evidence: FactorModelEvidence) -> dict[str, str]:
+    metadata = {
+        "source_label": evidence.source_label.strip(),
+        "benchmark": evidence.benchmark.strip(),
+        "centering": evidence.centering.strip(),
+    }
+    missing_metadata = [key for key, value in metadata.items() if not value]
+    if missing_metadata:
+        raise ValueError(f"Factor metadata is missing {', '.join(missing_metadata)}")
+    if any(len(value) > 300 for value in metadata.values()):
+        raise ValueError("Factor metadata exceeds the 300-character limit")
+    _reject_vendor_claims(metadata)
+    return metadata
+
+
+def _source_references(evidence: FactorModelEvidence) -> set[tuple[str, str]]:
+    references = {
+        (reference.source_label, reference.source_version) for reference in evidence.source_manifest
+    }
+    if len(references) != len(evidence.source_manifest):
+        raise ValueError("Factor evidence contains duplicate source-manifest entries")
+    if any(
+        reference.as_of_date is not None and reference.as_of_date > evidence.as_of_date
+        for reference in evidence.source_manifest
+    ):
+        raise ValueError("Factor source-manifest dates cannot follow the model as-of date")
+    claims = " ".join(
+        f"{reference.source_label} {reference.source_version}"
+        for reference in evidence.source_manifest
+    ).casefold()
+    if any(term in claims for term in ("barra", "msci", "licensed", "official")):
+        raise ValueError("Factor source lineage must not imply licensed or official vendor output")
+    return references
+
+
+def _validate_factor_estimates(
+    profile: SecurityFactorProfile,
+    evidence: FactorModelEvidence,
+    source_references: set[tuple[str, str]],
+) -> None:
+    for estimate in profile.factor_estimates:
+        if estimate.as_of_date is not None and estimate.as_of_date > evidence.as_of_date:
+            raise ValueError(
+                f"Factor estimate {profile.symbol}:{estimate.key} is dated after the model"
+            )
+        if (estimate.source_label, estimate.source_version) not in source_references:
+            raise ValueError(
+                f"Factor estimate {profile.symbol}:{estimate.key} is missing from the "
+                "source manifest"
+            )
+        if evidence.origin == "compiled_provider" and estimate.tier == "provided_model":
+            raise ValueError(
+                f"Generated factor estimate {profile.symbol}:{estimate.key} requires an acquired "
+                "or unavailable evidence tier"
+            )
+        normalized_formula = estimate.formula_version.casefold()
+        invalid_formula = re.fullmatch(
+            r"[a-z][a-z0-9._-]{0,99}", estimate.formula_version
+        ) is None or any(
+            term in normalized_formula
+            for term in ("barra", "msci", "licensed", "official", "historical")
+        )
+        if invalid_formula:
+            raise ValueError(
+                f"Factor estimate {profile.symbol}:{estimate.key} has an invalid formula version"
+            )
+
+
+def _validate_profile(
+    profile: SecurityFactorProfile,
+    evidence: FactorModelEvidence,
+    source_references: set[tuple[str, str]],
+    *,
+    require_instrument_kind: bool,
+) -> None:
+    symbol = profile.symbol.strip()
+    if not symbol or len(symbol) > 32 or symbol != symbol.upper():
+        raise ValueError("Factor profile symbols must be uppercase and at most 32 characters")
+    for field_name in ("name", "sector", "theme", "country"):
+        value = getattr(profile, field_name).strip()
+        if not value or len(value) > 200:
+            raise ValueError(
+                f"Factor profile {symbol} requires {field_name} of at most 200 characters"
+            )
+    _validate_factor_estimates(profile, evidence, source_references)
+    if profile.profile_kind == "holding":
+        if require_instrument_kind and profile.instrument_kind == "unknown":
+            raise ValueError(
+                f"Generated factor profile {symbol} requires a canonical instrument_kind"
+            )
+        return
+    diversified_core = (
+        " ".join(profile.sector.split()).casefold() == "diversified core"
+        and " ".join(profile.theme.split()).casefold() == "diversified core"
+    )
+    if not diversified_core:
+        raise ValueError(
+            f"Factor profile {symbol} completion_sleeves must use Diversified core "
+            "for both sector and theme"
+        )
+
+
 def validate_factor_evidence(
     evidence: FactorModelEvidence,
     *,
@@ -110,17 +212,7 @@ def validate_factor_evidence(
     """
 
     _validate_model_id(evidence.model_id)
-    metadata = {
-        "source_label": evidence.source_label.strip(),
-        "benchmark": evidence.benchmark.strip(),
-        "centering": evidence.centering.strip(),
-    }
-    missing_metadata = [key for key, value in metadata.items() if not value]
-    if missing_metadata:
-        raise ValueError(f"Factor metadata is missing {', '.join(missing_metadata)}")
-    if any(len(value) > 300 for value in metadata.values()):
-        raise ValueError("Factor metadata exceeds the 300-character limit")
-    _reject_vendor_claims(metadata)
+    _evidence_metadata(evidence)
     if not evidence.profiles:
         raise ValueError("Factor evidence contains no profiles")
 
@@ -129,79 +221,26 @@ def validate_factor_evidence(
         raise ValueError("Estimate-backed factor evidence requires a source manifest")
     if estimate_backed and evidence.schema_version < 2:
         raise ValueError("Estimate-backed factor evidence requires schema_version 2 or later")
-    source_references = {
-        (reference.source_label, reference.source_version) for reference in evidence.source_manifest
-    }
-    if len(source_references) != len(evidence.source_manifest):
-        raise ValueError("Factor evidence contains duplicate source-manifest entries")
-    future_sources = [
-        reference.source_label
-        for reference in evidence.source_manifest
-        if reference.as_of_date is not None and reference.as_of_date > evidence.as_of_date
-    ]
-    if future_sources:
-        raise ValueError("Factor source-manifest dates cannot follow the model as-of date")
-    source_claims = " ".join(
-        f"{reference.source_label} {reference.source_version}"
-        for reference in evidence.source_manifest
-    ).casefold()
-    if any(term in source_claims for term in ("barra", "msci", "licensed", "official")):
-        raise ValueError("Factor source lineage must not imply licensed or official vendor output")
+    source_references = _source_references(evidence)
 
     seen_symbols: set[str] = set()
     holding_count = 0
     completion_count = 0
     for profile in evidence.profiles:
         symbol = profile.symbol.strip()
-        if not symbol or len(symbol) > 32 or symbol != symbol.upper():
-            raise ValueError("Factor profile symbols must be uppercase and at most 32 characters")
         if symbol in seen_symbols:
             raise ValueError(f"Factor evidence contains duplicate symbol {symbol}")
         seen_symbols.add(symbol)
-        for field_name in ("name", "sector", "theme", "country"):
-            value = getattr(profile, field_name).strip()
-            if not value or len(value) > 200:
-                raise ValueError(
-                    f"Factor profile {symbol} requires {field_name} of at most 200 characters"
-                )
-        for estimate in profile.factor_estimates:
-            if estimate.as_of_date is not None and estimate.as_of_date > evidence.as_of_date:
-                raise ValueError(
-                    f"Factor estimate {symbol}:{estimate.key} is dated after the model"
-                )
-            if (estimate.source_label, estimate.source_version) not in source_references:
-                raise ValueError(
-                    f"Factor estimate {symbol}:{estimate.key} is missing from the source manifest"
-                )
-            if evidence.origin == "compiled_provider" and estimate.tier == "provided_model":
-                raise ValueError(
-                    f"Generated factor estimate {symbol}:{estimate.key} requires an acquired "
-                    "or unavailable evidence tier"
-                )
-            normalized_formula = estimate.formula_version.casefold()
-            if re.fullmatch(r"[a-z][a-z0-9._-]{0,99}", estimate.formula_version) is None or any(
-                term in normalized_formula
-                for term in ("barra", "msci", "licensed", "official", "historical")
-            ):
-                raise ValueError(
-                    f"Factor estimate {symbol}:{estimate.key} has an invalid formula version"
-                )
+        _validate_profile(
+            profile,
+            evidence,
+            source_references,
+            require_instrument_kind=require_instrument_kind,
+        )
         if profile.profile_kind == "holding":
             holding_count += 1
-            if require_instrument_kind and profile.instrument_kind == "unknown":
-                raise ValueError(
-                    f"Generated factor profile {symbol} requires a canonical instrument_kind"
-                )
         else:
             completion_count += 1
-            if (
-                " ".join(profile.sector.split()).casefold() != "diversified core"
-                or " ".join(profile.theme.split()).casefold() != "diversified core"
-            ):
-                raise ValueError(
-                    f"Factor profile {symbol} completion_sleeves must use Diversified core "
-                    "for both sector and theme"
-                )
         if holding_count > MAX_HOLDING_PROFILES:
             raise ValueError(
                 f"Factor evidence exceeds the V1 limit of {MAX_HOLDING_PROFILES} holding profiles"

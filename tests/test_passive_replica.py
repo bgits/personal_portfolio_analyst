@@ -239,6 +239,35 @@ def test_builds_simple_long_only_replica_and_reports_holdout_evidence() -> None:
     assert "recommendations" in replica.detail
 
 
+def test_passive_replica_contract_rejects_incoherent_ready_states() -> None:
+    series, prices, factors = _synthetic_replica_inputs()
+    valid = _build(series, prices, factors).model_dump(mode="python")
+    cases = [
+        ({"available": False}, "Unavailable passive replicas cannot use the ready gate"),
+        ({"gate": "not_generated"}, "Available passive replicas require the ready gate"),
+        ({"compilation_id": None}, "require compilation and generation lineage"),
+        ({"training_observations": 0}, "require training and holdout observations"),
+        ({"weights": []}, "require one to five proxy weights"),
+        (
+            {"weights": [{**valid["weights"][0], "weight": 0.5}]},
+            "weights must sum to one",
+        ),
+        ({"factor_loadings": []}, "require loadings, diagnostics, and points"),
+        ({"full_start_date": None}, "require explicit start and end dates"),
+        ({"full_observations": 1}, "path length must match"),
+        ({"full_period_metrics": []}, "require same-interval metric catalogs"),
+        ({"full_points": []}, "require a complete comparison path"),
+    ]
+    for update, message in cases:
+        with pytest.raises(ValueError, match=message):
+            PassiveReplicaAnalysis.model_validate({**valid, **update})
+
+    unmatched_points = [dict(point) for point in valid["full_points"]]
+    unmatched_points[0]["portfolio_volatility_matched_to_replica_cumulative_return"] = None
+    with pytest.raises(ValueError, match="V3 passive replica formula"):
+        PassiveReplicaAnalysis.model_validate({**valid, "full_points": unmatched_points})
+
+
 def test_frozen_performance_path_extends_beyond_factor_source_end_date() -> None:
     series, prices, factors = _synthetic_replica_inputs(340)
     factor_rows_ending_early = factors[:-20]

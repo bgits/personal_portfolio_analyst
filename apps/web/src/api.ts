@@ -26,30 +26,46 @@ import {
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
+type ValidationIssue = { msg?: string; loc?: Array<string | number> };
+type ApiErrorPayload = {
+  detail?:
+    | string
+    | { message?: string; issue_counts?: Record<string, number> }
+    | ValidationIssue[];
+};
+
+function validationErrorMessage(issues: ValidationIssue[], status: number): string {
+  const details = issues
+    .map((issue) => {
+      const field = issue.loc?.filter((item) => item !== "body").join(".");
+      return `${field ? `${field}: ` : ""}${issue.msg ?? "Invalid value"}`;
+    })
+    .join("; ");
+  return details || `Request failed with ${status}`;
+}
+
+function apiErrorMessage(payload: ApiErrorPayload, status: number): string {
+  if (typeof payload.detail === "string") return payload.detail;
+  if (Array.isArray(payload.detail)) return validationErrorMessage(payload.detail, status);
+  if (payload.detail?.message) {
+    const issueCodes = Object.keys(payload.detail.issue_counts ?? {});
+    const suffix = issueCodes.length ? ` (${issueCodes.join(", ")})` : "";
+    return `${payload.detail.message}${suffix}`;
+  }
+  return `Request failed with ${status}`;
+}
+
+async function errorPayload(response: Response): Promise<ApiErrorPayload> {
+  try {
+    return await response.json() as ApiErrorPayload;
+  } catch {
+    return { detail: "Request failed" };
+  }
+}
+
 async function json<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const payload = (await response.json().catch(() => ({ detail: "Request failed" }))) as {
-      detail?:
-        | string
-        | { message?: string; issue_counts?: Record<string, number> }
-        | { msg?: string; loc?: Array<string | number> }[];
-    };
-    if (typeof payload.detail === "string") throw new Error(payload.detail);
-    if (Array.isArray(payload.detail)) {
-      const details = payload.detail
-        .map((issue) => {
-          const field = issue.loc?.filter((item) => item !== "body").join(".");
-          return `${field ? `${field}: ` : ""}${issue.msg ?? "Invalid value"}`;
-        })
-        .join("; ");
-      throw new Error(details || `Request failed with ${response.status}`);
-    }
-    if (payload.detail?.message) {
-      const issueCodes = Object.keys(payload.detail.issue_counts ?? {});
-      const suffix = issueCodes.length ? ` (${issueCodes.join(", ")})` : "";
-      throw new Error(`${payload.detail.message}${suffix}`);
-    }
-    throw new Error(`Request failed with ${response.status}`);
+    throw new Error(apiErrorMessage(await errorPayload(response), response.status));
   }
   return response.json() as Promise<T>;
 }

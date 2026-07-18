@@ -4,6 +4,47 @@ import { percent } from "../../lib/format";
 export type MatrixMeasure = "correlation" | "covariance";
 export type ActiveCell = { row: number; column: number };
 
+export type MatrixNavigationKey =
+  | "ArrowUp"
+  | "ArrowDown"
+  | "ArrowLeft"
+  | "ArrowRight"
+  | "PageUp"
+  | "PageDown"
+  | "Home"
+  | "End";
+
+export function nextMatrixCell(
+  key: string,
+  current: ActiveCell,
+  assetCount: number,
+  toMatrixEdge = false,
+): ActiveCell | null {
+  if (assetCount < 1) return null;
+  let { row, column } = current;
+  switch (key as MatrixNavigationKey) {
+    case "ArrowUp": row -= 1; break;
+    case "ArrowDown": row += 1; break;
+    case "ArrowLeft": column -= 1; break;
+    case "ArrowRight": column += 1; break;
+    case "PageUp": row -= 10; break;
+    case "PageDown": row += 10; break;
+    case "Home":
+      row = toMatrixEdge ? 0 : row;
+      column = 0;
+      break;
+    case "End":
+      row = toMatrixEdge ? assetCount - 1 : row;
+      column = assetCount - 1;
+      break;
+    default: return null;
+  }
+  return {
+    row: clamp(row, 0, assetCount - 1),
+    column: clamp(column, 0, assetCount - 1),
+  };
+}
+
 export function heatStyle(
   value: number,
   measure: MatrixMeasure,

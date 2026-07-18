@@ -9,6 +9,7 @@ import {
   tearSheetStatusLabel,
 } from "../../lib/tearSheet";
 import type { PassiveReplicaAnalysis, TearSheetMetric } from "../../types";
+import { dropDestinationIndex, pointerPlacement } from "./metricReordering";
 
 const KEY_STAT_PRESENTATION: Record<string, { label: string; detail: string }> = {
   active_return: {
@@ -393,17 +394,6 @@ export function PerformanceMetricCatalog({
     return boundedIndex;
   }
 
-  function dropDestinationIndex(
-    sourceIndex: number,
-    targetIndex: number,
-    placement: MetricDropTarget["placement"],
-  ): number {
-    let destinationIndex = targetIndex;
-    if (sourceIndex < targetIndex) destinationIndex -= 1;
-    if (placement === "after") destinationIndex += 1;
-    return destinationIndex;
-  }
-
   function announceMetricPosition(metricKey: string, prefix = "Moved") {
     const metric = displayedMetricByKey.get(metricKey);
     const position = activeSelectedKeys.indexOf(metricKey);
@@ -458,14 +448,10 @@ export function PerformanceMetricCatalog({
     const targetIndex = activeSelectedKeys.indexOf(targetKey);
     if (sourceIndex < 0 || targetIndex < 0) return;
     const targetRect = targetChip.getBoundingClientRect();
-    const centerX = targetRect.left + targetRect.width / 2;
-    const centerY = targetRect.top + targetRect.height / 2;
-    const useVerticalPosition = Math.abs(event.clientY - centerY) > targetRect.height / 4;
-    const placeAfter = useVerticalPosition ? event.clientY > centerY : event.clientX > centerX;
     const destinationIndex = dropDestinationIndex(
       sourceIndex,
       targetIndex,
-      placeAfter ? "after" : "before",
+      pointerPlacement({ x: event.clientX, y: event.clientY }, targetRect),
     );
     const movedTo = reorderMetric(metricKey, destinationIndex);
     const metric = displayedMetricByKey.get(metricKey);

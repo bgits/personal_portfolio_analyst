@@ -648,8 +648,17 @@ class PassiveReplicaAnalysis(BaseModel):
             return self
         if self.gate != "ready":
             raise ValueError("Available passive replicas require the ready gate")
+        self._validate_ready_lineage()
+        self._validate_ready_evidence()
+        self._validate_full_path()
+        self._validate_formula_path()
+        return self
+
+    def _validate_ready_lineage(self) -> None:
         if self.compilation_id is None or self.generated_at is None or self.as_of_date is None:
             raise ValueError("Ready passive replicas require compilation and generation lineage")
+
+    def _validate_ready_evidence(self) -> None:
         if self.training_observations < 1 or self.holdout_observations < 1:
             raise ValueError("Ready passive replicas require training and holdout observations")
         if not self.weights or len(self.weights) > 5:
@@ -658,17 +667,24 @@ class PassiveReplicaAnalysis(BaseModel):
             raise ValueError("Passive replica weights must sum to one")
         if not self.factor_loadings or self.diagnostics is None or not self.points:
             raise ValueError("Ready passive replicas require loadings, diagnostics, and points")
-        if self.full_points:
-            if self.full_start_date is None or self.full_end_date is None:
-                raise ValueError("Full replica paths require explicit start and end dates")
-            if len(self.full_points) != self.full_observations + 1:
-                raise ValueError("Full replica path length must match its return observations")
-            if (
-                not self.full_period_metrics
-                or not self.full_period_portfolio_metrics
-                or not self.full_period_benchmark_metrics
-            ):
-                raise ValueError("Full replica paths require same-interval metric catalogs")
+
+    def _validate_full_path(self) -> None:
+        if not self.full_points:
+            return
+        if self.full_start_date is None or self.full_end_date is None:
+            raise ValueError("Full replica paths require explicit start and end dates")
+        if len(self.full_points) != self.full_observations + 1:
+            raise ValueError("Full replica path length must match its return observations")
+        if not all(
+            (
+                self.full_period_metrics,
+                self.full_period_portfolio_metrics,
+                self.full_period_benchmark_metrics,
+            )
+        ):
+            raise ValueError("Full replica paths require same-interval metric catalogs")
+
+    def _validate_formula_path(self) -> None:
         if (
             self.formula_version in {"ff6_frozen_path_v2", "ff6_frozen_path_v3"}
             and not self.full_points
@@ -684,7 +700,6 @@ class PassiveReplicaAnalysis(BaseModel):
                 "The V3 passive replica formula requires "
                 "replica-volatility-matched portfolio points"
             )
-        return self
 
 
 class PassiveReplicaCompilationIssue(BaseModel):

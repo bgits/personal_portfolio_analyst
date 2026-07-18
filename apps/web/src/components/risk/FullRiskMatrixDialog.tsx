@@ -14,6 +14,7 @@ import {
   heatStyle,
   maxAbsolute,
   measureLabel,
+  nextMatrixCell,
 } from "./riskMatrixUtils";
 import type { ActiveCell, MatrixMeasure } from "./riskMatrixUtils";
 import { MatrixScrollArea } from "./MatrixScrollArea";
@@ -199,27 +200,15 @@ export function FullRiskMatrixDialog({
     row: number,
     column: number,
   ) {
-    let nextRow = row;
-    let nextColumn = column;
-    if (event.key === "ArrowUp") nextRow -= 1;
-    else if (event.key === "ArrowDown") nextRow += 1;
-    else if (event.key === "ArrowLeft") nextColumn -= 1;
-    else if (event.key === "ArrowRight") nextColumn += 1;
-    else if (event.key === "PageUp") nextRow -= 10;
-    else if (event.key === "PageDown") nextRow += 10;
-    else if (event.key === "Home") {
-      nextRow = event.ctrlKey || event.metaKey ? 0 : row;
-      nextColumn = 0;
-    } else if (event.key === "End") {
-      nextRow = event.ctrlKey || event.metaKey ? assetCount - 1 : row;
-      nextColumn = assetCount - 1;
-    } else return;
-    event.preventDefault();
-    selectCell(
-      clamp(nextRow, 0, assetCount - 1),
-      clamp(nextColumn, 0, assetCount - 1),
-      true,
+    const next = nextMatrixCell(
+      event.key,
+      { row, column },
+      assetCount,
+      event.ctrlKey || event.metaKey,
     );
+    if (!next) return;
+    event.preventDefault();
+    selectCell(next.row, next.column, true);
   }
 
   function findTicker(event: FormEvent<HTMLFormElement>) {

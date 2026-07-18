@@ -1,8 +1,9 @@
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date
 
 import numpy as np
-from scipy.optimize import linprog
+from scipy.optimize import OptimizeResult, linprog
 
 from portfolio_analyst.types import (
     FACTOR_KEYS,
@@ -297,29 +298,207 @@ def _completion_candidates(
     )
 
 
-def analyze_factor_model(
+def _factor_exposure(
+    band: FactorBand,
+    positive: list[Holding],
+    weights: dict[str, float],
+    profiles: dict[str, SecurityFactorProfile],
+) -> FactorExposure:
+    covered: list[tuple[Holding, float, float, FactorEvidenceTier]] = []
+    tier_weights: dict[FactorEvidenceTier, float] = {
+        "direct_characteristic": 0.0,
+        "returns_based": 0.0,
+        "unavailable": 0.0,
+        "provided_model": 0.0,
+    }
+    tier_holdings: dict[FactorEvidenceTier, int] = dict.fromkeys(tier_weights, 0)
+    for holding in positive:
+        weight = weights[holding.symbol.upper()]
+        profile = profiles.get(holding.symbol.upper())
+        value, tier = (
+            _profile_factor_value(profile, band.key)
+            if profile is not None
+            else (None, "unavailable")
+        )
+        if value is None or tier == "unavailable":
+            tier_weights["unavailable"] += weight
+            tier_holdings["unavailable"] += 1
+            continue
+        tier_weights[tier] += weight
+        tier_holdings[tier] += 1
+        covered.append((holding, weight, value, tier))
+
+    covered_weight = _bounded_weight(
+        tier_weights["direct_characteristic"]
+        + tier_weights["returns_based"]
+        + tier_weights["provided_model"]
+    )
+    factor_available = covered_weight > 1e-12
+    complete = factor_available and tier_holdings["unavailable"] == 0
+    score = (
+        sum(weight * value for _, weight, value, _ in covered) / covered_weight
+        if factor_available
+        else None
+    )
+    drivers = [
+        FactorDriver(
+            symbol=holding.symbol,
+            name=holding.name,
+            portfolio_weight=weight,
+            security_exposure=value,
+            contribution=(weight / covered_weight) * value,
+            evidence_kind=tier,
+        )
+        for holding, weight, value, tier in covered
+    ]
+    return FactorExposure(
+        key=band.key,
+        label=band.label,
+        direction=band.direction,
+        available=factor_available,
+        gate=(
+            "ready" if complete else "partial_coverage" if factor_available else "missing_evidence"
+        ),
+        score=score,
+        score_scope=(
+            "full_portfolio"
+            if complete
+            else "covered_holdings_only"
+            if factor_available
+            else "unavailable"
+        ),
+        lower_bound=band.lower_bound,
+        upper_bound=band.upper_bound,
+        status=(
+            _status(score, band.lower_bound, band.upper_bound)
+            if complete and score is not None
+            else None
+        ),
+        coverage=FactorEvidenceCoverage(
+            covered_weight=covered_weight,
+            direct_weight=_bounded_weight(tier_weights["direct_characteristic"]),
+            returns_based_weight=_bounded_weight(tier_weights["returns_based"]),
+            provided_weight=_bounded_weight(tier_weights["provided_model"]),
+            unavailable_weight=_bounded_weight(1.0 - covered_weight),
+            direct_holdings=tier_holdings["direct_characteristic"],
+            returns_based_holdings=tier_holdings["returns_based"],
+            provided_holdings=tier_holdings["provided_model"],
+            unavailable_holdings=tier_holdings["unavailable"],
+        ),
+        positive_drivers=sorted(
+            (driver for driver in drivers if driver.contribution > 0),
+            key=lambda driver: driver.contribution,
+            reverse=True,
+        )[:4],
+        negative_drivers=sorted(
+            (driver for driver in drivers if driver.contribution < 0),
+            key=lambda driver: driver.contribution,
+        )[:4],
+    )
+
+
+def _scenario_readiness(
+    ready_factor_keys: list[FactorKey],
+    completion_candidates: list[FactorCompletionCandidate],
+    unknown_instruments: list[str],
+) -> tuple[bool, str]:
+    compatible_candidates = [
+        candidate
+        for candidate in completion_candidates
+        if set(candidate.available_factor_keys).intersection(ready_factor_keys)
+    ]
+    configurable = bool(ready_factor_keys and compatible_candidates and not unknown_instruments)
+    if unknown_instruments:
+        return configurable, (
+            "A scoped factor scenario requires governed instrument routing for every editable "
+            "positive holding."
+        )
+    if not ready_factor_keys:
+        return configurable, (
+            "A scoped factor scenario requires at least one factor with complete current-"
+            "holding evidence."
+        )
+    if not compatible_candidates:
+        return configurable, (
+            "A scoped factor scenario requires an existing fund or cash holding, or a reviewed "
+            "completion profile, with evidence for at least one fully covered factor."
+        )
+    factor_verb = "s are" if len(ready_factor_keys) != 1 else " is"
+    return configurable, (
+        f"{len(ready_factor_keys)} fully covered factor{factor_verb} available for a scoped "
+        "scenario. Select at least one compatible destination before running it."
+    )
+
+
+def _rebalance_readiness(
+    complete_model: bool,
+    completion_sleeves: int,
+    unknown_instruments: list[str],
+) -> tuple[bool, str]:
+    ready = complete_model and completion_sleeves > 0 and not unknown_instruments
+    if ready:
+        return True, (
+            "Every constrained factor has complete current-holding evidence, instrument routing "
+            "is governed, and at least one completion sleeve is available."
+        )
+    if unknown_instruments:
+        return False, (
+            "Factor scenarios remain locked because one or more supported holdings lack a "
+            "governed instrument kind."
+        )
+    if complete_model and completion_sleeves == 0:
+        return False, (
+            "Factor scenarios remain locked until at least one governed completion sleeve "
+            "is available."
+        )
+    return False, (
+        "Factor scenarios remain locked until every constrained factor has complete "
+        "current-holding evidence."
+    )
+
+
+class _UnavailableFactorAnalysis(Exception):
+    def __init__(self, analysis: FactorAnalysis) -> None:
+        self.analysis = analysis
+
+
+@dataclass(frozen=True)
+class _FactorAnalysisInputs:
+    evidence: FactorModelEvidence
+    positive: list[Holding]
+    profiles: dict[str, SecurityFactorProfile]
+    weights: dict[str, float]
+    exclusions: list[FactorExclusion]
+    coverage: float
+    estimate_backed: bool
+
+
+def _factor_analysis_inputs(
     snapshot_date: date,
     holdings: list[Holding],
     evidence: FactorModelEvidence | None,
-) -> FactorAnalysis:
+) -> _FactorAnalysisInputs:
     negative = [holding.symbol for holding in holdings if holding.market_value < 0]
     if negative:
-        return _unavailable(
-            "Style-factor analysis is long-only in V1 and cannot silently omit negative-value "
-            "positions: " + ", ".join(negative),
-            evidence=evidence,
-            gate="long_only_scope",
+        raise _UnavailableFactorAnalysis(
+            _unavailable(
+                "Style-factor analysis is long-only in V1 and cannot silently omit negative-"
+                "value positions: " + ", ".join(negative),
+                evidence=evidence,
+                gate="long_only_scope",
+            )
         )
     positive = [holding for holding in holdings if holding.market_value > 0]
     total_value = sum(holding.market_value for holding in positive)
     if total_value <= 0:
-        return _unavailable(
-            "Factor analysis requires a positive reconciled portfolio value.",
-            gate="invalid_portfolio",
+        raise _UnavailableFactorAnalysis(
+            _unavailable(
+                "Factor analysis requires a positive reconciled portfolio value.",
+                gate="invalid_portfolio",
+            )
         )
     if evidence is None:
-        return unavailable_factor_analysis()
-
+        raise _UnavailableFactorAnalysis(unavailable_factor_analysis())
     profiles = {
         profile.symbol.upper(): profile
         for profile in evidence.profiles
@@ -342,133 +521,107 @@ def analyze_factor_model(
     )
     age_days = (snapshot_date - evidence.as_of_date).days
     if age_days < 0:
-        return _unavailable(
-            "Factor evidence is dated after the holdings snapshot.",
-            evidence=evidence,
-            coverage=coverage,
-            exclusions=exclusions,
-            gate="stale_evidence",
+        raise _UnavailableFactorAnalysis(
+            _unavailable(
+                "Factor evidence is dated after the holdings snapshot.",
+                evidence=evidence,
+                coverage=coverage,
+                exclusions=exclusions,
+                gate="stale_evidence",
+            )
         )
     if age_days > 31:
-        return _unavailable(
-            "Factor evidence is more than 31 calendar days from the holdings snapshot.",
-            evidence=evidence,
-            coverage=coverage,
-            exclusions=exclusions,
-            gate="stale_evidence",
+        raise _UnavailableFactorAnalysis(
+            _unavailable(
+                "Factor evidence is more than 31 calendar days from the holdings snapshot.",
+                evidence=evidence,
+                coverage=coverage,
+                exclusions=exclusions,
+                gate="stale_evidence",
+            )
         )
     estimate_backed = any(profile.factor_estimates for profile in profiles.values())
     if exclusions and not estimate_backed:
-        return _unavailable(
-            "Weighted factor scores require profiles for 100% of positive portfolio value; "
-            "missing holdings remain visible below.",
-            evidence=evidence,
-            coverage=coverage,
-            exclusions=exclusions,
-            gate="incomplete_coverage",
+        raise _UnavailableFactorAnalysis(
+            _unavailable(
+                "Weighted factor scores require profiles for 100% of positive portfolio value; "
+                "missing holdings remain visible below.",
+                evidence=evidence,
+                coverage=coverage,
+                exclusions=exclusions,
+                gate="incomplete_coverage",
+            )
         )
+    return _FactorAnalysisInputs(
+        evidence=evidence,
+        positive=positive,
+        profiles=profiles,
+        weights=weights,
+        exclusions=exclusions,
+        coverage=coverage,
+        estimate_backed=estimate_backed,
+    )
 
-    exposures: list[FactorExposure] = []
-    for band in default_factor_bands():
-        covered: list[tuple[Holding, float, float, FactorEvidenceTier]] = []
-        tier_weights: dict[FactorEvidenceTier, float] = {
-            "direct_characteristic": 0.0,
-            "returns_based": 0.0,
-            "unavailable": 0.0,
-            "provided_model": 0.0,
-        }
-        tier_holdings: dict[FactorEvidenceTier, int] = dict.fromkeys(tier_weights, 0)
-        for holding in positive:
-            weight = weights[holding.symbol.upper()]
-            profile = profiles.get(holding.symbol.upper())
-            value, tier = (
-                _profile_factor_value(profile, band.key)
-                if profile is not None
-                else (None, "unavailable")
-            )
-            if value is None or tier == "unavailable":
-                tier_weights["unavailable"] += weight
-                tier_holdings["unavailable"] += 1
-                continue
-            tier_weights[tier] += weight
-            tier_holdings[tier] += 1
-            covered.append((holding, weight, value, tier))
 
-        covered_weight = _bounded_weight(
-            tier_weights["direct_characteristic"]
-            + tier_weights["returns_based"]
-            + tier_weights["provided_model"]
+def _factor_analysis_gate(
+    complete_model: bool,
+    available_exposures: list[FactorExposure],
+) -> FactorGate:
+    if complete_model:
+        return "ready"
+    if available_exposures:
+        return "partial_coverage"
+    return "missing_evidence"
+
+
+def _factor_analysis_methodology_detail(
+    complete_model: bool,
+    estimate_backed: bool,
+) -> tuple[str, str]:
+    methodology = (
+        "Weighted tiered security-level style-factor proxy"
+        if estimate_backed
+        else "Weighted security-level style-factor proxy"
+    )
+    if not complete_model:
+        return methodology, (
+            "Available scores are normalized over each factor's covered holdings only. Missing "
+            "portfolio weight remains explicit, and partial scores have no policy-band status. "
+            "These are not licensed MSCI Barra data, official z-scores, expected returns, or "
+            "factor-risk shares."
         )
-        unavailable_weight = _bounded_weight(1.0 - covered_weight)
-        coverage_detail = FactorEvidenceCoverage(
-            covered_weight=covered_weight,
-            direct_weight=_bounded_weight(tier_weights["direct_characteristic"]),
-            returns_based_weight=_bounded_weight(tier_weights["returns_based"]),
-            provided_weight=_bounded_weight(tier_weights["provided_model"]),
-            unavailable_weight=unavailable_weight,
-            direct_holdings=tier_holdings["direct_characteristic"],
-            returns_based_holdings=tier_holdings["returns_based"],
-            provided_holdings=tier_holdings["provided_model"],
-            unavailable_holdings=tier_holdings["unavailable"],
+    if estimate_backed:
+        return methodology, (
+            "Scores are value-weighted normalized proxy units under the attached centering "
+            "convention. They are not licensed MSCI Barra data, official z-scores, expected "
+            "returns, or factor-risk shares."
         )
-        factor_available = covered_weight > 1e-12
-        complete = factor_available and tier_holdings["unavailable"] == 0
-        score = (
-            sum(weight * value for _, weight, value, _ in covered) / covered_weight
-            if factor_available
-            else None
-        )
-        drivers = [
-            FactorDriver(
-                symbol=holding.symbol,
-                name=holding.name,
-                portfolio_weight=weight,
-                security_exposure=value,
-                contribution=(weight / covered_weight) * value,
-                evidence_kind=tier,
-            )
-            for holding, weight, value, tier in covered
-        ]
-        exposures.append(
-            FactorExposure(
-                key=band.key,
-                label=band.label,
-                direction=band.direction,
-                available=factor_available,
-                gate=(
-                    "ready"
-                    if complete
-                    else "partial_coverage"
-                    if factor_available
-                    else "missing_evidence"
-                ),
-                score=score,
-                score_scope=(
-                    "full_portfolio"
-                    if complete
-                    else "covered_holdings_only"
-                    if factor_available
-                    else "unavailable"
-                ),
-                lower_bound=band.lower_bound,
-                upper_bound=band.upper_bound,
-                status=(
-                    _status(score, band.lower_bound, band.upper_bound)
-                    if complete and score is not None
-                    else None
-                ),
-                coverage=coverage_detail,
-                positive_drivers=sorted(
-                    (driver for driver in drivers if driver.contribution > 0),
-                    key=lambda driver: driver.contribution,
-                    reverse=True,
-                )[:4],
-                negative_drivers=sorted(
-                    (driver for driver in drivers if driver.contribution < 0),
-                    key=lambda driver: driver.contribution,
-                )[:4],
-            )
-        )
+    return methodology, (
+        "Scores are weighted, approximately benchmark-centered exposure units. They are not "
+        "licensed MSCI Barra data, official z-scores, expected returns, or factor-risk shares."
+    )
+
+
+def analyze_factor_model(
+    snapshot_date: date,
+    holdings: list[Holding],
+    evidence: FactorModelEvidence | None,
+) -> FactorAnalysis:
+    try:
+        inputs = _factor_analysis_inputs(snapshot_date, holdings, evidence)
+    except _UnavailableFactorAnalysis as exc:
+        return exc.analysis
+    evidence = inputs.evidence
+    positive = inputs.positive
+    profiles = inputs.profiles
+    weights = inputs.weights
+    exclusions = inputs.exclusions
+    coverage = inputs.coverage
+    estimate_backed = inputs.estimate_backed
+
+    exposures = [
+        _factor_exposure(band, positive, weights, profiles) for band in default_factor_bands()
+    ]
 
     available_exposures = [exposure for exposure in exposures if exposure.available]
     complete_model = bool(available_exposures) and all(
@@ -486,93 +639,29 @@ def analyze_factor_model(
     completion_candidates = _completion_candidates(positive, evidence, profiles, weights)
     sector_constraint_available = _classification_constraint_available(positive, profiles, "sector")
     theme_constraint_available = _classification_constraint_available(positive, profiles, "theme")
-    compatible_candidates = [
-        candidate
-        for candidate in completion_candidates
-        if set(candidate.available_factor_keys).intersection(ready_factor_keys)
-    ]
-    scenario_configurable = bool(
-        ready_factor_keys and compatible_candidates and not unknown_instruments
+    scenario_configurable, scenario_detail = _scenario_readiness(
+        ready_factor_keys,
+        completion_candidates,
+        unknown_instruments,
     )
-    if unknown_instruments:
-        scenario_detail = (
-            "A scoped factor scenario requires governed instrument routing for every editable "
-            "positive holding."
-        )
-    elif not ready_factor_keys:
-        scenario_detail = (
-            "A scoped factor scenario requires at least one factor with complete current-"
-            "holding evidence."
-        )
-    elif not compatible_candidates:
-        scenario_detail = (
-            "A scoped factor scenario requires an existing fund or cash holding, or a reviewed "
-            "completion profile, with evidence for at least one fully covered factor."
-        )
-    else:
-        scenario_detail = (
-            f"{len(ready_factor_keys)} fully covered factor"
-            f"{'s are' if len(ready_factor_keys) != 1 else ' is'} available for a scoped "
-            "scenario. Select at least one compatible destination before running it."
-        )
-    rebalance_ready = complete_model and completion_sleeves > 0 and not unknown_instruments
-    rebalance_detail = (
-        "Every constrained factor has complete current-holding evidence, instrument routing "
-        "is governed, and at least one completion sleeve is available."
-        if rebalance_ready
-        else (
-            "Factor scenarios remain locked because one or more supported holdings lack a "
-            "governed instrument kind."
-            if unknown_instruments
-            else (
-                "Factor scenarios remain locked until at least one governed completion sleeve "
-                "is available."
-                if complete_model and completion_sleeves == 0
-                else (
-                    "Factor scenarios remain locked until every constrained factor has complete "
-                    "current-holding evidence."
-                )
-            )
-        )
+    rebalance_ready, rebalance_detail = _rebalance_readiness(
+        complete_model,
+        completion_sleeves,
+        unknown_instruments,
     )
     factor_coverage = sum(exposure.coverage.covered_weight for exposure in exposures) / len(
         exposures
     )
+    methodology, detail = _factor_analysis_methodology_detail(
+        complete_model,
+        estimate_backed,
+    )
     return FactorAnalysis(
         available=bool(available_exposures),
-        gate=(
-            "ready"
-            if complete_model
-            else "partial_coverage"
-            if available_exposures
-            else "missing_evidence"
-        ),
+        gate=_factor_analysis_gate(complete_model, available_exposures),
         model_id=evidence.model_id,
-        methodology=(
-            "Weighted tiered security-level style-factor proxy"
-            if estimate_backed
-            else "Weighted security-level style-factor proxy"
-        ),
-        detail=(
-            (
-                "Scores are value-weighted normalized proxy units under the attached centering "
-                "convention. They are not licensed MSCI Barra data, official z-scores, expected "
-                "returns, or factor-risk shares."
-                if estimate_backed
-                else (
-                    "Scores are weighted, approximately benchmark-centered exposure units. "
-                    "They are not licensed MSCI Barra data, official z-scores, expected returns, "
-                    "or factor-risk shares."
-                )
-            )
-            if complete_model
-            else (
-                "Available scores are normalized over each factor's covered holdings only. "
-                "Missing portfolio weight remains explicit, and partial scores have no policy-"
-                "band status. These are not licensed MSCI Barra data, official z-scores, "
-                "expected returns, or factor-risk shares."
-            )
-        ),
+        methodology=methodology,
+        detail=detail,
         source_label=evidence.source_label,
         as_of_date=evidence.as_of_date,
         benchmark=evidence.benchmark,
@@ -691,100 +780,120 @@ def _safe_failure_policy(policy: FactorPolicy) -> FactorPolicy:
     )
 
 
-def optimize_factor_transition(
-    snapshot_date: date,
-    holdings: list[Holding],
-    evidence: FactorModelEvidence | None,
-    policy: FactorPolicy,
-) -> FactorTransitionResult:
-    try:
-        policy = _normalized_policy(policy)
-    except ValueError as exc:
-        return _failure(_safe_failure_policy(policy), str(exc))
-    analysis = analyze_factor_model(snapshot_date, holdings, evidence)
-    if not analysis.available or evidence is None:
-        return _failure(policy, analysis.detail)
+class _TransitionInputError(ValueError):
+    def __init__(
+        self,
+        message: str,
+        policy: FactorPolicy,
+        fixed_symbols: Iterable[str] = (),
+    ) -> None:
+        super().__init__(message)
+        self.policy = policy
+        self.fixed_symbols = list(fixed_symbols)
 
-    positive = [holding for holding in holdings if holding.market_value > 0]
-    unsupported = [holding.symbol for holding in positive if not holding.supported]
-    total_value = sum(holding.market_value for holding in positive)
-    holding_by_symbol = {holding.symbol.upper(): holding for holding in positive}
-    profile_by_symbol = {profile.symbol.upper(): profile for profile in evidence.profiles}
-    missing_profiles = [
-        holding.symbol for holding in positive if holding.symbol.upper() not in profile_by_symbol
-    ]
-    if missing_profiles:
-        return _failure(
-            policy,
-            "Factor transition requires a profile for every positive holding: "
-            + ", ".join(missing_profiles),
-            fixed_symbols=unsupported,
-        )
-    unknown_instruments = factor_rebalance_unknown_instrument_symbols(holdings, evidence)
-    if unknown_instruments:
-        return _failure(
-            policy,
-            "Factor transition requires a governed instrument kind for every editable "
-            "positive holding; unresolved " + ", ".join(unknown_instruments),
-            fixed_symbols=unsupported,
-        )
-    current_profiles = [profile_by_symbol[holding.symbol.upper()] for holding in positive]
-    eligible_candidates = {
-        candidate.symbol.upper(): candidate for candidate in analysis.completion_candidates
-    }
-    selected_destinations = set(policy.completion_destination_symbols)
-    if not selected_destinations:
-        selected_destinations = {
+
+@dataclass(frozen=True)
+class _TransitionContext:
+    policy: FactorPolicy
+    analysis: FactorAnalysis
+    positive: list[Holding]
+    unsupported: list[str]
+    total_value: float
+    holding_by_symbol: dict[str, Holding]
+    profiles: list[SecurityFactorProfile]
+    enabled_bands: list[FactorBand]
+    selected_destinations: set[str]
+
+
+@dataclass(frozen=True)
+class _TransitionProblem:
+    current: np.ndarray
+    sleeve_indices: list[int]
+    destination_indices: list[int]
+    position_indices: list[int]
+    direct_indices: list[int]
+    variable_bounds: list[tuple[float, float | None]]
+    bounds: list[tuple[float, float | None]]
+    constraint_rows: list[np.ndarray]
+    constraint_limits: list[float]
+    classification_constraints: list[tuple[str, float]]
+
+
+def _completion_destination_selection(
+    policy: FactorPolicy,
+    analysis: FactorAnalysis,
+    unsupported: list[str],
+) -> tuple[FactorPolicy, set[str]]:
+    eligible = {candidate.symbol.upper() for candidate in analysis.completion_candidates}
+    selected = set(policy.completion_destination_symbols)
+    if not selected:
+        selected = {
             candidate.symbol.upper()
             for candidate in analysis.completion_candidates
             if candidate.approval_kind == "reviewed_completion_profile"
         }
-        if selected_destinations:
-            policy = policy.model_copy(
-                update={"completion_destination_symbols": sorted(selected_destinations)}
-            )
-    invalid_destinations = sorted(selected_destinations - eligible_candidates.keys())
-    if invalid_destinations:
-        return _failure(
-            policy,
+        if selected:
+            policy = policy.model_copy(update={"completion_destination_symbols": sorted(selected)})
+    invalid = sorted(selected - eligible)
+    if invalid:
+        raise _TransitionInputError(
             "Factor transition contains an unrecognized or ineligible completion destination: "
-            + ", ".join(invalid_destinations),
-            fixed_symbols=unsupported,
-        )
-    if not selected_destinations:
-        return _failure(
+            + ", ".join(invalid),
             policy,
-            "Select at least one eligible fund, cash holding, or reviewed completion profile",
-            fixed_symbols=unsupported,
+            unsupported,
         )
-    completion_profiles = [
+    if not selected:
+        raise _TransitionInputError(
+            "Select at least one eligible fund, cash holding, or reviewed completion profile",
+            policy,
+            unsupported,
+        )
+    return policy, selected
+
+
+def _selected_completion_profiles(
+    evidence: FactorModelEvidence,
+    holding_by_symbol: dict[str, Holding],
+    selected_destinations: set[str],
+    policy: FactorPolicy,
+    unsupported: list[str],
+) -> list[SecurityFactorProfile]:
+    profiles = [
         profile
         for profile in evidence.profiles
         if profile.profile_kind == "completion_sleeve"
         and profile.symbol.upper() in selected_destinations
         and profile.symbol.upper() not in holding_by_symbol
     ]
-    if len(positive) > 250 or len(completion_profiles) > 25:
-        return _failure(
-            policy,
+    if len(holding_by_symbol) > 250 or len(profiles) > 25:
+        raise _TransitionInputError(
             "Factor transition universe exceeds the governed V1 limits",
-            fixed_symbols=unsupported,
+            policy,
+            unsupported,
         )
-    invalid_sleeves = [
+    invalid = [
         profile.symbol
-        for profile in completion_profiles
+        for profile in profiles
         if _classification_key(profile.sector) != "diversified core"
         or _classification_key(profile.theme) != "diversified core"
     ]
-    if invalid_sleeves:
-        return _failure(
-            policy,
+    if invalid:
+        raise _TransitionInputError(
             "Completion sleeves must be governed diversified-core destinations: "
-            + ", ".join(invalid_sleeves),
-            fixed_symbols=unsupported,
+            + ", ".join(invalid),
+            policy,
+            unsupported,
         )
-    profiles = current_profiles + completion_profiles
-    enabled_bands = [band for band in policy.factor_bands if band.key in policy.enabled_factor_keys]
+    return profiles
+
+
+def _validate_transition_factor_inputs(
+    profiles: list[SecurityFactorProfile],
+    enabled_bands: list[FactorBand],
+    analysis: FactorAnalysis,
+    policy: FactorPolicy,
+    unsupported: list[str],
+) -> None:
     unavailable_values = [
         f"{profile.symbol}:{band.key}"
         for profile in profiles
@@ -794,284 +903,448 @@ def optimize_factor_transition(
     if unavailable_values:
         preview = ", ".join(unavailable_values[:8])
         suffix = " …" if len(unavailable_values) > 8 else ""
-        return _failure(
-            policy,
+        raise _TransitionInputError(
             "Factor transition requires complete evidence for every constrained factor and "
             f"destination; unavailable {preview}{suffix}",
-            fixed_symbols=unsupported,
+            policy,
+            unsupported,
         )
     if policy.sector_constraint_enabled and not analysis.sector_constraint_available:
-        return _failure(
-            policy,
+        raise _TransitionInputError(
             "Direct-sector constraints require governed classifications for every editable "
             "equity holding",
-            fixed_symbols=unsupported,
+            policy,
+            unsupported,
         )
     if policy.theme_constraint_enabled and not analysis.theme_constraint_available:
-        return _failure(
-            policy,
+        raise _TransitionInputError(
             "Direct-theme constraints require governed classifications for every editable "
             "equity holding",
-            fixed_symbols=unsupported,
+            policy,
+            unsupported,
         )
-    count = len(profiles)
-    current = np.array(
-        [
-            holding_by_symbol[profile.symbol.upper()].market_value / total_value
-            if profile.symbol.upper() in holding_by_symbol
-            else 0.0
-            for profile in profiles
-        ],
-        dtype=float,
+
+
+def _transition_context(
+    holdings: list[Holding],
+    evidence: FactorModelEvidence,
+    policy: FactorPolicy,
+    analysis: FactorAnalysis,
+) -> _TransitionContext:
+    positive = [holding for holding in holdings if holding.market_value > 0]
+    unsupported = [holding.symbol for holding in positive if not holding.supported]
+    total_value = sum(holding.market_value for holding in positive)
+    holding_by_symbol = {holding.symbol.upper(): holding for holding in positive}
+    profile_by_symbol = {profile.symbol.upper(): profile for profile in evidence.profiles}
+    missing_profiles = [
+        holding.symbol for holding in positive if holding.symbol.upper() not in profile_by_symbol
+    ]
+    if missing_profiles:
+        raise _TransitionInputError(
+            "Factor transition requires a profile for every positive holding: "
+            + ", ".join(missing_profiles),
+            policy,
+            unsupported,
+        )
+    unknown_instruments = factor_rebalance_unknown_instrument_symbols(holdings, evidence)
+    if unknown_instruments:
+        raise _TransitionInputError(
+            "Factor transition requires a governed instrument kind for every editable "
+            "positive holding; unresolved " + ", ".join(unknown_instruments),
+            policy,
+            unsupported,
+        )
+    policy, selected = _completion_destination_selection(policy, analysis, unsupported)
+    completion_profiles = _selected_completion_profiles(
+        evidence,
+        holding_by_symbol,
+        selected,
+        policy,
+        unsupported,
     )
+    current_profiles = [profile_by_symbol[holding.symbol.upper()] for holding in positive]
+    profiles = current_profiles + completion_profiles
+    enabled_bands = [band for band in policy.factor_bands if band.key in policy.enabled_factor_keys]
+    _validate_transition_factor_inputs(
+        profiles,
+        enabled_bands,
+        analysis,
+        policy,
+        unsupported,
+    )
+    return _TransitionContext(
+        policy=policy,
+        analysis=analysis,
+        positive=positive,
+        unsupported=unsupported,
+        total_value=total_value,
+        holding_by_symbol=holding_by_symbol,
+        profiles=profiles,
+        enabled_bands=enabled_bands,
+        selected_destinations=selected,
+    )
+
+
+def _transition_indices(
+    context: _TransitionContext,
+) -> tuple[list[int], list[int], list[int], list[int]]:
     sleeve_indices = [
         index
-        for index, profile in enumerate(profiles)
+        for index, profile in enumerate(context.profiles)
         if profile.profile_kind == "completion_sleeve"
         or (
-            (holding := holding_by_symbol.get(profile.symbol.upper())) is not None
+            (holding := context.holding_by_symbol.get(profile.symbol.upper())) is not None
             and holding.supported
             and _effective_instrument_kind(profile, holding) in {"fund", "cash"}
         )
     ]
     destination_indices = [
         index
-        for index, profile in enumerate(profiles)
-        if profile.symbol.upper() in selected_destinations
+        for index, profile in enumerate(context.profiles)
+        if profile.symbol.upper() in context.selected_destinations
     ]
     position_indices = [
         index
-        for index, profile in enumerate(profiles)
-        if (holding := holding_by_symbol.get(profile.symbol.upper())) is not None
+        for index, profile in enumerate(context.profiles)
+        if (holding := context.holding_by_symbol.get(profile.symbol.upper())) is not None
         and holding.supported
         and index not in sleeve_indices
     ]
-
-    variable_bounds: list[tuple[float, float | None]] = []
-    for index, profile in enumerate(profiles):
-        holding = holding_by_symbol.get(profile.symbol.upper())
-        if holding and not holding.supported:
-            fixed = holding.market_value / total_value
-            variable_bounds.append((fixed, fixed))
-        elif index in sleeve_indices:
-            upper = (
-                policy.max_completion_sleeve_weight
-                if index in destination_indices
-                else min(float(current[index]), policy.max_completion_sleeve_weight)
-            )
-            variable_bounds.append((0.0, upper))
-        else:
-            variable_bounds.append((0.0, policy.max_position_weight))
-    bounds = variable_bounds + [(0.0, None) for _ in range(count)]
-
-    constraint_rows: list[np.ndarray] = []
-    constraint_limits: list[float] = []
-
-    def add_constraint(weight_coefficients: np.ndarray, limit: float) -> None:
-        constraint_rows.append(np.concatenate([weight_coefficients, np.zeros(count)]))
-        constraint_limits.append(limit)
-
-    for index in range(count):
-        positive_delta = np.zeros(count * 2)
-        positive_delta[index] = 1.0
-        positive_delta[count + index] = -1.0
-        constraint_rows.append(positive_delta)
-        constraint_limits.append(current[index])
-
-        negative_delta = np.zeros(count * 2)
-        negative_delta[index] = -1.0
-        negative_delta[count + index] = -1.0
-        constraint_rows.append(negative_delta)
-        constraint_limits.append(-current[index])
-
-    turnover_coefficients = np.zeros(count * 2)
-    turnover_coefficients[count:] = 1.0
-    constraint_rows.append(turnover_coefficients)
-    constraint_limits.append(2.0 * policy.turnover_limit)
-
-    for band in enabled_bands:
-        vector = np.array(
-            [float(_profile_factor_value(profile, band.key)[0]) for profile in profiles],
-            dtype=float,
-        )
-        add_constraint(vector, band.upper_bound)
-        add_constraint(-vector, -band.lower_bound)
-
     direct_indices = [
         index
-        for index, profile in enumerate(profiles)
+        for index, profile in enumerate(context.profiles)
         if (
-            (holding := holding_by_symbol.get(profile.symbol.upper())) is not None
+            (holding := context.holding_by_symbol.get(profile.symbol.upper())) is not None
             and holding.supported
             and _effective_instrument_kind(profile, holding) == "equity"
         )
     ]
-    classification_constraints = []
+    return sleeve_indices, destination_indices, position_indices, direct_indices
+
+
+def _transition_bounds(
+    context: _TransitionContext,
+    current: np.ndarray,
+    sleeve_indices: list[int],
+    destination_indices: list[int],
+) -> list[tuple[float, float | None]]:
+    bounds: list[tuple[float, float | None]] = []
+    for index, profile in enumerate(context.profiles):
+        holding = context.holding_by_symbol.get(profile.symbol.upper())
+        if holding and not holding.supported:
+            fixed = holding.market_value / context.total_value
+            bounds.append((fixed, fixed))
+        elif index in sleeve_indices:
+            upper = (
+                context.policy.max_completion_sleeve_weight
+                if index in destination_indices
+                else min(float(current[index]), context.policy.max_completion_sleeve_weight)
+            )
+            bounds.append((0.0, upper))
+        else:
+            bounds.append((0.0, context.policy.max_position_weight))
+    return bounds
+
+
+def _append_weight_constraint(
+    rows: list[np.ndarray],
+    limits: list[float],
+    coefficients: np.ndarray,
+    limit: float,
+    count: int,
+) -> None:
+    rows.append(np.concatenate([coefficients, np.zeros(count)]))
+    limits.append(limit)
+
+
+def _base_transition_constraints(
+    current: np.ndarray,
+) -> tuple[list[np.ndarray], list[float]]:
+    count = len(current)
+    rows: list[np.ndarray] = []
+    limits: list[float] = []
+    for index in range(count):
+        positive_delta = np.zeros(count * 2)
+        positive_delta[index] = 1.0
+        positive_delta[count + index] = -1.0
+        rows.append(positive_delta)
+        limits.append(current[index])
+
+        negative_delta = np.zeros(count * 2)
+        negative_delta[index] = -1.0
+        negative_delta[count + index] = -1.0
+        rows.append(negative_delta)
+        limits.append(-current[index])
+    return rows, limits
+
+
+def _classification_constraint_configuration(
+    policy: FactorPolicy,
+) -> list[tuple[str, float]]:
+    constraints: list[tuple[str, float]] = []
     if policy.sector_constraint_enabled:
-        classification_constraints.append(("sector", policy.max_sector_weight))
+        constraints.append(("sector", policy.max_sector_weight))
     if policy.theme_constraint_enabled:
-        classification_constraints.append(("theme", policy.max_theme_weight))
+        constraints.append(("theme", policy.max_theme_weight))
+    return constraints
+
+
+def _build_transition_problem(context: _TransitionContext) -> _TransitionProblem:
+    count = len(context.profiles)
+    current = np.array(
+        [
+            context.holding_by_symbol[profile.symbol.upper()].market_value / context.total_value
+            if profile.symbol.upper() in context.holding_by_symbol
+            else 0.0
+            for profile in context.profiles
+        ],
+        dtype=float,
+    )
+    sleeve, destinations, positions, direct = _transition_indices(context)
+    variable_bounds = _transition_bounds(context, current, sleeve, destinations)
+    rows, limits = _base_transition_constraints(current)
+    turnover_coefficients = np.zeros(count * 2)
+    turnover_coefficients[count:] = 1.0
+    rows.append(turnover_coefficients)
+    limits.append(2.0 * context.policy.turnover_limit)
+
+    for band in context.enabled_bands:
+        vector = np.array(
+            [float(_profile_factor_value(profile, band.key)[0]) for profile in context.profiles],
+            dtype=float,
+        )
+        _append_weight_constraint(rows, limits, vector, band.upper_bound, count)
+        _append_weight_constraint(rows, limits, -vector, -band.lower_bound, count)
+
+    classification_constraints = _classification_constraint_configuration(context.policy)
     for attribute, limit in classification_constraints:
         groups: dict[str, list[int]] = {}
-        for index in direct_indices:
-            key = _classification_key(getattr(profiles[index], attribute))
+        for index in direct:
+            key = _classification_key(getattr(context.profiles[index], attribute))
             groups.setdefault(key, []).append(index)
         for indices in groups.values():
             vector = np.zeros(count)
             vector[indices] = 1.0
-            add_constraint(vector, limit)
+            _append_weight_constraint(rows, limits, vector, limit, count)
 
-    core_indices = destination_indices
-    if policy.min_completion_weight > 0 and not core_indices:
-        return _failure(
-            policy,
+    if context.policy.min_completion_weight > 0 and not destinations:
+        raise _TransitionInputError(
             "No approved completion destinations are available",
-            fixed_symbols=unsupported,
+            context.policy,
+            context.unsupported,
         )
     core_vector = np.zeros(count)
-    core_vector[core_indices] = -1.0
-    add_constraint(core_vector, -policy.min_completion_weight)
+    core_vector[destinations] = -1.0
+    _append_weight_constraint(
+        rows,
+        limits,
+        core_vector,
+        -context.policy.min_completion_weight,
+        count,
+    )
+    return _TransitionProblem(
+        current=current,
+        sleeve_indices=sleeve,
+        destination_indices=destinations,
+        position_indices=positions,
+        direct_indices=direct,
+        variable_bounds=variable_bounds,
+        bounds=variable_bounds + [(0.0, None) for _ in range(count)],
+        constraint_rows=rows,
+        constraint_limits=limits,
+        classification_constraints=classification_constraints,
+    )
 
+
+def _solve_transition_problem(
+    context: _TransitionContext,
+    problem: _TransitionProblem,
+) -> OptimizeResult:
+    count = len(context.profiles)
     objective = np.concatenate([np.zeros(count), np.full(count, 0.5)])
     equality = np.concatenate([np.ones(count), np.zeros(count)]).reshape(1, -1)
     try:
         result = linprog(
             objective,
-            A_ub=np.vstack(constraint_rows),
-            b_ub=np.array(constraint_limits),
+            A_ub=np.vstack(problem.constraint_rows),
+            b_ub=np.array(problem.constraint_limits),
             A_eq=equality,
             b_eq=np.array([1.0]),
-            bounds=bounds,
+            bounds=problem.bounds,
             method="highs",
         )
     except (TypeError, ValueError) as exc:
-        return _failure(
-            policy,
+        raise _TransitionInputError(
             f"Factor solver rejected the policy: {exc}",
-            fixed_symbols=unsupported,
-        )
+            context.policy,
+            context.unsupported,
+        ) from exc
     if not result.success or result.x is None:
-        return _failure(policy, str(result.message), fixed_symbols=unsupported)
+        raise _TransitionInputError(
+            str(result.message),
+            context.policy,
+            context.unsupported,
+        )
+    return result
 
-    target = np.where(np.abs(result.x[:count]) < 1e-10, 0.0, result.x[:count])
-    turnover = 0.5 * float(np.abs(target - current).sum())
+
+def _factor_target_scores(
+    context: _TransitionContext,
+    target: np.ndarray,
+) -> tuple[dict[FactorKey, float], list[str]]:
+    scores: dict[FactorKey, float] = {}
+    violations: list[str] = []
+    for band in context.enabled_bands:
+        vector = np.array(
+            [float(_profile_factor_value(profile, band.key)[0]) for profile in context.profiles],
+            dtype=float,
+        )
+        score = float(target @ vector)
+        scores[band.key] = score
+        if _status(score, band.lower_bound, band.upper_bound) != "inside_band":
+            violations.append(f"{band.label} remains outside its policy band")
+    return scores, violations
+
+
+def _classification_target_weights(
+    context: _TransitionContext,
+    problem: _TransitionProblem,
+    target: np.ndarray,
+) -> tuple[dict[str, dict[str, float]], list[str]]:
+    grouped: dict[str, dict[str, float]] = {"sector": {}, "theme": {}}
+    for attribute in grouped:
+        for index in problem.direct_indices:
+            key = _classification_key(getattr(context.profiles[index], attribute))
+            grouped[attribute][key] = grouped[attribute].get(key, 0.0) + float(target[index])
+    violations: list[str] = []
+    for attribute, limit in problem.classification_constraints:
+        for key, weight in grouped[attribute].items():
+            if weight > limit + 1e-7:
+                violations.append(f"{attribute.title()} {key} exceeds its cap")
+    return grouped, violations
+
+
+def _solution_violations(
+    context: _TransitionContext,
+    problem: _TransitionProblem,
+    target: np.ndarray,
+    turnover: float,
+) -> tuple[list[str], dict[FactorKey, float], dict[str, dict[str, float]], float]:
     violations: list[str] = []
     if not np.isclose(target.sum(), 1.0, atol=1e-7):
         violations.append("Target weights do not sum to 100%")
     if np.any(target < -1e-8):
         violations.append("Target contains a negative weight")
-    if turnover > policy.turnover_limit + 1e-7:
+    if turnover > context.policy.turnover_limit + 1e-7:
         violations.append("One-way turnover exceeds the policy limit")
-    for index, (lower, upper) in enumerate(variable_bounds):
+    for index, (lower, upper) in enumerate(problem.variable_bounds):
         if target[index] < lower - 1e-7 or (upper is not None and target[index] > upper + 1e-7):
-            violations.append(f"{profiles[index].symbol} violates its destination bound")
-    target_scores: dict[FactorKey, float] = {}
-    for band in enabled_bands:
-        score = float(
-            target
-            @ np.array(
-                [float(_profile_factor_value(profile, band.key)[0]) for profile in profiles],
-                dtype=float,
-            )
-        )
-        target_scores[band.key] = score
-        if _status(score, band.lower_bound, band.upper_bound) != "inside_band":
-            violations.append(f"{band.label} remains outside its policy band")
-    for attribute, limit in classification_constraints:
-        groups: dict[str, float] = {}
-        for index in direct_indices:
-            key = _classification_key(getattr(profiles[index], attribute))
-            groups[key] = groups.get(key, 0.0) + float(target[index])
-        for key, weight in groups.items():
-            if weight > limit + 1e-7:
-                violations.append(f"{attribute.title()} {key} exceeds its cap")
-    core_weight = float(target[core_indices].sum()) if core_indices else 0.0
-    if core_weight < policy.min_completion_weight - 1e-7:
+            violations.append(f"{context.profiles[index].symbol} violates its destination bound")
+    scores, factor_violations = _factor_target_scores(context, target)
+    grouped, classification_violations = _classification_target_weights(
+        context,
+        problem,
+        target,
+    )
+    violations.extend(factor_violations)
+    violations.extend(classification_violations)
+    core_weight = (
+        float(target[problem.destination_indices].sum()) if problem.destination_indices else 0.0
+    )
+    if core_weight < context.policy.min_completion_weight - 1e-7:
         violations.append("Diversified core remains below its minimum")
-    if violations:
-        return _failure(
-            policy,
-            "Solver returned a target that failed post-solve validation",
-            violations,
-            unsupported,
-        )
+    return violations, scores, grouped, core_weight
 
-    direct_position_weight = max((float(target[index]) for index in position_indices), default=0.0)
-    sleeve_weight = max((float(target[index]) for index in sleeve_indices), default=0.0)
-    grouped_targets: dict[str, dict[str, float]] = {"sector": {}, "theme": {}}
-    for attribute in grouped_targets:
-        for index in direct_indices:
-            key = _classification_key(getattr(profiles[index], attribute))
-            grouped_targets[attribute][key] = grouped_targets[attribute].get(key, 0.0) + float(
-                target[index]
-            )
-    max_sector = max(grouped_targets["sector"].values(), default=0.0)
-    max_theme = max(grouped_targets["theme"].values(), default=0.0)
-    constraint_checks = [
+
+def _transition_constraint_checks(
+    context: _TransitionContext,
+    problem: _TransitionProblem,
+    target: np.ndarray,
+    turnover: float,
+    grouped_targets: dict[str, dict[str, float]],
+    core_weight: float,
+) -> list[FactorConstraintCheck]:
+    direct_weight = max(
+        (float(target[index]) for index in problem.position_indices),
+        default=0.0,
+    )
+    sleeve_weight = max(
+        (float(target[index]) for index in problem.sleeve_indices),
+        default=0.0,
+    )
+    checks = [
         FactorConstraintCheck(
             key="direct_security",
             label="Largest direct-security position",
-            target_value=direct_position_weight,
-            limit=policy.max_position_weight,
+            target_value=direct_weight,
+            limit=context.policy.max_position_weight,
             relation="at_most",
-            passed=direct_position_weight <= policy.max_position_weight + 1e-7,
+            passed=direct_weight <= context.policy.max_position_weight + 1e-7,
         ),
         FactorConstraintCheck(
             key="sleeve",
             label="Largest fund, cash, or completion sleeve",
             target_value=sleeve_weight,
-            limit=policy.max_completion_sleeve_weight,
+            limit=context.policy.max_completion_sleeve_weight,
             relation="at_most",
-            passed=sleeve_weight <= policy.max_completion_sleeve_weight + 1e-7,
+            passed=sleeve_weight <= context.policy.max_completion_sleeve_weight + 1e-7,
         ),
         FactorConstraintCheck(
             key="core",
             label="Approved-destination allocation",
             target_value=core_weight,
-            limit=policy.min_completion_weight,
+            limit=context.policy.min_completion_weight,
             relation="at_least",
-            passed=core_weight >= policy.min_completion_weight - 1e-7,
+            passed=core_weight >= context.policy.min_completion_weight - 1e-7,
         ),
         FactorConstraintCheck(
             key="turnover",
             label="One-way turnover",
             target_value=turnover,
-            limit=policy.turnover_limit,
+            limit=context.policy.turnover_limit,
             relation="at_most",
-            passed=turnover <= policy.turnover_limit + 1e-7,
+            passed=turnover <= context.policy.turnover_limit + 1e-7,
         ),
     ]
-    if policy.sector_constraint_enabled:
-        constraint_checks.insert(
+    if context.policy.sector_constraint_enabled:
+        maximum = max(grouped_targets["sector"].values(), default=0.0)
+        checks.insert(
             2,
             FactorConstraintCheck(
                 key="sector",
                 label="Largest direct-stock sector",
-                target_value=max_sector,
-                limit=policy.max_sector_weight,
+                target_value=maximum,
+                limit=context.policy.max_sector_weight,
                 relation="at_most",
-                passed=max_sector <= policy.max_sector_weight + 1e-7,
+                passed=maximum <= context.policy.max_sector_weight + 1e-7,
             ),
         )
-    if policy.theme_constraint_enabled:
-        constraint_checks.insert(
-            3 if policy.sector_constraint_enabled else 2,
+    if context.policy.theme_constraint_enabled:
+        maximum = max(grouped_targets["theme"].values(), default=0.0)
+        checks.insert(
+            3 if context.policy.sector_constraint_enabled else 2,
             FactorConstraintCheck(
                 key="theme",
                 label="Largest direct-stock theme",
-                target_value=max_theme,
-                limit=policy.max_theme_weight,
+                target_value=maximum,
+                limit=context.policy.max_theme_weight,
                 relation="at_most",
-                passed=max_theme <= policy.max_theme_weight + 1e-7,
+                passed=maximum <= context.policy.max_theme_weight + 1e-7,
             ),
         )
+    return checks
 
-    current_exposures = {item.key: item for item in analysis.exposures}
+
+def _transition_weight_targets(
+    context: _TransitionContext,
+    problem: _TransitionProblem,
+    target: np.ndarray,
+) -> list[FactorWeightTarget]:
     targets: list[FactorWeightTarget] = []
-    for index, profile in enumerate(profiles):
-        change_weight = float(target[index] - current[index])
-        change_value = change_weight * total_value
-        holding = holding_by_symbol.get(profile.symbol.upper())
+    for index, profile in enumerate(context.profiles):
+        change_weight = float(target[index] - problem.current[index])
+        change_value = change_weight * context.total_value
+        holding = context.holding_by_symbol.get(profile.symbol.upper())
         estimated_gain: float | None = 0.0
         if change_value < 0 and holding:
             if holding.cost_basis is None:
@@ -1087,36 +1360,48 @@ def optimize_factor_transition(
                 symbol=profile.symbol,
                 name=profile.name,
                 profile_kind=profile.profile_kind,
-                current_weight=float(current[index]),
+                current_weight=float(problem.current[index]),
                 target_weight=float(target[index]),
                 change_weight=change_weight,
                 change_value=change_value,
                 estimated_gain=estimated_gain,
             )
         )
-    targets.sort(key=lambda item: abs(item.change_weight), reverse=True)
-    estimated_sales = sum(max(0.0, -target.change_value) for target in targets)
+    return sorted(targets, key=lambda item: abs(item.change_weight), reverse=True)
+
+
+def _successful_transition(
+    context: _TransitionContext,
+    problem: _TransitionProblem,
+    result: OptimizeResult,
+    target: np.ndarray,
+    turnover: float,
+    target_scores: dict[FactorKey, float],
+    grouped_targets: dict[str, dict[str, float]],
+    core_weight: float,
+) -> FactorTransitionResult:
+    targets = _transition_weight_targets(context, problem, target)
+    estimated_sales = sum(max(0.0, -item.change_value) for item in targets)
     sales_with_basis = sum(
-        max(0.0, -target.change_value)
-        for target in targets
-        if target.change_value < 0 and target.estimated_gain is not None
+        max(0.0, -item.change_value)
+        for item in targets
+        if item.change_value < 0 and item.estimated_gain is not None
     )
-    gain_coverage = sales_with_basis / estimated_sales if estimated_sales > 0 else 1.0
     missing_basis_sale = any(
-        target.change_value < 0 and target.estimated_gain is None for target in targets
+        item.change_value < 0 and item.estimated_gain is None for item in targets
     )
-    aggregate_gain = (
-        None if missing_basis_sale else sum(target.estimated_gain or 0.0 for target in targets)
-    )
+    current_exposures = {item.key: item for item in context.analysis.exposures}
     return FactorTransitionResult(
         available=True,
         solver_success=True,
         solver_message=str(result.message),
-        policy=policy,
+        policy=context.policy,
         turnover=turnover,
         estimated_sales=estimated_sales,
-        estimated_gain=aggregate_gain,
-        gain_estimate_coverage=gain_coverage,
+        estimated_gain=(
+            None if missing_basis_sale else sum(item.estimated_gain or 0.0 for item in targets)
+        ),
+        gain_estimate_coverage=(sales_with_basis / estimated_sales if estimated_sales > 0 else 1.0),
         target_weights=targets,
         exposures=[
             FactorScenarioExposure(
@@ -1128,8 +1413,64 @@ def optimize_factor_transition(
                 upper_bound=band.upper_bound,
                 status=_status(target_scores[band.key], band.lower_bound, band.upper_bound),
             )
-            for band in enabled_bands
+            for band in context.enabled_bands
         ],
-        constraint_checks=constraint_checks,
-        fixed_symbols=unsupported,
+        constraint_checks=_transition_constraint_checks(
+            context,
+            problem,
+            target,
+            turnover,
+            grouped_targets,
+            core_weight,
+        ),
+        fixed_symbols=context.unsupported,
+    )
+
+
+def optimize_factor_transition(
+    snapshot_date: date,
+    holdings: list[Holding],
+    evidence: FactorModelEvidence | None,
+    policy: FactorPolicy,
+) -> FactorTransitionResult:
+    try:
+        normalized_policy = _normalized_policy(policy)
+    except ValueError as exc:
+        return _failure(_safe_failure_policy(policy), str(exc))
+    analysis = analyze_factor_model(snapshot_date, holdings, evidence)
+    if not analysis.available or evidence is None:
+        return _failure(normalized_policy, analysis.detail)
+
+    try:
+        context = _transition_context(holdings, evidence, normalized_policy, analysis)
+        problem = _build_transition_problem(context)
+        result = _solve_transition_problem(context, problem)
+    except _TransitionInputError as exc:
+        return _failure(exc.policy, str(exc), fixed_symbols=exc.fixed_symbols)
+
+    count = len(context.profiles)
+    target = np.where(np.abs(result.x[:count]) < 1e-10, 0.0, result.x[:count])
+    turnover = 0.5 * float(np.abs(target - problem.current).sum())
+    violations, target_scores, grouped_targets, core_weight = _solution_violations(
+        context,
+        problem,
+        target,
+        turnover,
+    )
+    if violations:
+        return _failure(
+            context.policy,
+            "Solver returned a target that failed post-solve validation",
+            violations,
+            context.unsupported,
+        )
+    return _successful_transition(
+        context,
+        problem,
+        result,
+        target,
+        turnover,
+        target_scores,
+        grouped_targets,
+        core_weight,
     )

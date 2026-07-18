@@ -21,6 +21,7 @@ from app.factor_data.public_sources import (
     PublicSourceFactorEvidenceProvider,
     TiingoAsset,
     TiingoFactorPriceSource,
+    TiingoInstrumentUniverseSource,
 )
 from portfolio_analyst.analysis.factor_public_sources import (
     MarketObservation,
@@ -218,6 +219,54 @@ def test_tiingo_price_source_rejects_malformed_or_duplicate_payloads(
 
     assert error.value.code == expected_code
     assert "secret" not in error.value.message
+
+
+def test_tiingo_instrument_universe_filters_dates_and_prefers_current_listing() -> None:
+    csv_content = """ticker,exchange,assetType,priceCurrency,startDate,endDate
+AAA,NYSE,Stock,USD,2010-01-01,2026-01-30
+aaa,NASDAQ,Stock,USD,2015-01-01,
+BBB,NYSE,ETF,USD,2012-01-01,
+CCC,NYSE,Mutual Fund,USD,2012-01-01,
+UNK,NYSE,Warrant,USD,2012-01-01,
+RECENT,NYSE,Fund,USD,2012-01-01,2026-01-28
+FUTURE,NYSE,Stock,USD,2026-02-01,
+OLD,NYSE,Stock,USD,2012-01-01,2026-01-20
+,NYSE,Stock,USD,2012-01-01,
+"""
+    archive = _zip_text("supported_tickers.csv", csv_content)
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, content=archive))
+    ) as client:
+        instruments = TiingoInstrumentUniverseSource(client=client).fetch_instruments(
+            date(2026, 1, 31)
+        )
+
+    assert set(instruments) == {"AAA", "BBB", "CCC", "UNK", "RECENT"}
+    assert instruments["AAA"].end_date is None
+    assert instruments["AAA"].instrument_kind == "equity"
+    assert instruments["BBB"].instrument_kind == "fund"
+    assert instruments["CCC"].instrument_kind == "fund"
+    assert instruments["UNK"].instrument_kind == "unknown"
+
+
+@pytest.mark.parametrize(
+    "csv_content",
+    [
+        "ticker,exchange\nAAA,NYSE\n",
+        "",
+    ],
+)
+def test_tiingo_instrument_universe_rejects_an_unexpected_schema(csv_content: str) -> None:
+    archive = _zip_text("supported_tickers.csv", csv_content)
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, content=archive))
+        ) as client,
+        pytest.raises(FactorProviderError) as error,
+    ):
+        TiingoInstrumentUniverseSource(client=client).fetch_instruments(date(2026, 1, 31))
+
+    assert error.value.code == "source_payload_invalid"
 
 
 def test_french_source_parses_zips_aligns_dates_and_converts_percent_units() -> None:

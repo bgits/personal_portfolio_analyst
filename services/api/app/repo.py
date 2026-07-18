@@ -127,6 +127,56 @@ LEGACY_ANALYSIS_FACTOR_ISSUE_CODES = {
     "fund_lookthrough_unavailable",
 }
 LEGACY_REBALANCE_FACTOR_ISSUE_CODES = {"completion_sleeves_unavailable"}
+FACTOR_COMPILATION_STAGE_ORDER = {
+    "queued": 0,
+    "provider_preflight": 1,
+    "provider_request": 2,
+    "validation": 3,
+    "persistence": 4,
+    "complete": 5,
+}
+
+
+def _validate_factor_status_transition(
+    current: FactorCompilation,
+    status: FactorCompilationStatus,
+    worker_token: str | None,
+    persisted_worker_token: str | None,
+    owns_live_lease: bool,
+) -> None:
+    if current.status in TERMINAL_FACTOR_COMPILATION_STATUSES:
+        raise FactorCompilationTransitionError("Terminal factor compilations cannot transition")
+    if status == "ready":
+        raise FactorCompilationTransitionError(
+            "Ready transitions must use atomic factor-model completion"
+        )
+    if current.status == "queued":
+        if status not in {"blocked", "failed"} or worker_token is not None:
+            raise FactorCompilationTransitionError(
+                "Queued factor compilations must be claimed before running"
+            )
+        return
+    if current.status != "running":
+        raise FactorCompilationTransitionError("Unknown factor compilation state")
+    if status not in {"running", "blocked", "failed"}:
+        raise FactorCompilationTransitionError("Illegal running-job transition")
+    if not worker_token or persisted_worker_token != worker_token:
+        raise FactorCompilationTransitionError("Factor compilation worker ownership changed")
+    if not owns_live_lease:
+        raise FactorCompilationTransitionError("Factor compilation lease expired")
+
+
+def _validate_factor_stage_transition(
+    current: FactorCompilation,
+    status: FactorCompilationStatus,
+    stage: FactorCompilationStage,
+) -> None:
+    if FACTOR_COMPILATION_STAGE_ORDER[stage] < FACTOR_COMPILATION_STAGE_ORDER[current.stage]:
+        raise FactorCompilationTransitionError("Factor compilation stages cannot move backwards")
+    if status != "running" and stage == "complete":
+        raise FactorCompilationTransitionError(
+            "Only a successful atomic completion may use the complete stage"
+        )
 
 
 class PortfolioRepository:
@@ -895,50 +945,17 @@ class PortfolioRepository:
                 raise KeyError("Factor compilation not found")
             current = self._factor_compilation(row)
             current_status = current.status
-            if current_status in TERMINAL_FACTOR_COMPILATION_STATUSES:
-                raise FactorCompilationTransitionError(
-                    "Terminal factor compilations cannot transition"
-                )
-            if status == "ready":
-                raise FactorCompilationTransitionError(
-                    "Ready transitions must use atomic factor-model completion"
-                )
-            if current_status == "queued":
-                if status not in {"blocked", "failed"} or worker_token is not None:
-                    raise FactorCompilationTransitionError(
-                        "Queued factor compilations must be claimed before running"
-                    )
-            elif current_status == "running":
-                if status not in {"running", "blocked", "failed"}:
-                    raise FactorCompilationTransitionError("Illegal running-job transition")
-                if not worker_token or row["worker_token"] != worker_token:
-                    raise FactorCompilationTransitionError(
-                        "Factor compilation worker ownership changed"
-                    )
-            else:
-                raise FactorCompilationTransitionError("Unknown factor compilation state")
-
-            if current_status == "running" and not self._worker_owns_live_lease(
+            owns_live_lease = current_status != "running" or self._worker_owns_live_lease(
                 row, worker_token or "", now
-            ):
-                raise FactorCompilationTransitionError("Factor compilation lease expired")
-
-            stage_order = {
-                "queued": 0,
-                "provider_preflight": 1,
-                "provider_request": 2,
-                "validation": 3,
-                "persistence": 4,
-                "complete": 5,
-            }
-            if stage_order[stage] < stage_order[current.stage]:
-                raise FactorCompilationTransitionError(
-                    "Factor compilation stages cannot move backwards"
-                )
-            if status != "running" and stage == "complete":
-                raise FactorCompilationTransitionError(
-                    "Only a successful atomic completion may use the complete stage"
-                )
+            )
+            _validate_factor_status_transition(
+                current,
+                status,
+                worker_token,
+                row["worker_token"],
+                owns_live_lease,
+            )
+            _validate_factor_stage_transition(current, status, stage)
 
             started_at = current.started_at
             if status == "running" and started_at is None:
