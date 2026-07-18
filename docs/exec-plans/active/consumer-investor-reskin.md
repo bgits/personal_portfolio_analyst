@@ -103,6 +103,9 @@ with a white shell, green navigation state, and graphite benchmark treatment.
 
 ## Decision log
 
+- 2026-07-18: Remove the analysis-availability strip from every workspace. Destination pages
+  already expose actionable status in context, while Data & assumptions retains the complete
+  capability manifest for deliberate inspection.
 - 2026-07-18: Remove the repeated technical return-method label from the Dashboard, including
   chart captions, Data source metadata, the monthly fallback, and the Codex setup prompt.
   Preserve the analytics/API value and state the material flow-adjusted, not-exact-TWR
@@ -138,6 +141,9 @@ with a white shell, green navigation state, and graphite benchmark treatment.
 
 ## Progress log
 
+- 2026-07-18: Removed the shared capability-strip component, its Dashboard duplicate, and its
+  screen/print styling so Portfolio and the other workspaces begin directly with their primary
+  content.
 - 2026-07-18: Removed repeated return-method plumbing from performance charts and replaced
   user-facing technical labels with decision-relevant availability and limitation copy.
 - 2026-07-17: Removed market-data vendor names and repeated unavailable-state diagnostics from

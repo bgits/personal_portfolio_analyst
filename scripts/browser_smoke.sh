@@ -63,7 +63,7 @@ loaded=0
 for _ in {1..60}; do
   snapshot="$(pwcli --session "$SESSION" snapshot)"
   if grep -q "Portfolio Analyst" <<<"$snapshot" && \
-    grep -Eq "Performance|Overview|Decision summary" <<<"$snapshot"; then
+    grep -q "Portfolio summary" <<<"$snapshot"; then
     loaded=1
     break
   fi

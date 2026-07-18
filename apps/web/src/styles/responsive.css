@@ -712,11 +712,6 @@
     border-top: 0;
   }
 
-  .risk-matrix-evidence {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-
   .risk-matrix-table th,
   .risk-matrix-table td {
     min-width: 62px;

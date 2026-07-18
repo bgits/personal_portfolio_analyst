@@ -41,7 +41,7 @@ test("opens with the active-versus-passive decision before the separate portfoli
   const decisionHeading = screen.getByRole("heading", { level: 1, name: "Are you beating passive?" });
   const decisionSummary = screen.getByRole("region", { name: "Active versus passive decision summary" });
   const snapshotHeading = screen.getByRole("heading", { level: 2, name: "Illustrative strategy" });
-  const availability = screen.getByRole("region", { name: "Analysis availability" });
+  const portfolioSummary = screen.getByRole("region", { name: "Portfolio summary" });
 
   expect(screen.queryByRole("region", { name: "Product goal" })).not.toBeInTheDocument();
   expect(container.querySelector(".tear-sheet-report-header")).not.toBeInTheDocument();
@@ -49,7 +49,8 @@ test("opens with the active-versus-passive decision before the separate portfoli
   expect(container.querySelector(".dashboard-decision-gate")).not.toBeInTheDocument();
   expectBefore(decisionHeading, decisionSummary);
   expectBefore(decisionSummary, snapshotHeading);
-  expectBefore(decisionSummary, availability);
+  expectBefore(snapshotHeading, portfolioSummary);
+  expect(screen.queryByRole("region", { name: "Analysis availability" })).not.toBeInTheDocument();
 });
 
 test("keeps the decision heading first and offers setup or re-import when evidence is unavailable", () => {

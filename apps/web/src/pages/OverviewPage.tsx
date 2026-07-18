@@ -1,5 +1,4 @@
 import { ArrowUpRight, Check, X } from "lucide-react";
-import { CapabilityStrip } from "../components/CapabilityStrip";
 import { AllocationChart, ConcentrationChart } from "../components/Charts";
 import { HoldingsTable } from "../components/HoldingsTable";
 import { MetricStrip } from "../components/MetricStrip";
@@ -53,7 +52,6 @@ export function OverviewPage({
           <p>Capital structure, concentration, and modeled risk from the latest normalized snapshot.</p>
         </div>
       </section>
-      <CapabilityStrip capabilities={data.capabilities} />
       <MetricStrip data={data} />
       <section className="two-column-section">
         <article className="section-block section-block--wide">

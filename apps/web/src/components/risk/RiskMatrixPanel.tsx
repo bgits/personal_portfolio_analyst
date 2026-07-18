@@ -161,7 +161,7 @@ export function RiskMatrixPanel({
         <table
           className="risk-matrix-table"
           aria-label={`${isHistorical ? "Historical" : "Proxy"} ${measure} by modeled asset`}
-          aria-describedby="risk-matrix-context risk-matrix-evidence"
+          aria-describedby="risk-matrix-context"
         >
           <caption className="sr-only">
             {measure === "correlation"
@@ -205,22 +205,6 @@ export function RiskMatrixPanel({
           </tbody>
         </table>
       </MatrixScrollArea>
-
-      <div className="risk-matrix-evidence" id="risk-matrix-evidence">
-        <strong>
-          {isHistorical
-            ? `Adjusted daily returns · ${risk.evidence.security_return_observations.toLocaleString()} exact shared observations`
-            : `Proxy assumptions · ${risk.evidence.security_return_observations.toLocaleString()} historical security-return observations`}
-        </strong>
-        <p>
-          {isHistorical
-            ? `Ledoit-Wolf shrinkage${risk.evidence.shrinkage == null ? "" : ` (${percent.format(risk.evidence.shrinkage)})`} over ${risk.evidence.start_date ?? "the available window"} to ${risk.evidence.end_date ?? "the snapshot"}; covariance is annualized by ${risk.evidence.annualization_periods ?? 252} return periods.`
-            : "Values use the model's type-level volatility priors and constant-correlation rules, not measured company-specific co-movement."}
-          {isTruncated
-            ? ` ${matrix.total_modeled_assets - assetCount} smaller modeled positions are omitted from this view but remain included in risk and optimizer calculations. Open the complete matrix to inspect every pair.`
-            : " All modeled positions are included in this view."}
-        </p>
-      </div>
       {fullMatrixOpen && fullMatrix && (
         <FullRiskMatrixDialog
           matrix={fullMatrix}

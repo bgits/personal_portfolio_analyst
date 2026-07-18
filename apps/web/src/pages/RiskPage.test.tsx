@@ -118,7 +118,7 @@ test("inspects proxy correlation by default and switches to exact annual covaria
   expect(screen.getByRole("cell", { name: "AAA and BBB: correlation 25%" })).toHaveTextContent("25%");
   expect(screen.getByText("Top 2 of 2 modeled assets")).toBeInTheDocument();
   expect(screen.getByText("100% of modeled capital represented here. All 2 remain in calculations.")).toBeInTheDocument();
-  expect(screen.getByText(/0 historical security-return observations/i)).toBeInTheDocument();
+  expect(screen.queryByText(/0 historical security-return observations/i)).not.toBeInTheDocument();
   expect(screen.getByRole("scrollbar", { name: "Compact matrix horizontal scrollbar" }))
     .toHaveAttribute("aria-orientation", "horizontal");
   expect(screen.getByRole("scrollbar", { name: "Compact matrix vertical scrollbar" }))
@@ -138,7 +138,7 @@ test("inspects proxy correlation by default and switches to exact annual covaria
   expect(screen.getByRole("region", { name: "Scrollable covariance matrix" })).not.toHaveAttribute("tabindex");
 });
 
-test("discloses matrix truncation without implying omitted positions leave the model", () => {
+test("keeps matrix truncation scope in the compact header", () => {
   const { data, fullMatrix } = expandedMatrixFixture();
   const onLoadFullRiskMatrix = vi.fn().mockResolvedValue(fullMatrix);
   render(
@@ -151,7 +151,7 @@ test("discloses matrix truncation without implying omitted positions leave the m
 
   expect(screen.getByText("Top 2 of 24 modeled assets")).toBeInTheDocument();
   expect(screen.getByText("82% of modeled capital represented here. All 24 remain in calculations.")).toBeInTheDocument();
-  expect(screen.getByText(/22 smaller modeled positions are omitted from this view but remain included in risk and optimizer calculations/i)).toBeInTheDocument();
+  expect(screen.queryByText(/smaller modeled positions are omitted from this view/i)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Show all 24" })).toBeInTheDocument();
 });
 
@@ -290,7 +290,8 @@ test("labels and explains a historical shrinkage matrix", () => {
   expect(screen.queryByText("Historical adjusted-return covariance.")).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Historical correlation & covariance matrix" })).toBeInTheDocument();
   expect(screen.getByRole("table", { name: "Historical correlation by modeled asset" })).toBeInTheDocument();
-  expect(screen.getByText(/1,259 exact shared observations/i)).toBeInTheDocument();
+  expect(screen.getByText("Security return observations")).toBeInTheDocument();
+  expect(screen.getByText("1,259")).toBeInTheDocument();
   expect(screen.getAllByText("Ledoit-Wolf shrinkage").length).toBeGreaterThan(0);
   expect(screen.getAllByText("18%").length).toBeGreaterThan(0);
   expect(screen.getByText(/CASH — Cash has no governed EOD return series/i)).toBeInTheDocument();

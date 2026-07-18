@@ -128,6 +128,9 @@ evidence block dynamically:
   Portfolio page. Keep model status, estimator, coverage, exclusions, and limitations in the
   decision strip, correlation/covariance matrix, and dedicated evidence section where users
   inspect them.
+- 2026-07-18: Remove the compact matrix's repeated methodology footer. The matrix context
+  retains display scope and selected-pair orientation, while the dedicated evidence section
+  remains the single place for observation, estimator, date, and model-boundary details.
 - 2026-07-14: Use simple daily returns from Tiingo `adjClose`, not current holdings, cost
   basis, account returns, or unadjusted prices.
 - 2026-07-14: Use a maximum five-calendar-year request window and report exact observations
@@ -151,6 +154,9 @@ evidence block dynamically:
 - 2026-07-18: Removed the historical/proxy covariance callout above the Portfolio workspace
   and its dedicated styling; added a regression that keeps the banner absent while preserving
   historical matrix and evidence details.
+- 2026-07-18: Removed the repeated provenance row beneath the compact correlation/covariance
+  matrix and its responsive styling; kept compact truncation scope and full-screen keyboard
+  guidance in their operational contexts.
 - 2026-07-14: Added the five-year per-security cache, provider-symbol adapter, sequential
   quota-bounded synchronization, aggregate refresh response, portfolio-scoped endpoint, and
   `make security-history-sync` harness command. Dashboard reads remain cache-only.
