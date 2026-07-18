@@ -74,8 +74,7 @@ export function PerformancePage({
       ) : monthly.available ? (
         <>
           <p className="performance-evidence-line">
-            <strong>{monthly.methodology}</strong>
-            <span> · {monthly.detail} Add Codex-reviewed daily evidence for a higher-frequency series.</span>
+            <span>{monthly.detail} Add Codex-reviewed daily evidence for a higher-frequency series.</span>
           </p>
           <section className="metric-strip metric-strip--compact">
             <div className="metric"><span>Cumulative estimate</span><strong>{percent.format(monthly.cumulative_return ?? 0)}</strong><small>{monthly.periods} monthly periods</small></div>

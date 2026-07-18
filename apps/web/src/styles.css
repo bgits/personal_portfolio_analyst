@@ -1413,10 +1413,6 @@ td span {
   line-height: 1.55;
 }
 
-.performance-evidence-line strong {
-  color: var(--ink);
-}
-
 .risk-heading-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1444,10 +1440,6 @@ td span {
 .confidence-badge--high {
   border-color: rgb(13 118 110 / 35%);
   color: var(--accent-dark);
-}
-
-.model-callout--risk {
-  margin-bottom: 0;
 }
 
 .risk-metric-strip {

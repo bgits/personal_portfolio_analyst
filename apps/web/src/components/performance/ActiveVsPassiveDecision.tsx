@@ -294,7 +294,7 @@ export function ActiveVsPassiveDecisionSummary({
             <div><span>Primary evidence</span><h2 id={performanceHeadingId}>Cumulative performance</h2></div>
             <p>{report.start_date && report.end_date ? `${shortDate(report.start_date)} – ${shortDate(report.end_date)}` : "Coverage unavailable"}</p>
           </div>
-          <CumulativeReturnChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} />
+          <CumulativeReturnChart points={report.daily_points} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} />
         </section>
 
         <section className={`effort-readout effort-readout--${decision.effortTone}`} aria-labelledby={effortHeadingId}>

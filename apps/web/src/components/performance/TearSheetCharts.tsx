@@ -93,13 +93,11 @@ function ComparisonLegend() {
 
 export function CumulativeReturnChart({
   points,
-  methodology,
   strategyLabel,
   benchmarkLabel,
   replicaPoints,
 }: {
   points: TearSheetDailyPoint[];
-  methodology: string;
   strategyLabel: string;
   benchmarkLabel?: string;
   replicaPoints?: PassiveReplicaPoint[];
@@ -121,7 +119,7 @@ export function CumulativeReturnChart({
   const description = `${strategyLabel} ended at ${signedPercent.format(latest?.strategy ?? 0)}${hasBenchmark && latest?.benchmark != null ? `, ${benchmarkLabel} ended at ${signedPercent.format(latest.benchmark)}` : ""}${hasReplica && latestReplica != null ? `, and Replica index ended at ${signedPercent.format(latestReplica)}` : ""} from ${shortDate(points[0].valuation_date)} through ${shortDate(points.at(-1)?.valuation_date ?? points[0].valuation_date)}.`;
 
   return (
-    <ChartFigure id="cumulative-return-chart" title="Cumulative returns" description={description} disclosure={methodology}>
+    <ChartFigure id="cumulative-return-chart" title="Cumulative returns" description={description}>
       <ResponsiveContainer width="100%" height={330}>
         <LineChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -141,13 +139,11 @@ export function CumulativeReturnChart({
 
 export function LogWealthChart({
   points,
-  methodology,
   strategyLabel,
   benchmarkLabel,
   replicaPoints,
 }: {
   points: TearSheetDailyPoint[];
-  methodology: string;
   strategyLabel: string;
   benchmarkLabel?: string;
   replicaPoints?: PassiveReplicaPoint[];
@@ -168,7 +164,7 @@ export function LogWealthChart({
   const hasReplica = rows.some((row) => row.replica != null);
 
   return (
-    <ChartFigure id="log-wealth-chart" title="Cumulative log wealth" description={`Growth of one unit of capital on a true logarithmic wealth scale${hasReplica ? ", including the continuous Replica index path" : ""}.`} disclosure={`${methodology} The logarithmic axis is applied to wealth, equal to one plus cumulative return.`}>
+    <ChartFigure id="log-wealth-chart" title="Cumulative log wealth" description={`Growth of one unit of capital on a true logarithmic wealth scale${hasReplica ? ", including the continuous Replica index path" : ""}.`} disclosure="The logarithmic axis is applied to wealth, equal to one plus cumulative return.">
       <ResponsiveContainer width="100%" height={290}>
         <LineChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -188,14 +184,12 @@ export function LogWealthChart({
 
 export function VolatilityMatchedReturnChart({
   points,
-  methodology,
   strategyLabel,
   benchmarkLabel,
   benchmarkTargetLabel,
   replicaPoints,
 }: {
   points: TearSheetDailyPoint[];
-  methodology: string;
   strategyLabel: string;
   benchmarkLabel: string;
   benchmarkTargetLabel: string;
@@ -234,7 +228,7 @@ export function VolatilityMatchedReturnChart({
           </div>
         </div>
       )}
-      <ChartFigure id="volatility-matched-chart" title="Volatility-matched cumulative returns" description={`${strategyLabel} returns scaled to ${selectedReferenceLabel} realized volatility and compounded beside unchanged ${benchmarkLabel} and Replica index paths.`} disclosure={`${methodology} Portfolio return intervals are scaled to ${selectedReferenceShortLabel} realized sample volatility before compounding; both reference paths remain unchanged.`}>
+      <ChartFigure id="volatility-matched-chart" title="Volatility-matched cumulative returns" description={`${strategyLabel} returns scaled to ${selectedReferenceLabel} realized volatility and compounded beside unchanged ${benchmarkLabel} and Replica index paths.`} disclosure={`Portfolio return intervals are scaled to ${selectedReferenceShortLabel} realized sample volatility before compounding; both reference paths remain unchanged.`}>
         <ResponsiveContainer width="100%" height={290}>
           <LineChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
             <CartesianGrid vertical={false} stroke={GRID} />
@@ -255,12 +249,10 @@ export function VolatilityMatchedReturnChart({
 
 export function AnnualComparisonChart({
   comparisons,
-  methodology,
   strategyLabel,
   benchmarkLabel,
 }: {
   comparisons: TearSheetCalendarComparison[];
-  methodology: string;
   strategyLabel: string;
   benchmarkLabel: string;
 }) {
@@ -272,7 +264,7 @@ export function AnnualComparisonChart({
   }));
 
   return (
-    <ChartFigure id="annual-comparison-chart" title="End-of-year returns versus benchmark" description={`Paired calendar-year returns for ${comparisons.length} periods; an asterisk marks a partial calendar year.`} disclosure={methodology}>
+    <ChartFigure id="annual-comparison-chart" title="End-of-year returns versus benchmark" description={`Paired calendar-year returns for ${comparisons.length} periods; an asterisk marks a partial calendar year.`}>
       <ResponsiveContainer width="100%" height={300}>
         <BarChart data={rows} margin={{ top: 8, right: 16, bottom: 4, left: 2 }} barGap={2}>
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -291,12 +283,10 @@ export function AnnualComparisonChart({
 
 export function ComparisonMonthlyHistogramChart({
   bins,
-  methodology,
   strategyLabel,
   benchmarkLabel,
 }: {
   bins: TearSheetComparisonHistogramBin[];
-  methodology: string;
   strategyLabel: string;
   benchmarkLabel: string;
 }) {
@@ -309,7 +299,7 @@ export function ComparisonMonthlyHistogramChart({
   }));
 
   return (
-    <ChartFigure id="comparison-monthly-histogram" title="Distribution of monthly returns" description="Strategy and benchmark monthly observations counted in identical return bins." disclosure={`${methodology} Counts use shared backend-defined bins.`}>
+    <ChartFigure id="comparison-monthly-histogram" title="Distribution of monthly returns" description="Strategy and benchmark monthly observations counted in identical return bins." disclosure="Counts use shared backend-defined bins.">
       <ResponsiveContainer width="100%" height={300}>
         <BarChart data={rows} margin={{ top: 8, right: 16, bottom: 4, left: 2 }} barGap={-8}>
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -327,10 +317,8 @@ export function ComparisonMonthlyHistogramChart({
 
 export function AnnualReturnChart({
   returns,
-  methodology,
 }: {
   returns: TearSheetCalendarReturn[];
-  methodology: string;
 }) {
   if (!returns.length) return <EmptyChart message="Calendar-year returns are unavailable." />;
   const rows = returns.map((item) => ({
@@ -338,7 +326,7 @@ export function AnnualReturnChart({
     value: item.return_value,
   }));
   return (
-    <ChartFigure id="annual-return-chart" title="Calendar-year returns" description={`Strategy calendar-year returns for ${returns.length} periods; an asterisk marks a partial calendar year.`} disclosure={methodology}>
+    <ChartFigure id="annual-return-chart" title="Calendar-year returns" description={`Strategy calendar-year returns for ${returns.length} periods; an asterisk marks a partial calendar year.`}>
       <ResponsiveContainer width="100%" height={300}>
         <BarChart data={rows} margin={{ top: 8, right: 16, bottom: 4, left: 2 }}>
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -355,10 +343,8 @@ export function AnnualReturnChart({
 
 export function MonthlyHistogramChart({
   bins,
-  methodology,
 }: {
   bins: TearSheetHistogramBin[];
-  methodology: string;
 }) {
   if (!bins.length) return <EmptyChart message="Monthly return distribution is unavailable." />;
   const rows = bins.map((bin) => ({
@@ -367,7 +353,7 @@ export function MonthlyHistogramChart({
     count: bin.count,
   }));
   return (
-    <ChartFigure id="monthly-histogram-chart" title="Monthly return distribution" description="Strategy monthly observations counted in backend-defined return bins." disclosure={methodology}>
+    <ChartFigure id="monthly-histogram-chart" title="Monthly return distribution" description="Strategy monthly observations counted in backend-defined return bins.">
       <ResponsiveContainer width="100%" height={300}>
         <BarChart data={rows} margin={{ top: 8, right: 16, bottom: 4, left: 2 }}>
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -383,11 +369,9 @@ export function MonthlyHistogramChart({
 
 export function RollingReturnChart({
   points,
-  methodology,
   strategyLabel,
 }: {
   points: TearSheetDailyPoint[];
-  methodology: string;
   strategyLabel: string;
 }) {
   const rows = points.flatMap((point) => point.rolling_return_252 == null ? [] : [{
@@ -398,7 +382,7 @@ export function RollingReturnChart({
   const start = rows[0].date;
   const end = rows.at(-1)?.date ?? start;
   return (
-    <ChartFigure id="rolling-return-chart" title="Rolling 252-observation return" description="Compounded strategy return over each overlapping 252-return window." disclosure={methodology}>
+    <ChartFigure id="rolling-return-chart" title="Rolling 252-observation return" description="Compounded strategy return over each overlapping 252-return window.">
       <ResponsiveContainer width="100%" height={265}>
         <LineChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -413,7 +397,7 @@ export function RollingReturnChart({
   );
 }
 
-export function ActiveReturnChart({ points, methodology }: { points: TearSheetDailyPoint[]; methodology: string }) {
+export function ActiveReturnChart({ points }: { points: TearSheetDailyPoint[] }) {
   const rows = points.flatMap((point) => point.cumulative_active_return == null ? [] : [{
     date: dateValue(point.valuation_date),
     value: point.cumulative_active_return,
@@ -423,7 +407,7 @@ export function ActiveReturnChart({ points, methodology }: { points: TearSheetDa
   const end = rows.at(-1)?.date ?? start;
 
   return (
-    <ChartFigure id="active-return-chart" title="Cumulative arithmetic active returns" description="Cumulative sum of aligned daily strategy return minus benchmark return differences." disclosure={`${methodology} This diagnostic sums arithmetic daily differences; it is distinct from geometric active return.`}>
+    <ChartFigure id="active-return-chart" title="Cumulative arithmetic active returns" description="Cumulative sum of aligned daily strategy return minus benchmark return differences." disclosure="This diagnostic sums arithmetic daily differences; it is distinct from geometric active return.">
       <ResponsiveContainer width="100%" height={260}>
         <AreaChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -447,7 +431,6 @@ function RollingPairChart({
   rows,
   strategyLabel,
   benchmarkLabel,
-  methodology,
   valueKind,
   reference,
   benchmarkStroke = BENCHMARK,
@@ -459,7 +442,6 @@ function RollingPairChart({
   rows: RollingRow[];
   strategyLabel: string;
   benchmarkLabel?: string;
-  methodology: string;
   valueKind: "percent" | "ratio";
   reference?: number;
   benchmarkStroke?: string;
@@ -474,7 +456,7 @@ function RollingPairChart({
   const hasBenchmark = Boolean(benchmarkLabel && rows.some((row) => row.benchmark != null));
 
   return (
-    <ChartFigure id={id} title={title} description={description} disclosure={methodology}>
+    <ChartFigure id={id} title={title} description={description}>
       <ResponsiveContainer width="100%" height={265}>
         <LineChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -494,10 +476,8 @@ function RollingPairChart({
 
 export function RollingBetaChart({
   points,
-  methodology,
 }: {
   points: TearSheetDailyPoint[];
-  methodology: string;
 }) {
   const rows = points.map((point) => ({
     date: dateValue(point.valuation_date),
@@ -512,7 +492,6 @@ export function RollingBetaChart({
       rows={rows}
       strategyLabel="126 observations"
       benchmarkLabel="252 observations"
-      methodology={methodology}
       valueKind="ratio"
       reference={1}
       benchmarkStroke={STRATEGY}
@@ -523,12 +502,10 @@ export function RollingBetaChart({
 
 export function RollingVolatilityChart({
   points,
-  methodology,
   strategyLabel,
   benchmarkLabel,
 }: {
   points: TearSheetDailyPoint[];
-  methodology: string;
   strategyLabel: string;
   benchmarkLabel?: string;
 }) {
@@ -537,17 +514,15 @@ export function RollingVolatilityChart({
     strategy: point.rolling_volatility_126,
     benchmark: point.benchmark_rolling_volatility_126,
   }));
-  return <RollingPairChart id="rolling-volatility-chart" title="Rolling volatility (126 observations)" description="Annualized sample volatility over identical overlapping 126-observation windows." rows={rows} strategyLabel={strategyLabel} benchmarkLabel={benchmarkLabel} methodology={methodology} valueKind="percent" />;
+  return <RollingPairChart id="rolling-volatility-chart" title="Rolling volatility (126 observations)" description="Annualized sample volatility over identical overlapping 126-observation windows." rows={rows} strategyLabel={strategyLabel} benchmarkLabel={benchmarkLabel} valueKind="percent" />;
 }
 
 export function RollingSharpeChart({
   points,
-  methodology,
   strategyLabel,
   benchmarkLabel,
 }: {
   points: TearSheetDailyPoint[];
-  methodology: string;
   strategyLabel: string;
   benchmarkLabel?: string;
 }) {
@@ -556,18 +531,16 @@ export function RollingSharpeChart({
     strategy: point.rolling_sharpe_126,
     benchmark: point.benchmark_rolling_sharpe_126,
   }));
-  return <RollingPairChart id="rolling-sharpe-chart" title="Rolling Sharpe (126 observations)" description="Annualized Sharpe over identical overlapping 126-observation windows using the disclosed fixed risk-free assumption." rows={rows} strategyLabel={strategyLabel} benchmarkLabel={benchmarkLabel} methodology={methodology} valueKind="ratio" />;
+  return <RollingPairChart id="rolling-sharpe-chart" title="Rolling Sharpe (126 observations)" description="Annualized Sharpe over identical overlapping 126-observation windows using the disclosed fixed risk-free assumption." rows={rows} strategyLabel={strategyLabel} benchmarkLabel={benchmarkLabel} valueKind="ratio" />;
 }
 
 export function DrawdownPeriodsChart({
   points,
   drawdowns,
-  methodology,
   strategyLabel,
 }: {
   points: TearSheetDailyPoint[];
   drawdowns: TearSheetDrawdown[];
-  methodology: string;
   strategyLabel: string;
 }) {
   if (!points.length) return <EmptyChart message="Drawdown-period history is unavailable." />;
@@ -576,7 +549,7 @@ export function DrawdownPeriodsChart({
   const end = rows.at(-1)?.date ?? start;
 
   return (
-    <ChartFigure id="drawdown-periods-chart" title="Worst five drawdown periods" description="Cumulative strategy return with the five deepest drawdown episodes shaded from prior peak through recovery or series end." disclosure={methodology}>
+    <ChartFigure id="drawdown-periods-chart" title="Worst five drawdown periods" description="Cumulative strategy return with the five deepest drawdown episodes shaded from prior peak through recovery or series end.">
       <ResponsiveContainer width="100%" height={300}>
         <LineChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -596,11 +569,9 @@ export function DrawdownPeriodsChart({
 
 export function UnderwaterChart({
   points,
-  methodology,
   strategyLabel,
 }: {
   points: TearSheetDailyPoint[];
-  methodology: string;
   strategyLabel: string;
 }) {
   if (!points.length) return <EmptyChart message="Drawdown history is unavailable." />;
@@ -613,7 +584,7 @@ export function UnderwaterChart({
   const deepest = Math.min(...rows.map((point) => point.strategy));
 
   return (
-    <ChartFigure id="underwater-chart" title="Underwater drawdown" description={`Drawdown from prior peak across ${points.length} observations; ${strategyLabel}'s deepest observed drawdown was ${percent.format(deepest)}.`} disclosure={methodology}>
+    <ChartFigure id="underwater-chart" title="Underwater drawdown" description={`Drawdown from prior peak across ${points.length} observations; ${strategyLabel}'s deepest observed drawdown was ${percent.format(deepest)}.`}>
       <ResponsiveContainer width="100%" height={280}>
         <AreaChart data={rows} margin={{ top: 8, right: 18, bottom: 4, left: 2 }} syncId="performance-path">
           <CartesianGrid vertical={false} stroke={GRID} />

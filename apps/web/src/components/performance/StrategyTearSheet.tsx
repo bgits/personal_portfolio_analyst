@@ -240,17 +240,16 @@ export function StrategyTearSheet({
               </p>
             )}
             <ReportChartBlock eyebrow="Cumulative" title={comparisonAvailable ? "Cumulative returns vs benchmark" : "Cumulative strategy return"}>
-              <CumulativeReturnChart points={growthPoints} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} replicaPoints={growthReplicaPoints} />
+              <CumulativeReturnChart points={growthPoints} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} replicaPoints={growthReplicaPoints} />
             </ReportChartBlock>
             {interleaveMetrics && metricRailSection}
             <ReportChartBlock eyebrow="Log wealth" title={comparisonAvailable ? "Cumulative returns vs benchmark · log scaled" : "Cumulative strategy return · log scaled"} detail="A true log axis is applied to wealth, not directly to signed return percentages.">
-              <LogWealthChart points={growthPoints} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} replicaPoints={growthReplicaPoints} />
+              <LogWealthChart points={growthPoints} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} replicaPoints={growthReplicaPoints} />
             </ReportChartBlock>
             {comparisonAvailable && (
               <ReportChartBlock eyebrow="Matched risk" title="Cumulative returns vs benchmark · volatility matched" detail={replicaComparisonAvailable ? "Choose whether to match the portfolio to SPY or Replica index realized volatility." : "The strategy is rescaled to the benchmark's realized volatility before compounding."}>
                 <VolatilityMatchedReturnChart
                   points={growthPoints}
-                  methodology={report.methodology}
                   strategyLabel={strategyLabel}
                   benchmarkLabel={benchmarkLabel}
                   benchmarkTargetLabel={data.benchmark.symbol === "SPY" ? "S&P 500 (SPY)" : data.benchmark.symbol}
@@ -266,17 +265,17 @@ export function StrategyTearSheet({
             </div>
             <ReportChartBlock eyebrow="Calendar years" title={comparisonAvailable ? "End-of-year returns vs benchmark" : "Calendar-year strategy returns"}>
               {comparisonAvailable
-                ? <AnnualComparisonChart comparisons={report.annual_comparisons} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={benchmarkLabel} />
-                : <AnnualReturnChart returns={report.annual_returns} methodology={report.methodology} />}
+                ? <AnnualComparisonChart comparisons={report.annual_comparisons} strategyLabel={strategyLabel} benchmarkLabel={benchmarkLabel} />
+                : <AnnualReturnChart returns={report.annual_returns} />}
             </ReportChartBlock>
             <ReportChartBlock eyebrow="Monthly distribution" title={comparisonAvailable ? "Distribution of monthly returns" : "Strategy monthly return distribution"} detail={comparisonAvailable ? "Both series use identical backend-defined bins." : undefined}>
               {comparisonAvailable
-                ? <ComparisonMonthlyHistogramChart bins={report.comparison_monthly_histogram} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={benchmarkLabel} />
-                : <MonthlyHistogramChart bins={report.monthly_histogram} methodology={report.methodology} />}
+                ? <ComparisonMonthlyHistogramChart bins={report.comparison_monthly_histogram} strategyLabel={strategyLabel} benchmarkLabel={benchmarkLabel} />
+                : <MonthlyHistogramChart bins={report.monthly_histogram} />}
             </ReportChartBlock>
             {comparisonAvailable && (
               <ReportChartBlock eyebrow="Active path" title="Cumulative arithmetic active-return differences" detail="This diagnostic sums daily strategy-minus-benchmark differences and is not the geometric active-return metric.">
-                <ActiveReturnChart points={report.daily_points} methodology={report.methodology} />
+                <ActiveReturnChart points={report.daily_points} />
               </ReportChartBlock>
             )}
           </section>
@@ -287,17 +286,17 @@ export function StrategyTearSheet({
             </div>
             {comparisonAvailable && (
               <ReportChartBlock eyebrow="Market sensitivity" title="Rolling beta to benchmark" detail="Short and long windows make regime changes visible without collapsing them into one latest value.">
-                <RollingBetaChart points={report.daily_points} methodology={report.methodology} />
+                <RollingBetaChart points={report.daily_points} />
               </ReportChartBlock>
             )}
             <ReportChartBlock eyebrow="Variability" title={comparisonAvailable ? "Rolling volatility vs benchmark · 126 observations" : "Rolling strategy volatility · 126 observations"}>
-              <RollingVolatilityChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} />
+              <RollingVolatilityChart points={report.daily_points} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} />
             </ReportChartBlock>
             <ReportChartBlock eyebrow="Risk-adjusted return" title={comparisonAvailable ? "Rolling Sharpe vs benchmark · 126 observations" : "Rolling strategy Sharpe · 126 observations"} detail="Both series use the disclosed fixed 4% annual effective risk-free assumption.">
-              <RollingSharpeChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} />
+              <RollingSharpeChart points={report.daily_points} strategyLabel={strategyLabel} benchmarkLabel={comparisonAvailable ? benchmarkLabel : undefined} />
             </ReportChartBlock>
             <ReportChartBlock eyebrow="Long window" title="Rolling 252-observation strategy return" detail="Retained as a strategy-path diagnostic alongside the new comparison panels.">
-              <RollingReturnChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} />
+              <RollingReturnChart points={report.daily_points} strategyLabel={strategyLabel} />
             </ReportChartBlock>
           </section>
 
@@ -306,10 +305,10 @@ export function StrategyTearSheet({
               <div><span>Drawdowns</span><h2 id="tear-sheet-drawdowns-heading">Loss depth and recovery</h2><p>Ongoing episodes extend through the final observation and are never shown as recovered.</p></div>
             </div>
             <ReportChartBlock eyebrow="Worst periods" title="Strategy · five deepest drawdown episodes">
-              <DrawdownPeriodsChart points={report.daily_points} drawdowns={report.worst_drawdowns} methodology={report.methodology} strategyLabel={strategyLabel} />
+              <DrawdownPeriodsChart points={report.daily_points} drawdowns={report.worst_drawdowns} strategyLabel={strategyLabel} />
             </ReportChartBlock>
             <ReportChartBlock eyebrow="Underwater" title="Drawdown from prior peak">
-              <UnderwaterChart points={report.daily_points} methodology={report.methodology} strategyLabel={strategyLabel} />
+              <UnderwaterChart points={report.daily_points} strategyLabel={strategyLabel} />
             </ReportChartBlock>
           </section>
 
@@ -321,7 +320,6 @@ export function StrategyTearSheet({
               {comparisonAvailable
                 ? <MonthlyActiveReturnHeatmap comparisons={report.monthly_comparisons} />
                 : <MonthlyReturnHeatmap returns={report.monthly_returns} />}
-              <p className="chart-disclosure">{report.methodology}</p>
             </ReportChartBlock>
             <ReportChartBlock eyebrow="Return quantiles" title="Observed ranges by horizon" detail="Whiskers show observed minima and maxima; the teal band shows the interquartile range.">
               <DistributionRanges distributions={report.distributions} />
@@ -391,7 +389,7 @@ export function StrategyTearSheet({
         </section>
         <footer className="methodology-footer tear-sheet-footer">
           <strong>Methodology boundary</strong>
-          <p><b>{report.methodology}.</b> {hideMarketDataVendor(report.detail)} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Sharpe-family metrics use the disclosed fixed 4% annual effective risk-free assumption. {comparisonAvailable && "Benchmark-relative metrics use identical aligned intervals. "}Target-return-, trade-, and exposure-dependent results remain unavailable.</p>
+          <p>{hideMarketDataVendor(report.detail)} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Sharpe-family metrics use the disclosed fixed 4% annual effective risk-free assumption. {comparisonAvailable && "Benchmark-relative metrics use identical aligned intervals. "}Target-return-, trade-, and exposure-dependent results remain unavailable.</p>
         </footer>
       </section>
     </div>

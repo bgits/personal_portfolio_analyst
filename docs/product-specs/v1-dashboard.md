@@ -651,9 +651,11 @@ and provider data are never stored in the browser.
 - Full-period geometric `active_return` is never labeled annualized. The application does not
   add an unsupported date filter, passive dollar counterfactual, win rate, net-of-fees claim,
   or unconditional verdict about whether the user's effort was worthwhile.
-- The prominent Strategy Tear Sheet methodology callout is replaced by compact masthead
-  evidence; Modified Dietz status, benchmark proxy lineage, fixed risk-free assumptions, and
-  affected chart/methodology disclosures remain visible on screen and in print.
+- The prominent Strategy Tear Sheet methodology callout is removed. The technical return
+  method remains explicit in analytics and API contracts, while the Dashboard presents its
+  flow-adjusted estimate boundary once in plain language under Methodology instead of
+  repeating a method label below charts. Benchmark proxy lineage, fixed risk-free assumptions,
+  and affected analytical disclosures remain visible on screen and in print.
 - Paired calendar rows contain only the shared report interval, mark partial years, and
   never fill a benchmark value from a future provider observation.
 - Risk targets are long-only and sum to one within numerical tolerance.

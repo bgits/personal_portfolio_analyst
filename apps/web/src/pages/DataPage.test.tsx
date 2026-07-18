@@ -19,4 +19,6 @@ it("places the style licensing boundary under Data and assumptions", () => {
   expect(screen.getByRole("heading", { name: "Licensing and model boundaries" })).toBeInTheDocument();
   expect(screen.getByText(/not licensed MSCI Barra output/i)).toBeInTheDocument();
   expect(screen.getByText(/Missing weight remains explicit/i)).toBeInTheDocument();
+  expect(screen.getByText("Available · 3 return observations")).toBeInTheDocument();
+  expect(screen.queryByText(/Modified Dietz/i)).not.toBeInTheDocument();
 });

@@ -142,8 +142,9 @@ while normalized CSV remains an advanced reviewed-evidence path.
   counterfactuals, win rates, net-of-fees claims, and unconditional worth-the-effort verdicts
   do not appear.
 - Comparative rolling windows use observation-count labels, the benchmark never looks
-  forward, Modified Dietz disclosures remain adjacent, and target-, trade-, exposure-,
-  Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent Performance outputs stay gated.
+  forward, the flow-adjusted estimate boundary remains available once in plain language under
+  Methodology, and target-, trade-, exposure-, Sortino-, Omega-, Kelly-, and risk-of-ruin-
+  dependent Performance outputs stay gated.
 - Reviewed factor scores require fresh profiles covering 100% of positive value. Generated
   factors may show covered-holdings-only scores with exact missing weight and no band state.
   Both remain unlicensed proxy exposures rather than official z-scores, factor returns,
@@ -190,8 +191,11 @@ while normalized CSV remains an advanced reviewed-evidence path.
   returns plus the sourced risk-free series as separate future contracts.
 - 2026-07-14: Supersede the initial strategy-only tear-sheet layout with paired benchmark
   chart and evidence rails when complete aligned proxy evidence exists. Preserve the
-  existing no-lookahead alignment, fixed 4.00% risk-free assumption, Modified Dietz labels,
+  existing no-lookahead alignment, fixed 4.00% risk-free assumption, return-method contract,
   observation-window names, and target/trade/exposure gates.
+- 2026-07-18: Keep the technical return methodology in analytics and API contracts, but remove
+  its repeated label from Dashboard charts, the Data source manifest, and fallback evidence
+  copy. Retain one plain-language flow-adjusted estimate boundary under Methodology.
 - 2026-07-14: Make active-versus-passive decision value the Performance information
   hierarchy: direct active return and risk-adjusted comparisons precede absolute returns,
   risk, drawdown, and secondary diagnostics. Present this in a larger consumer-investor

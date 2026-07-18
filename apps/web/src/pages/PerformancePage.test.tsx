@@ -157,7 +157,7 @@ test("renders a held-out passive replica without calling residual return alpha",
   expect(screen.getByText(/These values are intentionally separate from the full-period statistics above/)).toBeInTheDocument();
 });
 
-test("keeps the monthly Modified Dietz caveat compact instead of rendering an information box", () => {
+test("keeps the monthly estimate caveat compact without exposing implementation jargon", () => {
   const data = dashboardFixture();
   data.daily_returns.available = false;
   data.tear_sheet.available = false;
@@ -166,8 +166,9 @@ test("keeps the monthly Modified Dietz caveat compact instead of rendering an in
 
   expect(container.querySelector(".model-callout--performance")).not.toBeInTheDocument();
   expect(container.querySelector(".performance-evidence-line")).toHaveTextContent(
-    "Modified Dietz estimate · Synthetic monthly estimate.",
+    "Synthetic monthly estimate. Add Codex-reviewed daily evidence for a higher-frequency series.",
   );
+  expect(screen.queryByText(/Modified Dietz/i)).not.toBeInTheDocument();
 });
 
 test("renders performance details with the complete metric rail beside the restored growth charts", () => {
@@ -184,7 +185,7 @@ test("renders performance details with the complete metric rail beside the resto
   expect(screen.getByRole("heading", { name: "Cumulative strategy return" })).toBeInTheDocument();
   expect(screen.getByText("Rolling 252-observation strategy return")).toBeInTheDocument();
   expect(screen.queryByText(/rolling year/i)).not.toBeInTheDocument();
-  expect(screen.getAllByText("Daily Modified Dietz estimate").length).toBeGreaterThan(1);
+  expect(screen.queryByText(/Modified Dietz/i)).not.toBeInTheDocument();
   expect(container.querySelector(".model-callout--performance")).not.toBeInTheDocument();
   expect(container.querySelector(".tear-sheet-report-header")).not.toBeInTheDocument();
   expect(container.querySelector("#tear-sheet-summary")).toHaveClass("strategy-tear-sheet");

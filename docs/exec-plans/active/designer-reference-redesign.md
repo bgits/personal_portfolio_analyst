@@ -28,8 +28,9 @@ metrics, evidence gates, private-data boundary, and complete methodology trail.
 - `comparison_available` remains the atomic gate for every relative summary.
 - The configured ETF remains a named proxy rather than an editable or uniquely correct passive
   alternative.
-- Modified Dietz status, fixed-risk-free assumptions, partial periods, proxy lineage, and
-  unavailable gates remain visible on screen and in print.
+- The material flow-adjusted estimate boundary, fixed-risk-free assumptions, partial periods,
+  proxy lineage, and unavailable gates remain visible on screen and in print. The technical
+  return-method label remains in analytics/API contracts rather than repeating beneath charts.
 - The reference uses card grouping intentionally in the decision layer; the deeper report
   remains largely cardless so long-form analysis stays readable.
 

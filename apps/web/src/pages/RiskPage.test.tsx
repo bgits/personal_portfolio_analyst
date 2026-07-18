@@ -50,7 +50,7 @@ test("compares modeled capital with modeled risk and supports keyboard drill-dow
     .toHaveAccessibleDescription(/largest share of the portfolio's modeled risk/);
   expect(within(summary).getByRole("button", { name: "Explain Modeled value coverage" }))
     .toHaveAccessibleDescription(/Unsupported holdings are left out rather than estimated/);
-  expect(screen.getByText(/primarily a concentration signal, not company-specific measured risk/i)).toBeInTheDocument();
+  expect(screen.queryByText(/primarily a concentration signal, not company-specific measured risk/i)).not.toBeInTheDocument();
 
   const table = screen.getByRole("table", { name: "Modeled capital and risk contribution by position" });
   expect(within(table).getByText("Weighted average correlation")).toBeInTheDocument();
@@ -284,9 +284,10 @@ test("labels and explains a historical shrinkage matrix", () => {
     }],
   };
 
-  render(<RiskPage data={data} onSelect={vi.fn()} />);
+  const { container } = render(<RiskPage data={data} onSelect={vi.fn()} />);
 
-  expect(screen.getByText("Historical adjusted-return covariance.")).toBeInTheDocument();
+  expect(container.querySelector(".model-callout--risk")).not.toBeInTheDocument();
+  expect(screen.queryByText("Historical adjusted-return covariance.")).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Historical correlation & covariance matrix" })).toBeInTheDocument();
   expect(screen.getByRole("table", { name: "Historical correlation by modeled asset" })).toBeInTheDocument();
   expect(screen.getByText(/1,259 exact shared observations/i)).toBeInTheDocument();

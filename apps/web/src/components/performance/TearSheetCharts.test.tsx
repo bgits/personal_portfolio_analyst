@@ -98,8 +98,8 @@ const replicaPoints: PassiveReplicaPoint[] = [
 test("adds one continuous Replica index series to cumulative and log-wealth charts", () => {
   const { container } = render(
     <>
-      <CumulativeReturnChart points={dailyPoints} methodology="Reviewed daily series" strategyLabel="Joint" benchmarkLabel="S&P 500 ETF proxy (SPY)" replicaPoints={replicaPoints} />
-      <LogWealthChart points={dailyPoints} methodology="Reviewed daily series" strategyLabel="Joint" benchmarkLabel="S&P 500 ETF proxy (SPY)" replicaPoints={replicaPoints} />
+      <CumulativeReturnChart points={dailyPoints} strategyLabel="Joint" benchmarkLabel="S&P 500 ETF proxy (SPY)" replicaPoints={replicaPoints} />
+      <LogWealthChart points={dailyPoints} strategyLabel="Joint" benchmarkLabel="S&P 500 ETF proxy (SPY)" replicaPoints={replicaPoints} />
     </>,
   );
 
@@ -111,7 +111,6 @@ test("lets the user match portfolio volatility to SPY or the Replica index", () 
   const { container } = render(
     <VolatilityMatchedReturnChart
       points={dailyPoints}
-      methodology="Reviewed daily series"
       strategyLabel="Joint"
       benchmarkLabel="S&P 500 ETF proxy (SPY)"
       benchmarkTargetLabel="S&P 500 (SPY)"

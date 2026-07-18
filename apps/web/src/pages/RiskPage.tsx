@@ -32,7 +32,6 @@ export function RiskPage({
   historyRefreshError?: string | null;
 }) {
   const confidence = data.risk.evidence.confidence;
-  const isHistorical = data.risk.evidence.status === "historical_adjusted_returns";
   const historyPreparation = data.analysis_preparation?.tasks.find(
     (task) => task.key === "security_history",
   );
@@ -63,14 +62,6 @@ export function RiskPage({
         </>
       ) : (
         <>
-          <div className="model-callout model-callout--risk">
-            <CircleAlert size={19} />
-            <div>
-              <strong>{isHistorical ? "Historical adjusted-return covariance." : "Proxy assumptions; historical gates were not met."}</strong>
-              <p>{hideMarketDataVendor(data.risk.detail)} The model covers {percent.format(data.risk.coverage)} of total positive portfolio value. {isHistorical ? "Excluded assets are not filled or assigned proxy rows." : "Type-level rules make the ranking primarily a concentration signal, not company-specific measured risk."}</p>
-            </div>
-          </div>
-
           <HistoryRefreshStatus
             result={historyRefreshResult}
             error={historyRefreshError}

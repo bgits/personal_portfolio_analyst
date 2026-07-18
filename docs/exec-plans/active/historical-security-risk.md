@@ -124,6 +124,10 @@ evidence block dynamically:
 
 ## Decision log
 
+- 2026-07-18: Remove the redundant top-level covariance methodology callout from the
+  Portfolio page. Keep model status, estimator, coverage, exclusions, and limitations in the
+  decision strip, correlation/covariance matrix, and dedicated evidence section where users
+  inspect them.
 - 2026-07-14: Use simple daily returns from Tiingo `adjClose`, not current holdings, cost
   basis, account returns, or unadjusted prices.
 - 2026-07-14: Use a maximum five-calendar-year request window and report exact observations
@@ -144,6 +148,9 @@ evidence block dynamically:
 
 ## Progress log
 
+- 2026-07-18: Removed the historical/proxy covariance callout above the Portfolio workspace
+  and its dedicated styling; added a regression that keeps the banner absent while preserving
+  historical matrix and evidence details.
 - 2026-07-14: Added the five-year per-security cache, provider-symbol adapter, sequential
   quota-bounded synchronization, aggregate refresh response, portfolio-scoped endpoint, and
   `make security-history-sync` harness command. Dashboard reads remain cache-only.

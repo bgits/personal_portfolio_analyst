@@ -36,8 +36,10 @@ composition while preserving its analytical and evidence decisions.
 - The prior layout reserves a fixed desktop sidebar and a narrow evidence rail whose labels
   and values reach 6.5-8 px. The primary readability defect is structural as well as
   cosmetic.
-- Modified Dietz, benchmark lineage, fixed risk-free assumptions, unavailable gates, and
-  partial-period labels must survive screen, responsive, and print layouts.
+- The flow-adjusted estimate boundary, benchmark lineage, fixed risk-free assumptions,
+  unavailable gates, and partial-period labels must survive screen, responsive, and print
+  layouts. The technical return-method label stays in analytics/API contracts rather than
+  repeating across the investor-facing UI.
 - The application is local-first. Typography and visual assets cannot depend on runtime font
   or image requests.
 
@@ -74,8 +76,8 @@ with a white shell, green navigation state, and graphite benchmark treatment.
   mobile drawer.
 - [x] Reorder key statistics around active return, risk-adjusted efficiency, absolute
   outcome, risk, and drawdown before secondary diagnostics.
-- [x] Remove the redundant top-level Modified Dietz information box while retaining compact
-  adjacent evidence and full methodology disclosures.
+- [x] Remove the redundant top-level return-method information box and repeated chart labels
+  while retaining the material limitation once in plain-language methodology copy.
 - [x] Increase type sizes and spacing across the application and update strategy/benchmark
   colors without weakening accessibility, responsive behavior, or print.
 - [x] Add focused ordering and UI regressions, run `make check`, and browser-validate desktop
@@ -88,9 +90,9 @@ with a white shell, green navigation state, and graphite benchmark treatment.
   maximum drawdown, annualized volatility, information ratio, and beta appear in that order
   before secondary statistical diagnostics.
 - The statistic order is explicit and test-covered rather than inherited from API order.
-- The Performance page no longer opens with a large Modified Dietz methodology callout;
-  evidence type, benchmark readiness, proxy lineage, assumptions, and limitations remain
-  available in the report header, chart disclosures, and methodology section.
+- The Performance page does not expose or repeat the technical return-method label; benchmark
+  readiness, proxy lineage, assumptions, and the flow-adjusted estimate limitation remain
+  available where they affect an investor decision.
 - Desktop primary navigation is prominent and readable; the mobile menu remains keyboard
   accessible and the document has no horizontal overflow at 390 px.
 - Routine labels, table values, and explanatory copy are materially larger than the previous
@@ -101,6 +103,10 @@ with a white shell, green navigation state, and graphite benchmark treatment.
 
 ## Decision log
 
+- 2026-07-18: Remove the repeated technical return-method label from the Dashboard, including
+  chart captions, Data source metadata, the monthly fallback, and the Codex setup prompt.
+  Preserve the analytics/API value and state the material flow-adjusted, not-exact-TWR
+  limitation once in plain language under Methodology.
 - 2026-07-17: Keep market-data vendor identity inside the ingestion and service layers. The
   investor-facing UI names the benchmark proxy, evidence method, coverage, and alignment state
   without exposing provider brands or repeating provider diagnostics.
@@ -132,6 +138,8 @@ with a white shell, green navigation state, and graphite benchmark treatment.
 
 ## Progress log
 
+- 2026-07-18: Removed repeated return-method plumbing from performance charts and replaced
+  user-facing technical labels with decision-relevant availability and limitation copy.
 - 2026-07-17: Removed market-data vendor names and repeated unavailable-state diagnostics from
   the Overview, Performance, Risk, Factors, and Data presentation layers while retaining the
   analytical gates and provider identifiers in internal contracts.
