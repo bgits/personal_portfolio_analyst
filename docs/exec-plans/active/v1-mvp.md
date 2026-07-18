@@ -326,8 +326,8 @@ while normalized CSV remains an advanced reviewed-evidence path.
   stale-safe updates, extended the typed response to a complete posterior frontier, overlaid the
   historical curve, retained active views across presets, and removed the standalone mode.
 
-- 2026-07-13: Reviewed the Joint WROS guide, validation bundle, shared discussion,
-  Fidelity data routes, and OpenAI harness-engineering article.
+- 2026-07-13: Reviewed the Fidelity account methodology guide, validation bundle,
+  shared discussion, Fidelity data routes, and OpenAI harness-engineering article.
 - 2026-07-13: Established the repository knowledge hierarchy and mechanical harness
   structure.
 - 2026-07-13: Implemented the V1 application, synthetic fixtures, deterministic
@@ -524,7 +524,8 @@ make dev
 
 - A real or anonymized current Fidelity positions CSV for parser validation
 - One or more anonymized Fidelity monthly statement PDFs
-- The five referenced Joint WROS Excel workbooks and validation-report image
+- The five referenced Fidelity account methodology Excel workbooks and
+  validation-report image
 - Governed point-in-time fundamentals, an external normalization universe, direct fund
   look-through, and completion sleeves; the public compiler remains portfolio-relative
 - A sourced risk-free series for performance analytics; the public factor regression's RF is

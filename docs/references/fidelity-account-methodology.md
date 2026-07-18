@@ -1,4 +1,4 @@
-# Joint WROS methodology provenance
+# Fidelity account methodology
 
 The initial product scope comes from an owner-supplied implementation guide and a separate
 forward-return validation archive stored outside the repository.

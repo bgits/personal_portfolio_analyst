@@ -166,7 +166,7 @@ Acceptance:
   - `docs/references/fidelity-daily-return-etl.md`
   - `.agents/skills/fidelity-positions-export/references/fidelity-positions-export.md`
 - [x] Replace absolute home-directory and Downloads references in
-  `docs/references/joint-wros-methodology.md` with source-neutral provenance.
+  `docs/references/fidelity-account-methodology.md` with source-neutral provenance.
 - [x] Replace machine-specific validation commands and dated private filename examples with
   repository-relative commands and explicit placeholders.
 - [x] Update `docs/SECURITY.md` to state that plans, notebooks, generated reports, screenshots,
