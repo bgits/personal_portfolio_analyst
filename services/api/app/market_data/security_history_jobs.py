@@ -293,7 +293,7 @@ def run_security_history_job(
                     progress.model_copy(update={"active_symbol": None}),
                     issue_code="local_request_budget_reached",
                     issue_detail=(
-                        "Market-data preparation reached its conservative request budget and "
+                        "Market-data preparation reached its request budget and "
                         "will resume automatically."
                     ),
                     retry_at=retry_at,
