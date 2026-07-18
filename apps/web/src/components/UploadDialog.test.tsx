@@ -34,7 +34,11 @@ function renderDialog(
   return { ...rendered, onImport, onPreviewCashFlows };
 }
 
-test("manual import is the recommended default and Codex still provides its setup prompt", async () => {
+function selectFileImport() {
+  fireEvent.click(screen.getByRole("tab", { name: "Import files yourself" }));
+}
+
+test("guided import is the default and discloses Codex as a supporting requirement", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
@@ -42,14 +46,13 @@ test("manual import is the recommended default and Codex still provides its setu
   });
   renderDialog();
 
-  expect(screen.getByRole("tab", { name: "Import files manually" })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByText(/Recommended setup: provide the three-part evidence bundle/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("tab", { name: "Use Codex" }));
-  expect(screen.getByText("Guided Fidelity collection")).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Guided import (AI assistant)" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByText("Guided Fidelity import")).toBeInTheDocument();
+  expect(screen.getByText(/Requires Codex desktop/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Account display name"), {
     target: { value: "Joint brokerage" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Copy Codex setup prompt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Copy setup instructions" }));
 
   await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
   const prompt = String(writeText.mock.calls[0][0]);
@@ -57,7 +60,7 @@ test("manual import is the recommended default and Codex still provides its setu
   expect(prompt).toContain("$fidelity-balance-history");
   expect(prompt).toContain("$fidelity-cash-flow-history");
   expect(prompt).toContain("Joint brokerage");
-  expect(screen.getByText(/Paste the prompt into a Codex task/)).toBeInTheDocument();
+  expect(screen.getByText(/Paste the instructions into a Codex task/)).toBeInTheDocument();
 });
 
 test("warns before import when market data is not connected without blocking setup", () => {
@@ -90,12 +93,14 @@ test("warns before import when market data is not connected without blocking set
 
 test("manual setup starts with a pasted BalanceHistory response", async () => {
   const { onImport } = renderDialog();
+  selectFileImport();
 
   const balanceHistory = '{"balHistoryDetail":{"balances":[{"date":"07/09/2026","value":100},{"date":"07/10/2026","value":101}]}}';
   expect(screen.getByText("Paste BalanceHistory response")).toBeInTheDocument();
   expect(screen.getByText("Positions CSVs")).toBeInTheDocument();
   expect(screen.getByText("Activity & reviewed cash flow CSVs")).toBeInTheDocument();
-  expect(screen.getByText(/Recommended setup: provide the three-part evidence bundle/)).toBeInTheDocument();
+  expect(screen.getByText(/Provide the three required pieces of account information/)).toBeInTheDocument();
+  expect(screen.getByText(/We check that they fit together before anything is saved/)).toBeInTheDocument();
   const manualPath = screen.getByText("Paste BalanceHistory response").closest(".manual-setup-path");
   expect(manualPath?.textContent?.indexOf("Paste BalanceHistory response")).toBeLessThan(
     manualPath?.textContent?.indexOf("Positions CSVs") ?? -1,
@@ -118,7 +123,7 @@ test("manual setup starts with a pasted BalanceHistory response", async () => {
     target: { files: [cashFlows] },
   });
   fireEvent.click(screen.getByRole("button", { name: "Review selected activity" }));
-  await waitFor(() => expect(screen.getByText("Reviewed candidates validated")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText("Reviewed activity checked")).toBeInTheDocument());
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Import data" }));
 
@@ -133,6 +138,7 @@ test("manual setup starts with a pasted BalanceHistory response", async () => {
 
 test("manual setup explains the hidden blocker when evidence is complete but the display name is blank", async () => {
   renderDialog();
+  selectFileImport();
 
   const positions = new File(["positions"], "positions.csv", { type: "text/csv" });
   const cashFlows = new File(["flows"], "cash-flows.csv", { type: "text/csv" });
@@ -146,7 +152,7 @@ test("manual setup explains the hidden blocker when evidence is complete but the
     target: { files: [cashFlows] },
   });
   fireEvent.click(screen.getByRole("button", { name: "Review selected activity" }));
-  await waitFor(() => expect(screen.getByText("Reviewed candidates validated")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText("Reviewed activity checked")).toBeInTheDocument());
   fireEvent.click(screen.getByRole("checkbox"));
 
   const importButton = screen.getByRole("button", { name: "Import data" });
@@ -158,11 +164,12 @@ test("manual setup explains the hidden blocker when evidence is complete but the
     target: { value: "Joint brokerage" },
   });
   expect(importButton).toBeEnabled();
-  expect(screen.getByRole("status")).toHaveTextContent("Ready to validate through the local Fidelity ETL.");
+  expect(screen.getByRole("status")).toHaveTextContent("Everything is ready to check and import.");
 });
 
 test("each manual evidence item explains where to obtain its Fidelity data", () => {
   renderDialog();
+  selectFileImport();
 
   const balanceHelp = screen.getByRole("button", { name: "Where to get the BalanceHistory response" });
   const positionsHelp = screen.getByRole("button", { name: "Where to get the Positions CSV" });
@@ -170,7 +177,7 @@ test("each manual evidence item explains where to obtain its Fidelity data", () 
 
   expect(balanceHelp).toHaveAccessibleDescription(/Portfolio Summary.*DevTools.*Network.*Response/i);
   expect(positionsHelp).toHaveAccessibleDescription(/Portfolio.*Positions.*overflow menu.*Download/i);
-  expect(cashFlowHelp).toHaveAccessibleDescription(/Activity & Orders.*Custom range.*365 days.*local API.*boundary classification/i);
+  expect(cashFlowHelp).toHaveAccessibleDescription(/Activity & Orders.*Custom range.*365 days.*check them locally.*moved money/i);
   expect(screen.getAllByRole("tooltip")).toHaveLength(3);
 
   const balanceTooltip = document.getElementById(balanceHelp.getAttribute("aria-describedby")!);
@@ -182,6 +189,7 @@ test("each manual evidence item explains where to obtain its Fidelity data", () 
 
 test("positions and cash-flow CSV collections support adding and removing files", () => {
   renderDialog();
+  selectFileImport();
 
   const positionsDrop = screen.getByLabelText("Choose Positions CSV").closest(".file-drop")!;
   const cashFlowsDrop = screen.getByLabelText("Choose Fidelity activity or reviewed cash flows CSV").closest(".file-drop")!;
@@ -228,7 +236,7 @@ test("positions and cash-flow CSV collections support adding and removing files"
   expect(screen.getAllByText(/1 file selected/)).toHaveLength(2);
 });
 
-test("raw Fidelity activity candidates require explicit local classifications", async () => {
+test("flagged Fidelity activity requires an explicit local review choice", async () => {
   const { onImport, onPreviewCashFlows } = renderDialog([
     {
       id: "cash-flow-1",
@@ -238,6 +246,7 @@ test("raw Fidelity activity candidates require explicit local classifications", 
       rule: "transfer_requires_boundary_review",
     },
   ]);
+  selectFileImport();
   const positions = new File(["positions"], "positions.csv", { type: "text/csv" });
   const cashFlows = new File(["activity"], "activity.csv", { type: "text/csv" });
   const balanceHistory = '{"balHistoryDetail":{"balances":[]}}';
@@ -258,7 +267,7 @@ test("raw Fidelity activity candidates require explicit local classifications", 
 
   await waitFor(() => expect(onPreviewCashFlows).toHaveBeenCalledWith([cashFlows], false));
   expect(screen.getByRole("checkbox")).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("Classify cash-flow candidate cash-flow-1"), {
+  fireEvent.change(screen.getByLabelText("Review cash-flow item cash-flow-1"), {
     target: { value: "withdrawal" },
   });
   expect(screen.getByRole("checkbox")).toBeEnabled();
@@ -334,6 +343,7 @@ test("an existing portfolio defaults to preflighted update and reuses exact deci
   );
 
   expect(screen.getByRole("button", { name: /Update this portfolio/ })).toHaveClass("active");
+  expect(screen.getByRole("tab", { name: "Import files yourself" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByLabelText("Account display name")).toHaveValue("Long-term account");
   const positions = new File(["positions"], "positions.csv", { type: "text/csv" });
   const cashFlows = new File(["activity"], "activity.csv", { type: "text/csv" });
@@ -348,14 +358,14 @@ test("an existing portfolio defaults to preflighted update and reuses exact deci
   });
   fireEvent.click(screen.getByRole("button", { name: "Review selected activity" }));
   await waitFor(() => expect(onPreviewCashFlows).toHaveBeenCalledWith([cashFlows], true));
-  expect(screen.getByLabelText("Classify cash-flow candidate cash-flow-1")).toHaveValue("withdrawal");
+  expect(screen.getByLabelText("Review cash-flow item cash-flow-1")).toHaveValue("withdrawal");
   expect(screen.getByText(/Prior decision reused/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Review proposed update" }));
 
   await waitFor(() => expect(onPreviewUpdate).toHaveBeenCalledOnce());
   expect(screen.getByLabelText("Proposed portfolio changes")).toHaveTextContent("1 → 2");
-  fireEvent.click(screen.getByRole("button", { name: "Apply revision 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply update" }));
   expect(onUpdate).toHaveBeenCalledWith(
     "Long-term account",
     [positions],

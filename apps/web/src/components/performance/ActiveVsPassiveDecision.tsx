@@ -213,7 +213,7 @@ export function ActiveVsPassiveEvidenceGate({
         <h2>{rejectedDailySeries ? "The daily series did not pass tear-sheet validation." : "Reviewed daily evidence is required before comparing with passive."}</h2>
         <p>{rejectedDailySeries ? data.tear_sheet.detail : data.daily_returns.detail} Current holdings and cost basis are not used to infer historical performance.</p>
       </div>
-      <button className="primary-button" onClick={onUpload}>{rejectedDailySeries ? "Re-import reviewed evidence" : "Set up with Codex"}</button>
+      <button className="primary-button" onClick={onUpload}>{rejectedDailySeries ? "Re-import reviewed evidence" : "Set up account"}</button>
     </section>
   );
 }

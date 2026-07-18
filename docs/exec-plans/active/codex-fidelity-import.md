@@ -56,8 +56,9 @@ Authenticated Fidelity tab
 - [x] Add a guarded `make codex-import` entrypoint and a local API endpoint accepting the
   three validated CSV legs plus an explicit flow-review attestation.
 - [x] Persist the validated daily return series and project it through the dashboard API.
-- [x] Make manual BalanceHistory paste plus two-file upload the recommended default setup
-  path while retaining the Codex workflow as the guided evidence-collection option.
+- [x] Lead new analyses with `Guided import (AI assistant)` while retaining manual
+  BalanceHistory paste plus two-file upload as `Import files yourself` and as the safe
+  default for existing-account updates.
 - [x] Add accessible, skill-aligned acquisition help for all three manual evidence inputs.
 - [x] Support multi-select browsing, multi-file drag-and-drop, and individual removal for
   both manual CSV collections.
@@ -79,15 +80,17 @@ Authenticated Fidelity tab
   but no raw upload, source transaction description, or account identifier.
 - The dashboard distinguishes cash-flow-reviewed daily valuation returns from daily
   Modified Dietz estimates and never labels either as verified TWR.
-- The account setup dialog defaults to the recommended manual path, with pasted
-  BalanceHistory response JSON as step one, followed by positions and raw Activity or
-  reviewed cash-flow CSV collections. Raw activity is conservatively normalized and every
+- The account setup dialog defaults new analyses to guided import and names Codex desktop
+  only in supporting requirement and handoff copy. `Import files yourself` starts with pasted
+  BalanceHistory response JSON, followed by positions and raw Activity or reviewed cash-flow
+  CSV collections. Raw activity is conservatively normalized and every
   ambiguous candidate is explicitly classified before coverage can be confirmed. Both CSV
   cards accept multiple files through browsing or desktop drop,
   show every selected filename, allow individual removal, and reject non-CSV files inline.
   Each input exposes hover and keyboard-focus guidance for obtaining the matching evidence
-  from Fidelity. The Codex tab remains available with its evidence steps and copyable
-  deterministic prompt.
+  from Fidelity. Guided import retains its evidence steps and copyable deterministic prompt.
+  Existing-account updates default to file import because the guided harness does not yet
+  support the update preflight-and-apply contract.
 - All committed financial data is synthetic and `make check` passes.
 
 ## Decision log
@@ -106,6 +109,10 @@ Authenticated Fidelity tab
   SQLite storage.
 - 2026-07-14: Make manual BalanceHistory paste plus two-file upload the recommended and
   default setup tab; retain Codex as the guided collection alternative.
+- 2026-07-18: Replace the tool-led `Use Codex` onboarding hierarchy with `Guided import
+  (AI assistant)`, make it the default for new analyses, and demote Codex desktop to
+  supporting requirement and handoff copy. Preserve manual import as the default for an
+  existing-account update until the guided harness can update without creating a duplicate.
 - 2026-07-14: Keep the account display name adjacent to each tab's submit action and render
   the exact unmet prerequisites beside a disabled manual-import button. The display name is
   required transport metadata, not a fourth evidence leg.
@@ -159,6 +166,9 @@ Authenticated Fidelity tab
 - 2026-07-14: Fixed the silent disabled-button state exposed after all three manual evidence
   legs and the review attestation were complete but the off-screen display name was blank.
   Added an accessible readiness message and a frontend regression test.
+- 2026-07-18: Renamed the Codex-led setup path to `Guided import (AI assistant)`, moved it
+  first and made it the new-analysis default, renamed setup entry points, and rewrote dialog
+  validation, cash-flow review, update-preview, and privacy copy in plain language.
 - 2026-07-14: Confirmed the history files selected in the reported UI were raw Fidelity
   Activity exports rather than normalized candidates. Added raw-schema detection,
   conservative normalization, a local preview endpoint and review UI, resolution-aware final

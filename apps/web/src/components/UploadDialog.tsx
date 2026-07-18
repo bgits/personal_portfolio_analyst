@@ -63,7 +63,9 @@ const cashFlowAmountFormatter = new Intl.NumberFormat("en-US", {
 });
 
 function formatCashFlowRule(rule: string | null): string {
-  return (rule ?? "boundary review required").replaceAll("_", " ");
+  return (rule ?? "review needed")
+    .replaceAll("_", " ")
+    .replace("requires boundary review", "needs review");
 }
 
 export function UploadDialog({
@@ -83,7 +85,7 @@ export function UploadDialog({
   const [balanceHistoryPayload, setBalanceHistoryPayload] = useState("");
   const [cashFlows, setCashFlows] = useState<File[]>([]);
   const [flowReviewComplete, setFlowReviewComplete] = useState(false);
-  const [mode, setMode] = useState<"codex" | "manual">("manual");
+  const [mode, setMode] = useState<"codex" | "manual">("codex");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const [dragTarget, setDragTarget] = useState<CsvTarget | null>(null);
   const [fileDropError, setFileDropError] = useState<{ message: string; target: CsvTarget } | null>(null);
@@ -101,7 +103,7 @@ export function UploadDialog({
       const nextOperation = selectedPortfolio && !selectedPortfolio.is_demo ? "update" : "create";
       setOperation(nextOperation);
       setName(nextOperation === "update" ? selectedPortfolio?.name ?? "" : "");
-      setMode("manual");
+      setMode(nextOperation === "update" ? "manual" : "codex");
       setCopyStatus("idle");
       setPositions([]);
       setBalanceHistoryPayload("");
@@ -241,7 +243,7 @@ export function UploadDialog({
     !positions.length && "at least one Positions CSV",
     !cashFlows.length && "at least one Fidelity Activity or reviewed cash-flow CSV",
     cashFlows.length && !cashFlowPreview && "a cash-flow preview",
-    cashFlowPreview && !cashFlowDecisionsComplete && "a classification for every flagged cash flow",
+    cashFlowPreview && !cashFlowDecisionsComplete && "a review choice for every flagged cash flow",
     !flowReviewComplete && "the completed cash-flow review confirmation",
   ].filter((requirement): requirement is string => Boolean(requirement));
   const manualReady = missingManualRequirements.length === 0;
@@ -287,6 +289,7 @@ export function UploadDialog({
               onClick={() => {
                 setOperation("update");
                 setName(selectedPortfolio.name);
+                setMode("manual");
                 resetCashFlowReview();
               }}
             >
@@ -298,6 +301,7 @@ export function UploadDialog({
               onClick={() => {
                 setOperation("create");
                 setName("");
+                setMode("codex");
                 resetCashFlowReview();
               }}
             >
@@ -307,8 +311,8 @@ export function UploadDialog({
           </div>
         )}
         <div className="setup-mode" role="tablist" aria-label="Account setup method">
-          <button role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "active" : ""} onClick={() => setMode("manual")}>Import files manually</button>
-          <button role="tab" aria-selected={mode === "codex"} className={mode === "codex" ? "active" : ""} onClick={() => setMode("codex")}>Use Codex</button>
+          <button role="tab" aria-selected={mode === "codex"} className={mode === "codex" ? "active" : ""} onClick={() => setMode("codex")}>Guided import (AI assistant)</button>
+          <button role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "active" : ""} onClick={() => setMode("manual")}>Import files yourself</button>
         </div>
 
         {providerReadiness && !providerReadiness.market_data_configured && (
@@ -316,7 +320,7 @@ export function UploadDialog({
             <CircleAlert size={18} aria-hidden="true" />
             <div>
               <strong>Market data is not connected</strong>
-              <p>Your account can still be imported. {providerReadiness.unavailable_capabilities.join(", ")} will remain unavailable until a backend market-data key is configured.</p>
+              <p>Your account can still be imported. {providerReadiness.unavailable_capabilities.join(", ")} will remain unavailable until the market data connection is configured.</p>
             </div>
           </div>
         )}
@@ -325,14 +329,14 @@ export function UploadDialog({
           <div className="codex-setup-path">
             <div className="codex-setup-heading">
               <Bot size={24} />
-              <div><strong>Codex workflow</strong><span>Guided Fidelity collection</span></div>
+              <div><strong>Guided Fidelity import</strong><span>AI assistant</span></div>
             </div>
-            <p>Codex works from your signed-in Fidelity tab and attaches the result only after every evidence gate passes.</p>
+            <p>The assistant gathers and checks information from your signed-in Fidelity tab, then asks you to review any transfers before finishing.</p>
             <ol className="setup-steps">
-              <li><span>1</span><div><strong>Current positions</strong><small>One private Fidelity Positions CSV</small></div></li>
-              <li><span>2</span><div><strong>Daily account values</strong><small>BalanceHistory response data, not returns</small></div></li>
-              <li><span>3</span><div><strong>Complete activity coverage</strong><small>Deposits, withdrawals, transfers, and review candidates</small></div></li>
-              <li><span>4</span><div><strong>Reconcile and attach</strong><small>Blocking issues stop the import before anything is stored</small></div></li>
+              <li><span>1</span><div><strong>Current holdings</strong><small>Your latest Fidelity positions file</small></div></li>
+              <li><span>2</span><div><strong>Account history</strong><small>Daily values from your Fidelity balance chart</small></div></li>
+              <li><span>3</span><div><strong>Deposits and withdrawals</strong><small>Review transfers or other activity that may have moved money</small></div></li>
+              <li><span>4</span><div><strong>Check and finish</strong><small>Nothing is added to your analysis until the required information fits together</small></div></li>
             </ol>
             <label className="field-label setup-action-name">
               Account display name
@@ -341,17 +345,17 @@ export function UploadDialog({
             </label>
             <button className="primary-button primary-button--wide" disabled={!name.trim()} onClick={() => void copyPrompt()}>
               {copyStatus === "copied" ? <Check size={17} /> : <Bot size={17} />}
-              {copyStatus === "copied" ? "Codex prompt copied" : "Copy Codex setup prompt"}
+              {copyStatus === "copied" ? "Instructions copied" : "Copy setup instructions"}
             </button>
             <p className={`copy-status ${copyStatus === "error" ? "copy-status--error" : ""}`} aria-live="polite">
-              {copyStatus === "copied" && "Paste the prompt into a Codex task opened from this repository."}
-              {copyStatus === "error" && "Clipboard access failed. Open this repository in Codex and ask it to use the three Fidelity skills."}
-              {copyStatus === "idle" && "You sign in to Fidelity yourself. Codex never asks for your password or MFA code."}
+              {copyStatus === "copied" && "Paste the instructions into a Codex task opened from this project."}
+              {copyStatus === "error" && "We couldn't copy the instructions. Open this project in Codex and ask it to use the three Fidelity skills."}
+              {copyStatus === "idle" && "You sign in to Fidelity yourself. The assistant never asks for your password or verification code."}
             </p>
           </div>
         ) : (
           <div className="manual-setup-path">
-            <p className="manual-boundary"><strong>Recommended setup: provide the three-part evidence bundle.</strong> The API validates it atomically and stores normalized account values, holdings, and the derived daily series.</p>
+            <p className="manual-boundary"><strong>Provide the three required pieces of account information.</strong> We check that they fit together before anything is saved.</p>
             <div className="evidence-control">
               <label className="balance-paste">
                 <span className="balance-paste__heading">
@@ -420,7 +424,7 @@ export function UploadDialog({
               </div>
               <HelpTooltip
                 label="Where to get the Positions CSV"
-                text="In Fidelity, open Portfolio → Positions and confirm the intended account or account group has a populated holdings table. In the Positions grid's actions or overflow menu, choose Download. Upload the current-snapshot CSVs here; every file must describe the same account boundary and snapshot. Do not substitute balances, activity, orders, tax-lot, or statement exports."
+                text="In Fidelity, open Portfolio → Positions and confirm the intended account or account group has a populated holdings table. In the Positions grid's actions or overflow menu, choose Download. Upload the current positions files here; every file must cover the same account or account group and the same point in time. Do not substitute balances, activity, orders, tax-lot, or statement exports."
               />
             </div>
             <div className="evidence-control">
@@ -435,7 +439,7 @@ export function UploadDialog({
                   <FileSpreadsheet size={22} />
                   <strong>Activity & reviewed cash flow CSVs</strong>
                   <span>
-                    3 of 3 · {cashFlows.length ? `${cashFlows.length} ${cashFlows.length === 1 ? "file" : "files"} selected` : "raw Fidelity Activity exports or reviewed candidates"}
+                    3 of 3 · {cashFlows.length ? `${cashFlows.length} ${cashFlows.length === 1 ? "file" : "files"} selected` : "Fidelity Activity exports or reviewed cash-flow files"}
                   </span>
                   <small>{dragTarget === "cashFlows" ? "Drop CSVs to add them" : cashFlows.length ? "Drop or browse to add more CSVs" : "Drag and drop here, or click to browse"}</small>
                   <input
@@ -474,17 +478,17 @@ export function UploadDialog({
               </div>
               <HelpTooltip
                 label="Where to get the Fidelity activity CSV"
-                text="In Fidelity, open Activity & Orders for the same account and dates as BalanceHistory. Choose a Custom range, leave every activity category enabled, then select Download → Download as CSV. Fidelity allows up to 365 days per export, so longer periods need contiguous files. Upload the raw exports here; the local API will normalize them and stop for any candidate that needs your boundary classification."
+                text="In Fidelity, open Activity & Orders for the same account and dates as BalanceHistory. Choose a Custom range, leave every activity category enabled, then select Download → Download as CSV. Fidelity allows up to 365 days per export, so longer periods need contiguous files. Upload the raw exports here; we check them locally and ask you to review any activity that could have moved money into or out of the account."
               />
               {cashFlowPreviewError && <p className="cash-flow-review-error" role="alert">{cashFlowPreviewError}</p>}
               {cashFlowPreview && (
-                <div className="cash-flow-review-panel" aria-label="Cash-flow candidate review">
+                <div className="cash-flow-review-panel" aria-label="Cash-flow review">
                   <div className="cash-flow-review-summary">
                     <strong>
-                      {cashFlowPreview.input_kind === "fidelity_activity" ? "Raw activity normalized" : "Reviewed candidates validated"}
+                      {cashFlowPreview.input_kind === "fidelity_activity" ? "Activity checked" : "Reviewed activity checked"}
                     </strong>
                     <span>
-                      {cashFlowPreview.accepted_external_flows} accepted external · {cashFlowPreview.review_candidates.length} need {cashFlowPreview.review_candidates.length === 1 ? "a decision" : "decisions"}
+                      {cashFlowPreview.accepted_external_flows} confirmed deposits or withdrawals · {cashFlowPreview.review_candidates.length} need {cashFlowPreview.review_candidates.length === 1 ? "review" : "reviews"}
                     </span>
                   </div>
                   {cashFlowPreview.review_candidates.map((candidate) => {
@@ -497,7 +501,7 @@ export function UploadDialog({
                           {candidate.reused_resolution && <small className="cash-flow-reused">Prior decision reused · change if needed</small>}
                         </span>
                         <select
-                          aria-label={`Classify cash-flow candidate ${candidate.id}`}
+                          aria-label={`Review cash-flow item ${candidate.id}`}
                           value={cashFlowResolutions[candidate.id] ?? ""}
                           onChange={(event) => {
                             const resolution = event.target.value as CashFlowResolution | "";
@@ -513,7 +517,7 @@ export function UploadDialog({
                             setUpdatePreview(null);
                           }}
                         >
-                          <option value="">Choose classification</option>
+                          <option value="">Choose how to treat this activity</option>
                           {amount !== null && amount > 0 && <option value="deposit">External deposit</option>}
                           {amount !== null && amount < 0 && <option value="withdrawal">External withdrawal</option>}
                           <option value="non_external">Not external</option>
@@ -521,7 +525,7 @@ export function UploadDialog({
                       </label>
                     );
                   })}
-                  {cashFlowDecisionsComplete && <p className="cash-flow-review-ready">All candidate decisions are complete. Confirm coverage below.</p>}
+                  {cashFlowDecisionsComplete && <p className="cash-flow-review-ready">All flagged activity has been reviewed. Confirm the date range below.</p>}
                 </div>
               )}
             </div>
@@ -537,8 +541,8 @@ export function UploadDialog({
               />
               <span>
                 {cashFlowDecisionsComplete
-                  ? "I reviewed every cash-flow candidate and confirmed complete activity coverage for this account and date range."
-                  : "Preview the selected activity and classify every flagged candidate before confirming coverage."}
+                  ? "I reviewed every flagged item and confirmed that the uploaded activity covers this account and date range."
+                  : "Check the selected activity and review every flagged item before confirming the date range."}
               </span>
             </label>
             <label className="field-label setup-action-name">
@@ -553,13 +557,13 @@ export function UploadDialog({
               role="status"
             >
               {manualReady
-                ? "Ready to validate through the local Fidelity ETL."
+                ? "Everything is ready to check and import."
                 : `Still needed: ${formatRequirements(missingManualRequirements)}.`}
             </p>
             {updatePreviewError && <p className="dialog-error" role="alert">{updatePreviewError}</p>}
             {operation === "update" && updatePreview && (
               <div className="update-preview" aria-label="Proposed portfolio changes">
-                <div><span>Revision</span><strong>{updatePreview.current_revision_number} → {updatePreview.next_revision_number}</strong></div>
+                <div><span>Saved version</span><strong>{updatePreview.current_revision_number} → {updatePreview.next_revision_number}</strong></div>
                 <div><span>New valuation days</span><strong>{updatePreview.added_valuation_dates}</strong></div>
                 <div><span>Holdings added</span><strong>{updatePreview.holdings_added.length}</strong></div>
                 <div><span>Holdings removed</span><strong>{updatePreview.holdings_removed.length}</strong></div>
@@ -567,7 +571,7 @@ export function UploadDialog({
                   {updatePreview.holdings_changed.length} changed · {updatePreview.reused_cash_flow_decisions} prior cash-flow {updatePreview.reused_cash_flow_decisions === 1 ? "decision" : "decisions"} reused
                 </p>
                 {(updatePreview.factor_analysis_invalidated || updatePreview.passive_replica_invalidated) && (
-                  <p>Snapshot-bound factor or passive-replica results will be cleared and can be regenerated from the new revision.</p>
+                  <p>Factor or passive-comparison results based on the previous holdings will be cleared. You can rebuild them after the update.</p>
                 )}
               </div>
             )}
@@ -589,10 +593,10 @@ export function UploadDialog({
               {busy
                 ? "Applying update…"
                 : updatePreviewBusy
-                  ? "Comparing revisions…"
+                  ? "Comparing changes…"
                   : operation === "update"
                     ? updatePreview
-                      ? `Apply revision ${updatePreview.next_revision_number}`
+                      ? "Apply update"
                       : "Review proposed update"
                     : "Import data"}
             </button>
@@ -600,7 +604,9 @@ export function UploadDialog({
         )}
         <div className="privacy-note setup-privacy-note">
           <LockKeyhole size={17} />
-          <span>The pasted response and raw uploads are parsed in memory and discarded. Normalized account values, holdings, and derived analysis stay in local SQLite.</span>
+          <span>{mode === "codex"
+            ? "Requires Codex desktop. Your Fidelity files remain in the private folder you choose; the dashboard saves only the account history, holdings, and analysis it needs."
+            : "Your original response and files are checked on this device, then discarded. Only the account history, holdings, and analysis needed for your dashboard are saved locally."}</span>
         </div>
       </section>
     </div>

@@ -74,7 +74,7 @@ export function PerformancePage({
       ) : monthly.available ? (
         <>
           <p className="performance-evidence-line">
-            <span>{monthly.detail} Add Codex-reviewed daily evidence for a higher-frequency series.</span>
+            <span>{monthly.detail} Add reviewed daily evidence for a higher-frequency series.</span>
           </p>
           <section className="metric-strip metric-strip--compact">
             <div className="metric"><span>Cumulative estimate</span><strong>{percent.format(monthly.cumulative_return ?? 0)}</strong><small>{monthly.periods} monthly periods</small></div>
@@ -91,9 +91,9 @@ export function PerformancePage({
         <section className="locked-surface">
           <LockKeyhole size={34} strokeWidth={1.5} />
           <span>Daily performance unavailable</span>
-          <h2>Use Codex to collect and reconcile the required Fidelity evidence.</h2>
-          <p>{daily.detail} Codex will collect positions, account values, and complete activity coverage, then stop for any transfer that needs your review.</p>
-          <button className="primary-button" onClick={onUpload}>Set up with Codex</button>
+          <h2>Use guided import to collect and check the required Fidelity information.</h2>
+          <p>{daily.detail} The assistant collects positions, account values, and activity history, then asks you to review any transfers.</p>
+          <button className="primary-button" onClick={onUpload}>Set up account</button>
         </section>
       )}
     </div>

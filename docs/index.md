@@ -42,6 +42,8 @@ owns the decision you need.
 - `exec-plans/active/daily-return-etl.md`: daily account-return ETL implementation plan
 - `exec-plans/active/codex-fidelity-import.md`: Codex-led Fidelity collection and local
   dashboard handoff plan
+- `exec-plans/active/guided-import-onboarding.md`: plain-language guided-import hierarchy,
+  account-setup copy, and update-safe default behavior
 - `exec-plans/active/strategy-tear-sheet.md`: reviewed daily-return strategy tear sheet
   implementation plan
 - `exec-plans/active/tiingo-benchmarks.md`: configured Tiingo benchmark cache, alignment,

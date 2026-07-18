@@ -166,7 +166,7 @@ test("keeps the monthly estimate caveat compact without exposing implementation 
 
   expect(container.querySelector(".model-callout--performance")).not.toBeInTheDocument();
   expect(container.querySelector(".performance-evidence-line")).toHaveTextContent(
-    "Synthetic monthly estimate. Add Codex-reviewed daily evidence for a higher-frequency series.",
+    "Synthetic monthly estimate. Add reviewed daily evidence for a higher-frequency series.",
   );
   expect(screen.queryByText(/Modified Dietz/i)).not.toBeInTheDocument();
 });
@@ -423,7 +423,7 @@ test("preserves the setup action when no performance evidence is available", () 
   const onUpload = vi.fn();
 
   render(<PerformancePage data={data} onUpload={onUpload} />);
-  fireEvent.click(screen.getByRole("button", { name: "Set up with Codex" }));
+  fireEvent.click(screen.getByRole("button", { name: "Set up account" }));
 
   expect(onUpload).toHaveBeenCalledOnce();
   expect(screen.getByText("Daily performance unavailable")).toBeInTheDocument();

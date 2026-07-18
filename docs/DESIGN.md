@@ -267,11 +267,17 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
 - For an existing non-demo account, the primary shell action says `Update data` and the setup
   workspace defaults to `Update this portfolio`. `Create another portfolio` remains an explicit
   adjacent choice; an update must never silently create a duplicate account.
-- Fidelity evidence collection defaults to the recommended manual workflow: paste the response-only
-  BalanceHistory JSON first, then upload positions and raw Activity & Orders or reviewed
-  cash-flow CSVs. Raw activity is normalized locally and every ambiguous candidate receives
-  an explicit boundary classification before the coverage attestation becomes available.
-  The Codex-led evidence workflow remains available as a guided collection option.
+- New Fidelity evidence collection leads with `Guided import (AI assistant)` and treats the
+  assistant as the onboarding method rather than the product name. Codex desktop appears in
+  supporting requirement and handoff copy, not in the tab, heading, or primary action. Its
+  four-step explanation uses current holdings, account history, deposits and withdrawals,
+  and check and finish. `Import files yourself` remains adjacent and starts with the
+  response-only BalanceHistory JSON, then positions and raw Activity & Orders or reviewed
+  cash-flow CSVs. Existing-account updates continue to default to file import until guided
+  import supports the update preflight-and-apply contract.
+- Setup copy describes what the investor provides, what the product checks, and what is saved
+  locally. API, ETL, atomicity, normalization, SQLite, and revision terminology remain in
+  engineering documentation and diagnostics rather than onboarding copy.
 - The update path uses the same evidence and cash-flow review gates, then replaces the final
   action with `Review proposed update`. The confirmation summarizes revision number, new
   valuation days, holdings added/removed/changed, reused decisions, and invalidated analyses.

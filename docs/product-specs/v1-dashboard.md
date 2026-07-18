@@ -2,8 +2,8 @@
 
 ## Outcome
 
-A user can either ask Codex to collect and validate Fidelity evidence or manually paste
-a Fidelity BalanceHistory response and upload the other two reviewed evidence files, then reach a trustworthy, visually clear
+A user can start with guided import, an AI-assisted workflow powered by Codex desktop, or
+choose to paste a Fidelity BalanceHistory response and upload the other two reviewed evidence files, then reach a trustworthy, visually clear
 portfolio overview with cash-flow-reviewed daily returns. A legacy positions/monthly-history
 API remains available for snapshot-only integrations, but it is not the dashboard's primary
 manual setup path. An accepted reviewed import or update automatically starts a durable
@@ -81,13 +81,13 @@ with the three files required for reviewed daily returns.
 
 ### Reviewed daily-return setup
 
-Codex can use the repo-scoped Fidelity positions, BalanceHistory, and activity skills to
-produce three private inputs. The Codex handoff accepts a current positions CSV and a
+Guided import uses Codex desktop and the repo-scoped Fidelity positions, BalanceHistory, and
+activity skills to produce three private inputs. The Codex handoff accepts a current positions CSV and a
 validated daily account-value CSV with:
 
 `date, account_value`
 
-The manual setup tab instead starts with a response-only JSON object copied from the
+The `Import files yourself` tab instead starts with a response-only JSON object copied from the
 successful Fidelity `BalanceHistory` request in DevTools. The API accepts either the
 top-level `balHistoryDetail.balances[]` shape or the nested GraphQL response shape, then
 normalizes each `{date, value}` observation into the same daily account-value records.

@@ -67,7 +67,7 @@ test("keeps the decision heading first and offers setup or re-import when eviden
     "Reviewed daily evidence is required before comparing with passive.",
   );
   expect(screen.queryByRole("region", { name: "Active versus passive decision summary" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Set up with Codex" }));
+  fireEvent.click(screen.getByRole("button", { name: "Set up account" }));
   expect(onUpload).toHaveBeenCalledOnce();
 
   data.daily_returns.available = true;
