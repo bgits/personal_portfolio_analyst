@@ -136,6 +136,16 @@ fingerprint no longer match. New child work is created for the accepted revision
 - [x] Add backend, contract, polling, and responsive frontend regression coverage.
 - [x] Update product, architecture, design, reliability, security, and current-plan docs.
 - [x] Pass focused validation and `make check`.
+- [x] Separate security-history acquisition state from downstream historical-risk eligibility.
+- [x] Persist snapshot-bound security-history jobs with leases, symbol checkpoints, quota pauses,
+  and automatic restart/resume behavior.
+- [x] Reuse compatible normalized adjusted-close ranges across factor and historical-risk work.
+- [x] Base security-history progress and ETA on actual cached, fetched, failed, and remaining
+  symbols rather than the terminal state of unrelated child jobs.
+- [x] Show visible waiting, failure, and completed-but-ineligible explanations in the global
+  preparation surface.
+- [x] Add rate-limit, restart, cache-reuse, analytical-gate, supersession, and UI regressions;
+  pass `make check` again.
 
 ## Acceptance criteria
 
@@ -171,6 +181,34 @@ fingerprint no longer match. New child work is created for the accepted revision
   `.env` workflow rather than collecting a credential in the browser.
 - 2026-07-18: Supersede old derived work when account data changes. Blocking a correction behind
   automatically initiated provider work would invert the product's data-trust priority.
+- 2026-07-18: Reopen the plan after live testing showed that one rate-limited security-history
+  pass could be mislabeled as analytically ineligible and never resume. Security-history
+  acquisition needs its own durable child lifecycle; risk eligibility is evaluated only after
+  that acquisition reaches a terminal state.
+- 2026-07-18: Treat the existing normalized adjusted-close table as the shared range cache.
+  Factor and risk consumers may reuse compatible provider/symbol/date evidence, but each retains
+  its own analytical gates and lineage.
+
+## Durable security-history follow-up
+
+The security-history child is bound to the portfolio revision's holdings fingerprint and
+requested lookback range. It persists `queued`, `running`, `paused`, `ready`, `blocked`, or
+`failed` state; a worker lease; sanitized issue; retry time; and per-symbol cached, fetched,
+failed, and completed checkpoints. A provider limit pauses the same child before the current
+symbol is marked failed. The application resume loop claims it after `next_retry_at`, including
+after an API restart.
+
+Preparation presentation follows the child lifecycle while acquisition is active. Only after
+the child is `ready` may the risk engine's evidence decide whether the capability is `ready` or
+`not_eligible`. A completed acquisition that cannot meet the exact-shared-date gate displays the
+risk engine's specific limitation and no waiting ETA. A paused acquisition displays its retry
+time, remaining symbol count, and conservative provider-window ETA.
+
+Compatible fresh adjusted-close ranges written during factor generation are copied into the
+security-history projection before another request is attempted. Future public factor runs use
+the default five-year market-history range so their one request per holding can also satisfy the
+default historical-risk range. Partial ranges remain explicit and are extended through the
+governed provider rather than treated as complete.
 
 ## Progress log
 
@@ -187,6 +225,18 @@ fingerprint no longer match. New child work is created for the accepted revision
   attached.
 - 2026-07-18: `make check` passed with 256 Python tests, 146 frontend tests, the documentation,
   architecture, API-contract, publication-safety, production-build, and real-browser smoke gates.
+- 2026-07-18: Added a durable security-history child with restart-safe leases, per-symbol
+  checkpoints, quota pauses, cache-first acquisition, and current-revision supersession. The
+  preparation projection now treats acquisition separately from the downstream risk model gate.
+- 2026-07-18: Reused compatible factor adjusted-close ranges, extended new factor market-history
+  requests to the default five-year risk window, and projected cached, fetched, failed, remaining,
+  retry, and conservative availability information without provider work from dashboard GETs.
+- 2026-07-18: Added persistent non-ready explanations and automatic resume/ETA presentation. Live
+  desktop and 390-pixel browser validation showed `56 of 77 processed`, the next provider reset,
+  and estimated availability with no console errors.
+- 2026-07-18: The follow-up `make check` passed with 259 Python tests, 147 frontend tests, the
+  documentation, architecture, API-contract, publication-safety, production-build, and
+  real-browser smoke gates.
 
 ## Validation commands
 

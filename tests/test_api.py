@@ -2,7 +2,7 @@ import csv
 import io
 import json
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from math import sin
 from pathlib import Path
@@ -22,6 +22,11 @@ from app.factor_data.fingerprint import holdings_fingerprint
 from app.factor_data.orchestration import (
     AUTOMATED_FACTOR_FORMULA_VERSION,
     AUTOMATED_FACTOR_MODEL_ID,
+)
+from app.market_data.security_history import SecurityHistoryConfig
+from app.market_data.security_history_jobs import (
+    initial_security_history_progress,
+    security_history_input_fingerprint,
 )
 from app.repo import PortfolioRepository
 from app.return_view_handoffs import ReturnViewHandoffStore
@@ -660,6 +665,72 @@ def test_security_history_refresh_endpoint_returns_typed_provider_state(
     }
 
 
+def test_dashboard_projects_rate_limited_security_history_as_paused_with_eta(
+    tmp_path,
+) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    repository.ensure_schema()
+    holdings = [
+        Holding(symbol="ONE", name="One", quantity=1, market_value=60),
+        Holding(symbol="TWO", name="Two", quantity=1, market_value=40),
+    ]
+    record = repository.create_portfolio(
+        "Synthetic preparation test",
+        "Synthetic fixture",
+        date(2026, 7, 10),
+        holdings,
+        [],
+        [],
+    )
+    config = SecurityHistoryConfig()
+    job, _ = repository.create_or_get_security_history_job(
+        record.id,
+        provider="tiingo",
+        input_fingerprint=security_history_input_fingerprint(record, holdings, config),
+        requested_start=date(2021, 7, 10),
+        requested_end=record.snapshot_date,
+        progress=initial_security_history_progress(holdings),
+    )
+    worker_token = repository.claim_security_history_job(job.id)
+    assert worker_token is not None
+    retry_at = datetime.now(UTC) + timedelta(hours=1)
+    repository.pause_security_history_job(
+        job.id,
+        job.progress,
+        issue_code="provider_rate_limited",
+        issue_detail="Market-data capacity is temporarily unavailable.",
+        retry_at=retry_at,
+        worker_token=worker_token,
+    )
+    provider = Mock(provider_name="tiingo")
+    isolated_app = api_main.create_app(
+        api_main.ApplicationDependencies(
+            repository=repository,
+            return_view_handoff_store=ReturnViewHandoffStore(tmp_path / "handoffs"),
+            security_history_provider=provider,
+            passive_replica_price_provider=provider,
+            seed_demo=False,
+            run_startup_sync=False,
+            run_background_jobs=False,
+        )
+    )
+
+    with TestClient(isolated_app) as client:
+        response = client.get(f"/api/portfolios/{record.id}/dashboard")
+
+    assert response.status_code == 200
+    payload = response.json()
+    task = next(
+        item
+        for item in payload["analysis_preparation"]["tasks"]
+        if item["key"] == "security_history"
+    )
+    assert task["status"] == "paused"
+    assert task["detail"] == "Market-data capacity is temporarily unavailable."
+    assert task["next_retry_at"] is not None
+    assert task["estimated_ready_at"] is not None
+
+
 def test_factor_profile_round_trip_and_rebalance_are_explicitly_gated(
     tmp_path, monkeypatch
 ) -> None:
@@ -1211,6 +1282,22 @@ BBB,Synthetic B,1,$30,$25,07/11/2026
         )
         assert created is True
         assert active_factor.status == "queued"
+        current_holdings = repository.get_holdings(portfolio_id)
+        security_config = SecurityHistoryConfig()
+        active_security, security_created = repository.create_or_get_security_history_job(
+            portfolio_id,
+            provider="tiingo",
+            input_fingerprint=security_history_input_fingerprint(
+                portfolio,
+                current_holdings,
+                security_config,
+            ),
+            requested_start=date(2021, 7, 10),
+            requested_end=portfolio.snapshot_date,
+            progress=initial_security_history_progress(current_holdings),
+        )
+        assert security_created is True
+        assert active_security.status == "queued"
 
         cash_flow_preview = client.post(
             f"/api/portfolios/{portfolio_id}/updates/fidelity-evidence/preview-cash-flows",
@@ -1256,9 +1343,13 @@ BBB,Synthetic B,1,$30,$25,07/11/2026
         assert updated["portfolio"]["revision_number"] == 2
         assert {item["symbol"] for item in updated["holdings"]} == {"AAA", "BBB"}
         assert repository.get_factor_compilation(active_factor.id) is None
+        assert repository.get_security_history_job(active_security.id) is None
         assert updated["factor_compilation"]["snapshot_fingerprint"] != (
             active_factor.snapshot_fingerprint
         )
+        replacement_security = repository.get_latest_security_history_job(portfolio_id)
+        assert replacement_security is not None
+        assert replacement_security.input_fingerprint != active_security.input_fingerprint
 
         revisions = client.get(f"/api/portfolios/{portfolio_id}/revisions")
         assert revisions.status_code == 200

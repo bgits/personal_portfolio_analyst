@@ -67,5 +67,5 @@ def test_legacy_database_without_migration_ledger_upgrades_without_data_loss(tmp
             for row in connection.execute("SELECT version FROM schema_migrations ORDER BY version")
         ]
         user_version = connection.execute("PRAGMA user_version").fetchone()[0]
-    assert versions == [1, 2, 3]
-    assert user_version == 3
+    assert versions == [1, 2, 3, 4]
+    assert user_version == 4

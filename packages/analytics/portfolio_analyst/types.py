@@ -101,6 +101,14 @@ PassiveReplicaCompilationStage = Literal[
     "persistence",
     "complete",
 ]
+SecurityHistoryJobStatus = Literal[
+    "queued",
+    "running",
+    "paused",
+    "ready",
+    "blocked",
+    "failed",
+]
 AnalysisPreparationStatus = Literal[
     "not_started",
     "queued",
@@ -779,6 +787,49 @@ class PassiveReplicaCompilation(BaseModel):
     next_retry_at: datetime | None = None
     prior_result_preserved: bool = False
     current_result: bool = False
+
+
+class SecurityHistoryJobProgress(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    total_symbols: int = Field(default=0, ge=0, le=500)
+    completed_symbols: int = Field(default=0, ge=0, le=500)
+    cached_symbols: int = Field(default=0, ge=0, le=500)
+    fetched_symbols: int = Field(default=0, ge=0, le=500)
+    failed_symbols: int = Field(default=0, ge=0, le=500)
+    active_symbol: str | None = Field(default=None, pattern=r"^[A-Z0-9][A-Z0-9.^_-]{0,23}$")
+    processed_symbol_ids: list[str] = Field(default_factory=list, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_progress(self) -> "SecurityHistoryJobProgress":
+        if len(self.processed_symbol_ids) != len(set(self.processed_symbol_ids)):
+            raise ValueError("Security-history progress cannot contain duplicate symbols")
+        if self.completed_symbols != self.cached_symbols + self.fetched_symbols:
+            raise ValueError("Security-history completed count must equal cache and fetch counts")
+        if self.completed_symbols + self.failed_symbols != len(self.processed_symbol_ids):
+            raise ValueError("Security-history processed count must match its symbol checkpoint")
+        if len(self.processed_symbol_ids) > self.total_symbols:
+            raise ValueError("Security-history progress cannot exceed the eligible universe")
+        return self
+
+
+class SecurityHistoryJob(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    portfolio_id: str
+    status: SecurityHistoryJobStatus
+    provider: str
+    input_fingerprint: str
+    requested_start: date
+    requested_end: date
+    requested_at: datetime
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    progress: SecurityHistoryJobProgress = Field(default_factory=SecurityHistoryJobProgress)
+    issue_code: str | None = None
+    issue_detail: str | None = None
+    next_retry_at: datetime | None = None
 
 
 class AnalysisPreparationTask(BaseModel):

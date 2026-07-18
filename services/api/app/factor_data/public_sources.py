@@ -73,7 +73,9 @@ MAX_FRENCH_ARCHIVE_BYTES = 2 * 1024 * 1024
 MAX_ARCHIVE_MEMBER_BYTES = 8 * 1024 * 1024
 PUBLIC_SOURCE_TIMEOUT_SECONDS = 20.0
 PUBLIC_SOURCE_DEADLINE_SECONDS = 90.0
-PRICE_LOOKBACK_DAYS = 800
+# One request per holding now covers both factor-return estimation and the default five-year
+# historical-risk range. Consumers still apply their own minimum-history and exact-date gates.
+PRICE_LOOKBACK_DAYS = 5 * 366
 FACTOR_PRICE_CACHE_TTL_HOURS = 12
 FACTOR_PRICE_CORRECTION_WINDOW_DAYS = 10
 FACTOR_PRICE_END_TOLERANCE_DAYS = 4

@@ -85,7 +85,7 @@ def security_history_provider_from_env(
     return TiingoAdjustedCloseProvider(api_key, base_url=base_url, request_gate=request_gate)
 
 
-def _eligible_holdings(holdings: list[Holding]) -> list[Holding]:
+def eligible_security_holdings(holdings: list[Holding]) -> list[Holding]:
     by_symbol: dict[str, Holding] = {}
     for holding in holdings:
         if (
@@ -110,7 +110,7 @@ def sync_security_history_cache(
     force: bool = False,
     retry_failures: bool = False,
 ) -> SecurityHistorySyncResult:
-    eligible = _eligible_holdings(holdings)
+    eligible = eligible_security_holdings(holdings)
     if not eligible:
         return SecurityHistorySyncResult(
             status="no_assets",
@@ -230,7 +230,7 @@ def load_cached_security_history(
     holdings: list[Holding],
     snapshot_date: date,
 ) -> list[SecurityPriceSeries]:
-    symbols = [holding.symbol for holding in _eligible_holdings(holdings)]
+    symbols = [holding.symbol for holding in eligible_security_holdings(holdings)]
     return repository.get_security_price_series(
         symbols,
         config.provider,

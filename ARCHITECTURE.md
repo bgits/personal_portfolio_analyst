@@ -103,7 +103,7 @@ local database.
   into an immutable `(portfolio_id, revision_number)` row. Apply uses one `BEGIN IMMEDIATE`
   transaction to check the expected revision, archive the prior dashboard, replace inputs,
   advance the revision, retain exact reviewed-decision fingerprints, and remove stale
-  snapshot-bound factor and passive-replica results.
+  snapshot-bound factor, passive-replica, and security-history jobs.
 - V1 market caches store only normalized portfolio/provider symbols, provider, price date,
   adjusted close, request status, and timestamps in SQLite. Raw provider responses and API
   credentials are never persisted there.
@@ -113,14 +113,20 @@ local database.
   synchronization short-circuits before provider configuration or acquisition.
 - Validated public-factor price fields use a separate normalized SQLite cache for close,
   adjusted close, volume, dividend cash, split factor, and fetch time. Its adjusted closes also
-  seed the shared benchmark/replica cache, so a later workflow does not download the same public
-  history again. Raw Tiingo rows remain outside the persistence boundary.
+  seed the shared range-aware adjusted-close cache used by benchmark, replica, and historical-
+  risk acquisition, so a compatible provider/symbol/date range is not downloaded again. Raw
+  Tiingo rows remain outside the persistence boundary.
 - Tiingo request coordination stores only provider name, Eastern hourly/daily window starts,
   request counts, a sanitized cooldown, and update time. An atomic request reservation is shared
   by API lifecycle refreshes, explicit harnesses, factor prices, and passive-replica prices, so
   restarts and concurrent local API processes do not reset the application's quota accounting.
 - The normalized adjusted-close cache is shared by the configured benchmark and the governed
-  passive-replica catalog. Replica acquisition is sequential and cache-first; its durable run
+  passive-replica catalog. Historical-risk acquisition first copies compatible ranges from that
+  cache into its provider-symbol projection. Its snapshot-bound durable child stores symbol
+  checkpoints, cache/fetch/failure counts, issue, retry time, and worker lease; a quota response
+  pauses the same child and the resume loop claims it after the persisted reset, including after
+  restart. Analytical risk eligibility is evaluated only after acquisition completes.
+  Replica acquisition is sequential and cache-first; its durable run
   record stores only provider/catalog lineage, a daily-series fingerprint, lifecycle state,
   completed public proxy symbols, aggregate cache/fetch progress, a retry time, and a sanitized
   issue. A ready result atomically stores selected proxy weights, historical
@@ -256,13 +262,14 @@ FastAPI, or SQLite. Dashboard and status GET requests remain cache-only.
 - Health: `GET /api/health`
 - Sanitized provider readiness: `GET /api/provider-readiness`; this returns capability booleans
   and impact labels, never credentials or environment values.
-- Reviewed imports and updates create factor and eligible passive-replica child rows before the
-  dashboard response and queue benchmark/security acquisition after the response. The dashboard
-  derives one cache-only preparation projection from those durable children, current evidence,
-  and the persisted provider-capacity window.
+- Reviewed imports and updates create factor, eligible passive-replica, and security-history
+  child rows before the dashboard response and queue benchmark and child workers after the
+  response. The dashboard derives one cache-only preparation projection from those durable
+  children, current evidence, reusable price-range metadata, and the persisted provider-capacity
+  window.
 - Benchmark refresh: API startup, successful reviewed import, `make benchmark-sync`, or
   `POST /api/benchmarks/refresh`; dashboard GET requests are cache-only.
-- Security-history refresh: API startup for one portfolio, successful import,
+- Security-history preparation: successful reviewed import/update, automatic due-job resume,
   `make security-history-sync PORTFOLIO_ID=...`, or
   `POST /api/portfolios/{id}/security-history/refresh`; dashboard GET requests are cache-only.
 - Existing-portfolio update: preflight with

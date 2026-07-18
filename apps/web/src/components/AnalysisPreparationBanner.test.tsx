@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { AnalysisPreparation } from "../types";
 import { AnalysisPreparationBanner } from "./AnalysisPreparationBanner";
@@ -70,8 +70,10 @@ test("summarizes automatic progress and routes to the detailed analysis", () => 
   render(<AnalysisPreparationBanner preparation={preparation()} onNavigate={onNavigate} />);
 
   expect(screen.getByRole("heading", { name: "Preparing your analysis" })).toBeInTheDocument();
-  expect(screen.getByText("Waiting for capacity")).toBeInTheDocument();
-  expect(screen.getByText("12 of 20 prepared")).toBeInTheDocument();
+  expect(screen.getByText("4 of 8 processed · waiting")).toBeInTheDocument();
+  expect(screen.getByText("12 of 20 processed")).toBeInTheDocument();
+  expect(screen.getByText("Waiting for capacity.")).toBeVisible();
+  expect(screen.getByText(/Resumes automatically/)).toBeVisible();
   expect(screen.getByText(/Conservative estimate/)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: /Style exposures/ }));
@@ -92,4 +94,27 @@ test("makes missing market-data configuration explicit without collecting a key"
   expect(screen.getByRole("heading", { name: "Some analysis needs setup" })).toBeInTheDocument();
   expect(screen.getByText("Not connected")).toBeInTheDocument();
   expect(screen.queryByLabelText(/API key/i)).not.toBeInTheDocument();
+});
+
+test("distinguishes completed collection from a historical-risk model gate", () => {
+  const gated = preparation();
+  gated.status = "partial";
+  gated.estimated_ready_at = null;
+  gated.tasks = gated.tasks.map((task) => task.key === "security_history" ? {
+    ...task,
+    status: "not_eligible",
+    detail: "Only one security has the required exact shared dates.",
+    completed_units: 20,
+    cached_units: 12,
+    fetched_units: 8,
+    estimated_ready_at: null,
+  } : { ...task, status: "ready", estimated_ready_at: null });
+  const { container } = render(
+    <AnalysisPreparationBanner preparation={gated} onNavigate={vi.fn()} />,
+  );
+  const banner = within(container);
+
+  expect(banner.getByText("Collection complete · model gate not met")).toBeVisible();
+  expect(banner.getByText("Only one security has the required exact shared dates.")).toBeVisible();
+  expect(banner.queryByText(/Resumes automatically/)).not.toBeInTheDocument();
 });

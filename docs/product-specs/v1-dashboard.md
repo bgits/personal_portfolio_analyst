@@ -470,6 +470,14 @@ fetched/reused/failed/deferred counts, and reloads the dashboard projection. A n
 refresh never re-downloads successful assets; full re-fetch is an explicit operator-only
 action.
 
+Reviewed onboarding and updates create a durable security-history child for the current
+revision. Collection state is distinct from historical-risk eligibility: a provider limit shows
+`Waiting for market-data capacity`, processed/total securities, automatic resume time, and a
+quota-aware estimate. The same child resumes from its symbol checkpoints after the reset or an
+API restart. `Not eligible` appears only after collection completes and the exact-shared-date
+gate still fails, with that gate stated visibly and no waiting estimate. Compatible fresh
+adjusted-close ranges produced by factor preparation are reused before another request.
+
 The view also supports three fixed current-snapshot shocks: the largest modeled non-cash
 holding at -30%, the largest up to three modeled non-cash holdings at -20%, and all modeled
 non-cash holdings at -15%. Impacts use total positive portfolio value as the denominator.

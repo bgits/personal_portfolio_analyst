@@ -66,6 +66,10 @@ V1 is local-first and intended for private beta use.
   benchmark/security symbols, price dates, adjusted closes, request status, and timestamps,
   validated factor-price fields, per-provider request-window counts and cooldown timestamps,
   plus validated per-factor estimates and lineage, but never the API key or upstream bodies.
+- Durable security-history jobs store only portfolio ID, revision-bound fingerprint, requested
+  date range, normalized symbol checkpoints, aggregate cache/fetch/failure counts, sanitized
+  issue and retry timestamps, and short worker-lease tokens. They contain no provider bodies,
+  portfolio values, account evidence, or credential material.
 - Risk explanation and deterministic shocks operate only on the normalized in-process
   holdings projection. They add no raw-input storage, scenario persistence, provider call,
   browser secret, or financial-data logging surface.

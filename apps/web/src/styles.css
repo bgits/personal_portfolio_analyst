@@ -821,6 +821,47 @@ a {
   font-size: 10px;
 }
 
+.analysis-preparation__details {
+  display: grid;
+  gap: 7px;
+}
+
+.analysis-preparation-detail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--warning) 20%, var(--line));
+  border-radius: 9px;
+  color: var(--warning);
+  background: rgb(255 255 255 / 52%);
+}
+
+.analysis-preparation-detail > svg {
+  margin-top: 2px;
+}
+
+.analysis-preparation-detail strong {
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.analysis-preparation-detail p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.analysis-preparation-detail small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 600;
+}
+
 .analysis-preparation-spin {
   animation: factor-spin 1s linear infinite;
 }

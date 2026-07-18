@@ -59,6 +59,14 @@
 - Per-security Tiingo synchronization is sequential, cache-first, and request-budgeted.
   Provider, credential, symbol, quota, payload, and partial-refresh failures do not block the
   dashboard; they remain visible through proxy fallback evidence and asset exclusions.
+- Automatic security-history acquisition is a separate revision-bound durable job. It persists
+  cached, fetched, failed, processed, and active-symbol progress plus a worker lease. A local or
+  upstream quota limit pauses before the current symbol is marked failed, records
+  `next_retry_at`, and resumes the same checkpoints after that time or an API restart.
+- Acquisition lifecycle and analytical eligibility are independent. `queued`, `running`, and
+  `paused` always reflect unfinished collection. `not_eligible` is projected only after the job
+  completes and the historical engine still cannot establish its exact-shared-date core; the
+  specific gate remains visible and no waiting ETA is shown.
 - User-triggered security-history refreshes resume missing entries and retry failures while
   reusing successful cache entries. Re-fetching successful entries requires the explicit
   operator `FORCE=1` flag; the browser action cannot accidentally spend quota on a complete
@@ -427,6 +435,11 @@
   The ledger survives restarts and coordinates benchmark, security-history, public-factor, and
   replica requests across local API processes. A local limit defers before HTTP; an upstream 429
   records the authoritative cooldown when the key was also used elsewhere.
+- Security-history ETA counts only unresolved symbols after successful security rows and fresh
+  compatible shared adjusted-close ranges are projected. The job scans reusable ranges before
+  attempting another provider request, so an early quota response cannot hide already cached
+  progress. Future public factor requests use the default five-year range so one holding request
+  can satisfy both factor and default historical-risk acquisition.
 - Passive-replica price acquisition is sequential and cache-first. Fresh complete ranges use no
   upstream call. Missing ranges are fetched before stale complete correction tails. Each
   successful symbol is checkpointed to the compilation, so later TTL expiry cannot re-fetch it
@@ -450,7 +463,8 @@
   missing comparison statistics from a legacy ready replica's stored paths; this performs no
   network request and no database write.
 - The portfolio preparation projection is a cache-only aggregation of current durable child
-  states, benchmark/risk evidence, and a read-only quota snapshot. ETA simulation does not
+  states, reusable price-range metadata, benchmark/risk evidence, and a read-only quota snapshot.
+  ETA simulation does not
   reserve capacity. It accounts for completed checkpoints, current hourly/daily use, configured
   reset grace, and an authoritative provider cooldown, then adds a conservative calculation
   buffer.

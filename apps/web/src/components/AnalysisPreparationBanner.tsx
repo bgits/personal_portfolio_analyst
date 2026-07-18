@@ -31,12 +31,19 @@ function TaskIcon({ task }: { task: AnalysisPreparationTask }) {
 
 function taskStatus(task: AnalysisPreparationTask): string {
   if (task.status === "ready") return "Ready";
-  if (task.status === "paused") return "Waiting for capacity";
+  if (task.status === "paused") {
+    return task.total_units > 0
+      ? `${task.completed_units} of ${task.total_units} processed · waiting`
+      : "Waiting for capacity";
+  }
   if (task.status === "queued") return "Queued";
   if (task.status === "running") {
     return task.total_units > 0
-      ? `${task.completed_units} of ${task.total_units} prepared`
+      ? `${task.completed_units} of ${task.total_units} processed`
       : "In progress";
+  }
+  if (task.status === "not_eligible" && task.key === "security_history") {
+    return "Collection complete · model gate not met";
   }
   if (task.status === "not_eligible") return "Not yet eligible";
   if (task.status === "action_required") return "Setup needed";
@@ -60,6 +67,7 @@ export function AnalysisPreparationBanner({
   onNavigate: (page: PageKey) => void;
 }) {
   const active = ["queued", "running", "paused"].includes(preparation.status);
+  const attentionTasks = preparation.tasks.filter((task) => task.status !== "ready");
   return (
     <section
       className={`analysis-preparation analysis-preparation--${preparation.status}`}
@@ -109,6 +117,27 @@ export function AnalysisPreparationBanner({
           );
         })}
       </div>
+
+      {attentionTasks.length > 0 && (
+        <div className="analysis-preparation__details" aria-label="Preparation details">
+          {attentionTasks.map((task) => (
+            <div className={`analysis-preparation-detail analysis-preparation-detail--${task.status}`} key={task.key}>
+              <TaskIcon task={task} />
+              <div>
+                <strong>{task.label}</strong>
+                <p>{task.detail}</p>
+                {(task.next_retry_at || task.estimated_ready_at) && (
+                  <small>
+                    {task.next_retry_at && <>Resumes automatically {shortDateTime(task.next_retry_at)}</>}
+                    {task.next_retry_at && task.estimated_ready_at && " · "}
+                    {task.estimated_ready_at && <>Estimated availability {shortDateTime(task.estimated_ready_at)}</>}
+                  </small>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <p className="analysis-preparation__estimate">{preparation.estimate_detail}</p>
     </section>

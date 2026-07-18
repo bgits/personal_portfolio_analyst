@@ -60,6 +60,7 @@ from portfolio_analyst.types import (
     PassiveReplicaCompilationProgress,
     PortfolioRecord,
     RiskMatrix,
+    SecurityHistoryJob,
     SecurityPriceSeries,
     ValidationIssue,
 )
@@ -108,9 +109,17 @@ from app.market_data.quota import TiingoQuotaCoordinator
 from app.market_data.security_history import (
     SecurityHistoryConfig,
     SecurityHistorySyncResult,
+    eligible_security_holdings,
     load_cached_security_history,
     security_history_provider_from_env,
+    subtract_calendar_years,
     sync_security_history_cache,
+)
+from app.market_data.security_history_jobs import (
+    initial_security_history_progress,
+    project_security_history_cache_progress,
+    run_security_history_job,
+    security_history_input_fingerprint,
 )
 from app.market_data.tiingo import AdjustedCloseProvider, BenchmarkPriceProvider
 from app.passive_replica.catalog import (
@@ -225,6 +234,16 @@ def _passive_replica_provider() -> BenchmarkPriceProvider | None:
     return configured or tiingo_provider_from_env(_tiingo_request_gate())
 
 
+def _security_history_provider(
+    quota: TiingoQuotaCoordinator | None = None,
+) -> AdjustedCloseProvider | None:
+    configured = _dependency_override(
+        "security_history_provider",
+        security_history_provider,
+    )
+    return configured or security_history_provider_from_env(quota or _tiingo_request_gate())
+
+
 def _factor_provider() -> FactorEvidenceProvider | None:
     configured = _dependency_override("factor_evidence_provider", factor_evidence_provider)
     return (
@@ -276,6 +295,106 @@ async def _resume_due_passive_replica_compilations() -> None:
         )
 
 
+def _create_security_history_preparation(
+    portfolio_id: str,
+    background_tasks: BackgroundTasks,
+) -> SecurityHistoryJob | None:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None or portfolio.is_demo:
+        return None
+    holdings = repository.get_holdings(portfolio_id)
+    try:
+        config = SecurityHistoryConfig.from_env()
+        config_issue: str | None = None
+    except ValueError as error:
+        config = SecurityHistoryConfig()
+        config_issue = str(error)
+    fingerprint = security_history_input_fingerprint(portfolio, holdings, config)
+    latest = repository.get_latest_security_history_job(portfolio_id)
+    quota = _tiingo_request_gate()
+    provider = _security_history_provider(quota)
+    if latest is not None and latest.input_fingerprint == fingerprint:
+        retrying_configuration = (
+            latest.status == "blocked"
+            and latest.issue_code in {"provider_not_configured", "provider_auth_failed"}
+            and provider is not None
+        )
+        if not retrying_configuration:
+            return latest
+    progress = initial_security_history_progress(holdings)
+    job, created = repository.create_or_get_security_history_job(
+        portfolio_id,
+        provider=provider.provider_name if provider is not None else config.provider,
+        input_fingerprint=fingerprint,
+        requested_start=subtract_calendar_years(portfolio.snapshot_date, config.lookback_years),
+        requested_end=portfolio.snapshot_date,
+        progress=progress,
+    )
+    if not created:
+        return job
+    if config_issue is not None:
+        return repository.block_queued_security_history_job(
+            job.id,
+            issue_code="security_history_config_invalid",
+            issue_detail=config_issue,
+        )
+    if not eligible_security_holdings(holdings):
+        worker_token = repository.claim_security_history_job(job.id)
+        if worker_token is None:
+            return repository.get_security_history_job(job.id)
+        return repository.finish_security_history_job(
+            job.id,
+            progress,
+            status="ready",
+            worker_token=worker_token,
+            issue_code="no_eligible_securities",
+            issue_detail="No supported positive-value non-cash securities require history.",
+        )
+    if provider is None:
+        return repository.block_queued_security_history_job(
+            job.id,
+            issue_code="provider_not_configured",
+            issue_detail="Configure market data to prepare historical risk inputs.",
+        )
+    background_tasks.add_task(
+        run_security_history_job,
+        repository,
+        job.id,
+        provider,
+        config=config,
+        quota=quota,
+    )
+    return job
+
+
+async def _resume_runnable_security_history_jobs() -> None:
+    job_ids = repository.list_runnable_security_history_job_ids()
+    if not job_ids:
+        return
+    quota = _tiingo_request_gate()
+    provider = _security_history_provider(quota)
+    if provider is None:
+        return
+    try:
+        config = SecurityHistoryConfig.from_env()
+    except ValueError:
+        # Creation persists the sanitized configuration blocker. Keep the shared resume loop
+        # alive so unrelated factor and passive work can continue polling.
+        return
+    for job_id in job_ids:
+        job = repository.get_security_history_job(job_id)
+        if job is None or job.provider != provider.provider_name:
+            continue
+        await asyncio.to_thread(
+            run_security_history_job,
+            repository,
+            job_id,
+            provider,
+            config=config,
+            quota=quota,
+        )
+
+
 async def _restart_newly_configured_preparations() -> None:
     """Retry current-revision configuration blockers after a backend restart."""
 
@@ -307,6 +426,7 @@ async def _restart_newly_configured_preparations() -> None:
             and latest_replica.issue.code == "provider_not_configured"
         ):
             create_passive_replica_compilation(portfolio.id, background_tasks)
+        _create_security_history_preparation(portfolio.id, background_tasks)
     await background_tasks()
 
 
@@ -315,6 +435,7 @@ async def _compilation_resume_loop() -> None:
         return_view_handoff_store.cleanup_expired()
         await _resume_due_factor_compilations()
         await _resume_due_passive_replica_compilations()
+        await _resume_runnable_security_history_jobs()
         await asyncio.sleep(5)
 
 
@@ -336,6 +457,7 @@ async def lifespan(_: FastAPI):
     repository.ensure_schema()
     repository.recover_stale_factor_compilations()
     repository.recover_stale_passive_replica_compilations()
+    repository.recover_stale_security_history_jobs()
     if (dependencies is None or dependencies.seed_demo) and not repository.list_portfolios():
         record = repository.create_portfolio(
             "Illustrative growth portfolio",
@@ -355,11 +477,9 @@ async def lifespan(_: FastAPI):
     if dependencies is None or dependencies.run_startup_sync:
         await _resume_due_factor_compilations()
         await _resume_due_passive_replica_compilations()
+        await _resume_runnable_security_history_jobs()
         await _restart_newly_configured_preparations()
         await asyncio.to_thread(_sync_benchmark, False)
-        portfolios = repository.list_portfolios()
-        if portfolios:
-            await asyncio.to_thread(_sync_security_history, portfolios[0].id, False)
     resume_task = (
         asyncio.create_task(_compilation_resume_loop())
         if dependencies is None or dependencies.run_background_jobs
@@ -571,6 +691,24 @@ def _dashboard(
     except FactorProviderError:
         factor_source_configured = False
     capacity = _tiingo_request_gate().capacity_snapshot() if market_data_configured else None
+    security_history_job = inputs.security_history_job
+    if security_history_job is not None and security_history_job.status in {
+        "queued",
+        "running",
+        "paused",
+    }:
+        try:
+            projected_progress = project_security_history_cache_progress(
+                repository,
+                security_history_job,
+                inputs.holdings,
+                config=SecurityHistoryConfig.from_env(),
+            )
+            security_history_job = security_history_job.model_copy(
+                update={"progress": projected_progress}
+            )
+        except ValueError:
+            pass
     preparation = build_analysis_preparation(
         inputs.portfolio,
         inputs.holdings,
@@ -578,6 +716,7 @@ def _dashboard(
         result.risk,
         inputs.factor_compilation,
         inputs.passive_replica_compilation,
+        security_history_job,
         market_data_configured=market_data_configured,
         factor_source_configured=factor_source_configured,
         capacity=capacity,
@@ -841,7 +980,7 @@ def _queue_automatic_preparation(
     background_tasks.add_task(_sync_benchmark, False)
     create_passive_replica_compilation(portfolio_id, background_tasks)
     create_factor_compilation(portfolio_id, background_tasks)
-    background_tasks.add_task(_sync_security_history, portfolio_id, False)
+    _create_security_history_preparation(portfolio_id, background_tasks)
 
 
 @app.post("/api/portfolios/{portfolio_id}/factor-model", response_model=DashboardData)

@@ -33,6 +33,12 @@ export function RiskPage({
 }) {
   const confidence = data.risk.evidence.confidence;
   const isHistorical = data.risk.evidence.status === "historical_adjusted_returns";
+  const historyPreparation = data.analysis_preparation?.tasks.find(
+    (task) => task.key === "security_history",
+  );
+  const automaticHistoryActive = historyPreparation
+    ? ["queued", "running", "paused"].includes(historyPreparation.status)
+    : false;
 
   return (
     <div className="page-enter risk-page">
@@ -92,7 +98,7 @@ export function RiskPage({
               holdings={data.holdings}
               onSelect={onSelect}
               risk={data.risk}
-              onRefreshHistory={onRefreshHistory}
+              onRefreshHistory={automaticHistoryActive ? undefined : onRefreshHistory}
               historyRefreshBusy={historyRefreshBusy}
             />
           </section>

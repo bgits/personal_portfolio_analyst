@@ -152,6 +152,29 @@ SCHEMA_SQL = """
                     fetched_at TEXT NOT NULL,
                     PRIMARY KEY(symbol, provider)
                 );
+                CREATE TABLE IF NOT EXISTS security_history_jobs (
+                    id TEXT PRIMARY KEY,
+                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                    status TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    input_fingerprint TEXT NOT NULL,
+                    requested_start TEXT NOT NULL,
+                    requested_end TEXT NOT NULL,
+                    requested_at TEXT NOT NULL,
+                    started_at TEXT,
+                    completed_at TEXT,
+                    progress_json TEXT NOT NULL DEFAULT '{}',
+                    issue_code TEXT,
+                    issue_detail TEXT,
+                    next_retry_at TEXT,
+                    lease_expires_at TEXT,
+                    worker_token TEXT
+                );
+                CREATE INDEX IF NOT EXISTS security_history_jobs_portfolio_idx
+                    ON security_history_jobs(portfolio_id, requested_at DESC);
+                CREATE UNIQUE INDEX IF NOT EXISTS security_history_jobs_active_idx
+                    ON security_history_jobs(portfolio_id)
+                    WHERE status IN ('queued', 'running', 'paused');
                 CREATE TABLE IF NOT EXISTS factor_compilations (
                     id TEXT PRIMARY KEY,
                     portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,

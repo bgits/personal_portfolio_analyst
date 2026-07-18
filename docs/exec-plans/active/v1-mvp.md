@@ -111,6 +111,9 @@ while normalized CSV remains an advanced reviewed-evidence path.
 - [x] Automatically prepare the broad benchmark, eligible security history, style exposures,
   and passive replica after reviewed onboarding and updates; project quota-aware progress and
   provider readiness globally under `automatic-analysis-preparation.md`.
+- [x] Make security-history preparation a durable, resumable child; separate collection state
+  from risk-model eligibility and reuse compatible factor adjusted-close ranges under the
+  durable follow-up in `automatic-analysis-preparation.md`.
 - [x] Make Tiingo acquisition quota-aware and the passive replica checkpointed, pausable, and
   automatically resumable under `tiingo-quota-resilience.md`.
 - [x] Add stable existing-portfolio updates, preflight diffs, immutable superseded dashboards,
@@ -495,6 +498,10 @@ while normalized CSV remains an advanced reviewed-evidence path.
   Durable factor and passive children, background benchmark/security acquisition, conservative
   quota ETA, global progress and ready notices, sanitized provider readiness, and update
   supersession are specified in `automatic-analysis-preparation.md`.
+- 2026-07-18: Live onboarding validation exposed a dropped rate-limited security-history pass.
+  Reopened `automatic-analysis-preparation.md` to add a leased durable job, symbol checkpoints,
+  automatic reset/restart resume, shared adjusted-close range reuse, cache-aware ETA, and a
+  visible distinction between unfinished collection and a completed analytical gate.
 
 ## Validation commands
 

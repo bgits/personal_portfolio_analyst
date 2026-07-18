@@ -236,7 +236,11 @@ export default function App() {
         ? "exposures"
         : task.key === "passive_replica"
           ? "passive-comparison"
-          : null;
+          : task.key === "security_history"
+            ? "risk"
+            : task.key === "benchmark"
+              ? "performance"
+              : null;
       if (destination && task.status === "ready" && ["queued", "running", "paused"].includes(prior[task.key] ?? "")) {
         setAnalysisReadyNotice({ label: task.label, page: destination });
       }

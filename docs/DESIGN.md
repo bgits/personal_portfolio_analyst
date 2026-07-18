@@ -223,6 +223,10 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   risk preparation, shows conservative estimated availability, and links each task to its
   detailed destination. A transition to ready produces one in-app notification; print omits
   transient preparation UI.
+- Every non-ready preparation item has a visible explanation below the task rail rather than a
+  hover-only title. Waiting history shows processed/total securities, automatic resume time, and
+  estimated availability. Completed collection that fails the historical-risk gate says that
+  collection finished, names the model gate, and shows no provider-wait estimate.
 - The setup workspace warns before import when backend market data is not connected, states the
   affected capabilities, and keeps import available. It never asks for or displays a key.
 - Factor generation starts from the reviewed data mutation and remains explicitly refreshable.

@@ -39,6 +39,8 @@ from portfolio_analyst.types import (
     PassiveReplicaCompilationStage,
     PortfolioRecord,
     SecurityFactorProfile,
+    SecurityHistoryJob,
+    SecurityHistoryJobProgress,
     SecurityPriceSeries,
     ValidationIssue,
 )
@@ -97,6 +99,7 @@ class PortfolioDashboardInputs:
     passive_replica: PassiveReplicaAnalysis | None
     factor_compilation: FactorCompilation | None
     passive_replica_compilation: PassiveReplicaCompilation | None
+    security_history_job: SecurityHistoryJob | None
 
 
 class ActiveFactorCompilationError(RuntimeError):
@@ -119,8 +122,13 @@ class PassiveReplicaCompilationTransitionError(RuntimeError):
     """A passive-replica run changed state or ownership before a transition."""
 
 
+class SecurityHistoryJobTransitionError(RuntimeError):
+    """A security-history worker lost its durable job or lease."""
+
+
 FACTOR_COMPILATION_LEASE_SECONDS = 120
 PASSIVE_REPLICA_COMPILATION_LEASE_SECONDS = 180
+SECURITY_HISTORY_JOB_LEASE_SECONDS = 180
 LEASED_FACTOR_COMPILATION_STATUSES = ("queued", "running")
 TERMINAL_FACTOR_COMPILATION_STATUSES = ("ready", "blocked", "failed")
 LEGACY_ANALYSIS_FACTOR_ISSUE_CODES = {
@@ -295,6 +303,14 @@ class PortfolioRepository:
                     WHERE status IN ('queued', 'running', 'paused')
                 """
             )
+            connection.execute("DROP INDEX IF EXISTS security_history_jobs_active_idx")
+            connection.execute(
+                """
+                CREATE UNIQUE INDEX security_history_jobs_active_idx
+                    ON security_history_jobs(portfolio_id)
+                    WHERE status IN ('queued', 'running', 'paused')
+                """
+            )
             applied_at = datetime.now(UTC).isoformat()
             connection.executemany(
                 """
@@ -305,9 +321,10 @@ class PortfolioRepository:
                     (1, "normalized_portfolio_schema", applied_at),
                     (2, "durable_workflow_leases_and_progress", applied_at),
                     (3, "raw_security_type_lineage", applied_at),
+                    (4, "durable_security_history_jobs", applied_at),
                 ],
             )
-            connection.execute("PRAGMA user_version = 3")
+            connection.execute("PRAGMA user_version = 4")
 
     @staticmethod
     def _ensure_column(
@@ -541,6 +558,7 @@ class PortfolioRepository:
             for table in (
                 "passive_replicas",
                 "passive_replica_compilations",
+                "security_history_jobs",
                 "factor_profiles",
                 "factor_models",
                 "factor_compilations",
@@ -1427,6 +1445,11 @@ class PortfolioRepository:
                 now,
                 portfolio_id=portfolio_id,
             )
+            self._recover_expired_security_history_jobs(
+                connection,
+                now,
+                portfolio_id=portfolio_id,
+            )
             portfolio_row = connection.execute(
                 "SELECT * FROM portfolios WHERE id = ?",
                 (portfolio_id,),
@@ -1455,6 +1478,13 @@ class PortfolioRepository:
             passive_compilation_row = connection.execute(
                 """
                 SELECT * FROM passive_replica_compilations
+                WHERE portfolio_id = ? ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            security_history_job_row = connection.execute(
+                """
+                SELECT * FROM security_history_jobs
                 WHERE portfolio_id = ? ORDER BY requested_at DESC LIMIT 1
                 """,
                 (portfolio_id,),
@@ -1501,6 +1531,11 @@ class PortfolioRepository:
                 passive_replica_compilation=(
                     self._passive_replica_compilation(connection, passive_compilation_row)
                     if passive_compilation_row is not None
+                    else None
+                ),
+                security_history_job=(
+                    self._security_history_job(security_history_job_row)
+                    if security_history_job_row is not None
                     else None
                 ),
             )
@@ -1966,6 +2001,17 @@ class PortfolioRepository:
     ) -> None:
         fetched_at = datetime.now(UTC).isoformat()
         with self._connect() as connection:
+            rows = [
+                (
+                    symbol,
+                    provider_symbol,
+                    provider,
+                    point.price_date.isoformat(),
+                    point.adjusted_close,
+                    fetched_at,
+                )
+                for point in points
+            ]
             connection.executemany(
                 """
                 INSERT INTO security_prices (
@@ -1976,16 +2022,20 @@ class PortfolioRepository:
                     adjusted_close = excluded.adjusted_close,
                     fetched_at = excluded.fetched_at
                 """,
+                rows,
+            )
+            connection.executemany(
+                """
+                INSERT INTO benchmark_prices (
+                    symbol, provider, price_date, adjusted_close, fetched_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, provider, price_date) DO UPDATE SET
+                    adjusted_close = excluded.adjusted_close,
+                    fetched_at = excluded.fetched_at
+                """,
                 [
-                    (
-                        symbol,
-                        provider_symbol,
-                        provider,
-                        point.price_date.isoformat(),
-                        point.adjusted_close,
-                        fetched_at,
-                    )
-                    for point in points
+                    (symbol, provider, price_date, adjusted_close, fetched)
+                    for symbol, _, provider, price_date, adjusted_close, fetched in rows
                 ],
             )
 
@@ -2085,6 +2135,364 @@ class PortfolioRepository:
                     )
                 )
         return series
+
+    def create_or_get_security_history_job(
+        self,
+        portfolio_id: str,
+        *,
+        provider: str,
+        input_fingerprint: str,
+        requested_start: date,
+        requested_end: date,
+        progress: SecurityHistoryJobProgress,
+    ) -> tuple[SecurityHistoryJob, bool]:
+        job_id = str(uuid4())
+        requested_at = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._recover_expired_security_history_jobs(
+                connection,
+                requested_at,
+                portfolio_id=portfolio_id,
+            )
+            active = connection.execute(
+                """
+                SELECT * FROM security_history_jobs
+                WHERE portfolio_id = ? AND status IN ('queued', 'running', 'paused')
+                ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+            if active is not None:
+                return self._security_history_job(active), False
+            connection.execute(
+                """
+                INSERT INTO security_history_jobs (
+                    id, portfolio_id, status, provider, input_fingerprint,
+                    requested_start, requested_end, requested_at, started_at, completed_at,
+                    progress_json, issue_code, issue_detail, next_retry_at,
+                    lease_expires_at, worker_token
+                ) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, NULL, NULL,
+                    NULL, NULL)
+                """,
+                (
+                    job_id,
+                    portfolio_id,
+                    provider,
+                    input_fingerprint,
+                    requested_start.isoformat(),
+                    requested_end.isoformat(),
+                    requested_at.isoformat(),
+                    progress.model_dump_json(),
+                ),
+            )
+            row = connection.execute(
+                "SELECT * FROM security_history_jobs WHERE id = ?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Security-history job disappeared after creation")
+            return self._security_history_job(row), True
+
+    def claim_security_history_job(
+        self,
+        job_id: str,
+        *,
+        now: datetime | None = None,
+    ) -> str | None:
+        current = now or datetime.now(UTC)
+        worker_token = str(uuid4())
+        lease_expires_at = current + timedelta(seconds=SECURITY_HISTORY_JOB_LEASE_SECONDS)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE security_history_jobs SET status = 'running',
+                    started_at = COALESCE(started_at, ?), issue_code = NULL,
+                    issue_detail = NULL, next_retry_at = NULL, worker_token = ?,
+                    lease_expires_at = ?
+                WHERE id = ? AND (
+                    status = 'queued'
+                    OR (status = 'paused' AND next_retry_at IS NOT NULL
+                        AND next_retry_at <= ?)
+                )
+                """,
+                (
+                    current.isoformat(),
+                    worker_token,
+                    lease_expires_at.isoformat(),
+                    job_id,
+                    current.isoformat(),
+                ),
+            )
+        return worker_token if cursor.rowcount == 1 else None
+
+    def set_security_history_job_progress(
+        self,
+        job_id: str,
+        progress: SecurityHistoryJobProgress,
+        *,
+        worker_token: str,
+    ) -> SecurityHistoryJob:
+        now = datetime.now(UTC)
+        lease_expires_at = now + timedelta(seconds=SECURITY_HISTORY_JOB_LEASE_SECONDS)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE security_history_jobs SET progress_json = ?, lease_expires_at = ?
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
+                """,
+                (
+                    progress.model_dump_json(),
+                    lease_expires_at.isoformat(),
+                    job_id,
+                    worker_token,
+                    now.isoformat(),
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise SecurityHistoryJobTransitionError(
+                    "Security-history progress changed before the checkpoint committed"
+                )
+            row = connection.execute(
+                "SELECT * FROM security_history_jobs WHERE id = ?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Security-history job disappeared")
+            return self._security_history_job(row)
+
+    def pause_security_history_job(
+        self,
+        job_id: str,
+        progress: SecurityHistoryJobProgress,
+        *,
+        issue_code: str,
+        issue_detail: str,
+        retry_at: datetime,
+        worker_token: str,
+    ) -> SecurityHistoryJob:
+        now = datetime.now(UTC)
+        if retry_at <= now:
+            retry_at = now + timedelta(seconds=1)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE security_history_jobs SET status = 'paused', progress_json = ?,
+                    issue_code = ?, issue_detail = ?, next_retry_at = ?,
+                    lease_expires_at = NULL, worker_token = NULL
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
+                """,
+                (
+                    progress.model_dump_json(),
+                    issue_code,
+                    issue_detail,
+                    retry_at.isoformat(),
+                    job_id,
+                    worker_token,
+                    now.isoformat(),
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise SecurityHistoryJobTransitionError(
+                    "Security-history job changed before the pause committed"
+                )
+            row = connection.execute(
+                "SELECT * FROM security_history_jobs WHERE id = ?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Security-history job disappeared")
+            return self._security_history_job(row)
+
+    def block_queued_security_history_job(
+        self,
+        job_id: str,
+        *,
+        issue_code: str,
+        issue_detail: str,
+    ) -> SecurityHistoryJob:
+        now = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE security_history_jobs SET status = 'blocked', completed_at = ?,
+                    issue_code = ?, issue_detail = ?, lease_expires_at = NULL,
+                    worker_token = NULL, next_retry_at = NULL
+                WHERE id = ? AND status = 'queued'
+                """,
+                (now.isoformat(), issue_code, issue_detail, job_id),
+            )
+            if cursor.rowcount != 1:
+                raise SecurityHistoryJobTransitionError(
+                    "Security-history job changed before it was blocked"
+                )
+            row = connection.execute(
+                "SELECT * FROM security_history_jobs WHERE id = ?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Security-history job disappeared")
+            return self._security_history_job(row)
+
+    def finish_security_history_job(
+        self,
+        job_id: str,
+        progress: SecurityHistoryJobProgress,
+        *,
+        status: str,
+        worker_token: str,
+        issue_code: str | None = None,
+        issue_detail: str | None = None,
+    ) -> SecurityHistoryJob:
+        if status not in {"ready", "blocked", "failed"}:
+            raise ValueError("Security-history jobs may finish only ready, blocked, or failed")
+        now = datetime.now(UTC)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE security_history_jobs SET status = ?, completed_at = ?,
+                    progress_json = ?, issue_code = ?, issue_detail = ?,
+                    lease_expires_at = NULL, worker_token = NULL, next_retry_at = NULL
+                WHERE id = ? AND status = 'running' AND worker_token = ?
+                    AND lease_expires_at IS NOT NULL AND lease_expires_at > ?
+                """,
+                (
+                    status,
+                    now.isoformat(),
+                    progress.model_dump_json(),
+                    issue_code,
+                    issue_detail,
+                    job_id,
+                    worker_token,
+                    now.isoformat(),
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise SecurityHistoryJobTransitionError(
+                    "Security-history job changed before completion committed"
+                )
+            row = connection.execute(
+                "SELECT * FROM security_history_jobs WHERE id = ?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Security-history job disappeared")
+            return self._security_history_job(row)
+
+    def get_security_history_job(self, job_id: str) -> SecurityHistoryJob | None:
+        with self._connect() as connection:
+            self._recover_expired_security_history_jobs(connection, datetime.now(UTC))
+            row = connection.execute(
+                "SELECT * FROM security_history_jobs WHERE id = ?",
+                (job_id,),
+            ).fetchone()
+        return self._security_history_job(row) if row is not None else None
+
+    def get_latest_security_history_job(
+        self,
+        portfolio_id: str,
+    ) -> SecurityHistoryJob | None:
+        with self._connect() as connection:
+            self._recover_expired_security_history_jobs(
+                connection,
+                datetime.now(UTC),
+                portfolio_id=portfolio_id,
+            )
+            row = connection.execute(
+                """
+                SELECT * FROM security_history_jobs
+                WHERE portfolio_id = ? ORDER BY requested_at DESC LIMIT 1
+                """,
+                (portfolio_id,),
+            ).fetchone()
+        return self._security_history_job(row) if row is not None else None
+
+    def list_runnable_security_history_job_ids(
+        self,
+        *,
+        now: datetime | None = None,
+    ) -> list[str]:
+        current = now or datetime.now(UTC)
+        with self._connect() as connection:
+            self._recover_expired_security_history_jobs(connection, current)
+            rows = connection.execute(
+                """
+                SELECT id FROM security_history_jobs
+                WHERE status = 'queued'
+                    OR (status = 'paused' AND next_retry_at IS NOT NULL
+                        AND next_retry_at <= ?)
+                ORDER BY requested_at
+                """,
+                (current.isoformat(),),
+            ).fetchall()
+        return [row["id"] for row in rows]
+
+    def recover_stale_security_history_jobs(self) -> None:
+        with self._connect() as connection:
+            self._recover_expired_security_history_jobs(connection, datetime.now(UTC))
+
+    def _recover_expired_security_history_jobs(
+        self,
+        connection: sqlite3.Connection,
+        now: datetime,
+        *,
+        portfolio_id: str | None = None,
+    ) -> None:
+        query = (
+            "SELECT id FROM security_history_jobs WHERE status = 'running' "
+            "AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?"
+        )
+        parameters: list[str] = [now.isoformat()]
+        if portfolio_id is not None:
+            query += " AND portfolio_id = ?"
+            parameters.append(portfolio_id)
+        rows = connection.execute(query, parameters).fetchall()
+        retry_at = now + timedelta(seconds=1)
+        for row in rows:
+            connection.execute(
+                """
+                UPDATE security_history_jobs SET status = 'paused',
+                    issue_code = 'worker_lease_expired',
+                    issue_detail = ?, next_retry_at = ?, lease_expires_at = NULL,
+                    worker_token = NULL WHERE id = ? AND status = 'running'
+                """,
+                (
+                    "Security-history preparation stopped unexpectedly and will resume "
+                    "from its completed securities.",
+                    retry_at.isoformat(),
+                    row["id"],
+                ),
+            )
+
+    @staticmethod
+    def _security_history_job(row: sqlite3.Row) -> SecurityHistoryJob:
+        return SecurityHistoryJob(
+            id=row["id"],
+            portfolio_id=row["portfolio_id"],
+            status=row["status"],
+            provider=row["provider"],
+            input_fingerprint=row["input_fingerprint"],
+            requested_start=date.fromisoformat(row["requested_start"]),
+            requested_end=date.fromisoformat(row["requested_end"]),
+            requested_at=datetime.fromisoformat(row["requested_at"]),
+            started_at=(datetime.fromisoformat(row["started_at"]) if row["started_at"] else None),
+            completed_at=(
+                datetime.fromisoformat(row["completed_at"]) if row["completed_at"] else None
+            ),
+            progress=SecurityHistoryJobProgress.model_validate_json(row["progress_json"]),
+            issue_code=row["issue_code"],
+            issue_detail=row["issue_detail"],
+            next_retry_at=(
+                datetime.fromisoformat(row["next_retry_at"]) if row["next_retry_at"] else None
+            ),
+        )
 
     def get_benchmark_cache_metadata(
         self,

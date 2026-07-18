@@ -9,6 +9,7 @@ from portfolio_analyst.types import (
     PassiveReplicaCompilation,
     PortfolioRecord,
     RiskSummary,
+    SecurityHistoryJob,
 )
 
 from app.market_data.quota import ProviderCapacitySnapshot, estimate_provider_ready_at
@@ -168,9 +169,9 @@ def _benchmark_task(
 def _security_task(
     risk: RiskSummary,
     holdings: list[Holding],
+    job: SecurityHistoryJob | None,
     *,
     market_data_configured: bool,
-    work_active: bool,
 ) -> AnalysisPreparationTask:
     eligible = {
         holding.symbol.upper()
@@ -180,35 +181,88 @@ def _security_task(
         and holding.security_type.strip().casefold() != "cash"
     }
     total = len(eligible)
-    if risk.evidence.status == "historical_adjusted_returns":
-        completed = min(total, len(risk.evidence.observed_inputs))
+    if job is None:
         return AnalysisPreparationTask(
             key="security_history",
             label="Historical risk inputs",
-            status="ready",
-            detail="Eligible security histories are available for historical risk analysis.",
-            completed_units=completed,
+            status="queued" if market_data_configured else "action_required",
+            detail=(
+                "Historical risk inputs are waiting to be queued."
+                if market_data_configured
+                else "Configure market data to prepare eligible security histories."
+            ),
             total_units=total,
-            cached_units=completed,
         )
-    if not market_data_configured:
+    progress = job.progress
+    processed = progress.completed_symbols + progress.failed_symbols
+    if job.status in {"queued", "running", "paused"}:
+        detail = {
+            "queued": "Eligible security histories are queued for this portfolio revision.",
+            "running": "Collecting adjusted-close histories for eligible securities.",
+            "paused": (
+                job.issue_detail
+                or (
+                    "Market-data capacity is temporarily unavailable; preparation resumes "
+                    "automatically."
+                )
+            ),
+        }[job.status]
+        return AnalysisPreparationTask(
+            key="security_history",
+            label="Historical risk inputs",
+            status=job.status,
+            detail=detail,
+            completed_units=processed,
+            total_units=total,
+            cached_units=progress.cached_symbols,
+            fetched_units=progress.fetched_symbols,
+            next_retry_at=job.next_retry_at,
+        )
+    if job.status == "blocked":
         return AnalysisPreparationTask(
             key="security_history",
             label="Historical risk inputs",
             status="action_required",
-            detail="Configure market data to prepare eligible security histories.",
+            detail=job.issue_detail or "Market-data setup needs attention.",
+            completed_units=processed,
             total_units=total,
+            cached_units=progress.cached_symbols,
+            fetched_units=progress.fetched_symbols,
         )
+    if job.status == "failed":
+        return AnalysisPreparationTask(
+            key="security_history",
+            label="Historical risk inputs",
+            status="failed",
+            detail=job.issue_detail or "Historical risk input preparation stopped.",
+            completed_units=processed,
+            total_units=total,
+            cached_units=progress.cached_symbols,
+            fetched_units=progress.fetched_symbols,
+        )
+    status = "ready" if risk.evidence.status == "historical_adjusted_returns" else "not_eligible"
+    gate_detail = next(
+        (
+            limitation
+            for limitation in risk.evidence.limitations
+            if "required" in limitation.casefold()
+        ),
+        risk.detail,
+    )
+    detail = (
+        "Eligible security histories passed the historical-risk model gates."
+        if status == "ready"
+        else gate_detail
+    )
     return AnalysisPreparationTask(
         key="security_history",
         label="Historical risk inputs",
-        status="running" if work_active else "not_eligible",
-        detail=(
-            "Preparing eligible security histories in the background."
-            if work_active
-            else risk.detail
-        ),
+        status=status,
+        detail=detail,
+        completed_units=processed,
         total_units=total,
+        cached_units=progress.cached_symbols,
+        fetched_units=progress.fetched_symbols,
     )
 
 
@@ -231,6 +285,7 @@ def build_analysis_preparation(
     risk: RiskSummary,
     factor_compilation: FactorCompilation | None,
     passive_compilation: PassiveReplicaCompilation | None,
+    security_history_job: SecurityHistoryJob | None,
     *,
     market_data_configured: bool,
     factor_source_configured: bool,
@@ -260,8 +315,8 @@ def build_analysis_preparation(
         _security_task(
             risk,
             holdings,
+            security_history_job,
             market_data_configured=market_data_configured,
-            work_active=work_active,
         ),
     ]
 
@@ -274,6 +329,8 @@ def build_analysis_preparation(
                 provider = factor_compilation.provider
             if task.key == "passive_replica" and passive_compilation is not None:
                 provider = passive_compilation.provider
+            if task.key == "security_history" and security_history_job is not None:
+                provider = security_history_job.provider
             cumulative_requests += _tiingo_request_units(task, child_provider=provider)
             ready_at = None
             if task.status in {"queued", "running", "paused"}:
@@ -301,7 +358,7 @@ def build_analysis_preparation(
 
     requested = [
         compilation.requested_at
-        for compilation in (factor_compilation, passive_compilation)
+        for compilation in (factor_compilation, passive_compilation, security_history_job)
         if compilation is not None
     ]
     estimates = [task.estimated_ready_at for task in tasks if task.estimated_ready_at]
