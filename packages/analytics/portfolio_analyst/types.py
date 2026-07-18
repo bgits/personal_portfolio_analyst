@@ -101,6 +101,31 @@ PassiveReplicaCompilationStage = Literal[
     "persistence",
     "complete",
 ]
+AnalysisPreparationStatus = Literal[
+    "not_started",
+    "queued",
+    "running",
+    "paused",
+    "ready",
+    "partial",
+    "action_required",
+    "failed",
+]
+AnalysisPreparationTaskKey = Literal[
+    "benchmark",
+    "passive_replica",
+    "style_factors",
+    "security_history",
+]
+AnalysisPreparationTaskStatus = Literal[
+    "queued",
+    "running",
+    "paused",
+    "ready",
+    "not_eligible",
+    "action_required",
+    "failed",
+]
 
 
 class Holding(BaseModel):
@@ -756,6 +781,49 @@ class PassiveReplicaCompilation(BaseModel):
     current_result: bool = False
 
 
+class AnalysisPreparationTask(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: AnalysisPreparationTaskKey
+    label: str
+    status: AnalysisPreparationTaskStatus
+    detail: str
+    completed_units: int = Field(default=0, ge=0)
+    total_units: int = Field(default=0, ge=0)
+    cached_units: int = Field(default=0, ge=0)
+    fetched_units: int = Field(default=0, ge=0)
+    next_retry_at: datetime | None = None
+    estimated_ready_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def validate_progress(self) -> "AnalysisPreparationTask":
+        if self.completed_units > self.total_units:
+            raise ValueError("Preparation task progress cannot exceed total work")
+        if self.cached_units + self.fetched_units > self.completed_units:
+            raise ValueError("Preparation task provenance cannot exceed completed work")
+        return self
+
+
+class AnalysisPreparation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: AnalysisPreparationStatus
+    detail: str
+    market_data_configured: bool
+    factor_source_configured: bool
+    requested_at: datetime | None = None
+    estimated_ready_at: datetime | None = None
+    estimate_detail: str
+    tasks: list[AnalysisPreparationTask] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_tasks(self) -> "AnalysisPreparation":
+        keys = [task.key for task in self.tasks]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Preparation tasks must have unique keys")
+        return self
+
+
 class TearSheetTrailingReturn(BaseModel):
     key: str
     label: str
@@ -908,6 +976,7 @@ class DashboardData(BaseModel):
     passive_replica: PassiveReplicaAnalysis
     passive_replica_compilation: PassiveReplicaCompilation | None = None
     passive_replica_catalog: list[PassiveReplicaCatalogItem] = Field(default_factory=list)
+    analysis_preparation: AnalysisPreparation | None = None
     tear_sheet: StrategyTearSheet
     capabilities: list[Capability]
     validation_issues: list[ValidationIssue]

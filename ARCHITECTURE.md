@@ -22,7 +22,9 @@ flowchart LR
     TIINGO["Tiingo EOD API"] --> PROVIDER["Server-side adjusted-close adapters"]
     PROVIDER --> MARKET["Normalized benchmark and security-price caches"]
     FACTORCSV["Normalized style-factor CSV plus lineage"] --> FACTORINGEST["Typed factor-profile boundary"]
-    USER["Explicit generate action"] --> FACTORJOB["Durable factor compilation"]
+    INGEST --> PREPARATION["Automatic analysis preparation"]
+    USER["Explicit refresh action"] --> FACTORJOB["Durable factor compilation"]
+    PREPARATION --> FACTORJOB
     FACTORJOB --> PROVIDERFACTOR["Configured normalized factor provider"]
     FACTORJOB --> PUBLICCOMPILER["Public-source compiler"]
     TIINGOFACTOR["Tiingo EOD characteristics"] --> PUBLICCOMPILER
@@ -32,6 +34,7 @@ flowchart LR
     FACTORJOB --> FACTORSTATUS["Persisted stage, progress, and issues"]
     FACTORINGEST --> QUALITY
     USER --> REPLICAJOB["Durable passive-replica run"]
+    PREPARATION --> REPLICAJOB
     REPLICAJOB --> MARKET
     FRENCH --> REPLICAJOB
     REPLICAJOB --> REPLICASTATE["Frozen weights, full path, holdout diagnostics, and status"]
@@ -221,7 +224,8 @@ produces portfolio-relative proxy estimates. Returns-based loadings are historic
 evidence, not historical factor results, expected returns, or a provider risk model. Analytics
 remains independent of CSV, ZIP, HTTP, FastAPI, and SQLite concerns.
 
-Factor acquisition is an explicit mutation, never a dashboard-read side effect. The service
+Factor acquisition starts from an accepted reviewed import/update mutation or an explicit
+refresh mutation, never a dashboard-read side effect. The service
 persists `queued`, `running`, `paused`, `ready`, `blocked`, or `failed` state and binds each run
 to the requesting holdings fingerprint. A quota-limited public-source run releases its worker
 lease, retains validated per-holding price checkpoints and cache/fetch counts, and resumes as the
@@ -235,7 +239,8 @@ Active compilation rows use expiring leases and conditional legal transitions. T
 multiple local API processes to share SQLite without treating another process's live work as
 abandoned, and prevents a late provider response from reviving a terminal job.
 
-Passive-replica generation follows the same explicit-mutation rule with its own lifecycle and
+Passive-replica generation follows the same import/update-or-refresh mutation rule with its own
+lifecycle and
 daily-series fingerprint. Service adapters acquire cache-normalized adjusted closes and typed
 public-factor observations. A quota-limited run becomes `paused`, releases its worker lease,
 retains per-symbol checkpoints, and is resumed by the API-process coordinator after its
@@ -249,6 +254,12 @@ FastAPI, or SQLite. Dashboard and status GET requests remain cache-only.
 - Development: Vite on port 5173 proxies API requests to FastAPI on port 8000.
 - Production: the built web bundle can be served by FastAPI from `apps/web/dist`.
 - Health: `GET /api/health`
+- Sanitized provider readiness: `GET /api/provider-readiness`; this returns capability booleans
+  and impact labels, never credentials or environment values.
+- Reviewed imports and updates create factor and eligible passive-replica child rows before the
+  dashboard response and queue benchmark/security acquisition after the response. The dashboard
+  derives one cache-only preparation projection from those durable children, current evidence,
+  and the persisted provider-capacity window.
 - Benchmark refresh: API startup, successful reviewed import, `make benchmark-sync`, or
   `POST /api/benchmarks/refresh`; dashboard GET requests are cache-only.
 - Security-history refresh: API startup for one portfolio, successful import,

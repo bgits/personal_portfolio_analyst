@@ -6,6 +6,7 @@ from app.market_data.quota import (
     ProviderQuotaDeferred,
     TiingoQuotaCoordinator,
     TiingoQuotaPolicy,
+    estimate_provider_ready_at,
 )
 from app.repo import PortfolioRepository
 from portfolio_analyst.analysis.factor_public_sources import MarketObservation
@@ -55,6 +56,26 @@ def test_provider_retry_after_cooldown_is_shared_by_new_coordinators(tmp_path) -
     with pytest.raises(ProviderQuotaDeferred) as deferred:
         restarted.acquire("passive_replica")
     assert deferred.value.retry_at == retry_at
+
+
+def test_capacity_snapshot_estimates_across_hourly_windows_without_reserving(tmp_path) -> None:
+    repository = PortfolioRepository(tmp_path / "estimate.sqlite3")
+    repository.ensure_schema()
+    clock = _Clock(datetime(2026, 7, 15, 23, 30, tzinfo=UTC))
+    policy = TiingoQuotaPolicy(hourly_requests=2, daily_requests=20, reset_grace_seconds=0)
+    coordinator = TiingoQuotaCoordinator(repository, policy=policy, clock=clock)
+    coordinator.acquire("benchmark")
+    coordinator.acquire("passive_replica")
+
+    snapshot = coordinator.capacity_snapshot()
+    estimate = estimate_provider_ready_at(3, snapshot)
+
+    assert snapshot.hourly_remaining == 0
+    assert snapshot.daily_remaining == 18
+    assert estimate == datetime(2026, 7, 16, 1, 1, 30, tzinfo=UTC)
+    persisted = repository.get_provider_quota_window("tiingo")
+    assert persisted is not None
+    assert persisted["hourly_requests"] == 2
 
 
 class _FactorPriceSource:

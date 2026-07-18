@@ -95,6 +95,7 @@ from app.http_models import (
     PortfolioRevisionSummary,
     PortfolioUpdatePreview,
     PortfolioUpdateResult,
+    ProviderReadiness,
 )
 from app.market_data.benchmarks import (
     BenchmarkConfig,
@@ -122,11 +123,11 @@ from app.passive_replica.orchestration import (
     block_passive_replica_compilation,
     run_passive_replica_compilation,
 )
+from app.preparation import build_analysis_preparation
 from app.repo import (
     ActiveFactorCompilationError,
     PortfolioRepository,
     PortfolioRevisionConflictError,
-    PortfolioUpdateActiveAnalysisError,
 )
 from app.return_view_handoffs import (
     MAX_RETURN_VIEW_CSV_BYTES,
@@ -275,6 +276,40 @@ async def _resume_due_passive_replica_compilations() -> None:
         )
 
 
+async def _restart_newly_configured_preparations() -> None:
+    """Retry current-revision configuration blockers after a backend restart."""
+
+    try:
+        factor_configured = _factor_provider() is not None
+    except FactorProviderError:
+        factor_configured = False
+    market_configured = _passive_replica_provider() is not None
+    if not factor_configured and not market_configured:
+        return
+    background_tasks = BackgroundTasks()
+    for portfolio in repository.list_portfolios():
+        if portfolio.is_demo:
+            continue
+        latest_factor = repository.get_latest_factor_compilation(portfolio.id)
+        if (
+            factor_configured
+            and latest_factor is not None
+            and latest_factor.status == "blocked"
+            and any(issue.code == "provider_not_configured" for issue in latest_factor.issues)
+        ):
+            create_factor_compilation(portfolio.id, background_tasks)
+        latest_replica = repository.get_latest_passive_replica_compilation(portfolio.id)
+        if (
+            market_configured
+            and latest_replica is not None
+            and latest_replica.status == "blocked"
+            and latest_replica.issue is not None
+            and latest_replica.issue.code == "provider_not_configured"
+        ):
+            create_passive_replica_compilation(portfolio.id, background_tasks)
+    await background_tasks()
+
+
 async def _compilation_resume_loop() -> None:
     while True:
         return_view_handoff_store.cleanup_expired()
@@ -320,6 +355,7 @@ async def lifespan(_: FastAPI):
     if dependencies is None or dependencies.run_startup_sync:
         await _resume_due_factor_compilations()
         await _resume_due_passive_replica_compilations()
+        await _restart_newly_configured_preparations()
         await asyncio.to_thread(_sync_benchmark, False)
         portfolios = repository.list_portfolios()
         if portfolios:
@@ -387,6 +423,34 @@ async def enforce_local_request_boundary(request: Request, call_next):
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "storage": "sqlite", "analysis": "deterministic"}
+
+
+@app.get("/api/provider-readiness", response_model=ProviderReadiness)
+def provider_readiness() -> ProviderReadiness:
+    market_data_configured = _passive_replica_provider() is not None
+    try:
+        factor_source_configured = _factor_provider() is not None
+    except FactorProviderError:
+        factor_source_configured = False
+    unavailable: list[str] = []
+    if not market_data_configured:
+        unavailable.extend(["Broad benchmark", "Passive comparison", "Historical risk"])
+    if not factor_source_configured:
+        unavailable.append("Style exposures")
+    detail = (
+        "Provider-backed analysis is configured."
+        if not unavailable
+        else (
+            "Account import remains available, but provider-backed analysis needs backend "
+            "configuration."
+        )
+    )
+    return ProviderReadiness(
+        market_data_configured=market_data_configured,
+        factor_source_configured=factor_source_configured,
+        detail=detail,
+        unavailable_capabilities=unavailable,
+    )
 
 
 @app.get("/api/portfolios", response_model=list[PortfolioRecord])
@@ -501,11 +565,29 @@ def _dashboard(
         factor_model=inputs.factor_model,
         passive_replica=inputs.passive_replica,
     )
+    market_data_configured = _passive_replica_provider() is not None
+    try:
+        factor_source_configured = _factor_provider() is not None
+    except FactorProviderError:
+        factor_source_configured = False
+    capacity = _tiingo_request_gate().capacity_snapshot() if market_data_configured else None
+    preparation = build_analysis_preparation(
+        inputs.portfolio,
+        inputs.holdings,
+        result.benchmark,
+        result.risk,
+        inputs.factor_compilation,
+        inputs.passive_replica_compilation,
+        market_data_configured=market_data_configured,
+        factor_source_configured=factor_source_configured,
+        capacity=capacity,
+    )
     return result.model_copy(
         update={
             "factor_compilation": inputs.factor_compilation,
             "passive_replica_compilation": inputs.passive_replica_compilation,
             "passive_replica_catalog": list(PASSIVE_REPLICA_CATALOG),
+            "analysis_preparation": preparation,
         }
     )
 
@@ -601,6 +683,20 @@ def create_passive_replica_compilation(
                 code="daily_returns_unavailable",
                 message="A complete cash-flow-reviewed daily return series is required.",
                 stage="market_data",
+            ),
+        )
+        return repository.get_passive_replica_compilation(compilation.id) or compilation
+    if series.return_observations < 252:
+        block_passive_replica_compilation(
+            repository,
+            compilation.id,
+            PassiveReplicaCompilationIssue(
+                code="insufficient_history",
+                message=(
+                    "At least 252 reviewed return intervals are required before a passive "
+                    "replica can be prepared."
+                ),
+                stage="factor_alignment",
             ),
         )
         return repository.get_passive_replica_compilation(compilation.id) or compilation
@@ -731,6 +827,21 @@ def get_factor_compilation(compilation_id: str) -> FactorCompilation:
     if compilation is None:
         raise HTTPException(status_code=404, detail="Factor compilation not found")
     return compilation
+
+
+def _queue_automatic_preparation(
+    portfolio_id: str,
+    background_tasks: BackgroundTasks,
+) -> None:
+    """Create durable child jobs and order provider work after the response is sent."""
+
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None or portfolio.is_demo:
+        return
+    background_tasks.add_task(_sync_benchmark, False)
+    create_passive_replica_compilation(portfolio_id, background_tasks)
+    create_factor_compilation(portfolio_id, background_tasks)
+    background_tasks.add_task(_sync_security_history, portfolio_id, False)
 
 
 @app.post("/api/portfolios/{portfolio_id}/factor-model", response_model=DashboardData)
@@ -947,6 +1058,7 @@ async def complete_black_litterman_handoff(
 
 @app.post("/api/portfolios/import", response_model=DashboardData)
 async def import_portfolio(
+    background_tasks: BackgroundTasks,
     name: Annotated[str, Form(min_length=1, max_length=100)],
     positions_file: Annotated[UploadFile, File()],
     history_file: Annotated[UploadFile | None, File()] = None,
@@ -985,7 +1097,9 @@ async def import_portfolio(
         history=history,
         issues=issues,
     )
-    await asyncio.to_thread(_sync_security_history, record.id, False)
+    # The legacy positions/monthly-history boundary remains snapshot-only. Automatic factor and
+    # passive work begins from the reviewed three-part onboarding and update paths.
+    background_tasks.add_task(_sync_security_history, record.id, False)
     return _dashboard(record.id)
 
 
@@ -1232,6 +1346,7 @@ async def _prepare_reviewed_fidelity_evidence(
 
 async def _import_reviewed_fidelity_evidence(
     *,
+    background_tasks: BackgroundTasks,
     name: str,
     positions_files: list[UploadFile],
     cash_flows_files: list[UploadFile],
@@ -1263,13 +1378,13 @@ async def _import_reviewed_fidelity_evidence(
         daily_returns=prepared.daily_returns,
         cash_flow_resolutions=prepared.resolution_fingerprints,
     )
-    await asyncio.to_thread(_sync_benchmark, False)
-    await asyncio.to_thread(_sync_security_history, record.id, False)
+    _queue_automatic_preparation(record.id, background_tasks)
     return _dashboard(record.id)
 
 
 @app.post("/api/portfolios/import/codex", response_model=DashboardData)
 async def import_portfolio_from_codex(
+    background_tasks: BackgroundTasks,
     name: Annotated[str, Form(min_length=1, max_length=100)],
     positions_file: Annotated[UploadFile, File()],
     account_values_file: Annotated[UploadFile, File()],
@@ -1279,6 +1394,7 @@ async def import_portfolio_from_codex(
     max_calendar_gap_days: Annotated[int, Form(ge=1, le=31)] = 4,
 ) -> DashboardData:
     return await _import_reviewed_fidelity_evidence(
+        background_tasks=background_tasks,
         name=name,
         positions_files=[positions_file],
         account_values_file=account_values_file,
@@ -1293,6 +1409,7 @@ async def import_portfolio_from_codex(
 
 @app.post("/api/portfolios/import/fidelity-evidence", response_model=DashboardData)
 async def import_portfolio_from_manual_evidence(
+    background_tasks: BackgroundTasks,
     name: Annotated[str, Form(min_length=1, max_length=100)],
     positions_files: Annotated[list[UploadFile], File()],
     cash_flows_files: Annotated[list[UploadFile], File()],
@@ -1303,6 +1420,7 @@ async def import_portfolio_from_manual_evidence(
     cash_flow_resolutions: Annotated[str | None, Form()] = None,
 ) -> DashboardData:
     return await _import_reviewed_fidelity_evidence(
+        background_tasks=background_tasks,
         name=name,
         positions_files=positions_files,
         cash_flows_files=cash_flows_files,
@@ -1414,6 +1532,7 @@ async def preview_portfolio_update(
 )
 async def apply_portfolio_update(
     portfolio_id: str,
+    background_tasks: BackgroundTasks,
     name: Annotated[str, Form(min_length=1, max_length=100)],
     positions_files: Annotated[list[UploadFile], File()],
     cash_flows_files: Annotated[list[UploadFile], File()],
@@ -1463,10 +1582,7 @@ async def apply_portfolio_update(
         )
     except PortfolioRevisionConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except PortfolioUpdateActiveAnalysisError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    await asyncio.to_thread(_sync_benchmark, False)
-    await asyncio.to_thread(_sync_security_history, portfolio_id, False)
+    _queue_automatic_preparation(portfolio_id, background_tasks)
     return PortfolioUpdateResult(dashboard=_dashboard(portfolio_id), changes=changes)
 
 

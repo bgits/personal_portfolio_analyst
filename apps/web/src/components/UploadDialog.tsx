@@ -1,4 +1,4 @@
-import { Bot, Check, ClipboardPaste, FileSpreadsheet, LockKeyhole, RefreshCcw, Upload, X } from "lucide-react";
+import { Bot, Check, CircleAlert, ClipboardPaste, FileSpreadsheet, LockKeyhole, RefreshCcw, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { DragEvent } from "react";
 import type {
@@ -6,6 +6,7 @@ import type {
   CashFlowReviewPreview,
   PortfolioRecord,
   PortfolioUpdatePreview,
+  ProviderReadiness,
 } from "../types";
 import { HelpTooltip } from "./HelpTooltip";
 
@@ -15,6 +16,7 @@ interface UploadDialogProps {
   error: string | null;
   onClose: () => void;
   selectedPortfolio?: PortfolioRecord;
+  providerReadiness?: ProviderReadiness | null;
   onPreviewCashFlows: (
     cashFlows: File[],
     reusePriorDecisions: boolean,
@@ -70,6 +72,7 @@ export function UploadDialog({
   error,
   onClose,
   selectedPortfolio,
+  providerReadiness,
   onPreviewCashFlows,
   onImport,
   onPreviewUpdate,
@@ -307,6 +310,16 @@ export function UploadDialog({
           <button role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "active" : ""} onClick={() => setMode("manual")}>Import files manually</button>
           <button role="tab" aria-selected={mode === "codex"} className={mode === "codex" ? "active" : ""} onClick={() => setMode("codex")}>Use Codex</button>
         </div>
+
+        {providerReadiness && !providerReadiness.market_data_configured && (
+          <div className="provider-readiness-warning" role="status">
+            <CircleAlert size={18} aria-hidden="true" />
+            <div>
+              <strong>Market data is not connected</strong>
+              <p>Your account can still be imported. {providerReadiness.unavailable_capabilities.join(", ")} will remain unavailable until a backend market-data key is configured.</p>
+            </div>
+          </div>
+        )}
 
         {mode === "codex" ? (
           <div className="codex-setup-path">

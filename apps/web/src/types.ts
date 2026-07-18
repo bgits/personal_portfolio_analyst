@@ -20,6 +20,13 @@ export interface PortfolioRecord {
   updated_at: string | null;
 }
 
+export interface ProviderReadiness {
+  market_data_configured: boolean;
+  factor_source_configured: boolean;
+  detail: string;
+  unavailable_capabilities: string[];
+}
+
 export interface Capability {
   key: string;
   label: string;
@@ -695,6 +702,55 @@ export interface PassiveReplicaCompilation {
   current_result: boolean;
 }
 
+export type AnalysisPreparationStatus =
+  | "not_started"
+  | "queued"
+  | "running"
+  | "paused"
+  | "ready"
+  | "partial"
+  | "action_required"
+  | "failed";
+
+export type AnalysisPreparationTaskKey =
+  | "benchmark"
+  | "passive_replica"
+  | "style_factors"
+  | "security_history";
+
+export type AnalysisPreparationTaskStatus =
+  | "queued"
+  | "running"
+  | "paused"
+  | "ready"
+  | "not_eligible"
+  | "action_required"
+  | "failed";
+
+export interface AnalysisPreparationTask {
+  key: AnalysisPreparationTaskKey;
+  label: string;
+  status: AnalysisPreparationTaskStatus;
+  detail: string;
+  completed_units: number;
+  total_units: number;
+  cached_units: number;
+  fetched_units: number;
+  next_retry_at: string | null;
+  estimated_ready_at: string | null;
+}
+
+export interface AnalysisPreparation {
+  status: AnalysisPreparationStatus;
+  detail: string;
+  market_data_configured: boolean;
+  factor_source_configured: boolean;
+  requested_at: string | null;
+  estimated_ready_at: string | null;
+  estimate_detail: string;
+  tasks: AnalysisPreparationTask[];
+}
+
 export interface FactorWeightTarget {
   symbol: string;
   name: string;
@@ -968,6 +1024,7 @@ export interface DashboardData {
   passive_replica: PassiveReplicaAnalysis;
   passive_replica_compilation: PassiveReplicaCompilation | null;
   passive_replica_catalog: PassiveReplicaCatalogItem[];
+  analysis_preparation: AnalysisPreparation | null;
   performance: {
     available: boolean;
     methodology: string;

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchDashboard, fetchPortfolios } from "./api";
+import { fetchDashboard, fetchPortfolios, fetchProviderReadiness } from "./api";
 import App from "./App";
 import { rememberWorkspaceRoute } from "./lib/workspacePreferences";
 import { dashboardFixture } from "./test/dashboardFixture";
@@ -9,6 +9,7 @@ vi.mock("./api", () => ({
   fetchDashboard: vi.fn(),
   fetchFullRiskMatrix: vi.fn(),
   fetchPortfolios: vi.fn(),
+  fetchProviderReadiness: vi.fn(),
   importFidelityEvidence: vi.fn(),
   previewFidelityCashFlows: vi.fn(),
   refreshSecurityHistory: vi.fn(),
@@ -45,6 +46,12 @@ describe("App route state", () => {
   beforeEach(() => {
     vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
     vi.mocked(fetchPortfolios).mockResolvedValue(portfolios);
+    vi.mocked(fetchProviderReadiness).mockResolvedValue({
+      market_data_configured: true,
+      factor_source_configured: true,
+      detail: "Provider-backed analysis is configured.",
+      unavailable_capabilities: [],
+    });
     vi.mocked(fetchDashboard).mockImplementation(async (portfolioId) => dashboard(portfolioId));
   });
 

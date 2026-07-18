@@ -55,6 +55,18 @@
 }
 
 @media (max-width: 1120px) {
+  .analysis-preparation__tasks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .analysis-preparation-task:nth-child(3) {
+    border-left: 0;
+  }
+
+  .analysis-preparation-task:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
   .metric-strip {
     grid-template-columns: repeat(3, 1fr);
   }
@@ -226,6 +238,48 @@
     grid-column: 1 / -1;
     padding-top: 12px;
     border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 640px) {
+  .analysis-preparation {
+    margin-top: 12px;
+    padding: 14px;
+  }
+
+  .analysis-preparation__summary {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .analysis-preparation__timing {
+    grid-column: 2;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .analysis-preparation__tasks {
+    grid-template-columns: 1fr;
+  }
+
+  .analysis-preparation-task,
+  .analysis-preparation-task:nth-child(3) {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .analysis-preparation-task:first-child {
+    border-top: 0;
+  }
+
+  .analysis-ready-notice {
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+    flex-wrap: wrap;
+  }
+
+  .analysis-ready-notice span {
+    flex: 1 1 100%;
   }
 }
 

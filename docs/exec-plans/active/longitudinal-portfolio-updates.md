@@ -13,7 +13,8 @@ the prior analysis after the new revision is accepted.
 The stable portfolio remains the product object. Each accepted evidence bundle advances an
 immutable revision number and the prior dashboard is archived. Snapshot-bound factor and
 passive-replica outputs are invalidated when their input portfolio changes so old evidence
-cannot appear current.
+cannot appear current. Automatically initiated work for the prior revision never blocks a more
+trusted account update; the accepted update supersedes it and queues new snapshot-bound work.
 
 ## Scope
 
@@ -92,8 +93,12 @@ cannot appear current.
 - 2026-07-16: Reuse cash-flow decisions only for an exact fingerprint of normalized candidate
   fields, including the source row. A false negative is preferable to a silently incorrect
   external-flow classification.
-- 2026-07-16: Reject portfolio updates while snapshot-bound factor or passive-replica jobs are
-  active; completed prior outputs are archived and then removed from the new current state.
+- 2026-07-16: Initially rejected portfolio updates while snapshot-bound factor or passive-replica
+  jobs were active.
+- 2026-07-18: Superseded that decision for automatic onboarding work. An accepted update now
+  archives the prior dashboard, removes prior-revision child rows in the same transaction, and
+  queues new jobs. Late workers cannot attach because their row, lease, and input fingerprint no
+  longer match the current revision.
 
 ## Validation commands
 

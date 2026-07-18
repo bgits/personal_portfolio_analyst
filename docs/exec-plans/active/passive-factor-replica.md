@@ -78,8 +78,12 @@ catalog version and all selected proxy labels.
 
 ## User experience
 
-- Passive comparison owns the entry point and states the current factor-versus-historical-loading distinction.
-- The action is `Build passive replica`; it is unavailable without reviewed daily returns.
+- Reviewed onboarding and updates automatically start the initial eligible run. Passive
+  comparison owns the detailed entry point and states the current factor-versus-historical-
+  loading distinction.
+- The completed action is `Refit passive replica`. A fallback `Build passive replica` action
+  remains when no automatic run exists, and either action is unavailable without sufficient
+  reviewed daily returns.
 - A durable run rail shows market-data, factor-alignment, fit, holdout-validation, and
   persistence stages. Reloading never starts provider work.
 - A ready result remains visible on Passive comparison with its frozen component weights and a complete

@@ -26,6 +26,16 @@ function finite(value: unknown, label: string): number {
 }
 
 const durableStatuses = new Set(["queued", "running", "paused", "ready", "blocked", "failed"]);
+const preparationStatuses = new Set([
+  "not_started",
+  "queued",
+  "running",
+  "paused",
+  "ready",
+  "partial",
+  "action_required",
+  "failed",
+]);
 
 function validateDurableCompilation(value: unknown, label: string): JsonObject {
   const compilation = object(value, label);
@@ -73,5 +83,14 @@ export function validateDashboardData(value: unknown): DashboardData {
   if (positiveValue <= 0) throw new Error("Dashboard requires positive holding value");
   const concentration = object(dashboard.concentration, "Dashboard.concentration");
   finite(concentration.total_value, "Dashboard.concentration.total_value");
+  if (dashboard.analysis_preparation !== null && dashboard.analysis_preparation !== undefined) {
+    const preparation = object(dashboard.analysis_preparation, "Dashboard.analysis_preparation");
+    if (!preparationStatuses.has(String(preparation.status))) {
+      throw new Error("Dashboard.analysis_preparation.status is invalid");
+    }
+    if (!Array.isArray(preparation.tasks)) {
+      throw new Error("Dashboard.analysis_preparation.tasks must be an array");
+    }
+  }
   return dashboard as unknown as DashboardData;
 }

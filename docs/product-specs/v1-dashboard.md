@@ -6,13 +6,14 @@ A user can either ask Codex to collect and validate Fidelity evidence or manuall
 a Fidelity BalanceHistory response and upload the other two reviewed evidence files, then reach a trustworthy, visually clear
 portfolio overview with cash-flow-reviewed daily returns. A legacy positions/monthly-history
 API remains available for snapshot-only integrations, but it is not the dashboard's primary
-manual setup path. A user-triggered compilation can acquire a versioned style-factor profile
-for the portfolio already in the application; a normalized CSV remains an advanced reviewed-
+manual setup path. An accepted reviewed import or update automatically starts a durable
+compilation that can acquire a versioned style-factor profile for the current portfolio;
+a normalized CSV remains an advanced reviewed-
 evidence path. Either path can enable weighted factor exposure, and governed completion
 sleeves can additionally enable constrained rebalance guardrails, without changing the
 portfolio's return evidence status.
 
-When a reviewed daily return series has sufficient history, the user can also build a
+When a reviewed daily return series has sufficient history, the application also prepares a
 historical factor-loading passive replica from a small governed catalog of standard U.S.
 equity ETF proxies. This is a held-out research comparison for the active-versus-passive
 decision, not a custom index, current-holdings reconstruction, product recommendation, or
@@ -144,17 +145,19 @@ never looks forward, and blocks the entire benchmark capability when an as-of ob
 is more than four calendar days old. The benchmark is a comparison proxy; it does not alter
 the portfolio's return methodology or evidence status.
 
-Provider refresh happens at application startup, after a successful reviewed import, or
-through the explicit refresh harness/API. Dashboard reads use only the normalized cache and
-remain available when Tiingo is unavailable.
+Provider refresh happens in background work at application startup, after a successful reviewed
+import or update, or through the explicit refresh harness/API. The import response does not wait
+for acquisition. Dashboard reads use only the normalized cache and remain available when Tiingo
+is unavailable.
 
 ### Automated style-factor compilation
 
 The Factors view is titled `Style & exposures` and leads with a plain-language current-lean
 narrative, the three largest scored tilts, their top holding drivers, evidence state, and exact
-missing coverage. When no usable score exists, the view leads with an `Analyze style exposures`
-action. The mutation creates a durable compilation for the current normalized holdings snapshot,
-and the interface follows its
+missing coverage. Reviewed onboarding and update mutations automatically create a durable
+compilation for the current normalized holdings snapshot. When no automatic run exists, the view
+retains an `Analyze style exposures` action; completed results retain an explicit refresh action,
+and the interface follows the compilation's
 `queued`, `running`, `paused`, `ready`, `blocked`, or `failed` state across `queued`,
 `provider_preflight`, `provider_request`, `validation`, `persistence`, and `complete` stages.
 Dashboard reads expose only persisted status and never start provider work. A compilation is
@@ -227,8 +230,10 @@ returns, or factor-risk attribution.
 
 ### Historical factor-loading passive replica
 
-The dedicated Passive comparison view contains an explicit `Build passive replica` action. It creates a separate durable
-run bound to the exact reviewed daily-return series and catalog version. The action does not
+Reviewed onboarding and updates automatically create the initial passive-replica run when the
+daily series is eligible. The dedicated Passive comparison view follows that separate durable
+run and retains an explicit refit action after completion. The run is bound to the exact
+reviewed daily-return series and catalog version. It does not
 use the current portfolio-relative factor z-scores as ETF targets. Instead, the analytics
 layer compounds portfolio and proxy returns to identical public-factor observation dates,
 estimates Market, Size, Value, Profitability, Investment, and Momentum loadings over an early
@@ -642,7 +647,8 @@ and provider data are never stored in the browser.
   never fill a benchmark value from a future provider observation.
 - Risk targets are long-only and sum to one within numerical tolerance.
 - Historical performance never appears when history validation fails.
-- Automated compilation is durable, user-triggered, and snapshot-bound; terminal source,
+- Automated compilation is durable, import/update-triggered or explicitly refreshed, and
+  snapshot-bound; terminal source,
   payload, and fingerprint failures preserve the prior valid model. Source-specific gaps are
   stored as unavailable estimates rather than invented defaults. Dashboard reads never call
   an upstream source.

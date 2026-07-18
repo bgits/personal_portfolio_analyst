@@ -57,6 +57,10 @@ V1 is local-first and intended for private beta use.
 - `TIINGO_API_KEY` is a backend-only secret in the ignored repository-root `.env` file,
   which must remain mode `0600`. It is sent in an authorization header and must never use a
   `VITE_` prefix, enter browser code, appear in URLs, or be logged or returned.
+- Provider-readiness APIs and the setup warning expose only sanitized configuration booleans
+  and affected capability labels. Automatic onboarding work reads the key only inside backend
+  provider adapters; preparation status, quota estimates, dashboard payloads, and browser state
+  never contain the key or raw provider errors.
 - Raw Tiingo price and universe responses and French ZIP/CSV archives are discarded after
   bounded validation. SQLite may store normalized public
   benchmark/security symbols, price dates, adjusted closes, request status, and timestamps,

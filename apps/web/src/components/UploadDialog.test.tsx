@@ -60,6 +60,34 @@ test("manual import is the recommended default and Codex still provides its setu
   expect(screen.getByText(/Paste the prompt into a Codex task/)).toBeInTheDocument();
 });
 
+test("warns before import when market data is not connected without blocking setup", () => {
+  render(
+    <UploadDialog
+      open
+      busy={false}
+      error={null}
+      onClose={vi.fn()}
+      onPreviewCashFlows={vi.fn()}
+      onImport={vi.fn()}
+      providerReadiness={{
+        market_data_configured: false,
+        factor_source_configured: false,
+        detail: "Provider-backed analysis needs backend configuration.",
+        unavailable_capabilities: [
+          "Broad benchmark",
+          "Passive comparison",
+          "Historical risk",
+          "Style exposures",
+        ],
+      }}
+    />,
+  );
+
+  expect(screen.getByText("Market data is not connected")).toBeInTheDocument();
+  expect(screen.getByText(/Your account can still be imported/)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/market-data key/i)).not.toBeInTheDocument();
+});
+
 test("manual setup starts with a pasted BalanceHistory response", async () => {
   const { onImport } = renderDialog();
 

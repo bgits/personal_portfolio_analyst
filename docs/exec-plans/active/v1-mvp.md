@@ -18,9 +18,9 @@ adjusted basis by enough to justify the extra time, effort, concentration, and d
 A separately attached normalized
 style-factor profile enables weighted factor exposure, security drivers, capital
 classifications, and constrained factor guardrail scenarios without changing return evidence.
-Factor acquisition is generation-first: a durable user-triggered compilation can attach a
-governed complete profile to the requesting holdings snapshot, while normalized CSV remains
-an advanced reviewed-evidence path.
+Factor acquisition is generation-first: reviewed onboarding and updates automatically create a
+durable compilation that can attach a governed profile to the requesting holdings snapshot,
+while normalized CSV remains an advanced reviewed-evidence path.
 
 ## Non-goals
 
@@ -108,6 +108,9 @@ an advanced reviewed-evidence path.
 - [x] Add an explicit historical factor-loading passive replica with a governed ETF-proxy
   catalog, shared cache-first adjusted-close acquisition, deterministic train/holdout solve,
   durable lifecycle, and Performance comparison under `passive-factor-replica.md`.
+- [x] Automatically prepare the broad benchmark, eligible security history, style exposures,
+  and passive replica after reviewed onboarding and updates; project quota-aware progress and
+  provider readiness globally under `automatic-analysis-preparation.md`.
 - [x] Make Tiingo acquisition quota-aware and the passive replica checkpointed, pausable, and
   automatically resumable under `tiingo-quota-resilience.md`.
 - [x] Add stable existing-portfolio updates, preflight diffs, immutable superseded dashboards,
@@ -147,11 +150,13 @@ an advanced reviewed-evidence path.
 - Black-Litterman scenarios start blank, use only explicit user-authored annual return views,
   stay gated on historical covariance, produce capped long-only normalized targets, and persist
   neither the submitted views nor result.
-- Automated factor compilation is an explicit snapshot-bound mutation; dashboard reads remain
-  provider-free, incomplete or stale results never replace a valid model, and analysis-ready
-  is distinct from completion-sleeve-dependent rebalance-ready. Quota pauses retain one run,
-  checkpoint prepared holding histories, and resume automatically after the retry time.
-- Passive-replica generation is an explicit daily-series-bound mutation. Selected weights are
+- Automated factor compilation is an import/update-triggered or explicit-refresh snapshot-bound
+  mutation; dashboard reads remain provider-free, incomplete or stale results never replace a
+  valid model, and analysis-ready is distinct from completion-sleeve-dependent rebalance-ready.
+  Quota pauses retain one run, checkpoint prepared holding histories, and resume automatically
+  after the retry time.
+- Passive-replica generation is an import/update-triggered or explicit-refit daily-series-bound
+  mutation. Selected weights are
   long-only, simple, trained before the holdout interval, and presented as research proxies;
   dashboard reads are provider-free, quota pauses retain the same run and its symbol progress,
   and failed refreshes preserve the prior valid result.
@@ -486,6 +491,10 @@ an advanced reviewed-evidence path.
 - 2026-07-17: Added `make crap`, adapting the `crap4clj` formula and coverage-first workflow to
   Python AST plus coverage.py and the TypeScript compiler AST plus Vitest V8 coverage. The
   report ranks hotspots without turning the initial repository baseline into a failing gate.
+- 2026-07-18: Made reviewed onboarding and updates start supporting analysis automatically.
+  Durable factor and passive children, background benchmark/security acquisition, conservative
+  quota ETA, global progress and ready notices, sanitized provider readiness, and update
+  supersession are specified in `automatic-analysis-preparation.md`.
 
 ## Validation commands
 

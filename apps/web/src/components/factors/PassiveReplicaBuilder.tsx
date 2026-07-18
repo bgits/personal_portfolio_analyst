@@ -130,7 +130,9 @@ export function PassiveReplicaBuilder({
   }
 
   const currentStage = STAGE_INDEX.get(compilation?.stage ?? "queued") ?? 0;
-  const unavailable = !data.daily_returns.available;
+  const ineligible = compilation?.status === "blocked"
+    && ["daily_returns_unavailable", "insufficient_history"].includes(compilation.issue?.code ?? "");
+  const unavailable = !data.daily_returns.available || ineligible;
   const paused = compilation?.status === "paused";
   const statusLabel = compilation?.status === "ready"
     ? "Replica ready"
@@ -150,7 +152,7 @@ export function PassiveReplicaBuilder({
         <div>
           <span>Passive comparison</span>
           <h2 id="passive-replica-builder-heading">Approximate the portfolio with standard index proxies</h2>
-          <p>Fit a small long-only ETF-proxy mix to the portfolio&apos;s historical public-factor loadings, then test the frozen mix on later observations.</p>
+          <p>After reviewed account setup, the application automatically fits a small long-only ETF-proxy mix and tests the frozen mix on later observations.</p>
         </div>
         <button
           className="primary-button passive-replica-builder__action"
@@ -169,14 +171,14 @@ export function PassiveReplicaBuilder({
       </div>
 
       {unavailable && (
-        <p className="passive-replica-builder__message">Reviewed daily account values and cash flows are required before the historical replica can be built.</p>
+        <p className="passive-replica-builder__message">{compilation?.issue?.message ?? "Reviewed daily account values and cash flows are required before the historical replica can be built."}</p>
       )}
       {error && <p className="factor-automation-error" role="alert">{hideMarketDataVendor(error)}</p>}
 
       <div className="passive-replica-run" data-status={compilation?.status ?? "empty"}>
         <div className="passive-replica-run__summary">
           <div><span>Replica run</span><strong>{statusLabel}</strong></div>
-          <small>{compilation ? `Requested ${shortDateTime(compilation.requested_at)}` : "No market-data work starts until you ask for it."}</small>
+          <small>{compilation ? `Requested ${shortDateTime(compilation.requested_at)}` : "Eligible preparation starts automatically after reviewed account setup."}</small>
         </div>
         {compilation && (
           <ol className="passive-replica-stages" aria-label="Passive replica generation stages">

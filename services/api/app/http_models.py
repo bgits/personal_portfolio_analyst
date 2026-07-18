@@ -56,3 +56,10 @@ class PortfolioRevisionSummary(BaseModel):
     snapshot_date: date
     accepted_at: datetime
     current: bool
+
+
+class ProviderReadiness(BaseModel):
+    market_data_configured: bool
+    factor_source_configured: bool
+    detail: str
+    unavailable_capabilities: list[str]

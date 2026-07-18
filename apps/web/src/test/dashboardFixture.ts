@@ -355,6 +355,7 @@ export function dashboardFixture(): DashboardData {
       { symbol: "SPY", name: "State Street SPDR S&P 500 ETF Trust", category: "U.S. large-cap broad market", sponsor: "State Street", tracked_exposure: "S&P 500 Index exposure", official_url: "https://example.com/spy" },
       { symbol: "IWM", name: "iShares Russell 2000 ETF", category: "U.S. small-cap broad market", sponsor: "iShares", tracked_exposure: "Russell 2000 Index exposure", official_url: "https://example.com/iwm" },
     ],
+    analysis_preparation: null,
     performance: {
       available: true,
       methodology: "Modified Dietz estimate",

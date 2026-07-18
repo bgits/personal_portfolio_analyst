@@ -18,10 +18,15 @@ from app.demo import (
     demo_holdings,
     demo_security_prices,
 )
+from app.factor_data.fingerprint import holdings_fingerprint
+from app.factor_data.orchestration import (
+    AUTOMATED_FACTOR_FORMULA_VERSION,
+    AUTOMATED_FACTOR_MODEL_ID,
+)
 from app.repo import PortfolioRepository
 from app.return_view_handoffs import ReturnViewHandoffStore
 from fastapi.testclient import TestClient
-from portfolio_analyst.types import BenchmarkPricePoint, Holding
+from portfolio_analyst.types import BenchmarkPricePoint, FactorCompilationProgress, Holding
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -134,6 +139,39 @@ def test_api_allows_trusted_browser_origin_and_originless_cli(
 
     assert browser_response.status_code == 200
     assert cli_response.status_code == 200
+
+
+def test_provider_readiness_reports_capability_impact_without_secrets(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    repository = PortfolioRepository(tmp_path / "readiness.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(api_main, "factor_evidence_provider", None)
+    monkeypatch.setattr(api_main, "passive_replica_price_provider", None)
+    monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+    monkeypatch.delenv("PORTFOLIO_FACTOR_PROVIDER_URL", raising=False)
+    monkeypatch.delenv("PORTFOLIO_FACTOR_PROVIDER_TOKEN", raising=False)
+
+    with TestClient(api_main.app) as client:
+        response = client.get("/api/provider-readiness")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "market_data_configured": False,
+        "factor_source_configured": False,
+        "detail": (
+            "Account import remains available, but provider-backed analysis needs backend "
+            "configuration."
+        ),
+        "unavailable_capabilities": [
+            "Broad benchmark",
+            "Passive comparison",
+            "Historical risk",
+            "Style exposures",
+        ],
+    }
+    assert "TIINGO_API_KEY" not in response.text
 
 
 def test_web_file_path_cannot_escape_distribution_directory(
@@ -941,6 +979,15 @@ def test_manual_evidence_import_persists_validated_daily_returns(tmp_path, monke
         )
         assert payload["daily_returns"]["available"] is True
         assert payload["daily_returns"]["return_observations"] == 1
+        assert payload["factor_compilation"]["status"] == "blocked"
+        assert payload["factor_compilation"]["issues"][0]["code"] == ("provider_not_configured")
+        assert payload["passive_replica_compilation"]["status"] == "blocked"
+        assert payload["passive_replica_compilation"]["issue"]["code"] == ("insufficient_history")
+        assert payload["analysis_preparation"]["status"] == "action_required"
+        preparation_tasks = {task["key"]: task for task in payload["analysis_preparation"]["tasks"]}
+        assert preparation_tasks["style_factors"]["status"] == "action_required"
+        assert preparation_tasks["passive_replica"]["status"] == "not_eligible"
+        assert payload["analysis_preparation"]["market_data_configured"] is False
 
         reloaded = client.get(f"/api/portfolios/{payload['portfolio']['id']}/dashboard")
         assert reloaded.status_code == 200
@@ -1147,6 +1194,23 @@ BBB,Synthetic B,1,$30,$25,07/11/2026
         original = imported.json()
         portfolio_id = original["portfolio"]["id"]
         assert original["portfolio"]["revision_number"] == 1
+        portfolio = repository.get_portfolio(portfolio_id)
+        assert portfolio is not None
+        active_factor, created = repository.create_or_get_factor_compilation(
+            portfolio_id,
+            provider="synthetic_pending_provider",
+            model_id=AUTOMATED_FACTOR_MODEL_ID,
+            formula_version=AUTOMATED_FACTOR_FORMULA_VERSION,
+            snapshot_fingerprint=holdings_fingerprint(
+                portfolio,
+                repository.get_holdings(portfolio_id),
+            ),
+            progress=FactorCompilationProgress(total_holdings=1),
+            analysis_ready=False,
+            rebalance_ready=False,
+        )
+        assert created is True
+        assert active_factor.status == "queued"
 
         cash_flow_preview = client.post(
             f"/api/portfolios/{portfolio_id}/updates/fidelity-evidence/preview-cash-flows",
@@ -1191,6 +1255,10 @@ BBB,Synthetic B,1,$30,$25,07/11/2026
         assert updated["portfolio"]["id"] == portfolio_id
         assert updated["portfolio"]["revision_number"] == 2
         assert {item["symbol"] for item in updated["holdings"]} == {"AAA", "BBB"}
+        assert repository.get_factor_compilation(active_factor.id) is None
+        assert updated["factor_compilation"]["snapshot_fingerprint"] != (
+            active_factor.snapshot_fingerprint
+        )
 
         revisions = client.get(f"/api/portfolios/{portfolio_id}/revisions")
         assert revisions.status_code == 200

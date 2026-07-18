@@ -9,6 +9,7 @@ import type {
   FactorTransitionResult,
   PassiveReplicaCompilation,
   PortfolioRecord,
+  ProviderReadiness,
   PortfolioRevisionSummary,
   PortfolioUpdatePreview,
   PortfolioUpdateResult,
@@ -72,6 +73,10 @@ async function json<T>(response: Response): Promise<T> {
 
 export async function fetchPortfolios(): Promise<PortfolioRecord[]> {
   return json(await fetch(`${API_BASE}/api/portfolios`));
+}
+
+export async function fetchProviderReadiness(): Promise<ProviderReadiness> {
+  return json(await fetch(`${API_BASE}/api/provider-readiness`));
 }
 
 export async function fetchDashboard(

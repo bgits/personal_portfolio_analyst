@@ -382,7 +382,9 @@
 - Every imported portfolio receives a stable identifier and source label.
 - Every accepted update preserves that stable identifier, increments a monotonic revision,
   archives the superseded dashboard, and requires factor and passive-replica regeneration for
-  the new snapshot. Updates are rejected while either snapshot-bound compiler is active.
+  the new snapshot. An accepted update removes prior-revision child rows inside the replacement
+  transaction; a late worker cannot attach because its row, lease, and input fingerprint no
+  longer match. Account evidence is never blocked behind automatically started analysis.
 - Codex-led imports are recalculated at the API boundary rather than trusting a precomputed
   return file.
 - Tiingo benchmark and security-history refreshes run at lifecycle mutation points or
@@ -391,7 +393,8 @@
   unavailable or on its explicit fallback without blocking the dashboard.
 - Factor uploads are validated and normalized at the API boundary. The raw CSV is discarded;
   normalized model lineage and profile rows are replaced atomically in SQLite.
-- Factor compilation runs only after an explicit mutation. Its lifecycle is stored separately
+- Factor compilation runs only after a reviewed import/update or explicit refresh mutation. Its
+  lifecycle is stored separately
   from the normalized factor model so status survives reloads and a failed refresh can preserve
   the previous valid model. Dashboard GET requests return cached state and never contact the
   factor provider.
@@ -413,6 +416,10 @@
   Tiingo configuration enables direct price characteristics plus eligible public return-
   loading fallbacks; it does not manufacture complete fundamentals, fund look-through,
   external-universe centering, or completion sleeves.
+- `GET /api/provider-readiness` exposes only sanitized configuration booleans and affected
+  capability labels. A missing key leaves normalized import available. A backend restart after
+  configuration retries current-revision children that were blocked specifically because no
+  provider was configured.
 - Tiingo refresh runs at startup, after reviewed imports, or through an explicit mutation.
   Dashboard GET requests never call the provider. Provider, credential, quota, payload, and
   coverage failures leave the benchmark unavailable without blocking the dashboard.
@@ -442,3 +449,8 @@
 - Dashboard and status GET requests never start or resume provider work. A read may derive
   missing comparison statistics from a legacy ready replica's stored paths; this performs no
   network request and no database write.
+- The portfolio preparation projection is a cache-only aggregation of current durable child
+  states, benchmark/risk evidence, and a read-only quota snapshot. ETA simulation does not
+  reserve capacity. It accounts for completed checkpoints, current hourly/daily use, configured
+  reset grace, and an authoritative provider cooldown, then adds a conservative calculation
+  buffer.

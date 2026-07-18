@@ -828,9 +828,16 @@ export function FactorPage({ data, onData }: FactorPageProps) {
   const manualEvidenceLocked = importBusy || automationInProgress;
   const analysisActionLabel = analysis.available ? "Update style exposures" : "Analyze style exposures";
   const analysisBusyLabel = analysis.available ? "Updating style exposures…" : "Analyzing style exposures…";
-  const analysisActionDetail = analysis.available
-    ? "Update the estimates and show any missing data."
-    : "Estimate your portfolio’s style exposures and show any missing data.";
+  const analysisHeading = automationInProgress
+    ? analysis.available ? "Updating style exposures" : "Preparing style exposures"
+    : analysisActionLabel;
+  const analysisActionDetail = automationInProgress
+    ? "This started automatically from the latest account data. You can keep using the dashboard while it finishes."
+    : analysis.available
+      ? "Update the estimates and show any missing data."
+      : compilation
+        ? "Review the latest preparation state or retry after resolving its setup issue."
+        : "Estimate your portfolio’s style exposures and show any missing data.";
 
   return (
     <div className="page-enter factor-page">
@@ -861,7 +868,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
             <div className="factor-automation-intro">
               <div>
                 <span>Style analysis</span>
-                <h2 id="factor-automation-title">{analysisActionLabel}</h2>
+                <h2 id="factor-automation-title">{analysisHeading}</h2>
                 <p>{analysisActionDetail}</p>
               </div>
               <button className="primary-button factor-generate-button" type="button" disabled={automationInProgress || importBusy} onClick={() => void handleGenerate()}>

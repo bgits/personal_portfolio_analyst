@@ -24,6 +24,11 @@
     display: none !important;
   }
 
+  .analysis-preparation,
+  .analysis-ready-notice {
+    display: none !important;
+  }
+
   .performance-range-control,
   .table-column-picker,
   .data-section-navigation,

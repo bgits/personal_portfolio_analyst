@@ -218,7 +218,15 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   definitions on pointer hover and keyboard focus without expanding the page or obscuring
   its scan-first layout.
 - Upload and capability changes are confirmed with visible, persistent status.
-- Factor generation is an explicit mutation. The primary control becomes busy while the
+- Reviewed onboarding and updates return to Dashboard with one `Preparing your analysis`
+  surface. It keeps account data usable, summarizes benchmark, passive, style, and historical-
+  risk preparation, shows conservative estimated availability, and links each task to its
+  detailed destination. A transition to ready produces one in-app notification; print omits
+  transient preparation UI.
+- The setup workspace warns before import when backend market data is not connected, states the
+  affected capabilities, and keeps import available. It never asks for or displays a key.
+- Factor generation starts from the reviewed data mutation and remains explicitly refreshable.
+  The primary control becomes busy while the
   compilation is active, status follows the durable compilation through its stages, and the
   dashboard refreshes after every terminal result so blocked and failed evidence remains visible
   after navigation as well as reload. A portfolio change cancels client polling for the old
@@ -238,6 +246,9 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   stage spinner with a clock, shows completed/total proxy prices plus reused/fetched counts, and
   names the automatic retry time. Client polling slows during a long cooldown and returns to the
   active cadence as that time approaches.
+- Portfolio-level timing uses the persisted request window and remaining child checkpoints. It
+  is labeled conservative, names exact retry times when paused, and does not promise a timestamp
+  when provider configuration or eligibility is missing.
 - The Performance replica section leads with the holdout question and dates, not the solver.
   Weights, factor differences, and methodology follow the path comparison. Residual return is
   never promoted as alpha, and every completed result retains the research-only, no-trade,

@@ -76,6 +76,14 @@ class ProviderRequestReservation(TypedDict):
     retry_at: datetime | None
 
 
+class ProviderQuotaWindow(TypedDict):
+    hourly_window_start: datetime
+    hourly_requests: int
+    daily_window_start: datetime
+    daily_requests: int
+    blocked_until: datetime | None
+
+
 @dataclass(frozen=True)
 class PortfolioDashboardInputs:
     """Snapshot-bound inputs used to build one dashboard revision."""
@@ -97,10 +105,6 @@ class ActiveFactorCompilationError(RuntimeError):
 
 class PortfolioRevisionConflictError(RuntimeError):
     """A portfolio changed after an update preflight was prepared."""
-
-
-class PortfolioUpdateActiveAnalysisError(RuntimeError):
-    """A snapshot-bound analysis is active while an update is requested."""
 
 
 class FactorCompilationTransitionError(RuntimeError):
@@ -516,25 +520,6 @@ class PortfolioRepository:
                 raise PortfolioRevisionConflictError(
                     "Portfolio changed after preview. Review the latest data before applying again."
                 )
-            active_factor = connection.execute(
-                """
-                SELECT 1 FROM factor_compilations
-                WHERE portfolio_id = ? AND status IN ('queued', 'running', 'paused')
-                """,
-                (portfolio_id,),
-            ).fetchone()
-            active_replica = connection.execute(
-                """
-                SELECT 1 FROM passive_replica_compilations
-                WHERE portfolio_id = ? AND status IN ('queued', 'running', 'paused')
-                """,
-                (portfolio_id,),
-            ).fetchone()
-            if active_factor is not None or active_replica is not None:
-                raise PortfolioUpdateActiveAnalysisError(
-                    "Wait for active factor and passive-replica work to finish before updating."
-                )
-
             connection.execute(
                 """
                 INSERT INTO portfolio_revisions (
@@ -1908,6 +1893,26 @@ class PortfolioRepository:
             hourly_requests=hourly_requests,
             daily_requests=daily_requests,
             retry_at=retry_at,
+        )
+
+    def get_provider_quota_window(self, provider: str) -> ProviderQuotaWindow | None:
+        """Read persisted provider usage without reserving request capacity."""
+
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM provider_quota_windows WHERE provider = ?",
+                (provider,),
+            ).fetchone()
+        if row is None:
+            return None
+        return ProviderQuotaWindow(
+            hourly_window_start=datetime.fromisoformat(row["hourly_window_start"]),
+            hourly_requests=row["hourly_requests"],
+            daily_window_start=datetime.fromisoformat(row["daily_window_start"]),
+            daily_requests=row["daily_requests"],
+            blocked_until=(
+                datetime.fromisoformat(row["blocked_until"]) if row["blocked_until"] else None
+            ),
         )
 
     def defer_provider_requests(

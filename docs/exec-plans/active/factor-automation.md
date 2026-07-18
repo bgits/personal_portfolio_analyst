@@ -74,8 +74,8 @@ look-through, external-universe centering, and redistribution approval remain re
   Legal state transitions use compare-and-set guards so a recovered terminal row cannot be
   resurrected or attach late evidence.
 - Dashboard reads return only persisted portfolio, factor-model, and latest-compilation state.
-  They never start a provider request. The user-triggered compilation boundary owns provider
-  access, validation, and persistence.
+  They never start a provider request. Reviewed import/update mutations or the explicit refresh
+  boundary own provider access, validation, and persistence.
 - Every request is bound to a deterministic fingerprint of the normalized holdings snapshot.
   Before model attachment, the service recomputes the fingerprint. A changed portfolio makes
   the result stale and prevents it from being attached to a different snapshot.
@@ -140,8 +140,9 @@ look-through, external-universe centering, and redistribution approval remain re
 - [x] Validate generated evidence at the existing typed factor boundary, require canonical
   instrument kinds, attach only to the requesting snapshot, and preserve the prior model on
   every failed replacement.
-- [x] Expose user-triggered compilation creation, latest status, and compilation-detail HTTP
-  boundaries and include latest status in the cache-only dashboard projection.
+- [x] Expose compilation creation, latest status, and compilation-detail HTTP boundaries and
+  include latest status in the cache-only dashboard projection. Reviewed import/update paths
+  invoke creation automatically under `automatic-analysis-preparation.md`.
 - [x] Make generation the primary Factors action, show persistent staged progress and exact
   blockers, refresh parent dashboard state after every terminal result, and keep normalized CSV
   under an advanced-evidence disclosure.
@@ -159,9 +160,10 @@ look-through, external-universe centering, and redistribution approval remain re
 
 ## Acceptance criteria
 
-- The Factors unavailable state leads with one clear user-triggered analysis action. Provider
-  and privacy details remain in governed documentation rather than being repeated in the
-  working surface; the manual normalized CSV is available but visually secondary.
+- Reviewed onboarding and updates automatically start the initial run. The Factors unavailable
+  state follows that run, retaining one clear retry/refresh action when needed. Provider and
+  privacy details remain in governed documentation rather than being repeated in the working
+  surface; the manual normalized CSV is available but visually secondary.
 - Starting a compilation returns HTTP 202 with one durable ID and a status that survives page reload. A
   client may poll the detail boundary until ready, blocked, or failed, including across paused
   quota windows, without starting a
@@ -244,6 +246,9 @@ look-through, external-universe centering, and redistribution approval remain re
 - 2026-07-17: Simplified the Factors action to `Style analysis` with plain `Analyze` or `Update`
   language, removed the repeated privacy banner, and omitted the empty automated-run callout.
   Durable progress and evidence details remain visible when a user-triggered run exists.
+- 2026-07-18: Reviewed onboarding and updates now create the initial compilation automatically;
+  the application shell follows it globally while Factors retains detailed progress and an
+  explicit retry/refresh control. See `automatic-analysis-preparation.md`.
 
 ## Validation commands
 
@@ -257,12 +262,11 @@ make dev
 
 Browser acceptance at desktop and narrow mobile widths:
 
-1. Open a portfolio with no valid factor model and visit Factors.
-2. Confirm the user-triggered analysis action is primary, its copy is concise, privacy details
-   are not repeated in the working surface, and advanced CSV remains collapsed but keyboard-
-   accessible.
-3. Start compilation without any source configuration and confirm a durable blocked state.
-4. Start it with Tiingo configured. Confirm staged progress reaches ready, partial evidence
+1. Import a reviewed portfolio with no valid factor model and visit Factors.
+2. Confirm the automatic run is visible, copy is concise, privacy details are not repeated in
+   the working surface, and advanced CSV remains collapsed but keyboard-accessible.
+3. Import without source configuration and confirm a durable blocked state plus setup warning.
+4. Import with Tiingo configured. Confirm staged progress reaches ready, partial evidence
    shows exact missing weight without band state, and rebalancing remains independently gated.
 5. Change the holdings snapshot during a delayed test compilation. Confirm stale output is
    rejected and the prior valid model, if any, remains visible.

@@ -4,12 +4,14 @@ import {
   fetchDashboard,
   fetchFullRiskMatrix,
   fetchPortfolios,
+  fetchProviderReadiness,
   importFidelityEvidence,
   previewPortfolioUpdate,
   previewFidelityCashFlows,
   refreshSecurityHistory,
 } from "./api";
 import { CapabilityStrip } from "./components/CapabilityStrip";
+import { AnalysisPreparationBanner } from "./components/AnalysisPreparationBanner";
 import { PositionInspector } from "./components/PositionInspector";
 import { Shell } from "./components/Shell";
 import { UploadDialog } from "./components/UploadDialog";
@@ -33,6 +35,7 @@ import type {
   PageKey,
   PerformanceRange,
   PortfolioRecord,
+  ProviderReadiness,
   PortfolioUpdatePreview,
   SecurityHistorySyncResult,
 } from "./types";
@@ -61,6 +64,7 @@ const RiskPage = lazy(() => import("./pages/RiskPage").then((module) => ({
 
 export default function App() {
   const [portfolios, setPortfolios] = useState<PortfolioRecord[]>([]);
+  const [providerReadiness, setProviderReadiness] = useState<ProviderReadiness | null>(null);
   const [route, setRoute] = useState<AppRoute | null>(() => (
     parseAppRoute(window.location.pathname, window.location.search)
   ));
@@ -77,8 +81,13 @@ export default function App() {
   const [historyRefreshError, setHistoryRefreshError] = useState<string | null>(null);
   const [lastUpdate, setLastUpdate] = useState<PortfolioUpdatePreview | null>(null);
   const [routeNotice, setRouteNotice] = useState<string | null>(null);
+  const [analysisReadyNotice, setAnalysisReadyNotice] = useState<{
+    label: string;
+    page: PageKey;
+  } | null>(null);
   const dashboardRequest = useRef(0);
   const selectedIdRef = useRef("");
+  const preparationStatusRef = useRef<Record<string, string>>({});
   const selectedId = route?.portfolioId ?? "";
   const page = route?.page ?? "home";
 
@@ -128,6 +137,7 @@ export default function App() {
   }
 
   useEffect(() => {
+    void fetchProviderReadiness().then(setProviderReadiness).catch(() => setProviderReadiness(null));
     void fetchPortfolios()
       .then((items) => {
         setPortfolios(items);
@@ -209,11 +219,61 @@ export default function App() {
   useEffect(() => {
     setHistoryRefreshResult(null);
     setHistoryRefreshError(null);
+    setAnalysisReadyNotice(null);
+    preparationStatusRef.current = {};
     if (selectedId && portfolios.some((portfolio) => portfolio.id === selectedId)) {
       setDashboard(undefined);
       void loadDashboard(selectedId);
     }
   }, [loadDashboard, portfolios, selectedId]);
+
+  useEffect(() => {
+    const preparation = dashboard?.analysis_preparation;
+    if (!preparation) return;
+    const prior = preparationStatusRef.current;
+    for (const task of preparation.tasks) {
+      const destination = task.key === "style_factors"
+        ? "exposures"
+        : task.key === "passive_replica"
+          ? "passive-comparison"
+          : null;
+      if (destination && task.status === "ready" && ["queued", "running", "paused"].includes(prior[task.key] ?? "")) {
+        setAnalysisReadyNotice({ label: task.label, page: destination });
+      }
+    }
+    preparationStatusRef.current = Object.fromEntries(
+      preparation.tasks.map((task) => [task.key, task.status]),
+    );
+  }, [dashboard?.analysis_preparation]);
+
+  useEffect(() => {
+    const preparation = dashboard?.analysis_preparation;
+    if (!preparation) return;
+    const recentlyRequested = preparation.requested_at
+      ? Date.now() - new Date(preparation.requested_at).getTime() < 10 * 60_000
+      : false;
+    const shouldPoll = ["queued", "running", "paused"].includes(preparation.status)
+      || (preparation.status === "partial" && recentlyRequested);
+    if (!shouldPoll) return;
+    if (page === "exposures" || page === "passive-comparison") return;
+    const controller = new AbortController();
+    const delay = preparation.status === "paused" ? 15_000 : 1_500;
+    const timer = window.setTimeout(() => {
+      void fetchDashboard(dashboard.portfolio.id, controller.signal)
+        .then((next) => {
+          if (next.portfolio.id === selectedIdRef.current) setDashboard(next);
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof DOMException && error.name === "AbortError")) {
+            setLoadingError(error instanceof Error ? error.message : "Could not refresh preparation status");
+          }
+        });
+    }, delay);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [dashboard, page]);
 
   useEffect(() => {
     if (!dashboard || page !== "risk" || !route?.riskHolding) return;
@@ -385,6 +445,19 @@ export default function App() {
       mobileOpen={mobileOpen}
       onMobileOpen={setMobileOpen}
     >
+      {analysisReadyNotice && (
+        <div className="analysis-ready-notice" role="status" aria-live="polite">
+          <span><strong>{analysisReadyNotice.label} is ready</strong><small>The result is available for the current portfolio revision.</small></span>
+          <button type="button" onClick={() => handlePageChange(analysisReadyNotice.page)}>Review now</button>
+          <button type="button" aria-label="Dismiss analysis ready notification" onClick={() => setAnalysisReadyNotice(null)}>×</button>
+        </div>
+      )}
+      {dashboard?.analysis_preparation && (
+        <AnalysisPreparationBanner
+          preparation={dashboard.analysis_preparation}
+          onNavigate={handlePageChange}
+        />
+      )}
       {routeNotice && <div className="route-notice" role="status">{routeNotice}</div>}
       {loadingError && <div className="fatal-error">{loadingError}</div>}
       {!dashboard && !loadingError && <div className="loading-state"><span />Loading private workspace…</div>}
@@ -435,6 +508,7 @@ export default function App() {
         error={uploadError}
         onClose={() => setUploadOpen(false)}
         selectedPortfolio={portfolios.find((portfolio) => portfolio.id === selectedId)}
+        providerReadiness={providerReadiness}
         onPreviewCashFlows={(cashFlows, reusePriorDecisions) => previewFidelityCashFlows(
           cashFlows,
           reusePriorDecisions ? selectedId : undefined,

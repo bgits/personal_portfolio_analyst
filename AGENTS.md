@@ -26,6 +26,8 @@ the result without overstating the evidence.
 - Consumer-investor reskin plan: `docs/exec-plans/active/consumer-investor-reskin.md`
 - Style-factor exposure and guardrail plan: `docs/exec-plans/active/factor-exposure-rebalance.md`
 - Automated factor-evidence plan: `docs/exec-plans/active/factor-automation.md`
+- Automatic onboarding preparation plan:
+  `docs/exec-plans/active/automatic-analysis-preparation.md`
 - Tiered public-source factor plan: `docs/exec-plans/active/tiered-factor-evidence.md`
 - Scoped factor-guardrail plan: `docs/exec-plans/active/scoped-factor-guardrails.md`
 - Historical passive-replica plan: `docs/exec-plans/active/passive-factor-replica.md`
