@@ -219,10 +219,11 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   its scan-first layout.
 - Upload and capability changes are confirmed with visible, persistent status.
 - Reviewed onboarding and updates return to Dashboard with one `Preparing your analysis`
-  surface. It keeps account data usable, summarizes benchmark, passive, style, and historical-
-  risk preparation, shows conservative estimated availability, and links each task to its
-  detailed destination. A transition to ready produces one in-app notification; print omits
-  transient preparation UI.
+  surface. While any task is non-ready, it keeps account data usable, summarizes benchmark,
+  passive, style, and historical-risk preparation, shows estimated availability, and links each
+  task to its detailed destination. The surface disappears when every task is ready, returning
+  that space to the investor's account analysis. A transition to ready produces one compact
+  in-app notification; print omits transient preparation UI.
 - Every non-ready preparation item has a visible explanation below the task rail rather than a
   hover-only title. Waiting history shows processed/total securities, automatic resume time, and
   estimated availability. Completed collection that fails the historical-risk gate says that

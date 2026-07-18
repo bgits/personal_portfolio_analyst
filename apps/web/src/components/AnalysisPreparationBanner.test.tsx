@@ -118,3 +118,21 @@ test("distinguishes completed collection from a historical-risk model gate", () 
   expect(banner.getByText("Only one security has the required exact shared dates.")).toBeVisible();
   expect(banner.queryByText(/Resumes automatically/)).not.toBeInTheDocument();
 });
+
+test("leaves the workspace clear once all preparation is ready", () => {
+  const ready = preparation();
+  ready.status = "ready";
+  ready.tasks = ready.tasks.map((task) => ({
+    ...task,
+    status: "ready",
+    detail: "Ready.",
+    next_retry_at: null,
+    estimated_ready_at: null,
+  }));
+
+  const { container } = render(
+    <AnalysisPreparationBanner preparation={ready} onNavigate={vi.fn()} />,
+  );
+
+  expect(container).toBeEmptyDOMElement();
+});

@@ -477,6 +477,9 @@ quota-aware estimate. The same child resumes from its symbol checkpoints after t
 API restart. `Not eligible` appears only after collection completes and the exact-shared-date
 gate still fails, with that gate stated visibly and no waiting estimate. Compatible fresh
 adjusted-close ranges produced by factor preparation are reused before another request.
+The global preparation surface is shown only while at least one task is non-ready. Once every
+task is ready it disappears, while the existing compact ready notification can link to the newly
+available result.
 
 The view also supports three fixed current-snapshot shocks: the largest modeled non-cash
 holding at -30%, the largest up to three modeled non-cash holdings at -20%, and all modeled

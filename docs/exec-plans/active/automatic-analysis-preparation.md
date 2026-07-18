@@ -45,8 +45,8 @@ and presentation without merging their inputs, formulas, or evidence claims.
 - Add backend-only provider-readiness projection with precise missing-configuration impact.
 - Project cache/fetch progress, provider cooldowns, and a conservative hourly/daily quota ETA.
 - Poll active preparation from the application shell rather than only from the destination page.
-- Add a persistent preparation banner, capability-specific navigation actions, and in-app ready
-  notifications.
+- Add a preparation banner for non-ready work, capability-specific navigation actions, and
+  compact in-app ready notifications.
 - Recast the existing Factors and Passive primary actions as refresh/refit controls after the
   automatic initial run.
 - Allow accepted updates to supersede and remove prior-revision active work safely.
@@ -108,10 +108,12 @@ The interface prefers capability-specific availability:
 
 ### Global experience
 
-The application shell owns preparation polling. A persistent status surface summarizes both
-analyses, links to their destinations, and remains available after navigation. A transition from
-active to ready produces an `aria-live` in-app notification. Completion while the application is
-closed is visible as ready state on the next load; OS-level notifications remain out of scope.
+The application shell owns preparation polling. While any work is non-ready, a status surface
+summarizes the analyses, links to their destinations, and remains available after navigation. It
+disappears when all tasks are ready so completed setup does not permanently displace account
+analysis. A transition from active to ready produces an `aria-live` in-app notification; results
+that completed while the application was closed are simply available on the next load. OS-level
+notifications remain out of scope.
 
 Factors and Passive comparison retain their detailed stage rails. Their first-run buttons no
 longer imply that nothing starts until clicked. Once a result exists, the controls remain as
@@ -237,6 +239,10 @@ governed provider rather than treated as complete.
 - 2026-07-18: The follow-up `make check` passed with 259 Python tests, 147 frontend tests, the
   documentation, architecture, API-contract, publication-safety, production-build, and
   real-browser smoke gates.
+- 2026-07-18: Made the global preparation surface transient: it remains visible for active,
+  waiting, blocked, failed, and analytically ineligible work, then disappears when every task is
+  ready. The compact ready notification remains available at the transition. `make check` passed
+  with 259 Python tests and 148 frontend tests.
 
 ## Validation commands
 

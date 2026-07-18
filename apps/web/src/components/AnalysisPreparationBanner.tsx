@@ -51,7 +51,6 @@ function taskStatus(task: AnalysisPreparationTask): string {
 }
 
 function heading(preparation: AnalysisPreparation): string {
-  if (preparation.status === "ready") return "Your supporting analysis is ready";
   if (preparation.status === "paused") return "Preparation is waiting for provider capacity";
   if (preparation.status === "action_required") return "Some analysis needs setup";
   if (preparation.status === "partial") return "Some analysis is ready";
@@ -66,6 +65,8 @@ export function AnalysisPreparationBanner({
   preparation: AnalysisPreparation;
   onNavigate: (page: PageKey) => void;
 }) {
+  if (preparation.status === "ready") return null;
+
   const active = ["queued", "running", "paused"].includes(preparation.status);
   const attentionTasks = preparation.tasks.filter((task) => task.status !== "ready");
   return (
@@ -78,9 +79,7 @@ export function AnalysisPreparationBanner({
         <div className="analysis-preparation__mark" aria-hidden="true">
           {active
             ? <LoaderCircle className="analysis-preparation-spin" size={20} />
-            : preparation.status === "ready"
-              ? <Check size={20} />
-              : <Settings2 size={20} />}
+            : <Settings2 size={20} />}
         </div>
         <div>
           <span>Account analysis</span>
@@ -90,8 +89,6 @@ export function AnalysisPreparationBanner({
         <div className="analysis-preparation__timing">
           {preparation.estimated_ready_at && active ? (
             <><small>Estimated availability</small><strong>{shortDateTime(preparation.estimated_ready_at)}</strong></>
-          ) : preparation.status === "ready" ? (
-            <><small>Current revision</small><strong>Ready to review</strong></>
           ) : !preparation.market_data_configured ? (
             <><small>Market data</small><strong>Not connected</strong></>
           ) : null}
