@@ -515,6 +515,14 @@ def test_seeded_demo_exposes_complete_synthetic_analysis(tmp_path, monkeypatch) 
         portfolio_id = portfolios[0]["id"]
         dashboard = client.get(f"/api/portfolios/{portfolio_id}/dashboard")
         full_matrix_response = client.get(f"/api/portfolios/{portfolio_id}/risk-matrix")
+        benchmark_stress = client.post(
+            f"/api/portfolios/{portfolio_id}/benchmark-stress",
+            json={"shock": -0.40},
+        )
+        invalid_benchmark_stress = client.post(
+            f"/api/portfolios/{portfolio_id}/benchmark-stress",
+            json={"shock": -0.75},
+        )
         posterior = client.post(
             f"/api/portfolios/{portfolio_id}/black-litterman",
             json={"views": [{"symbol": "SEZL", "expected_return": 0.18, "confidence": 0.7}]},
@@ -588,6 +596,22 @@ def test_seeded_demo_exposes_complete_synthetic_analysis(tmp_path, monkeypatch) 
         "top_three_down_20",
         "modeled_non_cash_down_15",
     }
+    default_stress = payload["risk"]["benchmark_stress"]
+    assert default_stress["available"] is True
+    assert default_stress["shock"] == pytest.approx(-0.30)
+    assert default_stress["benchmark_symbol"] == "SPY"
+    assert default_stress["beta_coverage"] == pytest.approx(1.0)
+    assert default_stress["modeled_weight"] == pytest.approx(0.95)
+    assert default_stress["unchanged_weight"] == pytest.approx(0.05)
+    assert default_stress["minimum_observations"] == 252
+    assert len(default_stress["drivers"]) == 8
+    assert benchmark_stress.status_code == 200
+    requested_stress = benchmark_stress.json()
+    assert requested_stress["available"] is True
+    assert requested_stress["shock"] == pytest.approx(-0.40)
+    assert requested_stress["portfolio_impact"] < default_stress["portfolio_impact"]
+    assert requested_stress["ending_value"] < default_stress["ending_value"]
+    assert invalid_benchmark_stress.status_code == 422
     assert payload["risk"]["largest_contributor_symbol"]
     contributor = next(
         holding
@@ -621,6 +645,8 @@ def test_seeded_demo_exposes_complete_synthetic_analysis(tmp_path, monkeypatch) 
     assert methodology.status_code == 200
     assert "annual decimal-return covariance" in methodology.json()["risk_matrix"]
     assert "not forecasts" in methodology.json()["risk_stress_scenarios"]
+    assert "126 to 252" in methodology.json()["benchmark_stress"]
+    assert "not a forecast" in methodology.json()["benchmark_stress"]
     assert "annualized arithmetic mean" in methodology.json()["efficient_frontier"]
     assert "not expected-return forecasts" in methodology.json()["efficient_frontier"]
     assert "User-authored absolute annual return views" in methodology.json()["black_litterman"]

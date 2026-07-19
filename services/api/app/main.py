@@ -39,11 +39,14 @@ from portfolio_analyst import (
     parse_fidelity_positions,
     parse_monthly_history,
 )
+from portfolio_analyst.analysis.benchmark_stress import build_benchmark_stress_analysis
 from portfolio_analyst.analysis.black_litterman import analyze_black_litterman
 from portfolio_analyst.analysis.factors import analyze_factor_model, optimize_factor_transition
 from portfolio_analyst.ingest.fidelity_activity import CashFlowEvidence, CashFlowResolution
 from portfolio_analyst.types import (
     BenchmarkSeries,
+    BenchmarkStressAnalysis,
+    BenchmarkStressRequest,
     BlackLittermanAnalysis,
     BlackLittermanRequest,
     DailyReturnSeries,
@@ -67,6 +70,7 @@ from portfolio_analyst.types import (
 
 from app.demo import (
     DEMO_SECURITY_PRICE_PROVIDER,
+    demo_benchmark_stress_prices,
     demo_daily_returns,
     demo_factor_model,
     demo_history,
@@ -673,6 +677,7 @@ def _dashboard(
         raise HTTPException(status_code=404, detail="Portfolio not found")
     benchmark = _load_benchmark(inputs.daily_returns) if inputs.daily_returns else None
     security_prices = _load_security_prices(inputs.portfolio, inputs.holdings)
+    benchmark_stress_input = _load_benchmark_stress_input(inputs.portfolio)
     result = build_dashboard(
         inputs.portfolio,
         inputs.holdings,
@@ -681,6 +686,10 @@ def _dashboard(
         inputs.daily_returns,
         benchmark,
         security_prices=security_prices,
+        benchmark_stress_prices=benchmark_stress_input.prices,
+        benchmark_stress_symbol=benchmark_stress_input.symbol,
+        benchmark_stress_name=benchmark_stress_input.name,
+        benchmark_stress_provider=benchmark_stress_input.provider,
         include_full_risk_matrix=include_full_risk_matrix,
         factor_model=inputs.factor_model,
         passive_replica=inputs.passive_replica,
@@ -749,6 +758,54 @@ def _load_security_prices(
         return []
 
 
+@dataclass(frozen=True)
+class _BenchmarkStressInput:
+    symbol: str
+    name: str
+    provider: str
+    prices: SecurityPriceSeries | None
+
+
+def _load_benchmark_stress_input(portfolio: PortfolioRecord) -> _BenchmarkStressInput:
+    try:
+        config = BenchmarkConfig.from_env()
+    except ValueError:
+        return _BenchmarkStressInput(
+            symbol="",
+            name="Configured benchmark ETF proxy",
+            provider="tiingo",
+            prices=None,
+        )
+    if portfolio.is_demo:
+        return _BenchmarkStressInput(
+            symbol=config.symbol,
+            name=config.name,
+            provider=DEMO_SECURITY_PRICE_PROVIDER,
+            prices=demo_benchmark_stress_prices(config.symbol),
+        )
+    points = repository.get_market_prices(
+        config.symbol,
+        config.provider,
+        subtract_calendar_years(portfolio.snapshot_date, 5),
+        portfolio.snapshot_date,
+    )
+    return _BenchmarkStressInput(
+        symbol=config.symbol,
+        name=config.name,
+        provider=config.provider,
+        prices=(
+            SecurityPriceSeries(
+                symbol=config.symbol,
+                provider_symbol=config.symbol,
+                provider=config.provider,
+                points=points,
+            )
+            if points
+            else None
+        ),
+    )
+
+
 @app.get("/api/portfolios/{portfolio_id}/dashboard", response_model=DashboardData)
 def dashboard(portfolio_id: str) -> DashboardData:
     return _dashboard(portfolio_id)
@@ -760,6 +817,31 @@ def full_risk_matrix(portfolio_id: str) -> RiskMatrix:
     if matrix is None:
         raise HTTPException(status_code=409, detail="Risk matrix is unavailable for this portfolio")
     return matrix
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/benchmark-stress",
+    response_model=BenchmarkStressAnalysis,
+)
+def benchmark_stress(
+    portfolio_id: str,
+    request: BenchmarkStressRequest,
+) -> BenchmarkStressAnalysis:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    holdings = repository.get_holdings(portfolio_id)
+    benchmark_input = _load_benchmark_stress_input(portfolio)
+    return build_benchmark_stress_analysis(
+        holdings,
+        _load_security_prices(portfolio, holdings),
+        benchmark_input.prices,
+        portfolio.snapshot_date,
+        benchmark_symbol=benchmark_input.symbol,
+        benchmark_name=benchmark_input.name,
+        benchmark_provider=benchmark_input.provider,
+        shock=request.shock,
+    )
 
 
 @app.post("/api/benchmarks/refresh", response_model=BenchmarkSyncResult)
@@ -1810,8 +1892,14 @@ def methodology() -> dict[str, object]:
             "an on-demand complete-universe inspector that do not change calculations."
         ),
         "risk_stress_scenarios": (
-            "Deterministic instantaneous current-snapshot shocks; not forecasts, "
-            "probabilities, or trade instructions."
+            "Three fixed deterministic current-position shocks; not forecasts, probabilities, "
+            "or trade instructions."
+        ),
+        "benchmark_stress": (
+            "A request-scoped current-holdings linear sensitivity estimate using the latest "
+            "126 to 252 exact aligned adjusted-close return intervals per holding and the "
+            "configured ETF proxy. At least 90% of positive non-cash value must qualify. "
+            "It is not a forecast, probability, historical replay, or worst-case bound."
         ),
         "efficient_frontier": (
             "Longest exact common window from a three-year core and five-year adjusted-close "

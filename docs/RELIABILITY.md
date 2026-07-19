@@ -132,8 +132,31 @@
   the remaining modeled capital weights. Modeled diversification benefit is
   `1 - modeled portfolio volatility / weighted average volatility prior`; it is an
   assumption-based comparison with perfect co-movement, not an observed benefit.
+- Current-holdings benchmark stress is independent of the selected covariance estimator. It
+  consumes current positive holdings, normalized adjusted-close security histories, and the
+  separately configured benchmark ETF proxy. Each supported non-cash holding uses the latest at
+  most 252 exact matching simple-return intervals and requires at least 126, observations no more
+  than seven calendar days from the snapshot, non-degenerate benchmark variance, a finite least-
+  squares beta, and absolute beta no greater than 5. It never substitutes account-level beta,
+  factor scores, or type-based covariance priors.
+- The request shock is a finite decline from -1% through -60%. Holding response is `beta * shock`
+  with a -100% long-position loss floor. Dollar and portfolio impacts use current normalized market
+  values and total positive portfolio value. `portfolio_beta` is total-positive-value weighted;
+  `relative_impact` is portfolio impact minus benchmark shock. Cash and excluded holdings remain
+  unchanged rather than receiving an invented zero beta.
+- An aggregate benchmark-stress result requires qualifying beta evidence for at least 90% of
+  positive non-cash value. Ready means complete non-cash coverage; partial coverage means the 90%
+  threshold passes with explicit exclusions. Lower coverage, missing or stale benchmark history,
+  no non-cash capital, and invalid portfolio value return typed unavailable gates without portfolio
+  impact, dollar impact, ending value, or relative result. Available and unavailable projections
+  retain exact coverage, total modeled and unchanged weights, minimum observations, holding-level
+  evidence, exclusions, and limitations.
+- The dashboard attaches a deterministic -30% default. `POST
+  /api/portfolios/{id}/benchmark-stress` recomputes another valid shock from the same cache-only
+  inputs, performs no provider call or database write, and returns no probability or confidence
+  interval. React aborts stale interactions and only formats typed results.
 - The current-snapshot scenarios remain independent of the selected covariance estimator
-  and contain exactly three instantaneous assumptions:
+  and contain exactly three secondary instantaneous position assumptions:
   `largest_position_down_30` applies -30% to the largest modeled positive-value non-cash
   holding, `top_three_down_20` applies -20% to the largest up to three, and
   `modeled_non_cash_down_15` applies -15% to all modeled positive-value non-cash holdings.

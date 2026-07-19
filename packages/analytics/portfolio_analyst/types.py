@@ -67,6 +67,14 @@ RiskEvidenceStatus = Literal[
     "historical_adjusted_returns",
 ]
 RiskStressScenarioKind = Literal["instantaneous_shock"]
+BenchmarkStressGate = Literal[
+    "ready",
+    "partial_coverage",
+    "insufficient_coverage",
+    "missing_benchmark",
+    "no_non_cash",
+    "invalid_portfolio",
+]
 
 ReplicaFactorKey = Literal[
     "market",
@@ -270,6 +278,81 @@ class RiskStressScenario(BaseModel):
     detail: str
 
 
+class BenchmarkStressRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    shock: float = Field(ge=-0.60, le=-0.01)
+
+
+class BenchmarkStressHolding(BaseModel):
+    symbol: str
+    name: str
+    market_value: FiniteFloat = Field(gt=0)
+    portfolio_weight: float = Field(gt=0, le=1)
+    beta: FiniteFloat = Field(ge=-5, le=5)
+    estimated_return: FiniteFloat = Field(ge=-1)
+    value_impact: FiniteFloat
+    portfolio_impact: FiniteFloat
+    observations: int = Field(ge=126, le=252)
+    observation_start_date: date
+    observation_end_date: date
+    loss_floor_applied: bool = False
+
+
+class BenchmarkStressExclusion(BaseModel):
+    symbol: str
+    name: str
+    portfolio_weight: float = Field(gt=0, le=1)
+    reason: str
+
+
+class BenchmarkStressAnalysis(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    available: bool
+    gate: BenchmarkStressGate
+    benchmark_symbol: str
+    benchmark_name: str
+    benchmark_provider: str
+    shock: float = Field(ge=-0.60, le=-0.01)
+    methodology: str
+    detail: str
+    beta_coverage: float = Field(ge=0, le=1)
+    modeled_weight: float = Field(ge=0, le=1)
+    unchanged_weight: float = Field(ge=0, le=1)
+    cash_weight: float = Field(ge=0, le=1)
+    portfolio_beta: FiniteFloat | None = None
+    portfolio_impact: FiniteFloat | None = None
+    relative_impact: FiniteFloat | None = None
+    value_impact: FiniteFloat | None = None
+    ending_value: FiniteFloat | None = Field(default=None, ge=0)
+    minimum_observations: int = Field(default=0, ge=0, le=252)
+    drivers: list[BenchmarkStressHolding] = Field(default_factory=list)
+    exclusions: list[BenchmarkStressExclusion] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_available_result(self) -> "BenchmarkStressAnalysis":
+        required = (
+            self.portfolio_beta,
+            self.portfolio_impact,
+            self.relative_impact,
+            self.value_impact,
+            self.ending_value,
+        )
+        if self.available:
+            if self.gate not in {"ready", "partial_coverage"}:
+                raise ValueError("Available benchmark stress requires a ready coverage gate")
+            if any(value is None for value in required) or not self.drivers:
+                raise ValueError("Available benchmark stress requires complete modeled results")
+            return self
+        if self.gate in {"ready", "partial_coverage"}:
+            raise ValueError("Unavailable benchmark stress cannot use a ready coverage gate")
+        if any(value is not None for value in required):
+            raise ValueError("Unavailable benchmark stress cannot include portfolio results")
+        return self
+
+
 class RiskMatrix(BaseModel):
     symbols: list[str]
     correlation: list[list[float]]
@@ -293,6 +376,7 @@ class RiskSummary(BaseModel):
     evidence: RiskEvidence
     matrix: RiskMatrix | None = None
     stress_scenarios: list[RiskStressScenario] = Field(default_factory=list)
+    benchmark_stress: BenchmarkStressAnalysis | None = None
 
 
 class WeightTarget(BaseModel):

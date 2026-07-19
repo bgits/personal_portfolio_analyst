@@ -203,6 +203,32 @@
     grid-template-columns: 1fr;
   }
 
+  .benchmark-stress-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .benchmark-stress-control,
+  .benchmark-stress-spinner,
+  .benchmark-stress-error,
+  .position-shocks > summary {
+    display: none;
+  }
+
+  .benchmark-stress-result,
+  .benchmark-driver-row,
+  .benchmark-stress-metrics > div {
+    break-inside: avoid-page;
+  }
+
+  .position-shocks > .risk-stress-layout {
+    display: grid;
+  }
+
+  .benchmark-driver-more:not([open]) > .benchmark-driver-row,
+  .benchmark-stress-exclusions:not([open]) > ul {
+    display: none;
+  }
+
   .stress-result-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

@@ -70,9 +70,13 @@ V1 is local-first and intended for private beta use.
   date range, normalized symbol checkpoints, aggregate cache/fetch/failure counts, sanitized
   issue and retry timestamps, and short worker-lease tokens. They contain no provider bodies,
   portfolio values, account evidence, or credential material.
-- Risk explanation and deterministic shocks operate only on the normalized in-process
-  holdings projection. They add no raw-input storage, scenario persistence, provider call,
-  browser secret, or financial-data logging surface.
+- Risk explanation and fixed deterministic shocks operate only on the normalized in-process
+  holdings projection. Benchmark stress additionally reads normalized cache-resident security and
+  benchmark adjusted closes through the typed analytics boundary. The request accepts only one
+  bounded numeric decline and performs no provider call, raw-input storage, scenario persistence,
+  browser secret handling, credential exposure, or financial-data logging. Responses contain
+  normalized symbols, beta evidence metadata, current-weighted impacts, exclusions, and
+  limitations; none are logged or persisted.
 - The dashboard Risk matrix is a capped projection of the normalized historical or proxy
   model. Its on-demand full-universe endpoint returns only normalized model symbols and
   numeric matrix values; it adds no provider call, raw response, credential, or persistence.

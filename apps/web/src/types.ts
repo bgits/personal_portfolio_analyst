@@ -150,6 +150,64 @@ export interface RiskStressScenario {
   detail: string;
 }
 
+export type BenchmarkStressGate =
+  | "ready"
+  | "partial_coverage"
+  | "insufficient_coverage"
+  | "missing_benchmark"
+  | "no_non_cash"
+  | "invalid_portfolio";
+
+export interface BenchmarkStressRequest {
+  shock: number;
+}
+
+export interface BenchmarkStressHolding {
+  symbol: string;
+  name: string;
+  market_value: number;
+  portfolio_weight: number;
+  beta: number;
+  estimated_return: number;
+  value_impact: number;
+  portfolio_impact: number;
+  observations: number;
+  observation_start_date: string;
+  observation_end_date: string;
+  loss_floor_applied: boolean;
+}
+
+export interface BenchmarkStressExclusion {
+  symbol: string;
+  name: string;
+  portfolio_weight: number;
+  reason: string;
+}
+
+export interface BenchmarkStressAnalysis {
+  available: boolean;
+  gate: BenchmarkStressGate;
+  benchmark_symbol: string;
+  benchmark_name: string;
+  benchmark_provider: string;
+  shock: number;
+  methodology: string;
+  detail: string;
+  beta_coverage: number;
+  modeled_weight: number;
+  unchanged_weight: number;
+  cash_weight: number;
+  portfolio_beta: number | null;
+  portfolio_impact: number | null;
+  relative_impact: number | null;
+  value_impact: number | null;
+  ending_value: number | null;
+  minimum_observations: number;
+  drivers: BenchmarkStressHolding[];
+  exclusions: BenchmarkStressExclusion[];
+  limitations: string[];
+}
+
 export interface RiskMatrix {
   symbols: string[];
   correlation: number[][];
@@ -173,6 +231,7 @@ export interface RiskSummary {
   evidence: RiskEvidence;
   matrix: RiskMatrix | null;
   stress_scenarios: RiskStressScenario[];
+  benchmark_stress: BenchmarkStressAnalysis | null;
 }
 
 export interface SecurityHistorySyncResult {

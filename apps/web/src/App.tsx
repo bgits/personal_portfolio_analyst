@@ -9,6 +9,7 @@ import {
   previewPortfolioUpdate,
   previewFidelityCashFlows,
   refreshSecurityHistory,
+  runBenchmarkStress,
 } from "./api";
 import { AnalysisPreparationBanner } from "./components/AnalysisPreparationBanner";
 import { PositionInspector } from "./components/PositionInspector";
@@ -476,6 +477,11 @@ export default function App() {
               historyRefreshBusy={historyRefreshBusy}
               historyRefreshResult={historyRefreshResult}
               historyRefreshError={historyRefreshError}
+              onRunBenchmarkStress={(shock, signal) => runBenchmarkStress(
+                dashboard.portfolio.id,
+                { shock },
+                signal,
+              )}
             />
           )}
           {page === "exposures" && <FactorPage data={dashboard} onData={acceptDashboard} />}

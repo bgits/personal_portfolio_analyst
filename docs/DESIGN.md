@@ -58,7 +58,8 @@ Risk is a snapshot-weighted model-explanation surface, not a second performance 
 reading order is evidence and decision metrics; modeled-universe capital share versus
 modeled risk share with positive-value portfolio share separately visible; exact
 per-position explanation; an inspectable historical-or-proxy correlation and covariance
-matrix; three deterministic current-snapshot shocks; then complete evidence and limitations.
+matrix; one user-configurable benchmark decline with a dominant input, response, relative result,
+and holding-driver ledger; secondary fixed position shocks; then complete evidence and limitations.
 Unsupported holdings and partial coverage remain visible beside the affected chart, table,
 matrix, and shock output.
 
@@ -367,8 +368,15 @@ Motion is removed when the user requests reduced motion.
   and covariance units, historical window/estimator/observations or proxy fallback evidence,
   exclusions, and display truncation remain adjacent on screen and in print. The full matrix
   is requested only when opened and never changes model membership or calculations.
-- Risk shocks always retain their fixed percentage assumption, current-snapshot basis,
-  coverage, exclusions, and non-forecast label on screen and in print.
+- Benchmark stress keeps one dominant decline input beside the estimated portfolio response. Quick
+  10%, 20%, 30%, and 40% presets support scanning; a bounded numeric input supports exact review.
+  The settled response, relative cushion or additional downside, value impact, ending value,
+  portfolio beta, non-cash coverage, unchanged capital, observation floor, holding drivers,
+  exclusions, ETF-proxy lineage, and linear non-prediction boundary remain adjacent. Narrow screens
+  stack the input and result and compress the driver ledger without document-level overflow.
+- Secondary position shocks retain their fixed percentage assumption, current-snapshot basis,
+  coverage, exclusions, and non-forecast label. The settled benchmark result and fixed-position
+  result remain available in print; interactive controls and loading feedback do not.
 - Print output preserves hierarchy and includes methodology limitations.
 - Partial calendar periods, ongoing drawdowns, benchmark proxy lineage or unavailability,
   and the fixed 4.00% annual risk-free assumption remain visible in screen and print output.

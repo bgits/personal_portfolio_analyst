@@ -3,6 +3,10 @@ from datetime import UTC, datetime
 
 import numpy as np
 
+from portfolio_analyst.analysis.benchmark_stress import (
+    BENCHMARK_STRESS_DEFAULT_SHOCK,
+    build_benchmark_stress_analysis,
+)
 from portfolio_analyst.analysis.factors import analyze_factor_model
 from portfolio_analyst.analysis.optimization import (
     FRONTIER_RISK_FREE_RATE,
@@ -741,6 +745,10 @@ def build_dashboard(
     daily_returns: DailyReturnSeries | None = None,
     benchmark: BenchmarkSeries | None = None,
     security_prices: list[SecurityPriceSeries] | None = None,
+    benchmark_stress_prices: SecurityPriceSeries | None = None,
+    benchmark_stress_symbol: str = "SPY",
+    benchmark_stress_name: str = "S&P 500 ETF proxy",
+    benchmark_stress_provider: str = "tiingo",
     include_full_risk_matrix: bool = False,
     factor_model: FactorModelEvidence | None = None,
     passive_replica: PassiveReplicaAnalysis | None = None,
@@ -761,7 +769,17 @@ def build_dashboard(
         security_prices or [],
         include_full_risk_matrix,
     )
-    risk_summary = risk.summary
+    benchmark_stress = build_benchmark_stress_analysis(
+        holdings,
+        security_prices or [],
+        benchmark_stress_prices,
+        portfolio.snapshot_date,
+        benchmark_symbol=benchmark_stress_symbol,
+        benchmark_name=benchmark_stress_name,
+        benchmark_provider=benchmark_stress_provider,
+        shock=BENCHMARK_STRESS_DEFAULT_SHOCK,
+    )
+    risk_summary = risk.summary.model_copy(update={"benchmark_stress": benchmark_stress})
     optimization_results = risk.optimizations
     frontier_analysis = risk.frontier
     model_name = risk.model_name

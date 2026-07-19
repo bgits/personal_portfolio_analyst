@@ -201,6 +201,10 @@ Every dashboard metric belongs to a capability tier:
 - Deterministic stress: instantaneous current-snapshot shocks over normalized modeled
   holdings, with unsupported value retained in the full-portfolio denominator and no
   probability, forecast, VaR, or trade contract
+- Benchmark stress: request-scoped current-holdings beta sensitivity over cache-normalized security
+  and configured ETF-proxy adjusted closes. Analytics owns exact-interval alignment, regression,
+  coverage gates, loss floors, and aggregation; service reads cached inputs and React only submits a
+  bounded shock and presents typed results. No request-time provider or persistence path exists
 - Weighted factor exposure: current capital weights applied to a fresh versioned security-
   level profile; generated partial factors normalize only across covered value and expose the
   omitted weight
@@ -280,6 +284,8 @@ FastAPI, or SQLite. Dashboard and status GET requests remain cache-only.
 - Full risk matrix: `GET /api/portfolios/{id}/risk-matrix` computes the complete typed
   presentation projection on demand; the normal dashboard response remains capped at the
   top-20 display projection.
+- Benchmark stress: `POST /api/portfolios/{id}/benchmark-stress` accepts one bounded negative
+  percentage and returns a cache-only current-holdings sensitivity projection without persistence.
 - Return-view CSV import:
   `POST /api/portfolios/{id}/black-litterman/views/import`
 - Codex return-view handoff: create with

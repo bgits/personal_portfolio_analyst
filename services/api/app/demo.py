@@ -32,6 +32,17 @@ _DEMO_SECURITY_RETURN_PARAMETERS = {
 }
 
 
+def _demo_market_return(index: int) -> float:
+    market_return = 0.00012 + 0.0036 * sin(index * 0.071) + 0.0021 * cos(index * 0.019)
+    if 170 <= index < 184:
+        market_return -= 0.0035
+    if 420 <= index < 438:
+        market_return -= 0.0045
+    if 650 <= index < 658:
+        market_return -= 0.0025
+    return market_return
+
+
 def _demo_weekdays(start_date: date, end_date: date) -> list[date]:
     current_date = start_date
     dates: list[date] = []
@@ -93,19 +104,11 @@ def demo_security_prices(
         drift, market_beta, cycle_amplitude, cycle_frequency, phase = parameters
         wealth_path = [1.0]
         for index in range(1, len(dates)):
-            market_cycle = 0.00012 + 0.0036 * sin(index * 0.071) + 0.0021 * cos(index * 0.019)
             security_cycle = cycle_amplitude * sin(index * cycle_frequency + phase)
             security_cycle += (
                 cycle_amplitude * 0.32 * cos(index * cycle_frequency * 0.43 + phase * 0.7)
             )
-            drawdown = 0.0
-            if 170 <= index < 184:
-                drawdown -= 0.0035 * market_beta
-            if 420 <= index < 438:
-                drawdown -= 0.0045 * market_beta
-            if 650 <= index < 658:
-                drawdown -= 0.0025 * market_beta
-            daily_return = drift + market_beta * market_cycle + security_cycle + drawdown
+            daily_return = drift + market_beta * _demo_market_return(index) + security_cycle
             wealth_path.append(wealth_path[-1] * (1.0 + daily_return))
 
         snapshot_price = holding.price
@@ -130,6 +133,26 @@ def demo_security_prices(
             )
         )
     return series
+
+
+def demo_benchmark_stress_prices(symbol: str = "SPY") -> SecurityPriceSeries:
+    """Build the synthetic market path that drives the illustrative security histories."""
+    dates = _demo_weekdays(DEMO_RETURN_HISTORY_START, DEMO_SNAPSHOT_DATE)
+    wealth_path = [1.0]
+    for index in range(1, len(dates)):
+        wealth_path.append(wealth_path[-1] * (1.0 + _demo_market_return(index)))
+    return SecurityPriceSeries(
+        symbol=symbol,
+        provider_symbol=symbol,
+        provider=DEMO_SECURITY_PRICE_PROVIDER,
+        points=[
+            BenchmarkPricePoint(
+                price_date=price_date,
+                adjusted_close=wealth * 100.0,
+            )
+            for price_date, wealth in zip(dates, wealth_path, strict=True)
+        ],
+    )
 
 
 def demo_factor_model() -> FactorModelEvidence:

@@ -8,6 +8,7 @@ import { RiskStressPanel } from "../components/risk/RiskStressPanel";
 import { percent } from "../lib/format";
 import { hideMarketDataVendor } from "../lib/presentationCopy";
 import type {
+  BenchmarkStressAnalysis,
   DashboardData,
   HoldingMetric,
   RiskMatrix,
@@ -22,6 +23,7 @@ export function RiskPage({
   historyRefreshBusy = false,
   historyRefreshResult = null,
   historyRefreshError = null,
+  onRunBenchmarkStress,
 }: {
   data: DashboardData;
   onSelect: (holding: HoldingMetric) => void;
@@ -30,6 +32,10 @@ export function RiskPage({
   historyRefreshBusy?: boolean;
   historyRefreshResult?: SecurityHistorySyncResult | null;
   historyRefreshError?: string | null;
+  onRunBenchmarkStress?: (
+    shock: number,
+    signal: AbortSignal,
+  ) => Promise<BenchmarkStressAnalysis>;
 }) {
   const confidence = data.risk.evidence.confidence;
   const historyPreparation = data.analysis_preparation?.tasks.find(
@@ -95,7 +101,13 @@ export function RiskPage({
           </section>
 
           <RiskMatrixPanel risk={data.risk} onLoadFullMatrix={onLoadFullRiskMatrix} />
-          <RiskStressPanel scenarios={data.risk.stress_scenarios} coverage={data.risk.coverage} />
+          <RiskStressPanel
+            key={`${data.portfolio.id}:${data.portfolio.revision_number}`}
+            benchmarkStress={data.risk.benchmark_stress}
+            scenarios={data.risk.stress_scenarios}
+            coverage={data.risk.coverage}
+            onRunBenchmarkStress={onRunBenchmarkStress}
+          />
           <RiskEvidencePanel risk={data.risk} snapshotDate={data.portfolio.snapshot_date} />
         </>
       )}

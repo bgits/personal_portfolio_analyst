@@ -53,6 +53,9 @@ while normalized CSV remains an advanced reviewed-evidence path.
 - [x] Complete the interpretation, typed evidence, and deterministic current-snapshot shock
   release under [`risk-page-v2.md`](../completed/risk-page-v2.md) without changing the intended
   `proxy_covariance_v1` assumptions.
+- [x] Add the evidence-gated, user-configurable current-holdings benchmark stress defined in
+  [`benchmark-stress.md`](../completed/benchmark-stress.md), retaining fixed position shocks as secondary
+  concentration diagnostics.
 - [x] Expose the exact proxy correlation and covariance inputs through the accessible,
   evidence-labeled Risk matrix defined in [`risk-matrix.md`](risk-matrix.md).
 - [x] Upgrade eligible portfolios to the governed five-year Tiingo adjusted-return

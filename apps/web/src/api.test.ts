@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { fetchPortfolios } from "./api";
+import { fetchPortfolios, runBenchmarkStress } from "./api";
 
 function response(body: unknown, status = 400): Response {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), {
@@ -14,6 +14,21 @@ describe("API response handling", () => {
   test("returns successful JSON", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([{ id: "portfolio-1" }], 200)));
     await expect(fetchPortfolios()).resolves.toEqual([{ id: "portfolio-1" }]);
+  });
+
+  test("posts a request-scoped benchmark shock without persistence fields", async () => {
+    const payload = { available: true, shock: -0.4 };
+    const fetchMock = vi.fn().mockResolvedValue(response(payload, 200));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(runBenchmarkStress("portfolio-1", { shock: -0.4 })).resolves.toEqual(payload);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/portfolios/portfolio-1/benchmark-stress",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ shock: -0.4 }),
+      }),
+    );
   });
 
   test("uses a plain API detail", async () => {

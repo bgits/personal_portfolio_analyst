@@ -1,4 +1,6 @@
 import type {
+  BenchmarkStressAnalysis,
+  BenchmarkStressRequest,
   BlackLittermanAnalysis,
   BlackLittermanRequest,
   CashFlowResolution,
@@ -246,6 +248,21 @@ export async function fetchReturnViewHandoff(
 
 export async function fetchFullRiskMatrix(portfolioId: string): Promise<RiskMatrix> {
   return json(await fetch(`${API_BASE}/api/portfolios/${portfolioId}/risk-matrix`));
+}
+
+export async function runBenchmarkStress(
+  portfolioId: string,
+  request: BenchmarkStressRequest,
+  signal?: AbortSignal,
+): Promise<BenchmarkStressAnalysis> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/benchmark-stress`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    }),
+  );
 }
 
 export async function refreshSecurityHistory(

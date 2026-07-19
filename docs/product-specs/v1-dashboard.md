@@ -481,13 +481,25 @@ The global preparation surface is shown only while at least one task is non-read
 task is ready it disappears, while the existing compact ready notification can link to the newly
 available result.
 
-The view also supports three fixed current-snapshot shocks: the largest modeled non-cash
-holding at -30%, the largest up to three modeled non-cash holdings at -20%, and all modeled
-non-cash holdings at -15%. Impacts use total positive portfolio value as the denominator.
-Unsupported holdings remain unshocked and stay in that denominator. Shocks are attached
-only when proxy risk is available and at least one modeled non-cash holding exists; otherwise
-the scenario list is empty. These are instantaneous deterministic assumptions, not
-forecasts, probabilities, VaR, worst-case bounds, advice, or trade instructions.
+Snapshot Stress leads with a user-configurable decline from 1% through 60% in the configured
+adjusted-close ETF proxy. For every supported positive-value non-cash holding, analytics estimates
+beta with an intercept from the latest at most 252 exact matching daily security and benchmark
+return intervals, requiring at least 126 and a fresh observation no more than seven calendar days
+from the snapshot. The holding response is `beta * benchmark shock`, floored at -100% for a long
+position, then current-value weighted over total positive portfolio value. Cash and missing
+holdings remain unchanged. An aggregate result requires qualifying beta evidence for at least 90%
+of positive non-cash value and exposes non-cash coverage, total modeled value, unchanged capital,
+minimum observations, per-holding beta and impact, and every exclusion. The default dashboard
+projection uses -30%; valid changes call a cache-only request-scoped backend endpoint and are not
+persisted. The result is a one-step linear current-holdings sensitivity estimate, not a forecast,
+probability, historical drawdown replay, VaR, worst-case bound, advice, or trade instruction.
+
+Three fixed current-position shocks remain secondary concentration diagnostics: the largest
+modeled non-cash holding at -30%, the largest up to three modeled non-cash holdings at -20%, and
+all modeled non-cash holdings at -15%. Impacts use total positive portfolio value as the
+denominator. Unsupported holdings remain unshocked and stay in that denominator. Position shocks
+are attached only when risk is available and at least one modeled non-cash holding exists;
+otherwise the scenario list is empty. They retain their instantaneous deterministic boundary.
 
 ### Historical efficient frontier
 
@@ -631,6 +643,10 @@ and provider data are never stored in the browser.
 - Deterministic shocks reconcile to current normalized market values, keep unsupported
   positive-value holdings unshocked but in the denominator, and never use forecast,
   probability, VaR, or trade-instruction labels.
+- Benchmark stress accepts only a -1% through -60% ETF-proxy decline, uses current-value-weighted
+  betas from 126 to 252 exact aligned adjusted-close return intervals, requires 90% positive
+  non-cash coverage, floors long-position loss at -100%, leaves and discloses missing capital, and
+  remains a request-scoped linear sensitivity estimate rather than a forecast or historical replay.
 - The full strategy tear sheet appears only for complete reviewed daily returns. Sharpe-
   family metrics visibly disclose the fixed 4.00% annual effective risk-free assumption;
   paired metric rails and comparative charts appear only with completely aligned Tiingo

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { dashboardFixture } from "../test/dashboardFixture";
 import { RiskPage } from "./RiskPage";
@@ -105,6 +105,135 @@ test("switches among backend stress scenarios and keeps the non-forecast boundar
   expect(screen.getByText(/Risk-model coverage is 90% of total positive value/i)).toBeInTheDocument();
   expect(screen.getByText(/Cash and unsupported holdings remain unchanged in all current scenarios/i)).toBeInTheDocument();
   expect(screen.getByText(/not a forecast, probability estimate, or trade instruction/i)).toBeInTheDocument();
+});
+
+test("runs a benchmark decline preset and explains the current-holdings response", async () => {
+  const data = dashboardFixture();
+  const next = structuredClone(data.risk.benchmark_stress!);
+  next.shock = -0.4;
+  next.portfolio_impact = -0.384;
+  next.relative_impact = 0.016;
+  next.value_impact = -38_400;
+  next.ending_value = 61_600;
+  next.drivers[0].estimated_return = -0.48;
+  next.drivers[0].value_impact = -28_800;
+  next.drivers[1].estimated_return = -0.32;
+  next.drivers[1].value_impact = -9_600;
+  const onRunBenchmarkStress = vi.fn().mockResolvedValue(next);
+
+  render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onRunBenchmarkStress={onRunBenchmarkStress}
+    />,
+  );
+
+  expect(screen.getByRole("heading", { name: "If SPY falls 30%" })).toBeInTheDocument();
+  expect(screen.getByText("1.2 pp less downside than SPY")).toBeInTheDocument();
+  expect(screen.getByRole("table", { name: "Holding drivers of benchmark stress" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "40%" }));
+
+  await waitFor(() => expect(onRunBenchmarkStress).toHaveBeenCalledWith(-0.4, expect.any(AbortSignal)));
+  expect(await screen.findByRole("heading", { name: "If SPY falls 40%" })).toBeInTheDocument();
+  expect(screen.getByText("-38.4%")).toBeInTheDocument();
+  expect(screen.getByText("1.6 pp less downside than SPY")).toBeInTheDocument();
+  expect(screen.getByText("-$38,400")).toBeInTheDocument();
+  const stressSection = screen.getByRole("heading", { name: "Estimate the response to a market decline" }).closest("section");
+  expect(stressSection).not.toBeNull();
+  expect(within(stressSection!).getByText("90%")).toBeInTheDocument();
+});
+
+test("rejects a benchmark decline outside the governed input range in the browser", () => {
+  const data = dashboardFixture();
+  const onRunBenchmarkStress = vi.fn();
+  render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onRunBenchmarkStress={onRunBenchmarkStress}
+    />,
+  );
+
+  const input = screen.getByLabelText(/If the benchmark falls/);
+  fireEvent.change(input, { target: { value: "75" } });
+
+  expect(screen.getByText("Enter a decline from 1% to 60%.")).toBeInTheDocument();
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  expect(onRunBenchmarkStress).not.toHaveBeenCalled();
+});
+
+test("keeps a slower benchmark response from replacing the latest selected shock", async () => {
+  const data = dashboardFixture();
+  const pending = new Map<number, (value: NonNullable<typeof data.risk.benchmark_stress>) => void>();
+  const onRunBenchmarkStress = vi.fn((shock: number) => new Promise<NonNullable<typeof data.risk.benchmark_stress>>((resolve) => {
+    pending.set(shock, resolve);
+  }));
+  render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onRunBenchmarkStress={onRunBenchmarkStress}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "10%" }));
+  fireEvent.click(screen.getByRole("button", { name: "20%" }));
+  const latest = structuredClone(data.risk.benchmark_stress!);
+  latest.shock = -0.2;
+  latest.portfolio_impact = -0.192;
+  const stale = structuredClone(data.risk.benchmark_stress!);
+  stale.shock = -0.1;
+  stale.portfolio_impact = -0.096;
+
+  await act(async () => pending.get(-0.2)!(latest));
+  expect(await screen.findByRole("heading", { name: "If SPY falls 20%" })).toBeInTheDocument();
+  await act(async () => pending.get(-0.1)!(stale));
+
+  await waitFor(() => {
+    expect(screen.getByRole("heading", { name: "If SPY falls 20%" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "If SPY falls 10%" })).not.toBeInTheDocument();
+  });
+});
+
+test("keeps a custom benchmark shock through same-revision dashboard refreshes", async () => {
+  const data = dashboardFixture();
+  const custom = structuredClone(data.risk.benchmark_stress!);
+  custom.shock = -0.5;
+  custom.portfolio_impact = -0.48;
+  custom.relative_impact = 0.02;
+  custom.value_impact = -48_000;
+  custom.ending_value = 52_000;
+  const onRunBenchmarkStress = vi.fn().mockResolvedValue(custom);
+  const view = render(
+    <RiskPage
+      data={data}
+      onSelect={vi.fn()}
+      onRunBenchmarkStress={onRunBenchmarkStress}
+    />,
+  );
+
+  const input = screen.getByLabelText(/If the benchmark falls/);
+  fireEvent.change(input, { target: { value: "50" } });
+  fireEvent.blur(input);
+
+  expect(await screen.findByRole("heading", { name: "If SPY falls 50%" })).toBeInTheDocument();
+  expect(input).toHaveValue(50);
+
+  const refreshed = structuredClone(data);
+  refreshed.risk.benchmark_stress!.detail = "Same portfolio revision refreshed in the background.";
+  view.rerender(
+    <RiskPage
+      data={refreshed}
+      onSelect={vi.fn()}
+      onRunBenchmarkStress={onRunBenchmarkStress}
+    />,
+  );
+
+  expect(screen.getByRole("heading", { name: "If SPY falls 50%" })).toBeInTheDocument();
+  expect(input).toHaveValue(50);
+  expect(onRunBenchmarkStress).toHaveBeenCalledTimes(1);
 });
 
 test("inspects proxy correlation by default and switches to exact annual covariance", () => {
@@ -395,7 +524,7 @@ test("shows an explicit unavailable state without leaking modeled figures or str
   expect(excludedItem).toHaveTextContent("Private holdings do not have V1 proxy-risk coverage.");
   expect(screen.queryByRole("region", { name: "Modeled risk summary" })).not.toBeInTheDocument();
   expect(screen.queryByRole("table", { name: "Modeled capital and risk contribution by position" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "See what a fixed shock would change" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Estimate the response to a market decline" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Proxy correlation & covariance matrix" })).not.toBeInTheDocument();
   expect(screen.queryByText("12%")).not.toBeInTheDocument();
   expect(screen.getByText("Confidence unavailable")).toBeInTheDocument();
