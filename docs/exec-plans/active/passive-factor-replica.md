@@ -216,6 +216,9 @@ catalog version and all selected proxy labels.
 - 2026-07-19: Extend eligibility to the explicitly labeled hypothetical historical demo and
   prepare that result automatically at startup. Keep ordinary portfolios cash-flow-reviewed and
   keep all dashboard reads cache-only.
+- 2026-07-19: Resolve hypothetical historical daily returns per seeded demo scenario so multiple
+  demo accounts prepare independent, fingerprint-bound replicas rather than sharing one global
+  return path.
 
 ## Progress log
 

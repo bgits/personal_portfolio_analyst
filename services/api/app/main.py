@@ -72,7 +72,6 @@ from app.demo import (
     DEMO_PORTFOLIO_NAME,
     LEGACY_DEMO_PORTFOLIO_NAME,
     demo_factor_model,
-    demo_holdings,
     demo_issues,
 )
 from app.factor_data.orchestration import (
@@ -93,9 +92,14 @@ from app.factor_data.public_sources import public_source_factor_provider_from_en
 from app.historical_demo import (
     HISTORICAL_DEMO_BENCHMARK_NAME,
     HISTORICAL_DEMO_BENCHMARK_SYMBOL,
+    HISTORICAL_DEMO_END,
     HISTORICAL_DEMO_PROVIDER,
+    HISTORICAL_DEMO_SCENARIOS,
     HistoricalDemoSyncResult,
+    historical_demo_scenario_for_portfolio,
+    historical_demo_seed_holdings,
     load_historical_demo,
+    load_historical_demo_for_portfolio,
     sync_historical_demo_cache,
     unavailable_historical_demo_benchmark,
 )
@@ -249,7 +253,7 @@ def _passive_replica_daily_returns(portfolio_id: str) -> DailyReturnSeries | Non
     if portfolio is None:
         return None
     if portfolio.is_demo:
-        historical_demo = load_historical_demo(repository)
+        historical_demo = load_historical_demo_for_portfolio(repository, portfolio)
         return historical_demo.daily_returns if historical_demo is not None else None
     return repository.get_daily_returns(portfolio_id)
 
@@ -501,6 +505,38 @@ class _PreparedReviewedEvidence:
     new_cash_flow_decisions: int
 
 
+def _ensure_seeded_demo_portfolios(*, create_missing: bool) -> None:
+    portfolios = repository.list_portfolios()
+    by_name = {portfolio.name: portfolio for portfolio in portfolios if portfolio.is_demo}
+    for scenario in HISTORICAL_DEMO_SCENARIOS:
+        record = by_name.get(scenario.portfolio_name)
+        if record is None and create_missing:
+            evidence = load_historical_demo(repository, scenario)
+            record = repository.create_portfolio(
+                scenario.portfolio_name,
+                "Historical demo",
+                HISTORICAL_DEMO_END,
+                (
+                    evidence.holdings
+                    if evidence is not None
+                    else historical_demo_seed_holdings(scenario)
+                ),
+                [],
+                demo_issues(),
+                is_demo=True,
+            )
+            by_name[record.name] = record
+        if record is not None and repository.get_factor_model(record.id) is None:
+            repository.replace_factor_model(
+                record.id,
+                demo_factor_model(asset.symbol for asset in scenario.assets),
+            )
+
+    for portfolio in repository.list_portfolios():
+        if portfolio.is_demo and repository.get_factor_model(portfolio.id) is None:
+            repository.replace_factor_model(portfolio.id, demo_factor_model())
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     dependencies = _application_dependencies.get()
@@ -510,21 +546,9 @@ async def lifespan(_: FastAPI):
     repository.recover_stale_passive_replica_compilations()
     repository.recover_stale_security_history_jobs()
     repository.rename_seeded_demo(LEGACY_DEMO_PORTFOLIO_NAME, DEMO_PORTFOLIO_NAME)
-    if (dependencies is None or dependencies.seed_demo) and not repository.list_portfolios():
-        record = repository.create_portfolio(
-            DEMO_PORTFOLIO_NAME,
-            "Historical demo",
-            date(2026, 7, 10),
-            demo_holdings(),
-            [],
-            demo_issues(),
-            is_demo=True,
-        )
-        repository.replace_factor_model(record.id, demo_factor_model())
-    else:
-        for portfolio in repository.list_portfolios():
-            if portfolio.is_demo and repository.get_factor_model(portfolio.id) is None:
-                repository.replace_factor_model(portfolio.id, demo_factor_model())
+    _ensure_seeded_demo_portfolios(
+        create_missing=dependencies is None or dependencies.seed_demo,
+    )
     if dependencies is None or dependencies.run_startup_sync:
         await _resume_due_factor_compilations()
         await _resume_runnable_security_history_jobs()
@@ -630,24 +654,34 @@ def provider_readiness() -> ProviderReadiness:
 @app.get("/api/portfolios", response_model=list[PortfolioRecord])
 def list_portfolios() -> list[PortfolioRecord]:
     portfolios = repository.list_portfolios()
-    historical_demo_available = (
-        any(portfolio.is_demo for portfolio in portfolios)
-        and load_historical_demo(repository) is not None
-    )
-    return [
+    projected = [
         portfolio.model_copy(
             update={
                 "source_label": (
                     "Hypothetical historical demo"
-                    if historical_demo_available
+                    if load_historical_demo_for_portfolio(repository, portfolio) is not None
                     else "Historical demo · market history required"
                 )
             }
         )
-        if portfolio.is_demo
+        if historical_demo_scenario_for_portfolio(portfolio) is not None
         else portfolio
         for portfolio in portfolios
     ]
+    scenario_rank = {
+        scenario.key: index for index, scenario in enumerate(HISTORICAL_DEMO_SCENARIOS)
+    }
+    return sorted(
+        projected,
+        key=lambda portfolio: (
+            int(portfolio.is_demo),
+            (
+                scenario_rank.get(scenario.key, len(scenario_rank))
+                if (scenario := historical_demo_scenario_for_portfolio(portfolio)) is not None
+                else 0
+            ),
+        ),
+    )
 
 
 def _sync_benchmark(force: bool) -> BenchmarkSyncResult:
@@ -712,7 +746,7 @@ def _sync_security_history(
             issue_code="portfolio_not_found",
         )
     if portfolio.is_demo:
-        historical_demo = load_historical_demo(repository)
+        historical_demo = load_historical_demo_for_portfolio(repository, portfolio)
         if historical_demo is not None:
             return SecurityHistorySyncResult(
                 status="cached",
@@ -757,7 +791,11 @@ def _dashboard(
     inputs = repository.get_dashboard_inputs(portfolio_id)
     if inputs is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    historical_demo = load_historical_demo(repository) if inputs.portfolio.is_demo else None
+    historical_demo = (
+        load_historical_demo_for_portfolio(repository, inputs.portfolio)
+        if inputs.portfolio.is_demo
+        else None
+    )
     portfolio = inputs.portfolio
     if inputs.portfolio.is_demo:
         portfolio = inputs.portfolio.model_copy(
@@ -892,7 +930,7 @@ def _load_security_prices(
     holdings: list[Holding],
 ) -> list[SecurityPriceSeries]:
     if portfolio.is_demo:
-        historical_demo = load_historical_demo(repository)
+        historical_demo = load_historical_demo_for_portfolio(repository, portfolio)
         if historical_demo is not None:
             return historical_demo.security_prices
         return []
@@ -918,7 +956,7 @@ class _BenchmarkStressInput:
 
 def _load_benchmark_stress_input(portfolio: PortfolioRecord) -> _BenchmarkStressInput:
     if portfolio.is_demo:
-        historical_demo = load_historical_demo(repository)
+        historical_demo = load_historical_demo_for_portfolio(repository, portfolio)
         if historical_demo is not None:
             return _BenchmarkStressInput(
                 symbol=historical_demo.benchmark_stress_prices.symbol,
@@ -988,7 +1026,9 @@ def benchmark_stress(
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    historical_demo = load_historical_demo(repository) if portfolio.is_demo else None
+    historical_demo = (
+        load_historical_demo_for_portfolio(repository, portfolio) if portfolio.is_demo else None
+    )
     holdings = (
         historical_demo.holdings
         if historical_demo is not None
@@ -1289,7 +1329,9 @@ def factor_rebalance(portfolio_id: str, policy: FactorPolicy) -> FactorTransitio
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    historical_demo = load_historical_demo(repository) if portfolio.is_demo else None
+    historical_demo = (
+        load_historical_demo_for_portfolio(repository, portfolio) if portfolio.is_demo else None
+    )
     return optimize_factor_transition(
         portfolio.snapshot_date,
         (
@@ -1313,7 +1355,9 @@ def black_litterman_rebalance(
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    historical_demo = load_historical_demo(repository) if portfolio.is_demo else None
+    historical_demo = (
+        load_historical_demo_for_portfolio(repository, portfolio) if portfolio.is_demo else None
+    )
     holdings = (
         historical_demo.holdings
         if historical_demo is not None

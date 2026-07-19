@@ -5,11 +5,14 @@ from unittest.mock import Mock
 import pytest
 from app import main as api_main
 from app.historical_demo import (
+    HIGH_RETURN_LOW_SHARPE_DEMO_SCENARIO,
     HISTORICAL_DEMO_ASSETS,
     HISTORICAL_DEMO_BENCHMARK_SYMBOL,
     HISTORICAL_DEMO_END,
     HISTORICAL_DEMO_PROVIDER,
+    HISTORICAL_DEMO_SCENARIOS,
     HISTORICAL_DEMO_START,
+    PRIMARY_HISTORICAL_DEMO_SCENARIO,
     load_historical_demo,
     sync_historical_demo_cache,
 )
@@ -19,7 +22,7 @@ from fastapi.testclient import TestClient
 from portfolio_analyst.analysis.hypothetical_portfolio import (
     build_quarterly_rebalanced_hypothetical_portfolio,
 )
-from portfolio_analyst.types import BenchmarkPricePoint, SecurityPriceSeries
+from portfolio_analyst.types import BenchmarkPricePoint, Holding, SecurityPriceSeries
 
 
 def _weekdays(start_date: date, end_date: date) -> list[date]:
@@ -132,6 +135,38 @@ def test_historical_demo_requires_one_complete_exact_cache_matrix(tmp_path) -> N
         )
 
     assert load_historical_demo(incomplete) is None
+
+
+def test_each_historical_demo_scenario_uses_its_own_fixed_manifest(tmp_path) -> None:
+    repository = PortfolioRepository(tmp_path / "scenarios.sqlite3")
+    _populate_complete_demo_cache(repository)
+
+    primary = load_historical_demo(repository, PRIMARY_HISTORICAL_DEMO_SCENARIO)
+    high_return_low_sharpe = load_historical_demo(
+        repository,
+        HIGH_RETURN_LOW_SHARPE_DEMO_SCENARIO,
+    )
+
+    assert primary is not None
+    assert high_return_low_sharpe is not None
+    assert len({scenario.key for scenario in HISTORICAL_DEMO_SCENARIOS}) == len(
+        HISTORICAL_DEMO_SCENARIOS
+    )
+    assert all(
+        sum(asset.initial_weight for asset in scenario.assets) == pytest.approx(1.0)
+        for scenario in HISTORICAL_DEMO_SCENARIOS
+    )
+    assert {holding.symbol for holding in primary.holdings} == {
+        asset.symbol for asset in PRIMARY_HISTORICAL_DEMO_SCENARIO.assets
+    }
+    assert {holding.symbol for holding in high_return_low_sharpe.holdings} == {
+        "AVGO",
+        "MSFT",
+        "QQQ",
+    }
+    assert high_return_low_sharpe.scenario.key == "high_return_low_sharpe_v1"
+    assert high_return_low_sharpe.benchmark.symbol == "SPY"
+    assert high_return_low_sharpe.daily_returns.points != primary.daily_returns.points
 
 
 def test_historical_demo_sync_uses_fixed_manifest_and_provider_alias(tmp_path) -> None:
@@ -274,3 +309,51 @@ def test_seeded_demo_atomically_upgrades_to_historical_simulation_from_cache(tmp
     assert stress.status_code == 200
     assert stress.json()["benchmark_provider"] == HISTORICAL_DEMO_PROVIDER
     unexpected_provider.fetch_adjusted_closes.assert_not_called()
+
+
+def test_startup_seeds_both_historical_demo_accounts_idempotently(tmp_path) -> None:
+    repository = PortfolioRepository(tmp_path / "two-demos.sqlite3")
+    _populate_complete_demo_cache(repository)
+    repository.create_portfolio(
+        "Existing user account",
+        "Synthetic test fixture",
+        HISTORICAL_DEMO_END,
+        [Holding(symbol="AAA", name="Synthetic holding", quantity=1, market_value=100)],
+        [],
+        [],
+    )
+    dependencies = api_main.ApplicationDependencies(
+        repository=repository,
+        return_view_handoff_store=ReturnViewHandoffStore(tmp_path / "handoffs"),
+        seed_demo=True,
+        run_startup_sync=False,
+        run_background_jobs=False,
+    )
+    app = api_main.create_app(dependencies)
+
+    for _ in range(2):
+        with TestClient(app) as client:
+            portfolios = client.get("/api/portfolios").json()
+            demos = [portfolio for portfolio in portfolios if portfolio["is_demo"]]
+            assert [portfolio["name"] for portfolio in demos] == [
+                scenario.portfolio_name for scenario in HISTORICAL_DEMO_SCENARIOS
+            ]
+            for portfolio, scenario in zip(
+                demos,
+                HISTORICAL_DEMO_SCENARIOS,
+                strict=True,
+            ):
+                dashboard = client.get(f"/api/portfolios/{portfolio['id']}/dashboard").json()
+                assert dashboard["portfolio"]["source_label"] == ("Hypothetical historical demo")
+                assert dashboard["benchmark"]["symbol"] == "SPY"
+                assert {holding["symbol"] for holding in dashboard["holdings"]} == {
+                    asset.symbol for asset in scenario.assets
+                }
+                factor_holdings = {
+                    profile.symbol
+                    for profile in repository.get_factor_model(portfolio["id"]).profiles
+                    if profile.profile_kind == "holding"
+                }
+                assert factor_holdings == {asset.symbol for asset in scenario.assets}
+
+    assert len([portfolio for portfolio in repository.list_portfolios() if portfolio.is_demo]) == 2

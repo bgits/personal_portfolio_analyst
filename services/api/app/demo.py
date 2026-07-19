@@ -1,46 +1,22 @@
+from collections.abc import Collection
 from datetime import date
 
 from portfolio_analyst.types import (
     FactorExposureVector,
     FactorModelEvidence,
-    Holding,
     SecurityFactorProfile,
     ValidationIssue,
 )
 
 DEMO_SNAPSHOT_DATE = date(2026, 7, 10)
 DEMO_PORTFOLIO_NAME = "demo high sharpe + return"
+HIGH_RETURN_LOW_SHARPE_DEMO_NAME = "Demo High Return Low Sharpe"
 LEGACY_DEMO_PORTFOLIO_NAME = "Illustrative growth portfolio"
 
 
-def demo_holdings() -> list[Holding]:
-    rows = [
-        ("SEZL", "Sezzle Inc", 350.0, 293.14, 102_600.0, 45_000.0, "Stock"),
-        ("CLS", "Celestica Inc", 280.0, 135.71, 38_000.0, 19_000.0, "Stock"),
-        ("VTI", "Vanguard Total Stock Market ETF", 180.0, 316.67, 57_000.0, 44_000.0, "ETF"),
-        ("VXUS", "Vanguard Total International Stock ETF", 540.0, 70.37, 38_000.0, 34_000.0, "ETF"),
-        ("MSFT", "Microsoft Corp", 61.0, 498.36, 30_400.0, 18_000.0, "Stock"),
-        ("BRK.B", "Berkshire Hathaway Class B", 54.0, 492.59, 26_600.0, 20_000.0, "Stock"),
-        ("AVGO", "Broadcom Inc", 81.0, 281.48, 22_800.0, 13_000.0, "Stock"),
-        ("SPAXX", "Fidelity Government Money Market", 19_000.0, 1.0, 19_000.0, 19_000.0, "Cash"),
-        ("QQQ", "Invesco QQQ Trust", 80.0, 570.0, 45_600.0, 31_000.0, "ETF"),
-    ]
-    return [
-        Holding(
-            symbol=symbol,
-            name=name,
-            quantity=quantity,
-            price=price,
-            market_value=value,
-            cost_basis=cost,
-            security_type=security_type,
-            price_as_of=DEMO_SNAPSHOT_DATE,
-        )
-        for symbol, name, quantity, price, value, cost, security_type in rows
-    ]
-
-
-def demo_factor_model() -> FactorModelEvidence:
+def demo_factor_model(
+    holding_symbols: Collection[str] | None = None,
+) -> FactorModelEvidence:
     rows = [
         (
             "SEZL",
@@ -181,6 +157,7 @@ def demo_factor_model() -> FactorModelEvidence:
         "leverage",
         "dividend_yield",
     )
+    selected_holdings = set(holding_symbols) if holding_symbols is not None else None
     return FactorModelEvidence(
         model_id="style_factor_proxy_v1",
         source_label="Synthetic illustrative factor profiles",
@@ -199,6 +176,7 @@ def demo_factor_model() -> FactorModelEvidence:
                 exposures=FactorExposureVector(**dict(zip(factor_keys, values, strict=True))),
             )
             for symbol, name, profile_kind, sector, theme, country, values in rows
+            if profile_kind != "holding" or selected_holdings is None or symbol in selected_holdings
         ],
     )
 

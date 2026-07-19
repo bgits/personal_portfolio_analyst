@@ -39,22 +39,26 @@ positions may be displayed but are not promised full model coverage.
 
 ### Illustrative demo evidence
 
-A fresh local database includes one visibly illustrative portfolio so the complete interface can
-be explored before private evidence is imported. Its preferred evidence is a fixed, versioned
-historical scenario covering July 3, 2023 through July 10, 2026. Seven public symbols use declared
-initial weights and are rebalanced after the first market close of each calendar quarter. One
-exact observed adjusted-close matrix derives the hypothetical daily values, ending model
-holdings, SPY comparison, historical risk, Rebalance, Black-Litterman, and benchmark-stress
+A fresh local database includes two visibly illustrative portfolios so the complete interface can
+be explored before private evidence is imported. Each portfolio maps to a fixed, versioned
+historical scenario covering July 3, 2023 through July 10, 2026. Public symbols use declared
+initial weights and are rebalanced after the first market close of each calendar quarter. Each
+scenario's exact observed adjusted-close matrix derives its hypothetical daily values, ending
+model holdings, SPY comparison, historical risk, Rebalance, Black-Litterman, and benchmark-stress
 inputs. The result is labeled `hypothetical_historical`: observed prices do not make the
 constructed weights an investor account record, and fees, taxes, slippage, and intraday execution
-are omitted.
+are omitted. `demo high sharpe + return` illustrates strong absolute and risk-adjusted historical
+results. `Demo High Return Low Sharpe` illustrates a portfolio that returned more than SPY over
+the same interval but did so with a lower Sharpe ratio; it was selected ex post to demonstrate that
+tradeoff and is not representative or predictive.
 
-The historical demo is cache-only and atomic. Every declared security and SPY must have the
-complete exact window. One missing observation makes performance, the SPY comparison, historical
-risk, frontier, Black-Litterman, and benchmark stress unavailable together; no generated return,
-benchmark, or security-price path substitutes for observed history. The seeded illustrative
-positions and factor profiles can still explain the interface boundary, but they cannot produce a
-performance claim. A successful cache load is visibly labeled `Historical simulation`.
+Historical demos are cache-only and atomic per scenario. Every security declared by the selected
+scenario and SPY must have the complete exact window. One missing observation makes that
+scenario's performance, SPY comparison, historical risk, frontier, Black-Litterman, and benchmark
+stress unavailable together; no generated return, benchmark, or security-price path substitutes
+for observed history. The seeded illustrative positions and factor profiles can still explain the
+interface boundary, but they cannot produce a performance claim. A successful cache load is
+visibly labeled `Historical simulation`.
 
 ### Required positions CSV collection
 
@@ -247,7 +251,7 @@ weights before evaluating later observations. Factor dates define the fit and fr
 after that boundary, selected-proxy prices and reviewed portfolio returns can extend the
 holdout through the portfolio end date without later factor observations.
 
-An explicitly typed hypothetical historical demo is also eligible. After the fixed observed-price
+An explicitly typed hypothetical historical demo is also eligible. After its fixed observed-price
 scenario is available, application startup ensures that every demo portfolio has a current
 fingerprint-bound replica before it is viewed. A complete normalized candidate cache may be reused
 without credentials because the demo interval is fixed; missing candidate rows still require the

@@ -11,7 +11,12 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from app import main as api_main
-from app.demo import DEMO_PORTFOLIO_NAME, LEGACY_DEMO_PORTFOLIO_NAME, demo_factor_model
+from app.demo import (
+    DEMO_PORTFOLIO_NAME,
+    HIGH_RETURN_LOW_SHARPE_DEMO_NAME,
+    LEGACY_DEMO_PORTFOLIO_NAME,
+    demo_factor_model,
+)
 from app.factor_data.fingerprint import holdings_fingerprint
 from app.factor_data.orchestration import (
     AUTOMATED_FACTOR_FORMULA_VERSION,
@@ -956,8 +961,11 @@ def test_codex_import_is_atomic_when_flow_review_is_unconfirmed(tmp_path, monkey
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "daily_return_import_blocked"
     assert response.json()["detail"]["issue_counts"] == {"flow_review_not_confirmed": 1}
-    assert len(portfolios.json()) == 1
-    assert portfolios.json()[0]["is_demo"] is True
+    assert [portfolio["name"] for portfolio in portfolios.json()] == [
+        DEMO_PORTFOLIO_NAME,
+        HIGH_RETURN_LOW_SHARPE_DEMO_NAME,
+    ]
+    assert all(portfolio["is_demo"] for portfolio in portfolios.json())
 
 
 def test_manual_evidence_import_persists_validated_daily_returns(tmp_path, monkeypatch) -> None:
@@ -1159,7 +1167,10 @@ def test_manual_raw_activity_import_blocks_without_candidate_resolution(
 
     assert response.status_code == 422
     assert response.json()["detail"]["issue_counts"] == {"unresolved_cash_flow": 1}
-    assert len(portfolios.json()) == 1
+    assert [portfolio["name"] for portfolio in portfolios.json()] == [
+        DEMO_PORTFOLIO_NAME,
+        HIGH_RETURN_LOW_SHARPE_DEMO_NAME,
+    ]
 
 
 def test_portfolio_update_preflight_reuses_exact_decisions_and_archives_revision(
@@ -1324,4 +1335,9 @@ BBB,Synthetic B,1,$30,$25,07/11/2026
             ]
             == 2
         )
-        assert len(client.get("/api/portfolios").json()) == 2
+        portfolio_names = {item["name"] for item in client.get("/api/portfolios").json()}
+        assert portfolio_names == {
+            "Long-term account",
+            DEMO_PORTFOLIO_NAME,
+            HIGH_RETURN_LOW_SHARPE_DEMO_NAME,
+        }

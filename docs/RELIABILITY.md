@@ -410,14 +410,15 @@
 
 - SQLite writes are short and centralized in the API process.
 - Health checks do not mutate state.
-- The illustrative demo is idempotently seeded only when the database is empty. On every read, a
-  fixed scenario loader requires the same exact July 3, 2023 through July 10, 2026 date axis for
-  all seven declared securities and SPY, with at least 757 prices per security. A complete cache
-  deterministically constructs quarterly-rebalanced hypothetical daily values and ending model
-  holdings, then reuses that matrix for benchmark alignment, historical risk, Rebalance,
-  Black-Litterman, and benchmark stress. Reads make no provider call or cache write. Missing one
-  input atomically retains the original 790-observation in-memory synthetic account, benchmark,
-  and security paths; no dashboard mixes observed and synthetic evidence.
+- Every configured illustrative scenario is idempotently seeded even when other portfolios already
+  exist. On every read, the portfolio name resolves to one fixed scenario whose loader requires the
+  same exact July 3, 2023 through July 10, 2026 date axis for all declared securities and SPY, with
+  at least 757 prices per security. A complete cache deterministically constructs
+  quarterly-rebalanced hypothetical daily values and ending model holdings, then reuses that matrix
+  for benchmark alignment, historical risk, Rebalance, Black-Litterman, and benchmark stress.
+  Reads make no provider call or cache write. Missing one input leaves that scenario's
+  price-derived paths unavailable; no dashboard mixes observed and generated evidence or silently
+  loads another demo's manifest.
 - Every imported portfolio receives a stable identifier and source label.
 - Every accepted update preserves that stable identifier, increments a monotonic revision,
   archives the superseded dashboard, and requires factor and passive-replica regeneration for

@@ -11,15 +11,21 @@ from portfolio_analyst.types import (
     BenchmarkSeries,
     DailyReturnSeries,
     Holding,
+    PortfolioRecord,
     SecurityPriceSeries,
 )
 from pydantic import BaseModel
 
+from app.demo import (
+    DEMO_PORTFOLIO_NAME,
+    HIGH_RETURN_LOW_SHARPE_DEMO_NAME,
+    LEGACY_DEMO_PORTFOLIO_NAME,
+)
 from app.market_data.cache import AdjustedCloseCachePolicy, sync_adjusted_close_cache
 from app.market_data.tiingo import BenchmarkPriceProvider, MarketDataProviderError
 from app.repo import PortfolioRepository
 
-HISTORICAL_DEMO_SCENARIO_VERSION = "quarterly_observed_prices_v1"
+HISTORICAL_DEMO_SCENARIO_VERSION = "quarterly_observed_prices_v2"
 HISTORICAL_DEMO_PROVIDER = "tiingo"
 HISTORICAL_DEMO_START = date(2023, 7, 3)
 HISTORICAL_DEMO_END = date(2026, 7, 10)
@@ -37,6 +43,14 @@ class HistoricalDemoAsset:
     initial_weight: float
 
 
+@dataclass(frozen=True)
+class HistoricalDemoScenario:
+    key: str
+    portfolio_name: str
+    assets: tuple[HistoricalDemoAsset, ...]
+    aliases: tuple[str, ...] = ()
+
+
 HISTORICAL_DEMO_ASSETS: tuple[HistoricalDemoAsset, ...] = (
     HistoricalDemoAsset("CLS", "CLS", "Celestica Inc", "Stock", 0.18),
     HistoricalDemoAsset("VTI", "VTI", "Vanguard Total Stock Market ETF", "ETF", 0.18),
@@ -47,9 +61,32 @@ HISTORICAL_DEMO_ASSETS: tuple[HistoricalDemoAsset, ...] = (
     HistoricalDemoAsset("QQQ", "QQQ", "Invesco QQQ Trust", "ETF", 0.14),
 )
 
+HIGH_RETURN_LOW_SHARPE_DEMO_ASSETS: tuple[HistoricalDemoAsset, ...] = (
+    HistoricalDemoAsset("AVGO", "AVGO", "Broadcom Inc", "Stock", 0.30),
+    HistoricalDemoAsset("MSFT", "MSFT", "Microsoft Corp", "Stock", 0.50),
+    HistoricalDemoAsset("QQQ", "QQQ", "Invesco QQQ Trust", "ETF", 0.20),
+)
+
+PRIMARY_HISTORICAL_DEMO_SCENARIO = HistoricalDemoScenario(
+    key="high_sharpe_return_v1",
+    portfolio_name=DEMO_PORTFOLIO_NAME,
+    assets=HISTORICAL_DEMO_ASSETS,
+    aliases=(LEGACY_DEMO_PORTFOLIO_NAME,),
+)
+HIGH_RETURN_LOW_SHARPE_DEMO_SCENARIO = HistoricalDemoScenario(
+    key="high_return_low_sharpe_v1",
+    portfolio_name=HIGH_RETURN_LOW_SHARPE_DEMO_NAME,
+    assets=HIGH_RETURN_LOW_SHARPE_DEMO_ASSETS,
+)
+HISTORICAL_DEMO_SCENARIOS: tuple[HistoricalDemoScenario, ...] = (
+    PRIMARY_HISTORICAL_DEMO_SCENARIO,
+    HIGH_RETURN_LOW_SHARPE_DEMO_SCENARIO,
+)
+
 
 @dataclass(frozen=True)
 class HistoricalDemoEvidence:
+    scenario: HistoricalDemoScenario
     holdings: list[Holding]
     daily_returns: DailyReturnSeries
     security_prices: list[SecurityPriceSeries]
@@ -85,9 +122,48 @@ def unavailable_historical_demo_benchmark() -> BenchmarkSeries:
 
 
 def _scenario_symbols() -> list[tuple[str, str]]:
+    symbols: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for scenario in HISTORICAL_DEMO_SCENARIOS:
+        for asset in scenario.assets:
+            if asset.symbol not in seen:
+                symbols.append((asset.symbol, asset.provider_symbol))
+                seen.add(asset.symbol)
+    symbols.append((HISTORICAL_DEMO_BENCHMARK_SYMBOL, HISTORICAL_DEMO_BENCHMARK_SYMBOL))
+    return symbols
+
+
+def historical_demo_scenario_for_name(name: str) -> HistoricalDemoScenario | None:
+    return next(
+        (
+            scenario
+            for scenario in HISTORICAL_DEMO_SCENARIOS
+            if name == scenario.portfolio_name or name in scenario.aliases
+        ),
+        None,
+    )
+
+
+def historical_demo_scenario_for_portfolio(
+    portfolio: PortfolioRecord,
+) -> HistoricalDemoScenario | None:
+    if not portfolio.is_demo:
+        return None
+    return historical_demo_scenario_for_name(portfolio.name)
+
+
+def historical_demo_seed_holdings(scenario: HistoricalDemoScenario) -> list[Holding]:
     return [
-        *((asset.symbol, asset.provider_symbol) for asset in HISTORICAL_DEMO_ASSETS),
-        (HISTORICAL_DEMO_BENCHMARK_SYMBOL, HISTORICAL_DEMO_BENCHMARK_SYMBOL),
+        Holding(
+            symbol=asset.symbol,
+            name=asset.name,
+            quantity=asset.initial_weight * 1_000.0,
+            price=250.0,
+            market_value=HISTORICAL_DEMO_INITIAL_VALUE * asset.initial_weight,
+            security_type=asset.security_type,
+            price_as_of=HISTORICAL_DEMO_START,
+        )
+        for asset in scenario.assets
     ]
 
 
@@ -148,7 +224,11 @@ def sync_historical_demo_cache(
         status = "refreshed"
     else:
         status = "cached"
-    if status in {"refreshed", "cached"} and load_historical_demo(repository) is None:
+    scenarios_complete = all(
+        load_historical_demo(repository, scenario) is not None
+        for scenario in HISTORICAL_DEMO_SCENARIOS
+    )
+    if status in {"refreshed", "cached"} and not scenarios_complete:
         if not force:
             return sync_historical_demo_cache(repository, provider, force=True)
         status = "failed"
@@ -168,10 +248,13 @@ def sync_historical_demo_cache(
     )
 
 
-def load_historical_demo(repository: PortfolioRepository) -> HistoricalDemoEvidence | None:
+def load_historical_demo(
+    repository: PortfolioRepository,
+    scenario: HistoricalDemoScenario = PRIMARY_HISTORICAL_DEMO_SCENARIO,
+) -> HistoricalDemoEvidence | None:
     security_prices: list[SecurityPriceSeries] = []
     exact_dates: list[date] | None = None
-    for asset in HISTORICAL_DEMO_ASSETS:
+    for asset in scenario.assets:
         points = repository.get_market_prices(
             asset.symbol,
             HISTORICAL_DEMO_PROVIDER,
@@ -208,7 +291,7 @@ def load_historical_demo(repository: PortfolioRepository) -> HistoricalDemoEvide
 
     path = build_quarterly_rebalanced_hypothetical_portfolio(
         security_prices,
-        {asset.symbol: asset.initial_weight for asset in HISTORICAL_DEMO_ASSETS},
+        {asset.symbol: asset.initial_weight for asset in scenario.assets},
         initial_value=HISTORICAL_DEMO_INITIAL_VALUE,
     )
     ending_prices = {series.symbol: series.points[-1].adjusted_close for series in security_prices}
@@ -222,7 +305,7 @@ def load_historical_demo(repository: PortfolioRepository) -> HistoricalDemoEvide
             security_type=asset.security_type,
             price_as_of=HISTORICAL_DEMO_END,
         )
-        for asset in HISTORICAL_DEMO_ASSETS
+        for asset in scenario.assets
     ]
     benchmark = align_benchmark_prices(
         path.daily_returns,
@@ -247,9 +330,18 @@ def load_historical_demo(repository: PortfolioRepository) -> HistoricalDemoEvide
         points=benchmark_points,
     )
     return HistoricalDemoEvidence(
+        scenario=scenario,
         holdings=holdings,
         daily_returns=path.daily_returns,
         security_prices=security_prices,
         benchmark=benchmark,
         benchmark_stress_prices=benchmark_stress_prices,
     )
+
+
+def load_historical_demo_for_portfolio(
+    repository: PortfolioRepository,
+    portfolio: PortfolioRecord,
+) -> HistoricalDemoEvidence | None:
+    scenario = historical_demo_scenario_for_portfolio(portfolio)
+    return load_historical_demo(repository, scenario) if scenario is not None else None

@@ -72,6 +72,10 @@ remain unavailable rather than switching to synthetic paths.
 
 ## Progress log
 
+- 2026-07-19: Extended the single manifest into a typed two-scenario registry for
+  `Demo High Return Low Sharpe`. Each seeded demo now resolves its own holdings and observed path,
+  while the sync deduplicates their shared public symbols. The selection and multi-demo acceptance
+  details live in `docs/exec-plans/active/high-return-low-sharpe-demo.md`.
 - 2026-07-19: Runtime testing showed the worktree API had no local price cache and therefore drew
   the synthetic fallback even though local main contained the complete observed matrix. Imported
   only the fixed normalized public-symbol rows into the active database, verified the live API now
