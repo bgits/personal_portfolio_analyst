@@ -4,6 +4,8 @@ import { UploadDialog } from "./UploadDialog";
 
 afterEach(cleanup);
 
+const balanceHistory = '{"balHistoryDetail":{"balances":[{"date":"07/09/2026","value":100},{"date":"07/10/2026","value":101}]}}';
+
 function renderDialog(
   reviewCandidates: Array<{
     id: string;
@@ -34,33 +36,16 @@ function renderDialog(
   return { ...rendered, onImport, onPreviewCashFlows };
 }
 
-function selectFileImport() {
-  fireEvent.click(screen.getByRole("tab", { name: "Import files yourself" }));
-}
-
-test("guided import is the default and discloses Codex as a supporting requirement", async () => {
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { writeText },
-  });
+test("manual file import is the only setup path and no assistant prompt is generated", () => {
   renderDialog();
 
-  expect(screen.getByRole("tab", { name: "Guided import (AI assistant)" })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByText("Guided Fidelity import")).toBeInTheDocument();
-  expect(screen.getByText(/Requires Codex desktop/)).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Account display name"), {
-    target: { value: "Joint brokerage" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Copy setup instructions" }));
-
-  await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
-  const prompt = String(writeText.mock.calls[0][0]);
-  expect(prompt).toContain("$fidelity-positions-export");
-  expect(prompt).toContain("$fidelity-balance-history");
-  expect(prompt).toContain("$fidelity-cash-flow-history");
-  expect(prompt).toContain("Joint brokerage");
-  expect(screen.getByText(/Paste the instructions into a Codex task/)).toBeInTheDocument();
+  expect(screen.queryByRole("tablist", { name: "Account setup method" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/guided import|AI assistant|Codex/i)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /copy setup instructions/i })).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Fidelity BalanceHistory response JSON")).toBeInTheDocument();
+  expect(screen.getByLabelText("Choose Positions CSV")).toBeInTheDocument();
+  expect(screen.getByLabelText("Choose Fidelity activity or reviewed cash flows CSV")).toBeInTheDocument();
+  expect(screen.getByText(/does not sign in to Fidelity or retrieve account information/i)).toBeInTheDocument();
 });
 
 test("warns before import when market data is not connected without blocking setup", () => {
@@ -91,16 +76,13 @@ test("warns before import when market data is not connected without blocking set
   expect(screen.queryByLabelText(/market-data key/i)).not.toBeInTheDocument();
 });
 
-test("manual setup starts with a pasted BalanceHistory response", async () => {
+test("manual setup imports a pasted BalanceHistory response already possessed by the user", async () => {
   const { onImport } = renderDialog();
-  selectFileImport();
 
-  const balanceHistory = '{"balHistoryDetail":{"balances":[{"date":"07/09/2026","value":100},{"date":"07/10/2026","value":101}]}}';
   expect(screen.getByText("Paste BalanceHistory response")).toBeInTheDocument();
   expect(screen.getByText("Positions CSVs")).toBeInTheDocument();
   expect(screen.getByText("Activity & reviewed cash flow CSVs")).toBeInTheDocument();
-  expect(screen.getByText(/Provide the three required pieces of account information/)).toBeInTheDocument();
-  expect(screen.getByText(/We check that they fit together before anything is saved/)).toBeInTheDocument();
+  expect(screen.getByText(/Provide the three required pieces of account information yourself/)).toBeInTheDocument();
   const manualPath = screen.getByText("Paste BalanceHistory response").closest(".manual-setup-path");
   expect(manualPath?.textContent?.indexOf("Paste BalanceHistory response")).toBeLessThan(
     manualPath?.textContent?.indexOf("Positions CSVs") ?? -1,
@@ -138,7 +120,6 @@ test("manual setup starts with a pasted BalanceHistory response", async () => {
 
 test("manual setup explains the hidden blocker when evidence is complete but the display name is blank", async () => {
   renderDialog();
-  selectFileImport();
 
   const positions = new File(["positions"], "positions.csv", { type: "text/csv" });
   const cashFlows = new File(["flows"], "cash-flows.csv", { type: "text/csv" });
@@ -146,7 +127,7 @@ test("manual setup explains the hidden blocker when evidence is complete but the
     target: { files: [positions] },
   });
   fireEvent.change(screen.getByLabelText("Fidelity BalanceHistory response JSON"), {
-    target: { value: '{"balHistoryDetail":{"balances":[]}}' },
+    target: { value: balanceHistory },
   });
   fireEvent.change(screen.getByLabelText("Choose Fidelity activity or reviewed cash flows CSV"), {
     target: { files: [cashFlows] },
@@ -167,29 +148,27 @@ test("manual setup explains the hidden blocker when evidence is complete but the
   expect(screen.getByRole("status")).toHaveTextContent("Everything is ready to check and import.");
 });
 
-test("each manual evidence item explains where to obtain its Fidelity data", () => {
+test("each manual evidence item explains the user-supplied data boundary", () => {
   renderDialog();
-  selectFileImport();
 
-  const balanceHelp = screen.getByRole("button", { name: "Where to get the BalanceHistory response" });
+  const balanceHistoryHelp = screen.getByRole("button", { name: "BalanceHistory JSON requirements" });
   const positionsHelp = screen.getByRole("button", { name: "Where to get the Positions CSV" });
   const cashFlowHelp = screen.getByRole("button", { name: "Where to get the Fidelity activity CSV" });
 
-  expect(balanceHelp).toHaveAccessibleDescription(/Portfolio Summary.*DevTools.*Network.*Response/i);
+  expect(balanceHistoryHelp).toHaveAccessibleDescription(/already in your possession.*validates it locally.*cannot obtain account information/i);
   expect(positionsHelp).toHaveAccessibleDescription(/Portfolio.*Positions.*overflow menu.*Download/i);
-  expect(cashFlowHelp).toHaveAccessibleDescription(/Activity & Orders.*Custom range.*365 days.*check them locally.*moved money/i);
+  expect(cashFlowHelp).toHaveAccessibleDescription(/already downloaded Activity & Orders.*same account and dates.*checks the files locally/i);
   expect(screen.getAllByRole("tooltip")).toHaveLength(3);
 
-  const balanceTooltip = document.getElementById(balanceHelp.getAttribute("aria-describedby")!);
-  fireEvent.focus(balanceHelp);
-  expect(balanceTooltip).toHaveClass("is-visible", "evidence-help__tooltip--right");
-  fireEvent.blur(balanceHelp);
-  expect(balanceTooltip).not.toHaveClass("is-visible");
+  const balanceHistoryTooltip = document.getElementById(balanceHistoryHelp.getAttribute("aria-describedby")!);
+  fireEvent.focus(balanceHistoryHelp);
+  expect(balanceHistoryTooltip).toHaveClass("is-visible", "evidence-help__tooltip--right");
+  fireEvent.blur(balanceHistoryHelp);
+  expect(balanceHistoryTooltip).not.toHaveClass("is-visible");
 });
 
 test("positions and cash-flow CSV collections support adding and removing files", () => {
   renderDialog();
-  selectFileImport();
 
   const positionsDrop = screen.getByLabelText("Choose Positions CSV").closest(".file-drop")!;
   const cashFlowsDrop = screen.getByLabelText("Choose Fidelity activity or reviewed cash flows CSV").closest(".file-drop")!;
@@ -246,10 +225,8 @@ test("flagged Fidelity activity requires an explicit local review choice", async
       rule: "transfer_requires_boundary_review",
     },
   ]);
-  selectFileImport();
   const positions = new File(["positions"], "positions.csv", { type: "text/csv" });
   const cashFlows = new File(["activity"], "activity.csv", { type: "text/csv" });
-  const balanceHistory = '{"balHistoryDetail":{"balances":[]}}';
 
   fireEvent.change(screen.getByLabelText("Account display name"), {
     target: { value: "Joint brokerage" },
@@ -343,7 +320,7 @@ test("an existing portfolio defaults to preflighted update and reuses exact deci
   );
 
   expect(screen.getByRole("button", { name: /Update this portfolio/ })).toHaveClass("active");
-  expect(screen.getByRole("tab", { name: "Import files yourself" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("tablist", { name: "Account setup method" })).not.toBeInTheDocument();
   expect(screen.getByLabelText("Account display name")).toHaveValue("Long-term account");
   const positions = new File(["positions"], "positions.csv", { type: "text/csv" });
   const cashFlows = new File(["activity"], "activity.csv", { type: "text/csv" });
@@ -351,7 +328,7 @@ test("an existing portfolio defaults to preflighted update and reuses exact deci
     target: { files: [positions] },
   });
   fireEvent.change(screen.getByLabelText("Fidelity BalanceHistory response JSON"), {
-    target: { value: '{"balHistoryDetail":{"balances":[]}}' },
+    target: { value: balanceHistory },
   });
   fireEvent.change(screen.getByLabelText("Choose Fidelity activity or reviewed cash flows CSV"), {
     target: { files: [cashFlows] },
@@ -369,7 +346,7 @@ test("an existing portfolio defaults to preflighted update and reuses exact deci
   expect(onUpdate).toHaveBeenCalledWith(
     "Long-term account",
     [positions],
-    '{"balHistoryDetail":{"balances":[]}}',
+    balanceHistory,
     [cashFlows],
     { "cash-flow-1": "withdrawal" },
     updatePreview,

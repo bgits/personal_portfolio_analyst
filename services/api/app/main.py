@@ -32,7 +32,6 @@ from portfolio_analyst import (
     cash_flow_candidate_fingerprint,
     cash_flow_candidate_id,
     parse_cash_flow_evidence_files,
-    parse_daily_account_values,
     parse_factor_profiles,
     parse_fidelity_balance_history,
     parse_fidelity_position_files,
@@ -1731,8 +1730,7 @@ async def _prepare_reviewed_fidelity_evidence(
     *,
     positions_files: list[UploadFile],
     cash_flows_files: list[UploadFile],
-    account_values_file: UploadFile | None = None,
-    balance_history_payload: str | None = None,
+    balance_history_payload: str,
     flow_review_complete: bool,
     default_flow_weight: str,
     max_calendar_gap_days: int,
@@ -1743,21 +1741,13 @@ async def _prepare_reviewed_fidelity_evidence(
     cash_flows_contents = await _read_csv_files(cash_flows_files, "Cash flows")
     try:
         holdings, positions_issues = parse_fidelity_position_files(positions_contents)
-        if balance_history_payload is not None:
-            if len(balance_history_payload.encode("utf-8")) > MAX_UPLOAD_BYTES:
-                raise HTTPException(
-                    status_code=413, detail="BalanceHistory response exceeds the 10 MB limit"
-                )
-            values, value_issues = parse_fidelity_balance_history(
-                balance_history_payload, max_calendar_gap_days=max_calendar_gap_days
+        if len(balance_history_payload.encode("utf-8")) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413, detail="BalanceHistory response exceeds the 10 MB limit"
             )
-        elif account_values_file is not None:
-            account_values_content = await _read_csv(account_values_file, "Account values")
-            values, value_issues = parse_daily_account_values(
-                account_values_content, max_calendar_gap_days=max_calendar_gap_days
-            )
-        else:
-            raise HTTPException(status_code=400, detail="Daily account values are required")
+        values, value_issues = parse_fidelity_balance_history(
+            balance_history_payload, max_calendar_gap_days=max_calendar_gap_days
+        )
         raw_evidence = parse_cash_flow_evidence_files(cash_flows_contents)
         submitted = _parse_cash_flow_resolutions(cash_flow_resolutions)
         resolved, reused = _resolved_cash_flow_map(portfolio_id, raw_evidence, submitted)
@@ -1798,8 +1788,7 @@ async def _import_reviewed_fidelity_evidence(
     name: str,
     positions_files: list[UploadFile],
     cash_flows_files: list[UploadFile],
-    account_values_file: UploadFile | None = None,
-    balance_history_payload: str | None = None,
+    balance_history_payload: str,
     flow_review_complete: bool,
     default_flow_weight: str,
     max_calendar_gap_days: int,
@@ -1809,7 +1798,6 @@ async def _import_reviewed_fidelity_evidence(
     prepared = await _prepare_reviewed_fidelity_evidence(
         positions_files=positions_files,
         cash_flows_files=cash_flows_files,
-        account_values_file=account_values_file,
         balance_history_payload=balance_history_payload,
         flow_review_complete=flow_review_complete,
         default_flow_weight=default_flow_weight,
@@ -1828,31 +1816,6 @@ async def _import_reviewed_fidelity_evidence(
     )
     _queue_automatic_preparation(record.id, background_tasks)
     return _dashboard(record.id)
-
-
-@app.post("/api/portfolios/import/codex", response_model=DashboardData)
-async def import_portfolio_from_codex(
-    background_tasks: BackgroundTasks,
-    name: Annotated[str, Form(min_length=1, max_length=100)],
-    positions_file: Annotated[UploadFile, File()],
-    account_values_file: Annotated[UploadFile, File()],
-    cash_flows_file: Annotated[UploadFile, File()],
-    flow_review_complete: Annotated[bool, Form()] = False,
-    default_flow_weight: Annotated[str, Form()] = "0.5",
-    max_calendar_gap_days: Annotated[int, Form(ge=1, le=31)] = 4,
-) -> DashboardData:
-    return await _import_reviewed_fidelity_evidence(
-        background_tasks=background_tasks,
-        name=name,
-        positions_files=[positions_file],
-        account_values_file=account_values_file,
-        cash_flows_files=[cash_flows_file],
-        flow_review_complete=flow_review_complete,
-        default_flow_weight=default_flow_weight,
-        max_calendar_gap_days=max_calendar_gap_days,
-        source_label="Fidelity via Codex · reviewed daily evidence",
-        cash_flow_resolutions=None,
-    )
 
 
 @app.post("/api/portfolios/import/fidelity-evidence", response_model=DashboardData)

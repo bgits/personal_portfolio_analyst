@@ -49,15 +49,17 @@ group:
 | What you provide | What it is used for |
 | --- | --- |
 | Current Positions CSV | Holdings, weights, and concentration |
-| Daily values from the Fidelity balance chart | Performance over time |
+| Pasted BalanceHistory response JSON already in your possession | Performance over time |
 | Activity & Orders CSVs covering the same period | Deposits, withdrawals, and transfers |
 
-The in-app setup can guide you through the process or let you add the information yourself. See
-the [Fidelity import guide](docs/fidelity-import.md) for the exact steps and safety boundaries.
+Manual import is the only supported Fidelity setup path. The app processes the JSON you paste and
+files you select from your device; it does not access an authenticated Fidelity session. See the
+[Fidelity import guide](docs/fidelity-import.md) for accepted inputs and the compliance boundary.
 
 ## Privacy and boundaries
 
-- You sign in to Fidelity yourself; the app never collects passwords or verification codes.
+- You obtain Fidelity files directly and select them yourself; the app never collects passwords
+  or verification codes and does not control or observe your Fidelity session.
 - The app does not automate trades and cannot place or execute orders.
 - Original uploads are checked on your device and discarded by default.
 - The account history, holdings, and analysis needed by the dashboard stay in its local database.
@@ -65,6 +67,8 @@ the [Fidelity import guide](docs/fidelity-import.md) for the exact steps and saf
   sharing boundaries are documented in [Security and privacy](docs/SECURITY.md).
 - Missing information, unsupported holdings, exclusions, assumptions, and failed analyses remain
   visible instead of being filled with guesses.
+- Any future automated Fidelity integration requires Fidelity's written authorization or an
+  approved Fidelity Access integration.
 - The two included demos are always visibly hypothetical. Their fixed security, SPY, and
   passive-proxy paths are reconstructed from bundled observed adjusted returns; bundled public
   FF5-plus-momentum returns support the passive comparison. The constructed portfolios are not

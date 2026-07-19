@@ -1,78 +1,91 @@
 # Import Fidelity data
 
-Personal Portfolio Analyst needs current holdings, daily account values, and complete account
-activity for one Fidelity account or account group. The app checks that the dates and account
-information fit together before it saves an analysis.
+Personal Portfolio Analyst supports one Fidelity setup method: manually paste JSON and select
+files already in your possession. The application does not sign in to Fidelity, control a
+Fidelity page, capture an authenticated session, or obtain account information on your behalf.
 
-## Choose a setup path
+This boundary follows Fidelity's current [Terms of Use](https://www.fidelity.com/terms-of-use),
+which restrict unapproved third-party tools that automate or assist obtaining, downloading,
+transferring, or transmitting Fidelity account information.
 
-Open the dashboard, select **Set up account**, and choose either:
+## Inputs you need
 
-- **Guided import (AI assistant):** Give the analysis a local display name, copy the generated
-  instructions, and paste them into a Codex task opened from this repository. You sign in to
-  Fidelity yourself. The assistant gathers and checks the three inputs, then asks you to resolve
-  any transfers before attaching the account to the local dashboard.
-- **Import files yourself:** Collect the three inputs below, add them in the setup window, review
-  every flagged activity item, and confirm that the activity covers the complete period.
+Open the dashboard and select **Set up account**. Provide all three inputs for the same Fidelity
+account or account group:
 
-## Before you begin
+1. A BalanceHistory response JSON object already in your possession.
+2. One or more current Positions CSVs from the same point in time.
+3. One or more Activity & Orders CSVs covering the balance-history period, or reviewed cash-flow
+   CSVs with `date,flow_amount,direction,status` columns.
 
-- Use the same Fidelity account or account group for all three inputs.
-- Keep the Positions files at the same point in time when more than one file is needed.
-- Make the Activity & Orders exports cover the entire daily balance-history period without gaps.
-- Store private files outside this repository or under its ignored `.private/` directory.
+The app validates these inputs together before it saves an analysis. If you do not already possess
+complete balance history and account activity, daily performance remains unavailable; the app does
+not retrieve the missing evidence.
 
-## 1. Copy daily account values
+## BalanceHistory response JSON
 
-1. In Fidelity, open **Portfolio Summary** and find the **Balance** chart.
-2. Open browser developer tools, then choose **Network → Fetch/XHR**.
-3. Filter for `BalanceHistory` and switch the chart to its longest available range.
-4. Select the successful request, open **Response**, and copy only the response JSON.
-5. Paste that response into **Paste BalanceHistory response** in the setup window.
+Paste a response JSON object already in your possession. It must contain exactly one positive
+account value for each valuation date. This synthetic example shows the accepted shape only:
 
-Never copy request headers, cookies, request variables, authorization values, or cURL commands.
+```json
+{
+  "balHistoryDetail": {
+    "balances": [
+      {"date": "07/17/2026", "value": 100000.00},
+      {"date": "07/18/2026", "value": 100250.00}
+    ]
+  }
+}
+```
 
-## 2. Download current positions
+- Each balance must contain a supported date and a finite, positive value.
+- Dates must be unique. The parser normalizes them into ascending order.
+- Unexplained calendar gaps greater than the supported tolerance block the return series.
+- Paste only the response object. Never paste credentials, cookies, headers, or other session
+  data.
 
-1. In Fidelity, open **Portfolio → Positions**.
-2. Select the intended account or account group and confirm the holdings table is populated.
-3. In the table actions or overflow menu, choose **Download**.
-4. Add the resulting Positions CSV to the setup window.
+The raw response is parsed in memory and discarded. Use only JSON you already possess and are
+authorized to use. Do not ask an assistant or other third-party tool to obtain it from an
+authenticated Fidelity session.
 
-Use the Positions download—not a balances, activity, orders, tax-lot, or statement export. When
-multiple Positions files are needed, they must describe the same account group and point in time.
+## Positions CSVs
 
-## 3. Download account activity
+Download positions yourself through the Fidelity interface, then select the resulting CSV files
+in the setup window. Every selected file must describe the same account boundary and point in
+time. Do not substitute balances, activity, orders, tax-lot, or statement exports.
 
-1. In Fidelity, open **Activity & Orders** for the same account.
-2. Choose a custom date range matching the daily balance history and keep every activity category
-   enabled.
-3. Select **Download → Download as CSV**.
-4. Fidelity exports cover up to 365 days, so longer periods need multiple files with contiguous
-   date ranges and no gaps.
-5. Add every Activity & Orders CSV to the setup window.
+## Activity and cash-flow CSVs
 
-## Review and import
+Download Activity & Orders files yourself through the Fidelity interface. Use the same account
+boundary and a date range that fully covers the pasted balance history. Longer periods may need
+multiple contiguous files. Keep every activity category so review does not silently omit a
+possible deposit, withdrawal, transfer, journal, delivery, adjustment, or distribution.
 
-1. Select **Review selected activity**.
-2. For every flagged item, choose **External deposit**, **External withdrawal**, or
-   **Not external**.
-3. Confirm that every flagged item was reviewed and that the activity covers the full account and
-   date range.
-4. Enter a local account display name and select **Import data**.
+The app can also accept a reviewed cash-flow CSV with:
 
-The app does not silently guess how a questionable transfer should be treated. Missing dates,
-unresolved activity, mismatched inputs, and unsupported rows block or limit the affected result.
+```text
+date,flow_amount,direction,status
+```
 
-## What stays private
+For raw Activity & Orders files, select **Review selected activity**. For every flagged item,
+choose **External deposit**, **External withdrawal**, or **Not external**, then confirm that the
+complete account and date range was reviewed. The app does not silently guess how a questionable
+transfer should be treated.
 
-- The app never asks for Fidelity passwords or verification codes and cannot place trades.
-- The dashboard checks original responses and files locally but does not save copies. Guided
-  import keeps source files only in the private directory you choose.
-- Only the account history, holdings, review decisions, and analysis needed by the dashboard are
-  saved in the local application database.
-- Optional external market-data and factor services receive only the limited fields described in
-  [Security and privacy](SECURITY.md).
+## Privacy and compliance boundary
+
+- JSON is pasted and files are selected by the user, then parsed locally in memory. The raw JSON
+  and original uploads are discarded.
+- The app never asks for Fidelity passwords, verification codes, cookies, or account-session
+  secrets and cannot place trades.
+- Only normalized holdings, account values, reviewed cash-flow decisions, and analysis needed by
+  the local dashboard are saved.
+- Missing dates, unresolved activity, mismatched inputs, and unsupported rows block or limit the
+  affected result.
+- The retired assistant and browser-automation workflows are not supported, even when the user is
+  already signed in.
+- Any future automated Fidelity integration requires Fidelity's written authorization or an
+  approved Fidelity Access integration.
 
 For exact accepted file shapes and analytical gates, see the
 [V1 dashboard specification](product-specs/v1-dashboard.md#inputs).

@@ -6,6 +6,12 @@ Inactivated: 2026-07-19
 Source scan revision: `0bd481a63ffcc856670717d0b8268ad52e1beb70`
 Implementation baseline: `e5cdc6c896fd080a913377c289f7a3c71c665eac`
 
+> Compliance retirement — 2026-07-19: References below to repository Fidelity skills and
+> browser-derived inputs describe the historical baseline. Authenticated-session automation has
+> since been removed; manual import of files already possessed by the user remains supported. Any
+> future automated Fidelity integration requires Fidelity's written authorization or an approved
+> Fidelity Access integration.
+
 ## Outcome
 
 Produce a GitHub-ready repository that contains only synthetic financial examples, no

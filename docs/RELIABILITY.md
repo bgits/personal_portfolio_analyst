@@ -24,7 +24,7 @@
 - Verified TWR is reserved for provider-calculated returns or valuations around
   external cash flows.
 - Reviewed-evidence imports are atomic: no portfolio is created unless every positions and
-  reviewed cash-flow CSV plus the prepared CSV or pasted BalanceHistory response parses
+  reviewed cash-flow CSV plus the pasted BalanceHistory JSON parses
   successfully, the activity review is explicitly confirmed, and the complete daily series
   is available. Portfolio creation and reusable exact reviewed-flow decisions then commit in
   one SQLite transaction or roll back together.
@@ -428,8 +428,10 @@
   the new snapshot. An accepted update removes prior-revision child rows inside the replacement
   transaction; a late worker cannot attach because its row, lease, and input fingerprint no
   longer match. Account evidence is never blocked behind automatically started analysis.
-- Codex-led imports are recalculated at the API boundary rather than trusting a precomputed
-  return file.
+- Manual Fidelity imports are recalculated at the API boundary rather than trusting a
+  precomputed return file. The supported boundary begins with user-selected local files and
+  never accesses an authenticated Fidelity session. Any future automated Fidelity integration
+  requires Fidelity's written authorization or an approved Fidelity Access integration.
 - Tiingo benchmark and security-history refreshes run at lifecycle mutation points or
   through explicit mutations. Dashboard GET requests never call the provider. Provider,
   credential, quota, payload, and coverage failures leave the affected capability

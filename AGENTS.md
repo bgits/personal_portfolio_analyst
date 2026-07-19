@@ -42,8 +42,10 @@ the result without overstating the evidence.
   `docs/exec-plans/completed/scoped-factor-guardrails.md`
 - Completed historical passive-replica plan:
   `docs/exec-plans/completed/passive-factor-replica.md`
-- Completed Codex-led Fidelity import plan:
+- Historical, compliance-retired Codex-led Fidelity import plan:
   `docs/exec-plans/completed/codex-fidelity-import.md`
+- Completed Fidelity access compliance-retirement plan:
+  `docs/exec-plans/completed/fidelity-access-compliance-retirement.md`
 - Current quality assessment: `docs/QUALITY_SCORE.md`
 - Harness-engineering mapping: `docs/references/harness-engineering.md`
 
@@ -67,7 +69,6 @@ untrusted file shapes at the ingestion boundary before analysis.
 
 - `make setup`: install Python and web dependencies
 - `make dev`: start API and web development servers
-- `make codex-import`: attach Codex-prepared Fidelity evidence to the local dashboard
 - `make test`: run Python and web tests
 - `make lint`: run Ruff, TypeScript, ESLint, and repository checks
 - `make check`: run the complete local validation harness
@@ -84,6 +85,11 @@ commands. If a command is missing, add it to the harness.
 - Never call proxy risk or factor outputs historical, licensed, or Barra data.
 - Never hide missing data, unsupported holdings, solver failures, or exclusions.
 - Never collect brokerage passwords, MFA codes, or execute trades.
+- Fidelity setup accepts only files the user already possesses and explicitly selects. Never use
+  an AI assistant, browser control, session capture, automated download, unofficial API, or
+  credential integration to obtain Fidelity account information.
+- Any future automated Fidelity integration requires Fidelity's written authorization or an
+  approved Fidelity Access integration.
 - Raw uploads are parsed in memory and are not persisted by default.
 - Customer-like fixtures and demo account records must be synthetic and visibly illustrative.
   The only committed observed-data exception is the narrow, attributed, versioned public-market

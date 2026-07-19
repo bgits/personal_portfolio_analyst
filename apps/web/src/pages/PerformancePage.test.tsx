@@ -461,6 +461,8 @@ test("preserves the setup action when no performance evidence is available", () 
 
   expect(onUpload).toHaveBeenCalledOnce();
   expect(screen.getByText("Daily performance unavailable")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Import the required files from your device." })).toBeInTheDocument();
+  expect(screen.queryByText(/assistant|guided import/i)).not.toBeInTheDocument();
 });
 
 test("applies the inspectable chart range without hiding full diagnostics", () => {

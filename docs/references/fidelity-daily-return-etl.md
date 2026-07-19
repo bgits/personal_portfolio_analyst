@@ -1,18 +1,19 @@
 # Fidelity daily-return ETL
 
 Status: implemented as a local analytics-library pipeline and private-output CLI
-Evidence boundary: daily provider account values plus fully reviewed external flows
+Evidence boundary: user-supplied daily account values plus fully reviewed external flows
 
 ## Decision
 
-Use Fidelity BalanceHistory observations as daily account values and the Fidelity
-Activity export as external-flow evidence. Do not reconstruct holdings or historical
-prices when daily provider NAV is available.
+For the dashboard, parse a pasted BalanceHistory response JSON already in the user's possession
+plus Fidelity Activity exports as external-flow evidence. The offline CLI may instead parse a
+normalized daily account-values CSV already held by the user. Do not reconstruct holdings or
+historical prices when daily account values are available.
 
 The two inputs answer different questions:
 
 ```text
-BalanceHistory -> what the measured account was worth on each valuation date
+BalanceHistory JSON or normalized account-values CSV -> measured value on each valuation date
 Activity export -> what value crossed the measured account boundary
 ```
 
@@ -23,6 +24,9 @@ explicitly confirmed completion of the flow review.
 ## Input contracts
 
 ### Daily account values
+
+The dashboard accepts the supported BalanceHistory response JSON shape and immediately normalizes
+it into the same typed observations. It never persists the raw response. The offline CLI accepts:
 
 Required columns:
 
@@ -102,12 +106,11 @@ aligned daily risk-free series replaces it.
 
 Neither daily valuation nor Modified Dietz labels claim provider-verified TWR.
 
-## Operator workflow
+## Offline operator workflow
 
-1. Extract the longest BalanceHistory range with the repo-local
-   `fidelity-balance-history` skill.
-2. Export Activity for the identical account boundary and date range with the
-   `fidelity-cash-flow-history` skill.
+1. Select a complete normalized daily account-values CSV already on the device.
+2. Select Activity files the user downloaded directly for the identical account boundary and
+   date range.
 3. Review each candidate against the source activity. Change its status only after
    deciding whether value crossed the measured portfolio boundary.
 4. Add `timing_weight` only when supported; otherwise retain the documented default.
@@ -136,14 +139,15 @@ account labels, identifiers, or file paths.
 - `scripts/build_daily_return_history.py`: private local file adapter
 
 The dependency direction remains `types -> ingest -> analysis -> service -> UI`.
-Analytics does not import CSV, browser, service, storage, or Fidelity session code.
+Analytics does not import CSV, service, storage, or Fidelity session code.
 
 ## Current validation state
 
 Private validation demonstrated that unresolved activity blocks output and that the same ETL
 can generate a private series only after every account-boundary movement is reviewed. No
-customer values are stored in the repository. The percentage shown with Fidelity's Balance
-chart describes balance growth and is not a valid return reconciliation target. The series
-remains an estimate because flow timing is available only by date. A provider-verified label
-would require a provider-calculated return for the identical account and period, not agreement
-with the Balance chart.
+customer values are stored in the repository. The series remains an estimate because flow timing
+is available only by date. A provider-verified label would require a provider-calculated return
+for the identical account and period.
+
+The repository does not obtain Fidelity evidence for the user. Any future automated Fidelity
+integration requires Fidelity's written authorization or an approved Fidelity Access integration.

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Fidelity Balance History"
-  short_description: "Extract Fidelity daily account-value history"
-  default_prompt: "Use $fidelity-balance-history to extract and validate Fidelity daily balance history for return analysis."

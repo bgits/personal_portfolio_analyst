@@ -5,6 +5,12 @@ Started: 2026-07-13
 Completed: 2026-07-13
 Archived: 2026-07-19
 
+> Compliance retirement — 2026-07-19: The deterministic CSV parser, cash-flow review, and return
+> calculation remain supported for files already possessed by the user. The historical skill-based
+> Fidelity acquisition steps referenced below have been removed and must not be used. Any future
+> automated Fidelity integration requires Fidelity's written authorization or an approved
+> Fidelity Access integration.
+
 ## Outcome
 
 Build a deterministic, local-first ETL that converts validated daily account values

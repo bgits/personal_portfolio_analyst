@@ -5,6 +5,12 @@ Started: 2026-07-18
 Completed: 2026-07-18
 Archived: 2026-07-19
 
+> Compliance retirement — 2026-07-19: This plan remains an accurate historical record, but the
+> guided assistant option and generated setup prompt have since been removed. Manual import of
+> files already possessed by the user is now the only supported Fidelity setup path. Any future
+> automated Fidelity integration requires Fidelity's written authorization or an approved
+> Fidelity Access integration.
+
 ## Outcome
 
 Lead new Fidelity account setup with the job the user is trying to complete, not the
