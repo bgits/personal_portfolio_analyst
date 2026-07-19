@@ -44,12 +44,12 @@ test("keeps reference-aligned navigation prominent and contains focus in the mob
   const desktopNavigation = screen.getByRole("navigation", { name: "Primary navigation" });
   expect(within(desktopNavigation).getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Dashboard",
-    "Portfolio",
-    "Factors",
     "Performance",
-    "Passive",
+    "Risk",
+    "Factors",
+    "Passive alternative",
     "Rebalance",
-    "Data",
+    "Data & assumptions",
   ]);
   expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("dialog", { name: "Mobile navigation" })).not.toBeInTheDocument();

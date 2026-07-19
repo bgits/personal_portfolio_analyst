@@ -81,7 +81,7 @@ def _gates(
             label="Reviewed daily return history",
             available=daily_available,
             detail=(
-                "The tear sheet uses the complete cash-flow-reviewed daily series."
+                "Detailed performance uses the complete cash-flow-reviewed daily series."
                 if daily_available
                 else "A complete cash-flow-reviewed daily series is required."
             ),
@@ -556,7 +556,7 @@ def calculate_strategy_tear_sheet(
     ):
         return _unavailable(
             series,
-            "The stored daily return points are incomplete or invalid for tear-sheet analysis.",
+            "The stored daily return points are incomplete or invalid for performance analysis.",
             benchmark,
         )
 

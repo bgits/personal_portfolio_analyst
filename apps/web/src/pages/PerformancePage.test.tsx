@@ -180,7 +180,13 @@ test("renders performance details with the complete metric rail beside the resto
   expect(screen.queryByRole("heading", { name: "Strategy and benchmark return comparison" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Key statistics" })).not.toBeInTheDocument();
   expect(screen.queryByText(/worth it/i)).not.toBeInTheDocument();
-  expect(screen.getByRole("navigation", { name: "Performance report sections" })).toBeInTheDocument();
+  const sectionIndex = screen.getByRole("navigation", { name: "Performance report sections" });
+  expect(within(sectionIndex).getByText("On this page")).toBeInTheDocument();
+  expect(within(sectionIndex).getByRole("link", { name: "Overview" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+  expect(within(sectionIndex).queryByRole("tab")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Drawdowns" })).toHaveAttribute("href", "#tear-sheet-drawdowns");
   expect(screen.getByRole("heading", { name: "Cumulative strategy return" })).toBeInTheDocument();
   expect(screen.getByText("Rolling 252-observation strategy return")).toBeInTheDocument();
@@ -388,6 +394,34 @@ test("shows configured benchmark lineage without exposing the market-data vendor
   expect(within(activeHeatmap).getByLabelText("Jan 2026: -2.9% geometric active return, partial period")).toBeInTheDocument();
 });
 
+test("updates the section index as the reader moves through the report", async () => {
+  render(<PerformancePage data={dashboardFixture()} onUpload={vi.fn()} />);
+  const overview = document.getElementById("performance-overview");
+  const replica = document.getElementById("tear-sheet-replica");
+  const growth = document.getElementById("tear-sheet-growth");
+  if (!overview || !replica || !growth) throw new Error("Performance section targets are missing");
+  const growthLink = screen.getByRole("link", { name: "Growth" });
+  const navLinks = growthLink.parentElement;
+  if (!navLinks) throw new Error("Performance section links are missing");
+  const scrollTo = vi.fn();
+
+  vi.spyOn(overview, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -800, 100, 300));
+  vi.spyOn(replica, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -400, 100, 300));
+  vi.spyOn(growth, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 19, 100, 900));
+  vi.spyOn(navLinks, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 40));
+  vi.spyOn(growthLink, "getBoundingClientRect").mockReturnValue(new DOMRect(240, 0, 70, 36));
+  Object.defineProperty(navLinks, "scrollTo", { configurable: true, value: scrollTo });
+
+  fireEvent.scroll(window);
+
+  await vi.waitFor(() => expect(screen.getByRole("link", { name: "Growth" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  ));
+  expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+  expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth" }));
+});
+
 test("preserves the reduced monthly estimate when reviewed daily evidence is unavailable", () => {
   const data = dashboardFixture();
   data.daily_returns.available = false;
@@ -403,7 +437,7 @@ test("preserves the reduced monthly estimate when reviewed daily evidence is una
 test("blocks rejected daily evidence instead of rendering legacy performance values", () => {
   const data = dashboardFixture();
   data.tear_sheet.available = false;
-  data.tear_sheet.detail = "The stored daily return points are incomplete or invalid for tear-sheet analysis.";
+  data.tear_sheet.detail = "The stored daily return points are incomplete or invalid for performance analysis.";
   const onUpload = vi.fn();
 
   render(<PerformancePage data={data} onUpload={onUpload} />);

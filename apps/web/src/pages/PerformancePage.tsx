@@ -32,7 +32,11 @@ export function PerformancePage({
 
   return (
     <div className="page-enter">
-      <section className={fullTearSheet ? "page-heading page-heading--performance" : "page-heading"}>
+      <section
+        className={fullTearSheet ? "page-heading page-heading--performance" : "page-heading"}
+        id="performance-overview"
+        tabIndex={-1}
+      >
         <div>
           <span>{fullTearSheet ? "Performance report" : "Performance"}</span>
           <h1>{fullTearSheet ? "Performance details" : "Return evidence, clearly labeled"}</h1>
@@ -66,7 +70,7 @@ export function PerformancePage({
         <section className="locked-surface">
           <LockKeyhole size={34} strokeWidth={1.5} />
           <span>Performance report unavailable</span>
-          <h2>The attached daily series did not pass tear-sheet validation.</h2>
+          <h2>The attached daily history did not pass the performance checks.</h2>
           <p>{investorEvidenceCopy(data.tear_sheet.detail)} Re-import the daily account history before relying on performance statistics.</p>
           <button className="primary-button" onClick={onUpload}>Re-import daily history</button>
         </section>

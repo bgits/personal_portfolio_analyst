@@ -869,7 +869,7 @@ def build_dashboard(
         ),
         Capability(
             key="tear_sheet",
-            label="Strategy tear sheet",
+            label="Detailed performance",
             available=tear_sheet.available,
             status=tear_sheet.methodology if tear_sheet.available else "Needs daily returns",
             detail=tear_sheet.detail,

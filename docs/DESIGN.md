@@ -20,7 +20,8 @@ The application opens on the working surface rather than a marketing hero:
 2. Active-versus-passive decision summary when complete reviewed history is available
 3. A visibly separate current-portfolio snapshot with concentration and allocation
 4. Holdings detail and position inspector
-5. Dedicated risk, factors, rebalance, strategy-tear-sheet, and data views
+5. Dedicated Performance, Risk, Factors, Passive alternative, Rebalance, and Data &
+   assumptions views
 
 Dashboard owns the first-screen active-versus-passive decision summary. When benchmark
 evidence is complete, it opens with the goal strip and the question
@@ -34,7 +35,7 @@ or cost basis. The decision statistics remain in this order even when a value is
 return edge versus benchmark, annualized alpha, Sharpe, maximum drawdown, annualized
 volatility, information ratio, and beta.
 
-Strategy Tear Sheet owns the full historical-analysis workspace. It uses a compact masthead
+Performance owns the full historical-analysis workspace. It uses a compact masthead
 and section index rather than repeating Dashboard's full decision-summary composition. The
 standard linear cumulative-performance chart is the first Growth chart, followed by true-log
 and ex-post volatility-matched views. A complete, always-visible
@@ -54,7 +55,7 @@ conflicting or incomplete risk evidence remains neutral and explicitly mixed.
 Without valid benchmark alignment, the report keeps an explicit unavailable comparison
 state rather than rendering a partial or implied pair.
 
-Risk is a snapshot-weighted model-explanation surface, not a second performance tear sheet. Its
+Risk is a snapshot-weighted model-explanation surface, not a second historical-performance report. Its
 reading order is evidence and decision metrics; modeled-universe capital share versus
 modeled risk share with positive-value portfolio share separately visible; exact
 per-position explanation; an inspectable historical-or-proxy correlation and covariance
@@ -187,7 +188,7 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   worksheet, but retains a visible fallback link. Browser polling ends when the draft completes or
   the inspector unmounts; applying the draft is the only action that feeds it into the existing
   debounced posterior update.
-- Strategy Tear Sheet pairs its chart stack with the complete comparison catalog on wide
+- Performance pairs its chart stack with the complete comparison catalog on wide
   screens. Narrow layouts preserve chart-first reading order, and wide tables scroll inside
   their own boundary rather than overflowing the document.
 - The metric-view builder behaves as an accessible multi-select combobox. Typing opens a short
@@ -363,7 +364,7 @@ Motion is removed when the user requests reduced motion.
 - CSV and Codex utilities remain secondary to the return-view ledger. A completed Codex worksheet
   is labeled a draft, and Apply remains a local investor action rather than an agent completion
   step.
-- The complete Strategy Tear Sheet comparison catalog remains visible beside the charts on
+- The complete Performance comparison catalog remains visible beside the charts on
   wide screens, preserves unavailable rows, and is not duplicated in Methodology. At narrow
   and print widths it follows cumulative performance in the actual DOM and visual order before
   supporting Growth charts, so section navigation and assistive reading order stay aligned.

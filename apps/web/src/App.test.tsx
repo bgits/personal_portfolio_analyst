@@ -101,7 +101,7 @@ describe("App route state", () => {
     expect(await screen.findByRole("heading", { name: "Exposure view" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Analysis availability" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("link", { name: "Portfolio" }));
+    fireEvent.click(screen.getByRole("link", { name: "Risk" }));
     expect(screen.queryByRole("region", { name: "Analysis availability" })).not.toBeInTheDocument();
   });
 });
