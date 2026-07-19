@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync publication-check test lint check build browser-smoke crap clean
+.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync publication-check test lint check build browser-install browser-smoke crap clean
 
 setup:
 	uv sync --extra dev
@@ -80,6 +80,12 @@ lint:
 
 build:
 	pnpm --dir apps/web build
+
+browser-install:
+	@temp_dir="$$(mktemp -d)"; \
+		trap 'rm -rf "$$temp_dir"' EXIT; \
+		cd "$$temp_dir"; \
+		"$(CURDIR)/scripts/playwright_cli.sh" install-browser chromium --with-deps
 
 browser-smoke:
 	./scripts/browser_smoke.sh

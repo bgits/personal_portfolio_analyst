@@ -4,6 +4,7 @@
 .venv/
 __pycache__/
 .pytest_cache/
+.playwright-cli/
 .ruff_cache/
 .crap/
 *.py[cod]

@@ -20,4 +20,5 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/web/pnpm-lock.yaml
       - run: make setup
+      - run: make browser-install
       - run: make check

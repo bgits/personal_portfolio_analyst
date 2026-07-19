@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PWCLI="${CODEX_HOME:-$HOME/.codex}/skills/playwright/scripts/playwright_cli.sh"
+PWCLI="$ROOT/scripts/playwright_cli.sh"
 PORT="${PORTFOLIO_BROWSER_SMOKE_PORT:-8765}"
 SESSION="portfolio-smoke-$$"
 TEMP_DIR="$(mktemp -d)"
@@ -22,10 +22,6 @@ pwcli() {
   (cd "$TEMP_DIR" && bash "$PWCLI" "$@")
 }
 
-command -v npx >/dev/null 2>&1 || {
-  echo "npx is required for the browser smoke check" >&2
-  exit 1
-}
 [[ -f "$PWCLI" ]] || {
   echo "Playwright CLI wrapper was not found at $PWCLI" >&2
   exit 1
