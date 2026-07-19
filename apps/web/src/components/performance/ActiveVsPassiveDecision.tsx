@@ -210,7 +210,7 @@ export function ActiveVsPassiveEvidenceGate({
       <LockKeyhole size={30} strokeWidth={1.6} />
       <div>
         <span>Decision evidence unavailable</span>
-        <h2>{rejectedDailySeries ? "The daily series did not pass tear-sheet validation." : "Reviewed daily evidence is required before comparing with passive."}</h2>
+        <h2>{rejectedDailySeries ? "The daily series did not pass performance validation." : "Reviewed daily evidence is required before comparing with passive."}</h2>
         <p>{rejectedDailySeries ? data.tear_sheet.detail : data.daily_returns.detail} Current holdings and cost basis are not used to infer historical performance.</p>
       </div>
       <button className="primary-button" onClick={onUpload}>{rejectedDailySeries ? "Re-import reviewed evidence" : "Set up account"}</button>

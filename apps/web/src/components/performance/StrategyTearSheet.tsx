@@ -39,15 +39,17 @@ import {
 } from "./TearSheetTables";
 
 const SECTION_LINKS = [
-  ["tear-sheet-summary", "Summary"],
-  ["tear-sheet-replica", "Passive replica"],
-  ["tear-sheet-growth", "Growth"],
-  ["tear-sheet-calendar", "Calendar"],
-  ["tear-sheet-diagnostics", "Rolling"],
-  ["tear-sheet-drawdowns", "Drawdowns"],
-  ["tear-sheet-distribution", "Distribution"],
-  ["tear-sheet-methodology", "Methodology"],
-];
+  { id: "performance-overview", label: "Overview" },
+  { id: "tear-sheet-replica", label: "Passive replica" },
+  { id: "tear-sheet-growth", label: "Growth" },
+  { id: "tear-sheet-calendar", label: "Calendar" },
+  { id: "tear-sheet-diagnostics", label: "Rolling" },
+  { id: "tear-sheet-drawdowns", label: "Drawdowns" },
+  { id: "tear-sheet-distribution", label: "Distribution" },
+  { id: "tear-sheet-methodology", label: "Methodology" },
+] as const;
+
+type PerformanceSectionId = (typeof SECTION_LINKS)[number]["id"];
 
 const RANGE_YEARS: Record<PerformanceRange, number | null> = {
   all: null,
@@ -178,6 +180,100 @@ function useInterleavedMetricLayout(): boolean {
   return interleaved;
 }
 
+function PerformanceSectionIndex() {
+  const navRef = useRef<HTMLElement>(null);
+  const linksRef = useRef<HTMLDivElement>(null);
+  const [activeSection, setActiveSection] = useState<PerformanceSectionId>(
+    "performance-overview",
+  );
+
+  useEffect(() => {
+    let frame: number | null = null;
+
+    function updateActiveSection() {
+      frame = null;
+      const rawHeaderHeight = getComputedStyle(document.documentElement)
+        .getPropertyValue("--shell-header-height");
+      const headerHeight = Number.parseFloat(rawHeaderHeight) || 0;
+      const activationLine = headerHeight + (navRef.current?.offsetHeight ?? 0) + 20;
+      let nextSection: PerformanceSectionId = "performance-overview";
+
+      for (const section of SECTION_LINKS) {
+        const target = document.getElementById(section.id);
+        if (!target) continue;
+        const bounds = target.getBoundingClientRect();
+        if (bounds.top === 0 && bounds.bottom === 0 && bounds.height === 0) continue;
+        if (bounds.top > activationLine) break;
+        nextSection = section.id;
+      }
+
+      setActiveSection((current) => current === nextSection ? current : nextSection);
+    }
+
+    function scheduleUpdate() {
+      if (frame === null) frame = window.requestAnimationFrame(updateActiveSection);
+    }
+
+    updateActiveSection();
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate);
+    window.addEventListener("hashchange", scheduleUpdate);
+    return () => {
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("hashchange", scheduleUpdate);
+    };
+  }, []);
+
+  useEffect(() => {
+    function revealActiveLink() {
+      const links = linksRef.current;
+      const activeLink = links?.querySelector<HTMLElement>('a[aria-current="location"]');
+      if (!links || !activeLink || typeof links.scrollTo !== "function") return;
+      const linksBounds = links.getBoundingClientRect();
+      const activeBounds = activeLink.getBoundingClientRect();
+      const edgePadding = 10;
+      let nextLeft: number | null = null;
+
+      if (activeBounds.left < linksBounds.left + edgePadding) {
+        nextLeft = links.scrollLeft + activeBounds.left - linksBounds.left - edgePadding;
+      } else if (activeBounds.right > linksBounds.right - edgePadding) {
+        nextLeft = links.scrollLeft + activeBounds.right - linksBounds.right + edgePadding;
+      }
+      if (nextLeft === null) return;
+
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      links.scrollTo({
+        left: Math.max(0, nextLeft),
+        behavior: reduceMotion ? "auto" : "smooth",
+      });
+    }
+
+    revealActiveLink();
+    window.addEventListener("resize", revealActiveLink);
+    return () => window.removeEventListener("resize", revealActiveLink);
+  }, [activeSection]);
+
+  return (
+    <nav ref={navRef} className="tear-sheet-nav" aria-label="Performance report sections">
+      <span className="tear-sheet-nav-label">On this page</span>
+      <div ref={linksRef} className="tear-sheet-nav-links">
+        {SECTION_LINKS.map(({ id, label }) => (
+          <a
+            href={`#${id}`}
+            key={id}
+            aria-current={activeSection === id ? "location" : undefined}
+            onClick={() => setActiveSection(id)}
+          >
+            {label}
+          </a>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
 export function StrategyTearSheet({
   data,
   range,
@@ -223,9 +319,7 @@ export function StrategyTearSheet({
   );
   return (
     <div className="strategy-tear-sheet" id="tear-sheet-summary" data-evidence-status={report.evidence_status} data-comparison-available={comparisonAvailable}>
-      <nav className="tear-sheet-nav" aria-label="Tear sheet sections">
-        {SECTION_LINKS.map(([id, label]) => <a href={`#${id}`} key={id}>{label}</a>)}
-      </nav>
+      <PerformanceSectionIndex />
 
       <PassiveReplicaComparison data={data} />
       <div className="tear-sheet-report-grid">
@@ -350,7 +444,7 @@ export function StrategyTearSheet({
             <DrawdownPeriodsTable drawdowns={report.worst_drawdowns} />
           </section>
 
-          <section className="comparison-rail-section comparison-rail-evidence" aria-label="Tear sheet evidence coverage">
+          <section className="comparison-rail-section comparison-rail-evidence" aria-label="Performance evidence coverage">
             <RailHeading eyebrow="Evidence" title="Report coverage" />
             <dl>
               <div><dt>Coverage</dt><dd>{report.start_date && report.end_date ? `${shortDate(report.start_date)} – ${shortDate(report.end_date)}` : "Unavailable"}</dd></div>

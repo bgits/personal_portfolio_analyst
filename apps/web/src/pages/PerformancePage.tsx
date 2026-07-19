@@ -31,9 +31,13 @@ export function PerformancePage({
 
   return (
     <div className="page-enter">
-      <section className={fullTearSheet ? "page-heading page-heading--performance" : "page-heading"}>
+      <section
+        className={fullTearSheet ? "page-heading page-heading--performance" : "page-heading"}
+        id="performance-overview"
+        tabIndex={-1}
+      >
         <div>
-          <span>{fullTearSheet ? "Strategy tear sheet" : "Performance"}</span>
+          <span>Performance</span>
           <h1>{fullTearSheet ? "Performance details" : "Return evidence, clearly labeled"}</h1>
           <p>{fullTearSheet ? "Inspect the complete return path and compare every supported risk and return metric with the configured passive proxy." : "Daily performance appears only after account values and complete cash-flow review pass validation."}</p>
         </div>
@@ -64,8 +68,8 @@ export function PerformancePage({
       {daily.available && !data.tear_sheet.available ? (
         <section className="locked-surface">
           <LockKeyhole size={34} strokeWidth={1.5} />
-          <span>Strategy tear sheet unavailable</span>
-          <h2>The attached daily series did not pass tear-sheet validation.</h2>
+          <span>Detailed performance unavailable</span>
+          <h2>The attached daily series did not pass performance validation.</h2>
           <p>{data.tear_sheet.detail} Re-import reviewed evidence before relying on performance statistics.</p>
           <button className="primary-button" onClick={onUpload}>Re-import reviewed evidence</button>
         </section>

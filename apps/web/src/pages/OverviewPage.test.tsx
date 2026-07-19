@@ -75,7 +75,7 @@ test("keeps the decision heading first and offers setup or re-import when eviden
   rerender(<OverviewPage data={data} onSelect={vi.fn()} onUpload={onUpload} />);
 
   expect(screen.getByRole("region", { name: "Active versus passive evidence status" })).toHaveTextContent(
-    "The daily series did not pass tear-sheet validation.",
+    "The daily series did not pass performance validation.",
   );
   fireEvent.click(screen.getByRole("button", { name: "Re-import reviewed evidence" }));
   expect(onUpload).toHaveBeenCalledTimes(2);

@@ -326,7 +326,7 @@ independent switches and are unavailable when an editable equity has a placehold
 classification. It emits no target portfolio when the solver fails or post-solve validation
 finds a violation.
 
-### Benchmark-comparison tear sheet
+### Benchmark-comparison Performance report
 
 When the configured benchmark passes the complete alignment gate, Dashboard opens with the
 active-versus-passive decision summary rather than a strategy-only snapshot. Paired
@@ -337,7 +337,7 @@ section and never supplies or explains the historical return evidence. The paire
 panels show CAGR when both values are available and otherwise fall back to cumulative return;
 they never manufacture a benchmark ending balance from account values and external flows.
 
-Strategy Tear Sheet is the detailed paired report. A compact masthead and section index lead
+Performance is the detailed paired report. A compact masthead and section index lead
 into the full chart stack, with the standard linear cumulative-performance chart restored as
 the first Growth view. A complete, always-visible `Metric | Benchmark | Strategy` catalog sits
 beside the charts and contains the governed key statistics, supporting diagnostics, and
@@ -376,7 +376,7 @@ other relative measures are single strategy-versus-benchmark outputs; their merg
 context identifies the configured proxy as the reference and never implies an independent
 benchmark-side relative metric.
 
-The Strategy Tear Sheet catalog includes a presentation-only metric-view builder. A bounded
+The Performance catalog includes a presentation-only metric-view builder. A bounded
 fuzzy search matches metric names, keys, groups, and definitions; choosing a result pins it as
 a removable, reorderable chip. One or more pins reduce the table to those metrics; their chip
 order is the selected table order, while values, evidence statuses, and benchmark semantics
@@ -431,8 +431,8 @@ unscaled reference paths in either mode.
 | Factor-risk attribution | Not implemented; requires factor covariance and security-specific risk forecasts |
 | Performance estimate | Valid contiguous monthly history |
 | Daily return history | Valid daily values, completed flow review, and no blocking issues |
-| Strategy tear sheet | Complete reviewed daily return history |
-| Paired benchmark report | Strategy tear sheet plus a completely aligned configured benchmark |
+| Detailed Performance | Complete reviewed daily return history |
+| Paired benchmark report | Detailed Performance plus a completely aligned configured benchmark |
 | Verified performance | Not implemented; requires provider return or exact valuation evidence |
 | Tax-aware transition | Not implemented; requires lot-level cost basis |
 
@@ -573,7 +573,7 @@ the existing debounced Black-Litterman request runs. Codex cannot approve or app
 Every view is addressable under the selected portfolio and participates in browser history:
 
 - `/portfolios/:portfolioId/home`: Dashboard
-- `/portfolios/:portfolioId/performance`: Strategy Tear Sheet
+- `/portfolios/:portfolioId/performance`: Performance
 - `/portfolios/:portfolioId/risk`: Risk
 - `/portfolios/:portfolioId/exposures`: Factors
 - `/portfolios/:portfolioId/passive-comparison`: passive-replica evidence
@@ -631,7 +631,7 @@ and provider data are never stored in the browser.
 - Deterministic shocks reconcile to current normalized market values, keep unsupported
   positive-value holdings unshocked but in the denominator, and never use forecast,
   probability, VaR, or trade-instruction labels.
-- The full strategy tear sheet appears only for complete reviewed daily returns. Sharpe-
+- The full detailed Performance report appears only for complete reviewed daily returns. Sharpe-
   family metrics visibly disclose the fixed 4.00% annual effective risk-free assumption;
   paired metric rails and comparative charts appear only with completely aligned Tiingo
   proxy evidence; comparison windows are labeled as observations; target-return-, trade-,
@@ -640,7 +640,7 @@ and provider data are never stored in the browser.
   CAGR-or-cumulative return panels, the seven governed key statistics, the primary cumulative
   chart, a qualified evidence readout, and read-only benchmark context. The current-portfolio
   snapshot follows under a visibly separate heading and is never used to infer performance.
-- Strategy Tear Sheet uses a compact masthead and section index, restores the linear
+- Performance uses a compact masthead and section index, restores the linear
   cumulative-performance chart as the first Growth view, and keeps one complete, always-visible
   `Metric | Benchmark | Strategy` catalog beside its charts. Key statistics and supporting
   diagnostics retain decision-first order and unavailable states without duplication in
@@ -651,7 +651,7 @@ and provider data are never stored in the browser.
 - Full-period geometric `active_return` is never labeled annualized. The application does not
   add an unsupported date filter, passive dollar counterfactual, win rate, net-of-fees claim,
   or unconditional verdict about whether the user's effort was worthwhile.
-- The prominent Strategy Tear Sheet methodology callout is removed. The technical return
+- The prominent Performance methodology callout is removed. The technical return
   method remains explicit in analytics and API contracts, while the Dashboard presents its
   flow-adjusted estimate boundary once in plain language under Methodology instead of
   repeating a method label below charts. Benchmark proxy lineage, fixed risk-free assumptions,

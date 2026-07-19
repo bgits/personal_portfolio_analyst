@@ -19,12 +19,12 @@ import { shortDate } from "../lib/format";
 
 const NAVIGATION: { key: PageKey; label: string; icon: typeof Gauge }[] = [
   { key: "home", label: "Dashboard", icon: Gauge },
-  { key: "risk", label: "Portfolio", icon: Activity },
+  { key: "performance", label: "Performance", icon: BarChart3 },
+  { key: "risk", label: "Risk", icon: Activity },
   { key: "exposures", label: "Factors", icon: Layers3 },
-  { key: "performance", label: "Strategy Tear Sheet", icon: BarChart3 },
-  { key: "passive-comparison", label: "Passive", icon: BetweenHorizontalStart },
+  { key: "passive-comparison", label: "Passive alternative", icon: BetweenHorizontalStart },
   { key: "transition", label: "Rebalance", icon: Scale },
-  { key: "data", label: "Data", icon: Database },
+  { key: "data", label: "Data & assumptions", icon: Database },
 ];
 
 interface ShellProps extends PropsWithChildren {
