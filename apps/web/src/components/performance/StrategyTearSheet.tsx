@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CheckCircle2, CircleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, CircleAlert } from "lucide-react";
 import { shortDate } from "../../lib/format";
-import { hideMarketDataVendor } from "../../lib/presentationCopy";
+import { investorEvidenceCopy } from "../../lib/presentationCopy";
 import {
   getPerformanceMetricKeys,
   setPerformanceMetricKeys,
@@ -223,7 +223,7 @@ export function StrategyTearSheet({
   );
   return (
     <div className="strategy-tear-sheet" id="tear-sheet-summary" data-evidence-status={report.evidence_status} data-comparison-available={comparisonAvailable}>
-      <nav className="tear-sheet-nav" aria-label="Tear sheet sections">
+      <nav className="tear-sheet-nav" aria-label="Performance report sections">
         {SECTION_LINKS.map(([id, label]) => <a href={`#${id}`} key={id}>{label}</a>)}
       </nav>
 
@@ -232,7 +232,7 @@ export function StrategyTearSheet({
         <div className="tear-sheet-chart-rail">
           <section className="tear-sheet-report-section" id="tear-sheet-growth" aria-labelledby="tear-sheet-growth-heading">
             <div className="section-heading tear-sheet-section-heading">
-              <div><span>Growth</span><h2 id="tear-sheet-growth-heading">Return paths on comparable scales</h2><p>{replicaComparisonAvailable ? "Joint, SPY, and the continuous Replica index use the same complete comparison interval." : "Each panel uses the same reviewed portfolio intervals; comparison panels appear only after full benchmark alignment."}</p></div>
+              <div><span>Growth</span><h2 id="tear-sheet-growth-heading">Return paths on comparable scales</h2><p>{replicaComparisonAvailable ? "Joint, SPY, and the continuous Replica index use the same complete comparison interval." : "Each panel uses the same available portfolio intervals; comparison panels appear only after full benchmark alignment."}</p></div>
             </div>
             {range !== "all" && growthStart && growthEnd && (
               <p className="performance-range-disclosure" role="status">
@@ -350,7 +350,7 @@ export function StrategyTearSheet({
             <DrawdownPeriodsTable drawdowns={report.worst_drawdowns} />
           </section>
 
-          <section className="comparison-rail-section comparison-rail-evidence" aria-label="Tear sheet evidence coverage">
+          <section className="comparison-rail-section comparison-rail-evidence" aria-label="Performance report evidence coverage">
             <RailHeading eyebrow="Evidence" title="Report coverage" />
             <dl>
               <div><dt>Coverage</dt><dd>{report.start_date && report.end_date ? `${shortDate(report.start_date)} – ${shortDate(report.end_date)}` : "Unavailable"}</dd></div>
@@ -376,8 +376,8 @@ export function StrategyTearSheet({
                 <article className={gate.available ? "gate-row gate-row--available" : "gate-row"} key={gate.key}>
                   <Icon size={18} />
                   <div>
-                    <strong>{gate.label}</strong>
-                    <p>{hideMarketDataVendor(gate.detail)}</p>
+                    <strong>{investorEvidenceCopy(gate.label)}</strong>
+                    <p>{investorEvidenceCopy(gate.detail)}</p>
                     {!gate.available && gate.affected_metrics.length > 0 && (
                       <small>Affects: {gate.affected_metrics.map(affectedMetricLabel).join(", ")}</small>
                     )}
@@ -387,10 +387,15 @@ export function StrategyTearSheet({
             })}
           </div>
         </section>
-        <footer className="methodology-footer tear-sheet-footer">
-          <strong>Methodology boundary</strong>
-          <p>{hideMarketDataVendor(report.detail)} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Sharpe-family metrics use the disclosed fixed 4% annual effective risk-free assumption. {comparisonAvailable && "Benchmark-relative metrics use identical aligned intervals. "}Target-return-, trade-, and exposure-dependent results remain unavailable.</p>
-        </footer>
+        <details className="methodology-disclosure tear-sheet-footer">
+          <summary>
+            <span><strong>How performance statistics are calculated</strong><small>Return observations, benchmark alignment, and unavailable metrics</small></span>
+            <ChevronDown size={18} aria-hidden="true" />
+          </summary>
+          <div className="methodology-disclosure__body">
+            <p>{investorEvidenceCopy(report.detail)} Positive-period rates, streaks, payoff ratios, and profit factors describe return observations, not trades. Sharpe-family metrics use the disclosed fixed 4% annual effective risk-free assumption. {comparisonAvailable && "Benchmark-relative metrics use identical aligned intervals. "}Target-return-, trade-, and exposure-dependent results remain unavailable.</p>
+          </div>
+        </details>
       </section>
     </div>
   );

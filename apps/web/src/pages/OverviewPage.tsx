@@ -49,7 +49,7 @@ export function OverviewPage({
         <div>
           <span>Current portfolio snapshot</span>
           <h2>{data.portfolio.name}</h2>
-          <p>Capital structure, concentration, and modeled risk from the latest normalized snapshot.</p>
+          <p>Portfolio value, concentration, and modeled risk from the latest holdings snapshot.</p>
         </div>
       </section>
       <MetricStrip data={data} />

@@ -301,7 +301,7 @@ describe("FactorPage", () => {
     expect(screen.getByRole("heading", { name: "Action required" })).toBeInTheDocument();
     expect(screen.getByText("Source check").closest("li")).toHaveClass("factor-stage--issue");
     expect(screen.getByText("Evidence compilation").closest("li")).toHaveClass("factor-stage--pending");
-    expect(screen.getByText("Configure a governed factor evidence provider before generating analysis.")).toBeInTheDocument();
+    expect(screen.getByText("Configure a supported factor data source before generating analysis.")).toBeInTheDocument();
     expect(screen.getByText("Formula not acquired").closest("p")).toHaveTextContent(
       "Formula not acquired · Run stopped before validated provider output.",
     );

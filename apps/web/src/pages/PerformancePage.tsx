@@ -2,6 +2,7 @@ import { CalendarDays, LockKeyhole } from "lucide-react";
 import { PerformanceChart } from "../components/Charts";
 import { StrategyTearSheet } from "../components/performance/StrategyTearSheet";
 import { percent, shortDate } from "../lib/format";
+import { investorEvidenceCopy } from "../lib/presentationCopy";
 import type {
   DashboardData,
   PerformanceRange,
@@ -33,7 +34,7 @@ export function PerformancePage({
     <div className="page-enter">
       <section className={fullTearSheet ? "page-heading page-heading--performance" : "page-heading"}>
         <div>
-          <span>{fullTearSheet ? "Strategy tear sheet" : "Performance"}</span>
+          <span>{fullTearSheet ? "Performance report" : "Performance"}</span>
           <h1>{fullTearSheet ? "Performance details" : "Return evidence, clearly labeled"}</h1>
           <p>{fullTearSheet ? "Inspect the complete return path and compare every supported risk and return metric with the configured passive proxy." : "Daily performance appears only after account values and complete cash-flow review pass validation."}</p>
         </div>
@@ -64,17 +65,17 @@ export function PerformancePage({
       {daily.available && !data.tear_sheet.available ? (
         <section className="locked-surface">
           <LockKeyhole size={34} strokeWidth={1.5} />
-          <span>Strategy tear sheet unavailable</span>
+          <span>Performance report unavailable</span>
           <h2>The attached daily series did not pass tear-sheet validation.</h2>
-          <p>{data.tear_sheet.detail} Re-import reviewed evidence before relying on performance statistics.</p>
-          <button className="primary-button" onClick={onUpload}>Re-import reviewed evidence</button>
+          <p>{investorEvidenceCopy(data.tear_sheet.detail)} Re-import the daily account history before relying on performance statistics.</p>
+          <button className="primary-button" onClick={onUpload}>Re-import daily history</button>
         </section>
       ) : daily.available ? (
         <StrategyTearSheet data={data} range={range} />
       ) : monthly.available ? (
         <>
           <p className="performance-evidence-line">
-            <span>{monthly.detail} Add reviewed daily evidence for a higher-frequency series.</span>
+            <span>{investorEvidenceCopy(monthly.detail)} Add complete daily portfolio values and cash flows for daily results.</span>
           </p>
           <section className="metric-strip metric-strip--compact">
             <div className="metric"><span>Cumulative estimate</span><strong>{percent.format(monthly.cumulative_return ?? 0)}</strong><small>{monthly.periods} monthly periods</small></div>
@@ -92,7 +93,7 @@ export function PerformancePage({
           <LockKeyhole size={34} strokeWidth={1.5} />
           <span>Daily performance unavailable</span>
           <h2>Use guided import to collect and check the required Fidelity information.</h2>
-          <p>{daily.detail} The assistant collects positions, account values, and activity history, then asks you to review any transfers.</p>
+          <p>{investorEvidenceCopy(daily.detail)} The assistant collects positions, account values, and activity history, then asks you to review any transfers.</p>
           <button className="primary-button" onClick={onUpload}>Set up account</button>
         </section>
       )}

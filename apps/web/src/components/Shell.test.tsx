@@ -46,7 +46,7 @@ test("keeps reference-aligned navigation prominent and contains focus in the mob
     "Dashboard",
     "Portfolio",
     "Factors",
-    "Strategy Tear Sheet",
+    "Performance",
     "Passive",
     "Rebalance",
     "Data",
@@ -62,9 +62,9 @@ test("keeps reference-aligned navigation prominent and contains focus in the mob
   expect(menuButton).toHaveAttribute("aria-expanded", "true");
   const drawer = screen.getByRole("dialog", { name: "Mobile navigation" });
   await waitFor(() => expect(within(drawer).getByRole("button", { name: "Close menu" })).toHaveFocus());
-  fireEvent.click(within(drawer).getByRole("link", { name: "Strategy Tear Sheet" }));
+  fireEvent.click(within(drawer).getByRole("link", { name: "Performance" }));
   expect(screen.queryByRole("dialog", { name: "Mobile navigation" })).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Strategy Tear Sheet" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Performance" })).toHaveAttribute("aria-current", "page");
   await waitFor(() => expect(menuButton).toHaveFocus());
 
   fireEvent.click(screen.getByRole("button", { name: "Open menu" }));

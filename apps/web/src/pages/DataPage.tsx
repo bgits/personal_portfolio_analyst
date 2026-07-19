@@ -1,14 +1,14 @@
-import { CheckCircle2, CircleAlert, Download, ShieldCheck } from "lucide-react";
+import { CheckCircle2, ChevronDown, CircleAlert, Download, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { fetchPortfolioRevisions, holdingsExportUrl } from "../api";
 import { percent, shortDate } from "../lib/format";
 import type { DataSection } from "../lib/navigation";
-import { hideMarketDataVendor } from "../lib/presentationCopy";
+import { hideMarketDataVendor, presentCapability, riskModelLabel } from "../lib/presentationCopy";
 import type { DashboardData, PortfolioRevisionSummary } from "../types";
 
 const DATA_SECTION_LABELS: Array<{ key: DataSection; label: string }> = [
-  { key: "capabilities", label: "Capabilities" },
-  { key: "sources", label: "Sources" },
+  { key: "capabilities", label: "Availability" },
+  { key: "sources", label: "Inputs" },
   { key: "exclusions", label: "Exclusions" },
   { key: "methodology", label: "Assumptions & methods" },
 ];
@@ -48,8 +48,8 @@ export function DataPage({
   return (
     <div className="page-enter">
       <section className="page-heading">
-        <div><span>Data &amp; assumptions</span><h1>What this analysis can support</h1><p>Source coverage, validation findings, model versions, and explicit limitations.</p></div>
-        <a className="secondary-button" href={holdingsExportUrl(data.portfolio.id)}><Download size={17} />Export normalized holdings</a>
+        <div><span>Data &amp; assumptions</span><h1>What this analysis can support</h1><p>Inputs, coverage, data checks, calculation details, and explicit limitations.</p></div>
+        <a className="secondary-button" href={holdingsExportUrl(data.portfolio.id)}><Download size={17} />Export holdings data</a>
       </section>
       <nav className="data-section-navigation" aria-label="Data sections">
         {DATA_SECTION_LABELS.map((item) => (
@@ -65,16 +65,19 @@ export function DataPage({
         ))}
       </nav>
       <section className="capability-detail-list" id="data-capabilities" tabIndex={-1}>
-        {data.capabilities.map((capability) => (
-          <article key={capability.key}>
-            {capability.available ? <CheckCircle2 size={20} /> : <CircleAlert size={20} />}
-            <div><span>{capability.label}</span><h2>{hideMarketDataVendor(capability.status)}</h2><p>{hideMarketDataVendor(capability.detail)}</p></div>
-          </article>
-        ))}
+        {data.capabilities.map((capability) => {
+          const copy = presentCapability(capability);
+          return (
+            <article key={capability.key}>
+              {capability.available ? <CheckCircle2 size={20} /> : <CircleAlert size={20} />}
+              <div><span>{copy.label}</span><h2>{copy.status}</h2><p>{copy.detail}</p></div>
+            </article>
+          );
+        })}
       </section>
       <section className="section-block revision-history">
         <div className="section-heading">
-          <div><span>Analysis history</span><h2>Portfolio revisions</h2><p>Accepted updates keep this portfolio ID and preserve every superseded normalized dashboard.</p></div>
+          <div><span>Analysis history</span><h2>Portfolio revisions</h2><p>Accepted updates keep this portfolio ID and preserve each earlier analysis.</p></div>
           <small>Current revision · {data.portfolio.revision_number}</small>
         </div>
         <ol>
@@ -94,21 +97,20 @@ export function DataPage({
       </section>
       <section className="two-column-section data-grid">
         <article className="section-block" id="data-sources" tabIndex={-1}>
-          <div className="section-heading"><div><span>Source manifest</span><h2>Current snapshot</h2></div></div>
+          <div className="section-heading"><div><span>Source details</span><h2>Current inputs</h2></div></div>
           <dl className="detail-list detail-list--page">
             <div><dt>Source</dt><dd>{data.portfolio.source_label}</dd></div>
             <div><dt>Snapshot</dt><dd>{shortDate(data.portfolio.snapshot_date)}</dd></div>
-            <div><dt>Generated</dt><dd>{new Date(data.generated_at).toLocaleString()}</dd></div>
-            <div><dt>Risk model</dt><dd>{data.risk.model}</dd></div>
-            <div><dt>Risk evidence</dt><dd>{data.risk.evidence.status === "historical_adjusted_returns" ? "Historical adjusted returns" : data.risk.evidence.status === "assumption_based_proxy" ? "Assumption-based proxy" : "Unavailable"}{data.risk.evidence.confidence ? ` · ${data.risk.evidence.confidence} confidence` : ""}</dd></div>
-            <div><dt>Security return history</dt><dd>{data.risk.evidence.security_return_observations.toLocaleString()} observations</dd></div>
+            <div><dt>Analysis updated</dt><dd>{new Date(data.generated_at).toLocaleString()}</dd></div>
+            <div><dt>Risk approach</dt><dd>{riskModelLabel(data.risk.evidence.status)}</dd></div>
+            <div><dt>Risk evidence quality</dt><dd>{data.risk.evidence.confidence ? `${data.risk.evidence.confidence[0].toUpperCase()}${data.risk.evidence.confidence.slice(1)}` : "Not rated"}</dd></div>
+            <div><dt>Daily market-price history</dt><dd>{data.risk.evidence.security_return_observations.toLocaleString()} observations</dd></div>
             <div><dt>Risk matrix display</dt><dd>{data.risk.matrix ? `Top ${data.risk.matrix.default_display_asset_count} of ${data.risk.matrix.total_modeled_assets} modeled assets · ${percent.format(data.risk.matrix.default_displayed_modeled_value_share)} of modeled capital represented` : "Unavailable"}</dd></div>
             <div><dt>Benchmark stress</dt><dd>{data.risk.benchmark_stress?.available ? `${percent.format(data.risk.benchmark_stress.beta_coverage)} non-cash beta coverage` : "Unavailable"}</dd></div>
-            <div><dt>Position shocks</dt><dd>{data.risk.stress_scenarios.length} deterministic scenarios</dd></div>
+            <div><dt>Position shocks</dt><dd>{data.risk.stress_scenarios.length} fixed scenarios</dd></div>
             <div><dt>Daily returns</dt><dd>{data.daily_returns.available ? `Available · ${data.daily_returns.return_observations.toLocaleString()} return observations` : "Not attached"}</dd></div>
             {data.daily_returns.available && <div><dt>Daily coverage</dt><dd>{data.daily_returns.start_date} to {data.daily_returns.end_date}</dd></div>}
             <div><dt>Benchmark</dt><dd>{data.benchmark.available ? `${data.benchmark.name} (${data.benchmark.symbol})` : "Not aligned"}</dd></div>
-            <div><dt>Storage</dt><dd>SQLite · normalized records</dd></div>
           </dl>
         </article>
         <article className="section-block" id="data-exclusions" tabIndex={-1}>
@@ -122,18 +124,44 @@ export function DataPage({
           </div>
         </article>
       </section>
-      <section className="methodology-footer" id="data-methodology" tabIndex={-1}>
-        <strong>Methodology &amp; assumptions</strong>
+      <section className="methodology-footer methodology-footer--disclosures" id="data-methodology" tabIndex={-1}>
+        <div className="methodology-footer__intro">
+          <strong>Methodology &amp; assumptions</strong>
+          <p>Open a topic for technical construction, inputs, and analytical boundaries.</p>
+        </div>
         <div className="data-methodology-sections">
-          <section aria-labelledby="portfolio-risk-methodology-heading">
-            <h2 id="portfolio-risk-methodology-heading">Portfolio and risk methodology</h2>
-            <p>Risk uses the longest exact common span available from up to five calendar years of adjusted closes after at least two non-cash assets establish the 757-price three-year core. A shorter-history holding may join only when it is at least 10% of portfolio value, has at least 90% of the standard observations, and retains at least 85% of the core's exact shared dates; every exception is disclosed. The model calculates simple daily returns, estimates Ledoit-Wolf covariance, annualizes by 252 return periods, and derives correlation from that same matrix. Rebalance uses those same returns as annualized historical arithmetic means for a capped long-only efficient frontier, deterministic feasible portfolio cloud, ex-post maximum-Sharpe scenario, and equal-risk-contribution risk-parity scenario with the fixed 4% annual risk-free assumption. Selecting Maximum Sharpe opens a user-assumption inspector: entered absolute annual returns and per-asset confidence are combined with a neutral 4% prior through Black-Litterman posterior return and covariance, then used to rebuild a compact capped long-only frontier, feasible cloud, and named portfolio presets beside the dashed historical reference. Views and results are not saved. Historical returns are not forecasts, user views are not application forecasts, and neither surface is a recommendation; proxy covariance never receives an invented return axis or a Black-Litterman allocation. Ineligible assets are excluded and disclosed; if the historical gate fails, the complete type-level proxy model is shown instead. Security returns are not broker-verified account returns. Benchmark stress estimates a one-step current-holdings response from each qualifying holding's latest 126 to 252 exact aligned adjusted-close return intervals with the configured ETF proxy; at least 90% of positive non-cash value must qualify, and missing holdings remain unchanged and disclosed. The entered decline and result are not saved. It is not a forecast, probability, historical drawdown replay, or worst-case bound. Fixed position shocks remain deterministic current-value assumptions, not forecasts, probability estimates, or trade instructions. Performance uses flow-adjusted estimates when only dated external-flow timing is available; affected intervals are not exact time-weighted returns. The configured benchmark is a separate adjusted-close ETF total-return proxy and does not change portfolio evidence status.</p>
-          </section>
-          <section aria-labelledby="style-exposure-methodology-heading">
-            <h2 id="style-exposure-methodology-heading">Style-exposure methodology</h2>
-            <h3>Licensing and model boundaries</h3>
-            <p>This is a style-factor proxy, not licensed MSCI Barra output. Model <b>{data.factor_analysis.model_id}</b> combines clearly labeled direct characteristics, returns-based estimates, and provided evidence when available. Scores describe the current covered holdings relative to the model&apos;s stated reference; they are not official z-scores, expected returns, factor returns, or factor-risk shares. Missing weight remains explicit, and partial scores apply only to covered holdings.</p>
-          </section>
+          <details className="methodology-disclosure">
+            <summary>
+              <span><strong>How risk and rebalancing are calculated</strong><small>Price alignment, covariance, annualization, optimization, and scenario limits</small></span>
+              <ChevronDown size={18} aria-hidden="true" />
+            </summary>
+            <div className="methodology-disclosure__body">
+              <p>Risk uses the longest exact common span available from up to five calendar years of adjusted closes after at least two non-cash assets establish the 757-price three-year core. A shorter-history holding may join only when it is at least 10% of portfolio value, has at least 90% of the standard observations, and retains at least 85% of the core&apos;s exact shared dates; every exception is disclosed. The model calculates simple daily returns, estimates Ledoit-Wolf covariance, annualizes by 252 return periods, and derives correlation from that same matrix.</p>
+              <p>Rebalancing uses those returns as annualized historical arithmetic means for a capped long-only efficient frontier, deterministic feasible portfolio cloud, ex-post maximum-Sharpe scenario, and equal-risk-contribution risk-parity scenario with the fixed 4% annual risk-free assumption. Maximum Sharpe can combine entered annual return views and per-asset confidence with a neutral 4% prior through Black-Litterman posterior return and covariance. Views and results are not saved.</p>
+              <p>Historical returns are not forecasts, user views are not application forecasts, and neither surface is a recommendation. Ineligible assets are excluded and disclosed. If the historical gate fails, the complete asset-type assumption model is shown instead. Security returns are not broker-verified account returns.</p>
+              <p>Benchmark stress estimates a one-step current-holdings response from each qualifying holding&apos;s latest 126 to 252 exactly aligned daily price-return intervals with the configured ETF benchmark. At least 90% of positive non-cash value must qualify; missing holdings remain unchanged and disclosed. The entered decline and result are not saved. It is not a forecast, probability, historical drawdown replay, or worst-case bound. Fixed position shocks are current-value assumptions, not forecasts, probability estimates, or trade instructions.</p>
+            </div>
+          </details>
+          <details className="methodology-disclosure">
+            <summary>
+              <span><strong>How performance is calculated</strong><small>Cash-flow timing, return estimates, and benchmark alignment</small></span>
+              <ChevronDown size={18} aria-hidden="true" />
+            </summary>
+            <div className="methodology-disclosure__body">
+              <p>Performance uses flow-adjusted estimates when exact cash-flow timing is unavailable. On affected intervals, cash flows are assumed to occur halfway through the period using the Modified Dietz method. These results are estimates, not exact time-weighted returns.</p>
+              <p>The configured benchmark is a separate adjusted-close ETF total-return proxy. It is aligned to the same available dates for comparison and does not change the portfolio&apos;s evidence status.</p>
+            </div>
+          </details>
+          <details className="methodology-disclosure">
+            <summary>
+              <span><strong>How style exposures are calculated</strong><small>Coverage, source types, licensing, and model boundaries</small></span>
+              <ChevronDown size={18} aria-hidden="true" />
+            </summary>
+            <div className="methodology-disclosure__body">
+              <p>This is a style-factor proxy, not licensed MSCI Barra output. Technical model <b>{data.factor_analysis.model_id}</b> combines clearly labeled direct characteristics, returns-based estimates, and provided evidence when available.</p>
+              <p>Scores describe the current covered holdings relative to the model&apos;s stated reference. They are not official z-scores, expected returns, factor returns, or factor-risk shares. Missing weight remains explicit, and partial scores apply only to covered holdings.</p>
+            </div>
+          </details>
         </div>
       </section>
     </div>

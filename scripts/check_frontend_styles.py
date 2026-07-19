@@ -18,6 +18,7 @@ EXPECTED_IMPORTS = [
     'import "./styles/tokens.css";',
     'import "./styles/passive-replica.css";',
     'import "./styles.css";',
+    'import "./styles/disclosures.css";',
     'import "./styles/responsive.css";',
     'import "./styles/accessibility.css";',
     'import "./styles/print.css";',

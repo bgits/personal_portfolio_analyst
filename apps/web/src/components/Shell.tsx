@@ -21,7 +21,7 @@ const NAVIGATION: { key: PageKey; label: string; icon: typeof Gauge }[] = [
   { key: "home", label: "Dashboard", icon: Gauge },
   { key: "risk", label: "Portfolio", icon: Activity },
   { key: "exposures", label: "Factors", icon: Layers3 },
-  { key: "performance", label: "Strategy Tear Sheet", icon: BarChart3 },
+  { key: "performance", label: "Performance", icon: BarChart3 },
   { key: "passive-comparison", label: "Passive", icon: BetweenHorizontalStart },
   { key: "transition", label: "Rebalance", icon: Scale },
   { key: "data", label: "Data", icon: Database },

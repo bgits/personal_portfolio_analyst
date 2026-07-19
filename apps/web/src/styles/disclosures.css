@@ -1,0 +1,144 @@
+.methodology-disclosure {
+  border-top: 1px solid var(--line-strong);
+}
+
+.methodology-disclosure:last-child {
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.methodology-disclosure > summary {
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 15px 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.methodology-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.methodology-disclosure > summary span {
+  display: grid;
+  gap: 5px;
+}
+
+.methodology-disclosure > summary strong {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.methodology-disclosure > summary small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.methodology-disclosure > summary svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+  transition: transform 160ms ease, color 160ms ease;
+}
+
+.methodology-disclosure > summary:hover svg,
+.methodology-disclosure > summary:focus-visible svg {
+  color: var(--accent-dark);
+}
+
+.methodology-disclosure > summary:focus-visible {
+  border-radius: 4px;
+  outline: 3px solid rgb(15 97 67 / 24%);
+  outline-offset: 4px;
+}
+
+.methodology-disclosure[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.methodology-disclosure__body {
+  padding: 0 0 24px;
+}
+
+.methodology-disclosure__body p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.methodology-disclosure__body p + p {
+  margin-top: 14px;
+}
+
+.methodology-disclosure__body b {
+  color: var(--ink);
+}
+
+.risk-methodology-disclosure {
+  margin-top: 30px;
+}
+
+.risk-methodology-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.risk-methodology-facts > div {
+  min-width: 0;
+  padding: 14px 18px;
+}
+
+.risk-methodology-facts > div + div {
+  border-left: 1px solid var(--line);
+}
+
+.risk-methodology-facts dt {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.risk-methodology-facts dd {
+  margin: 7px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.risk-methodology-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 36px;
+  margin-top: 24px;
+}
+
+.risk-methodology-inputs article + article {
+  padding-left: 36px;
+  border-left: 1px solid var(--line);
+}
+
+.risk-methodology-inputs h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.risk-methodology-inputs ul {
+  margin: 12px 0 0;
+  padding-left: 18px;
+}
+
+.risk-methodology-inputs li,
+.risk-methodology-inputs p {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}

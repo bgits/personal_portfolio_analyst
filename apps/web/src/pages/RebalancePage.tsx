@@ -92,7 +92,7 @@ export function RebalancePage({ data }: { data: DashboardData }) {
       issues.push("Select at least one factor with complete current-holding evidence.");
     }
     if (policy.completion_destination_symbols.length === 0) {
-      issues.push("Approve at least one eligible fund, cash holding, or reviewed completion profile.");
+      issues.push("Approve at least one eligible fund, cash holding, or supported completion profile.");
     }
     const unavailableFactor = policy.enabled_factor_keys.find((key) => {
       const exposure = exposureByKey.get(key);
@@ -109,10 +109,10 @@ export function RebalancePage({ data }: { data: DashboardData }) {
       issues.push(`${incompatibleDestination} is missing evidence for one or more enabled factors.`);
     }
     if (policy.sector_constraint_enabled && !data.factor_analysis.sector_constraint_available) {
-      issues.push("Sector caps require governed classifications for every editable direct equity.");
+      issues.push("Sector caps require usable classifications for every editable stock.");
     }
     if (policy.theme_constraint_enabled && !data.factor_analysis.theme_constraint_available) {
-      issues.push("Theme caps require governed classifications for every editable direct equity.");
+      issues.push("Theme caps require usable classifications for every editable stock.");
     }
     return issues;
   }, [candidateBySymbol, data.factor_analysis.sector_constraint_available, data.factor_analysis.theme_constraint_available, exposureByKey, policy]);
@@ -295,7 +295,7 @@ export function RebalancePage({ data }: { data: DashboardData }) {
             </div>
             <section className="metric-strip metric-strip--compact">
               <div className="metric"><span>Method</span><strong>{selected.method.toUpperCase()}</strong><small>{selected.solver_success ? "Solver completed" : "Review required"}</small></div>
-              <div className="metric"><span>Modeled volatility</span><strong>{percent.format(selected.modeled_volatility)}</strong><small>{data.risk.evidence.status === "historical_adjusted_returns" ? "Historical covariance" : "Proxy covariance"}</small></div>
+              <div className="metric"><span>Modeled volatility</span><strong>{percent.format(selected.modeled_volatility)}</strong><small>{data.risk.evidence.status === "historical_adjusted_returns" ? "Based on daily market prices" : "Based on asset-type assumptions"}</small></div>
               <div className="metric"><span>One-way turnover</span><strong>{percent.format(selected.turnover)}</strong><small>Transition limit</small></div>
               <div className="metric"><span>Model scope</span><strong>Risk</strong><small>No expected-return objective</small></div>
             </section>
@@ -386,8 +386,8 @@ export function RebalancePage({ data }: { data: DashboardData }) {
             </section>
             <div className="factor-scope-summary" aria-label="Current factor scenario scope">
               <div><span>Constrained factors</span><strong>{policy.enabled_factor_keys.length} of {data.factor_analysis.exposures.length}</strong><small>{omittedFactors.length ? `${omittedFactors.map((factor) => factor.label).join(", ")} omitted` : "Full factor set"}</small></div>
-              <div><span>Approved destinations</span><strong>{policy.completion_destination_symbols.length}</strong><small>Existing funds, cash, or reviewed profiles</small></div>
-              <div><span>Classification caps</span><strong>{Number(policy.sector_constraint_enabled) + Number(policy.theme_constraint_enabled)} of 2</strong><small>Enabled only with governed labels</small></div>
+              <div><span>Approved destinations</span><strong>{policy.completion_destination_symbols.length}</strong><small>Existing funds, cash, or supported profiles</small></div>
+              <div><span>Classification caps</span><strong>{Number(policy.sector_constraint_enabled) + Number(policy.theme_constraint_enabled)} of 2</strong><small>Enabled only with complete labels</small></div>
             </div>
 
             <section className="factor-scope-section" aria-labelledby="factor-selection-heading">
@@ -417,7 +417,7 @@ export function RebalancePage({ data }: { data: DashboardData }) {
                   return (
                     <label className={`factor-scope-row${compatible ? "" : " factor-scope-row--disabled"}`} key={candidate.symbol}>
                       <input type="checkbox" checked={selectedDestination} disabled={scenarioBusy || (!selectedDestination && !compatible)} onChange={() => toggleDestination(candidate.symbol)} aria-label={`Approve ${candidate.symbol} as a completion destination`} />
-                      <span><strong>{candidate.symbol} · {candidate.name}</strong><small>{candidate.approval_kind === "current_holding" ? `${percent.format(candidate.current_weight)} current weight · ${candidate.instrument_kind}` : "Reviewed completion profile · no current weight"}</small></span>
+                      <span><strong>{candidate.symbol} · {candidate.name}</strong><small>{candidate.approval_kind === "current_holding" ? `${percent.format(candidate.current_weight)} current weight · ${candidate.instrument_kind}` : "Supported completion profile · no current weight"}</small></span>
                       <b>{selectedDestination ? "Approved" : compatible ? "Eligible" : "Missing factor"}</b>
                     </label>
                   );
@@ -430,12 +430,12 @@ export function RebalancePage({ data }: { data: DashboardData }) {
               <div className="factor-scope-list factor-scope-list--short">
                 <label className={`factor-scope-row${data.factor_analysis.sector_constraint_available ? "" : " factor-scope-row--disabled"}`}>
                   <input type="checkbox" checked={policy.sector_constraint_enabled} disabled={scenarioBusy || !data.factor_analysis.sector_constraint_available} onChange={() => toggleClassificationConstraint("sector_constraint_enabled")} aria-label="Enforce direct sector cap" />
-                  <span><strong>Direct-stock sector cap</strong><small>{data.factor_analysis.sector_constraint_available ? "Governed classifications cover editable equities" : "Unavailable because one or more classifications are placeholders"}</small></span>
+                  <span><strong>Direct-stock sector cap</strong><small>{data.factor_analysis.sector_constraint_available ? "Every editable stock has a usable sector" : "Unavailable because one or more classifications are placeholders"}</small></span>
                   <b>{policy.sector_constraint_enabled ? "Enforced" : "Not enforced"}</b>
                 </label>
                 <label className={`factor-scope-row${data.factor_analysis.theme_constraint_available ? "" : " factor-scope-row--disabled"}`}>
                   <input type="checkbox" checked={policy.theme_constraint_enabled} disabled={scenarioBusy || !data.factor_analysis.theme_constraint_available} onChange={() => toggleClassificationConstraint("theme_constraint_enabled")} aria-label="Enforce direct theme cap" />
-                  <span><strong>Direct-stock theme cap</strong><small>{data.factor_analysis.theme_constraint_available ? "Governed classifications cover editable equities" : "Unavailable because one or more classifications are placeholders"}</small></span>
+                  <span><strong>Direct-stock theme cap</strong><small>{data.factor_analysis.theme_constraint_available ? "Every editable stock has a usable theme" : "Unavailable because one or more classifications are placeholders"}</small></span>
                   <b>{policy.theme_constraint_enabled ? "Enforced" : "Not enforced"}</b>
                 </label>
               </div>

@@ -17,7 +17,7 @@ export function RiskDecisionStrip({ data }: { data: DashboardData }) {
       label: "Modeled annual volatility",
       help: "How widely the portfolio's returns vary in the model, expressed as a yearly rate. Higher means larger swings.",
       value: risk.modeled_volatility == null ? "—" : percent.format(risk.modeled_volatility),
-      note: risk.evidence.status === "historical_adjusted_returns" ? "Historical covariance" : "Proxy covariance",
+      note: risk.evidence.status === "historical_adjusted_returns" ? "Based on daily market prices" : "Based on asset-type assumptions",
     },
     {
       label: "Effective risk contributors",

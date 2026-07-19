@@ -15,7 +15,7 @@ export function PassiveComparisonPage({
         <div>
           <span>Passive comparison</span>
           <h1>Could passive do the same job?</h1>
-          <p>Build and inspect a governed index-proxy mix separately from the configured broad-market benchmark.</p>
+          <p>Build a mix of index funds designed to resemble your portfolio&apos;s investment style, then compare it with your usual benchmark.</p>
         </div>
       </section>
       <PassiveReplicaBuilder data={data} onData={onData} />

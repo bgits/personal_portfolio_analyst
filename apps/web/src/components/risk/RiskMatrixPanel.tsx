@@ -95,8 +95,8 @@ export function RiskMatrixPanel({
         <div className="section-heading risk-section-heading">
           <div>
             <span>Asset relationships</span>
-            <h2 id="risk-matrix-heading">{isHistorical ? "Historical" : "Proxy"} correlation & covariance matrix</h2>
-            <p>Inspect the pair inputs that feed modeled risk and every optimizer result.</p>
+            <h2 id="risk-matrix-heading">How your holdings move together</h2>
+            <p>Compare the {isHistorical ? "historical" : "assumption-based"} pair relationships used in modeled risk and rebalancing.</p>
           </div>
         </div>
         <div className="risk-matrix-actions">

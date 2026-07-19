@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { currency, currencyPrecise, percent, shortDate } from "../lib/format";
-import { hideMarketDataVendor } from "../lib/presentationCopy";
+import { investorEvidenceCopy } from "../lib/presentationCopy";
 import type { HoldingMetric, RiskSummary } from "../types";
 
 export function PositionInspector({ holding, onClose, risk }: { holding: HoldingMetric | null; onClose: () => void; risk?: RiskSummary }) {
@@ -94,8 +94,8 @@ export function PositionInspector({ holding, onClose, risk }: { holding: Holding
               <div><dt>Price date</dt><dd>{holding.price_as_of ? shortDate(holding.price_as_of) : "Not supplied"}</dd></div>
             </dl>
             <div className="method-note">
-              <strong>{isModeled ? (isHistorical ? "Historical adjusted returns" : "Assumption-based proxy") : "Excluded from model"}</strong>
-              <p>{hideMarketDataVendor(holding.exclusion_reason ?? historicalExclusion ?? (isModeled
+              <strong>{isModeled ? (isHistorical ? "Based on daily market prices" : "Based on asset-type assumptions") : "Excluded from model"}</strong>
+              <p>{investorEvidenceCopy(holding.exclusion_reason ?? historicalExclusion ?? (isModeled
                 ? isHistorical
                   ? "Volatility and correlation come from the shared adjusted-return matrix shown on Risk."
                   : "Volatility and correlation are type-level assumptions. They are not measured from this security's return history."

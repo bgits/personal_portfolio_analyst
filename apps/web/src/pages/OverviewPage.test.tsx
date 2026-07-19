@@ -64,7 +64,7 @@ test("keeps the decision heading first and offers setup or re-import when eviden
 
   expect(screen.getByRole("heading", { level: 1, name: "Are you beating passive?" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Active versus passive evidence status" })).toHaveTextContent(
-    "Reviewed daily evidence is required before comparing with passive.",
+    "Complete daily portfolio values and cash flows are required before comparing with passive.",
   );
   expect(screen.queryByRole("region", { name: "Active versus passive decision summary" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Set up account" }));
@@ -75,9 +75,9 @@ test("keeps the decision heading first and offers setup or re-import when eviden
   rerender(<OverviewPage data={data} onSelect={vi.fn()} onUpload={onUpload} />);
 
   expect(screen.getByRole("region", { name: "Active versus passive evidence status" })).toHaveTextContent(
-    "The daily series did not pass tear-sheet validation.",
+    "The daily history did not pass the performance checks.",
   );
-  fireEvent.click(screen.getByRole("button", { name: "Re-import reviewed evidence" }));
+  fireEvent.click(screen.getByRole("button", { name: "Re-import daily history" }));
   expect(onUpload).toHaveBeenCalledTimes(2);
 });
 

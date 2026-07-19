@@ -8,6 +8,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { formatTearSheetValue, shortDate } from "../../lib/format";
+import { investorEvidenceCopy } from "../../lib/presentationCopy";
 import type { DashboardData, TearSheetMetric } from "../../types";
 import { PerformanceKeyStatistics } from "./PerformanceMetricCatalog";
 import { CumulativeReturnChart } from "./TearSheetCharts";
@@ -210,10 +211,10 @@ export function ActiveVsPassiveEvidenceGate({
       <LockKeyhole size={30} strokeWidth={1.6} />
       <div>
         <span>Decision evidence unavailable</span>
-        <h2>{rejectedDailySeries ? "The daily series did not pass tear-sheet validation." : "Reviewed daily evidence is required before comparing with passive."}</h2>
-        <p>{rejectedDailySeries ? data.tear_sheet.detail : data.daily_returns.detail} Current holdings and cost basis are not used to infer historical performance.</p>
+        <h2>{rejectedDailySeries ? "The daily history did not pass the performance checks." : "Complete daily portfolio values and cash flows are required before comparing with passive."}</h2>
+        <p>{investorEvidenceCopy(rejectedDailySeries ? data.tear_sheet.detail : data.daily_returns.detail)} Current holdings and cost basis are not used to infer historical performance.</p>
       </div>
-      <button className="primary-button" onClick={onUpload}>{rejectedDailySeries ? "Re-import reviewed evidence" : "Set up account"}</button>
+      <button className="primary-button" onClick={onUpload}>{rejectedDailySeries ? "Re-import daily history" : "Set up account"}</button>
     </section>
   );
 }

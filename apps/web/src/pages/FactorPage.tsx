@@ -32,7 +32,7 @@ import {
   pollDurableJob,
 } from "../lib/durableJobPolling";
 import { percent, shortDateTime } from "../lib/format";
-import { hideMarketDataVendor } from "../lib/presentationCopy";
+import { investorEvidenceCopy } from "../lib/presentationCopy";
 import type {
   DashboardData,
   FactorBandStatus,
@@ -302,7 +302,7 @@ function CompilationIssues({
               <div key={`${issue.code}-${issue.symbol ?? "portfolio"}-${index}`}>
                 <CircleAlert size={15} aria-hidden="true" />
                 <p>
-                  <b>{issue.symbol ? `${issue.symbol} · ` : ""}{hideMarketDataVendor(issue.message)}</b>
+                  <b>{issue.symbol ? `${issue.symbol} · ` : ""}{investorEvidenceCopy(issue.message)}</b>
                   <small>{issue.code.replaceAll("_", " ")} · {issueResolutionLabel(issue, compilation.status)}</small>
                 </p>
               </div>
@@ -473,7 +473,7 @@ function exposureEvidenceDetail(exposure: FactorExposure): string {
   if (exposure.coverage.returns_based_weight > 0) {
     return "Direct characteristics are used where available. Returns-based estimates describe historical factor co-movement and do not directly measure current issuer fundamentals.";
   }
-  return "This complete score uses direct observed-market, filing, distribution, or governed look-through evidence.";
+  return "This complete score uses direct market, filing, distribution, or source-backed fund-holdings data.";
 }
 
 function ConcentrationList({ title, rows }: { title: string; rows: FactorGroupExposure[] }) {
@@ -858,7 +858,7 @@ export function FactorPage({ data, onData }: FactorPageProps) {
           <CircleAlert size={28} />
           <span>Factor capability unavailable</span>
           <h2>Resolve the portfolio scope before attaching evidence.</h2>
-          <p>{hideMarketDataVendor(analysis.detail)}</p>
+          <p>{investorEvidenceCopy(analysis.detail)}</p>
         </div>
       )}
 
@@ -891,21 +891,21 @@ export function FactorPage({ data, onData }: FactorPageProps) {
             onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
           >
             <summary>
-              <span><b>Advanced · Attach external factor evidence</b><small>For governed providers or analyst-built models that already match the normalized schema.</small></span>
+              <span><b>Advanced · Attach external factor evidence</b><small>For supported data providers or analyst-built models that already match the required format.</small></span>
               <ChevronDown size={17} aria-hidden="true" />
             </summary>
             <section className="factor-evidence-setup" aria-labelledby="factor-evidence-title">
               <div className="factor-evidence-copy">
                 <span>External evidence</span>
                 <h2 id="factor-evidence-title">Attach versioned security exposures</h2>
-                <p>A normalized CSV can be prepared by Codex, an analyst, or a governed provider. The raw file is parsed in memory; only normalized profiles and model lineage are stored.</p>
+                <p>A structured CSV can be prepared by Codex, an analyst, or a supported data provider. The raw file is checked in memory; only the resulting profiles and source details are stored.</p>
                 <code>symbol, name, profile_kind, sector, theme, country, beta … dividend_yield</code>
                 <a className="factor-template-link" href="/factor-profile-template.csv" download>Download synthetic CSV template</a>
                 {analysis.exclusions.length > 0 && (
                   <div className="factor-exclusions">
                     <strong>Current model gaps</strong>
                     {analysis.exclusions.map((item) => (
-                      <p key={item.symbol}>{item.symbol} · {percent.format(item.weight)} · {hideMarketDataVendor(item.reason)}</p>
+                      <p key={item.symbol}>{item.symbol} · {percent.format(item.weight)} · {investorEvidenceCopy(item.reason)}</p>
                     ))}
                   </div>
                 )}
@@ -958,14 +958,14 @@ export function FactorPage({ data, onData }: FactorPageProps) {
               label="Scenario destinations"
               value={analysis.completion_candidates.length}
               summary="Eligible; user approval is still required"
-              help="Current fund or cash holdings and reviewed completion profiles that have factor evidence and may be approved in Rebalance Lab. Eligibility is not a recommendation, and current holdings are never approved automatically."
+              help="Current fund or cash holdings and supported completion profiles that have factor evidence and may be approved in Rebalance Lab. Eligibility is not a recommendation, and current holdings are never approved automatically."
             />
           </section>
 
           <section className="factor-workspace">
             <article className="factor-exposure-panel">
               <div className="section-heading">
-                <div><span>Normalized proxy scores</span><h2>Current factor posture</h2><p>Green shows scores that do not trigger a review flag; it is not a target. Each factor uses different limits. The marker is your score and turns brown outside the green area.</p></div>
+                <div><span>Style scores</span><h2>Current factor posture</h2><p>Green shows scores that do not trigger a review flag; it is not a target. Each factor uses different limits. The marker is your score and turns brown outside the green area.</p></div>
               </div>
               <div className="factor-axis" aria-hidden="true"><span>−{railDomain}</span><span>0</span><span>+{railDomain}</span></div>
               <div className="factor-exposure-list">

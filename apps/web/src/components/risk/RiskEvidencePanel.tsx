@@ -1,5 +1,6 @@
+import { ChevronDown } from "lucide-react";
 import { percent, shortDate } from "../../lib/format";
-import { hideMarketDataVendor } from "../../lib/presentationCopy";
+import { investorEvidenceCopy, riskModelLabel } from "../../lib/presentationCopy";
 import type { RiskSummary } from "../../types";
 
 export function RiskEvidencePanel({
@@ -13,27 +14,21 @@ export function RiskEvidencePanel({
     <section className="risk-evidence-section" aria-labelledby="risk-evidence-heading">
       <div className="section-heading risk-section-heading">
         <div>
-          <span>Evidence & confidence</span>
-          <h2 id="risk-evidence-heading">What supports this model</h2>
-          <p>Confidence describes input specificity, not a probability score or guarantee.</p>
+          <span>Evidence &amp; limits</span>
+          <h2 id="risk-evidence-heading">What supports this risk estimate</h2>
+          <p>Evidence quality describes the specificity of the inputs, not a probability or guarantee.</p>
         </div>
       </div>
       <div className="risk-evidence-summary">
         <dl>
-          <div><dt>Model</dt><dd>{risk.model}</dd></div>
-          <div><dt>Evidence status</dt><dd>{formatEvidenceStatus(risk.evidence.status)}</dd></div>
-          <div><dt>Confidence</dt><dd className={`confidence-text confidence-text--${risk.evidence.confidence ?? "none"}`}>{formatConfidence(risk.evidence.confidence)}</dd></div>
+          <div><dt>Evidence basis</dt><dd>{riskModelLabel(risk.evidence.status)}</dd></div>
+          <div><dt>Evidence quality</dt><dd className={`confidence-text confidence-text--${risk.evidence.confidence ?? "none"}`}>{formatEvidenceQuality(risk.evidence.confidence)}</dd></div>
           <div><dt>Snapshot</dt><dd>{shortDate(snapshotDate)}</dd></div>
-          <div><dt>Security return observations</dt><dd>{risk.evidence.security_return_observations.toLocaleString()}</dd></div>
           {risk.evidence.provider === "synthetic_demo" && (
             <div><dt>Input source</dt><dd>Synthetic demo</dd></div>
           )}
-          {risk.evidence.estimator && <div><dt>Estimator</dt><dd>{risk.evidence.estimator}</dd></div>}
           {risk.evidence.start_date && risk.evidence.end_date && (
-            <div><dt>Return window</dt><dd>{shortDate(risk.evidence.start_date)}–{shortDate(risk.evidence.end_date)}</dd></div>
-          )}
-          {risk.evidence.shrinkage != null && (
-            <div><dt>Shrinkage coefficient</dt><dd>{percent.format(risk.evidence.shrinkage)}</dd></div>
+            <div><dt>Market history</dt><dd>{shortDate(risk.evidence.start_date)}–{shortDate(risk.evidence.end_date)}</dd></div>
           )}
           {risk.available && risk.diversification_benefit != null && (
             <div>
@@ -46,14 +41,12 @@ export function RiskEvidencePanel({
           <p className="risk-evidence-summary__note">Modeled volatility reduction versus perfect co-movement using the same asset volatilities.</p>
         )}
       </div>
-      <div className="risk-evidence-lists">
-        <EvidenceList label="Observed inputs" items={risk.evidence.observed_inputs} emptyLabel="No observed inputs recorded." />
-        <EvidenceList label="Assumed inputs" items={risk.evidence.assumed_inputs} emptyLabel="No assumptions recorded." />
+      <div className="risk-evidence-lists risk-evidence-lists--material">
         <EvidenceList label="Limitations" items={risk.evidence.limitations} emptyLabel="No limitations recorded." />
         <EvidenceList
-          label="Historical-model exclusions"
+          label="Excluded holdings"
           items={risk.evidence.exclusions.map(({ symbol, reason }) => `${symbol} — ${reason}`)}
-          emptyLabel="No supported positive-value asset was excluded by the historical model."
+          emptyLabel="No supported positive-value holding was excluded from this risk estimate."
         />
         <EvidenceList
           label="Material history exceptions"
@@ -61,6 +54,29 @@ export function RiskEvidencePanel({
           emptyLabel="No holding used a shortened-history exception."
         />
       </div>
+      <details className="methodology-disclosure risk-methodology-disclosure">
+        <summary>
+          <span><strong>How risk is calculated</strong><small>Technical model, sample, estimator, and input assumptions</small></span>
+          <ChevronDown size={18} aria-hidden="true" />
+        </summary>
+        <div className="methodology-disclosure__body">
+          <dl className="risk-methodology-facts">
+            <div><dt>Technical model</dt><dd>{risk.model}</dd></div>
+            <div><dt>Price-return observations</dt><dd>{risk.evidence.security_return_observations.toLocaleString()}</dd></div>
+            {risk.evidence.estimator && <div><dt>Estimator</dt><dd>{risk.evidence.estimator}</dd></div>}
+            {risk.evidence.annualization_periods != null && (
+              <div><dt>Annualization</dt><dd>{risk.evidence.annualization_periods} return periods</dd></div>
+            )}
+            {risk.evidence.shrinkage != null && (
+              <div><dt>Shrinkage coefficient</dt><dd>{percent.format(risk.evidence.shrinkage)}</dd></div>
+            )}
+          </dl>
+          <div className="risk-methodology-inputs">
+            <EvidenceList label="Observed inputs" items={risk.evidence.observed_inputs} emptyLabel="No observed inputs recorded." />
+            <EvidenceList label="Assumed inputs" items={risk.evidence.assumed_inputs} emptyLabel="No assumptions recorded." />
+          </div>
+        </div>
+      </details>
     </section>
   );
 }
@@ -70,18 +86,13 @@ function EvidenceList({ label, items, emptyLabel }: { label: string; items: stri
     <article>
       <h3>{label}</h3>
       {items.length ? (
-        <ul>{items.map((item) => <li key={item}>{hideMarketDataVendor(item)}</li>)}</ul>
+        <ul>{items.map((item) => <li key={item}>{investorEvidenceCopy(item)}</li>)}</ul>
       ) : <p>{emptyLabel}</p>}
     </article>
   );
 }
 
-function formatEvidenceStatus(status: RiskSummary["evidence"]["status"]): string {
-  if (status === "historical_adjusted_returns") return "Historical adjusted returns";
-  return status === "assumption_based_proxy" ? "Assumption-based proxy" : "Unavailable";
-}
-
-function formatConfidence(confidence: RiskSummary["evidence"]["confidence"]): string {
+function formatEvidenceQuality(confidence: RiskSummary["evidence"]["confidence"]): string {
   if (confidence == null) return "Not rated";
-  return `${confidence[0].toUpperCase()}${confidence.slice(1)} confidence`;
+  return `${confidence[0].toUpperCase()}${confidence.slice(1)}`;
 }
