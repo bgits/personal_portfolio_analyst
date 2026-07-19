@@ -69,6 +69,8 @@ from portfolio_analyst.types import (
 )
 
 from app.demo import (
+    DEMO_PORTFOLIO_NAME,
+    LEGACY_DEMO_PORTFOLIO_NAME,
     demo_factor_model,
     demo_holdings,
     demo_issues,
@@ -507,9 +509,10 @@ async def lifespan(_: FastAPI):
     repository.recover_stale_factor_compilations()
     repository.recover_stale_passive_replica_compilations()
     repository.recover_stale_security_history_jobs()
+    repository.rename_seeded_demo(LEGACY_DEMO_PORTFOLIO_NAME, DEMO_PORTFOLIO_NAME)
     if (dependencies is None or dependencies.seed_demo) and not repository.list_portfolios():
         record = repository.create_portfolio(
-            "Illustrative growth portfolio",
+            DEMO_PORTFOLIO_NAME,
             "Historical demo",
             date(2026, 7, 10),
             demo_holdings(),

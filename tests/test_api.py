@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from app import main as api_main
-from app.demo import demo_factor_model
+from app.demo import DEMO_PORTFOLIO_NAME, LEGACY_DEMO_PORTFOLIO_NAME, demo_factor_model
 from app.factor_data.fingerprint import holdings_fingerprint
 from app.factor_data.orchestration import (
     AUTOMATED_FACTOR_FORMULA_VERSION,
@@ -504,6 +504,7 @@ def test_seeded_demo_requires_observed_history_instead_of_synthetic_paths(
 
     assert dashboard.status_code == 200
     payload = dashboard.json()
+    assert payload["portfolio"]["name"] == DEMO_PORTFOLIO_NAME
     assert payload["portfolio"]["source_label"] == "Historical demo · market history required"
     assert payload["daily_returns"]["available"] is False
     assert payload["daily_returns"]["evidence_status"] == "unavailable"
@@ -542,6 +543,35 @@ def test_seeded_demo_requires_observed_history_instead_of_synthetic_paths(
     assert "not expected-return forecasts" in methodology.json()["efficient_frontier"]
     assert "User-authored absolute annual return views" in methodology.json()["black_litterman"]
     assert "ephemeral" in methodology.json()["black_litterman"]
+
+
+def test_existing_seeded_demo_name_is_upgraded_on_startup(tmp_path) -> None:
+    repository = PortfolioRepository(tmp_path / "legacy-demo.sqlite3")
+    repository.ensure_schema()
+    record = repository.create_portfolio(
+        LEGACY_DEMO_PORTFOLIO_NAME,
+        "Historical demo",
+        date(2026, 7, 10),
+        [Holding(symbol="AAA", name="AAA", quantity=1, market_value=100)],
+        [],
+        [],
+        is_demo=True,
+    )
+    app = api_main.create_app(
+        api_main.ApplicationDependencies(
+            repository=repository,
+            return_view_handoff_store=ReturnViewHandoffStore(tmp_path / "handoffs"),
+            seed_demo=True,
+            run_startup_sync=False,
+            run_background_jobs=False,
+        )
+    )
+
+    with TestClient(app) as client:
+        portfolios = client.get("/api/portfolios").json()
+
+    assert portfolios[0]["id"] == record.id
+    assert portfolios[0]["name"] == DEMO_PORTFOLIO_NAME
 
 
 def test_security_history_refresh_endpoint_returns_typed_provider_state(

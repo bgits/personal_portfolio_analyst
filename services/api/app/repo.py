@@ -1547,6 +1547,14 @@ class PortfolioRepository:
             ).fetchall()
         return [self._portfolio(row) for row in rows]
 
+    def rename_seeded_demo(self, previous_name: str, next_name: str) -> int:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "UPDATE portfolios SET name = ? WHERE is_demo = 1 AND name = ?",
+                (next_name, previous_name),
+            )
+        return cursor.rowcount
+
     def get_portfolio(self, portfolio_id: str) -> PortfolioRecord | None:
         with self._connect() as connection:
             row = connection.execute(

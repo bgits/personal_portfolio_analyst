@@ -9,6 +9,8 @@ from portfolio_analyst.types import (
 )
 
 DEMO_SNAPSHOT_DATE = date(2026, 7, 10)
+DEMO_PORTFOLIO_NAME = "demo high sharpe + return"
+LEGACY_DEMO_PORTFOLIO_NAME = "Illustrative growth portfolio"
 
 
 def demo_holdings() -> list[Holding]:
