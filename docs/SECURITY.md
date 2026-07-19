@@ -177,6 +177,9 @@ illustrative scenario inputs, not product recommendations or executable orders.
 The passive-replica catalog and fitted weights are research comparisons, not suitability
 determinations, recommendations, custom-index publication, or executable orders. Hosted or
 redistributed use requires separate provider, fund-name, index-name, and derived-data review.
+Illustrative demo replicas are computed locally from normalized cache rows and public factors,
+stored in the ordinary local replica tables, and never committed with their prices, factor rows,
+or fitted weights. Startup may perform this mutation; dashboard reads remain cache-only.
 Historical frontier and maximum-Sharpe outputs are ex-post constrained scenarios, not expected-
 return forecasts, suitability determinations, personalized recommendations, or executable orders.
 Black-Litterman outputs are user-assumption scenarios, not application forecasts, provider

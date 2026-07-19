@@ -151,7 +151,10 @@ def _aligned_intervals(
     if not series.available or not series.start_date or not series.end_date:
         raise PassiveReplicaError(
             "daily_returns_unavailable",
-            "A complete cash-flow-reviewed daily return series is required.",
+            (
+                "A complete daily return series from reviewed account evidence or an "
+                "explicitly labeled historical simulation is required."
+            ),
             gate="missing_daily_returns",
         )
     returns_by_date = {

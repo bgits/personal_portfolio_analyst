@@ -759,7 +759,7 @@ def _daily_return_capability_status(daily_returns: DailyReturnSeries) -> str:
 def _default_passive_replica(daily_returns: DailyReturnSeries) -> PassiveReplicaAnalysis:
     if daily_returns.evidence_status == "hypothetical_historical":
         return unavailable_passive_replica(
-            "A passive factor replica is not generated for the hypothetical historical demo.",
+            "The historical demo's passive factor replica has not finished preparing yet.",
             gate="not_generated",
         )
     if daily_returns.available:

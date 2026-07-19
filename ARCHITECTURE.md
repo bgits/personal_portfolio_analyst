@@ -229,6 +229,9 @@ Every dashboard metric belongs to a capability tier:
 - Historical factor-loading replica: a frozen, long-only mix of at most five governed ETF
   proxies fitted on an earlier public-factor interval and evaluated on a later holdout; this
   is separate from current-snapshot style scores and the configured broad benchmark
+- Demo passive replica: the same compiler accepts the fixed scenario's explicitly typed
+  `hypothetical_historical` series. Startup ensures a fingerprint-current stored result for each
+  eligible demo; dashboard reads only project it. Complete fixed proxy caches can run cache-only.
 - Verified performance: reserved for provider-calculated returns or sufficient
   valuation and external-flow evidence
 
@@ -279,6 +282,8 @@ FastAPI, or SQLite. Dashboard and status GET requests remain cache-only.
   response. The dashboard derives one cache-only preparation projection from those durable
   children, current evidence, reusable price-range metadata, and the persisted provider-capacity
   window.
+- Eligible illustrative portfolios ensure their passive-replica child after the observed demo
+  matrix is loaded during startup. The result uses the ordinary durable rows and API projection.
 - Benchmark refresh: API startup, successful reviewed import, `make benchmark-sync`, or
   `POST /api/benchmarks/refresh`; dashboard GET requests are cache-only.
 - Security-history preparation: successful reviewed import/update, automatic due-job resume,

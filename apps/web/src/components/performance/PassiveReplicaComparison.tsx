@@ -7,6 +7,8 @@ import { PassiveReplicaPathChart } from "../passive-replica/PassiveReplicaPathCh
 export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
   const replica = data.passive_replica;
   const diagnostics = replica.diagnostics;
+  const historicalDemo = data.portfolio.is_demo
+    && data.daily_returns.evidence_status === "hypothetical_historical";
 
   if (!replica.available || !diagnostics) {
     return (
@@ -15,7 +17,7 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
           <div>
             <span>Passive comparison</span>
             <h2 id="passive-replica-heading">No validated passive replica yet</h2>
-            <p>Build one above after complete daily portfolio values and cash flows are available. The result remains separate from your usual broad-market benchmark.</p>
+            <p>{historicalDemo ? "The demo replica is prepared automatically from its observed-price portfolio history. The result remains separate from SPY." : "Build one above after complete daily portfolio values and cash flows are available. The result remains separate from your usual broad-market benchmark."}</p>
           </div>
         </div>
         <div className="passive-replica-boundary">

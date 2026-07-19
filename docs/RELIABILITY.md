@@ -173,11 +173,15 @@
 
 ## Factor and passive-replica data gates
 
-- Passive-replica generation requires an available reviewed daily series and at least 252
-  common finite portfolio, candidate, and public-factor intervals. The earliest 75% is the
+- Passive-replica generation requires an available reviewed daily series or the explicitly typed
+  hypothetical historical demo series, plus at least 252 common finite portfolio, candidate, and
+  public-factor intervals. The earliest 75% is the
   training interval; the later 25% is a holdout of at least 63 observations. Exact common
   dates, full-rank regressions, factor-source freshness, and finite positive adjusted closes
   are mandatory. No holdout observation may influence subset selection or weights.
+- Demo startup binds the run to the derived series fingerprint and skips a current ready result.
+  Fixed-window candidate ranges may be reused cache-only when no provider is configured; missing
+  symbols block visibly. Dashboard reads never create, resume, or refit a replica.
 - Passive-replica comparison statistics use only the stored held-out cumulative paths. SPY,
   replica, and portfolio cumulative return, annualized volatility, maximum drawdown, and
   correlation-to-portfolio share identical dates. They remain separately labeled from the

@@ -178,8 +178,9 @@ def _checkpoint(
 def run_passive_replica_compilation(
     repository: PassiveReplicaCompilationStore,
     compilation_id: str,
-    price_provider: BenchmarkPriceProvider,
+    price_provider: BenchmarkPriceProvider | None,
     factor_source: ReplicaFactorSource | None = None,
+    series_override: DailyReturnSeries | None = None,
 ) -> None:
     worker_token = repository.claim_passive_replica_compilation(compilation_id)
     if worker_token is None:
@@ -190,11 +191,14 @@ def run_passive_replica_compilation(
     progress = compilation.progress
     current_stage = "market_data"
     try:
-        series = repository.get_daily_returns(compilation.portfolio_id)
+        series = series_override or repository.get_daily_returns(compilation.portfolio_id)
         if series is None or not series.available or not series.start_date or not series.end_date:
             raise PassiveReplicaError(
                 "daily_returns_unavailable",
-                "A complete cash-flow-reviewed daily return series is required.",
+                (
+                    "A complete daily return series from reviewed account evidence or an "
+                    "explicitly labeled historical simulation is required."
+                ),
                 gate="missing_daily_returns",
             )
         if (
@@ -213,9 +217,14 @@ def run_passive_replica_compilation(
             "market_data",
             worker_token=worker_token,
         )
-        fetch_start = series.start_date - timedelta(days=REPLICA_PRICE_LOOKBACK_DAYS)
+        fetch_start = (
+            series.start_date
+            if series.evidence_status == "hypothetical_historical"
+            else series.start_date - timedelta(days=REPLICA_PRICE_LOOKBACK_DAYS)
+        )
+        provider_name = price_provider.provider_name if price_provider is not None else "tiingo"
         cache_policy = AdjustedCloseCachePolicy(
-            provider=price_provider.provider_name,
+            provider=provider_name,
             ttl_hours=replica_cache_ttl_hours(),
             correction_window_days=REPLICA_PRICE_LOOKBACK_DAYS,
             end_tolerance_days=4,
@@ -237,7 +246,7 @@ def run_passive_replica_compilation(
 
         for candidate in pending:
             state = states[candidate.symbol]
-            if not (state.covers and state.fresh):
+            if not (state.covers and (state.fresh or price_provider is None)):
                 continue
             progress = _checkpoint(progress, candidate.symbol, cached=True)
             repository.set_passive_replica_compilation_progress(
@@ -250,11 +259,24 @@ def run_passive_replica_compilation(
         stale = [
             candidate
             for candidate in pending
-            if states[candidate.symbol].covers and not states[candidate.symbol].fresh
+            if (
+                price_provider is not None
+                and states[candidate.symbol].covers
+                and not states[candidate.symbol].fresh
+            )
         ]
+        if missing and price_provider is None:
+            missing_symbols = ", ".join(candidate.symbol for candidate in missing)
+            raise PassiveReplicaError(
+                "candidate_price_history_missing",
+                (f"The demo replica needs cached adjusted-close history for: {missing_symbols}."),
+                gate="source_unavailable",
+            )
         for candidate in [*missing, *stale]:
             if candidate.symbol in progress.completed_symbol_ids:
                 continue
+            if price_provider is None:
+                raise RuntimeError("Missing demo proxy history cannot refresh without a provider")
             progress = progress.model_copy(update={"active_symbol": candidate.symbol})
             repository.set_passive_replica_compilation_progress(
                 compilation_id,
@@ -286,7 +308,7 @@ def run_passive_replica_compilation(
             candidate.symbol: load_adjusted_close_cache(
                 repository,
                 candidate.symbol,
-                price_provider.provider_name,
+                provider_name,
                 fetch_start,
                 series.end_date,
             )
@@ -323,7 +345,7 @@ def run_passive_replica_compilation(
             "holdout_validation",
             worker_token=worker_token,
         )
-        latest = repository.get_daily_returns(compilation.portfolio_id)
+        latest = series_override or repository.get_daily_returns(compilation.portfolio_id)
         if latest is None or (
             passive_replica_input_fingerprint(latest, PASSIVE_REPLICA_CATALOG_VERSION)
             != compilation.input_fingerprint

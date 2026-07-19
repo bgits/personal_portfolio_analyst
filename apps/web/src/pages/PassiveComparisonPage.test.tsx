@@ -89,6 +89,7 @@ describe("PassiveComparisonPage", () => {
 
   it("shows the completed comparison and its held-out path on the passive page", () => {
     const data = dashboardFixture();
+    data.daily_returns.evidence_status = "hypothetical_historical";
     data.passive_replica = {
       ...data.passive_replica,
       available: true,
@@ -96,7 +97,7 @@ describe("PassiveComparisonPage", () => {
       compilation_id: "replica-1",
       generated_at: "2026-07-15T14:00:00Z",
       as_of_date: "2026-07-10",
-      evidence_status: "cash_flow_reviewed",
+      evidence_status: "hypothetical_historical",
       factor_source_version: "ff5_momentum_fixture_v1",
       training_start_date: "2024-01-02",
       training_end_date: "2024-12-31",
@@ -138,6 +139,7 @@ describe("PassiveComparisonPage", () => {
 
     render(<PassiveComparisonPage data={data} onData={vi.fn()} />);
 
+    expect(screen.getByRole("heading", { name: "Demo passive mix" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "How much of the portfolio could a small passive mix reproduce?" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Selected index proxies" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /IWM.*65%/ })).toBeInTheDocument();

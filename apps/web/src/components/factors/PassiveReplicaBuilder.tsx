@@ -49,6 +49,8 @@ export function PassiveReplicaBuilder({
   data: DashboardData;
   onData: (data: DashboardData) => void;
 }) {
+  const historicalDemo = data.portfolio.is_demo
+    && data.daily_returns.evidence_status === "hypothetical_historical";
   const [compilation, setCompilation] = useState(data.passive_replica_compilation);
   const [busy, setBusy] = useState(isActive(data.passive_replica_compilation));
   const [error, setError] = useState<string | null>(null);
@@ -151,8 +153,8 @@ export function PassiveReplicaBuilder({
       <div className="section-heading passive-replica-builder__heading">
         <div>
           <span>Passive comparison</span>
-          <h2 id="passive-replica-builder-heading">Build a comparable mix of index funds</h2>
-          <p>After daily account history is set up, the application builds a small long-only ETF mix and tests the fixed weights on later dates.</p>
+          <h2 id="passive-replica-builder-heading">{historicalDemo ? "Demo passive mix" : "Build a comparable mix of index funds"}</h2>
+          <p>{historicalDemo ? "This illustrative account automatically fits a small long-only ETF mix to its observed-price return history and tests the fixed weights on later dates." : "After daily account history is set up, the application builds a small long-only ETF mix and tests the fixed weights on later dates."}</p>
         </div>
         <button
           className="primary-button passive-replica-builder__action"
@@ -171,14 +173,14 @@ export function PassiveReplicaBuilder({
       </div>
 
       {unavailable && (
-        <p className="passive-replica-builder__message">{compilation?.issue ? investorEvidenceCopy(compilation.issue.message) : "Daily account values and cash flows are required before the historical comparison can be built."}</p>
+        <p className="passive-replica-builder__message">{compilation?.issue ? investorEvidenceCopy(compilation.issue.message) : historicalDemo ? "The demo replica is waiting for its observed return and proxy-price history." : "Daily account values and cash flows are required before the historical comparison can be built."}</p>
       )}
       {error && <p className="factor-automation-error" role="alert">{hideMarketDataVendor(error)}</p>}
 
       <div className="passive-replica-run" data-status={compilation?.status ?? "empty"}>
         <div className="passive-replica-run__summary">
           <div><span>Replica run</span><strong>{statusLabel}</strong></div>
-          <small>{compilation ? `Requested ${shortDateTime(compilation.requested_at)}` : "Preparation starts automatically after daily account history is set up."}</small>
+          <small>{compilation ? `Requested ${shortDateTime(compilation.requested_at)}` : historicalDemo ? "Preparation starts automatically with the demo." : "Preparation starts automatically after daily account history is set up."}</small>
         </div>
         {compilation && (
           <ol className="passive-replica-stages" aria-label="Passive replica generation stages">

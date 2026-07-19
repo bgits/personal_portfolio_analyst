@@ -128,6 +128,9 @@ while normalized CSV remains an advanced reviewed-evidence path.
 - [x] Upgrade the demo to a fixed observed-price hypothetical scenario when its complete local
   cache is available, and keep performance unavailable rather than synthetic when that cache is
   incomplete, under `historical-demo-market-data.md`.
+- [x] Automatically prepare the eligible historical demo's validated passive factor-loading
+  replica and expose it through Passive comparison and Performance under
+  `demo-passive-replica.md`.
 
 ## Acceptance criteria
 

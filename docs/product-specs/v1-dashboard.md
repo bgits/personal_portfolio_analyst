@@ -247,6 +247,13 @@ weights before evaluating later observations. Factor dates define the fit and fr
 after that boundary, selected-proxy prices and reviewed portfolio returns can extend the
 holdout through the portfolio end date without later factor observations.
 
+An explicitly typed hypothetical historical demo is also eligible. After the fixed observed-price
+scenario is available, application startup ensures that every demo portfolio has a current
+fingerprint-bound replica before it is viewed. A complete normalized candidate cache may be reused
+without credentials because the demo interval is fixed; missing candidate rows still require the
+configured provider. The result retains `hypothetical_historical` lineage and appears through the
+same Passive comparison and Performance contracts. Dashboard reads never initiate the fit.
+
 Catalog `us_equity_index_proxies_v1` contains SPY, IWM, IVE, IVW, QUAL, MTUM, USMV, and VYM.
 Catalog identity, sponsor, exposure-purpose text, and official product URL are versioned code;
 the application does not store or imply live fee, yield, rating, liquidity, or suitability

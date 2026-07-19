@@ -242,6 +242,16 @@ def _passive_replica_provider() -> BenchmarkPriceProvider | None:
     return configured or tiingo_provider_from_env(_tiingo_request_gate())
 
 
+def _passive_replica_daily_returns(portfolio_id: str) -> DailyReturnSeries | None:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        return None
+    if portfolio.is_demo:
+        historical_demo = load_historical_demo(repository)
+        return historical_demo.daily_returns if historical_demo is not None else None
+    return repository.get_daily_returns(portfolio_id)
+
+
 def _security_history_provider(
     quota: TiingoQuotaCoordinator | None = None,
 ) -> AdjustedCloseProvider | None:
@@ -288,9 +298,13 @@ async def _resume_due_passive_replica_compilations() -> None:
     if not compilation_ids:
         return
     provider = _passive_replica_provider()
-    if provider is None:
-        return
     for compilation_id in compilation_ids:
+        compilation = repository.get_passive_replica_compilation(compilation_id)
+        if compilation is None:
+            continue
+        portfolio = repository.get_portfolio(compilation.portfolio_id)
+        if portfolio is None or (provider is None and not portfolio.is_demo):
+            continue
         await asyncio.to_thread(
             run_passive_replica_compilation,
             repository,
@@ -300,7 +314,34 @@ async def _resume_due_passive_replica_compilations() -> None:
                 "passive_replica_factor_source",
                 passive_replica_factor_source,
             ),
+            (
+                _passive_replica_daily_returns(compilation.portfolio_id)
+                if portfolio.is_demo
+                else None
+            ),
         )
+
+
+async def _ensure_demo_passive_replicas() -> None:
+    background_tasks = BackgroundTasks()
+    for portfolio in repository.list_portfolios():
+        if not portfolio.is_demo:
+            continue
+        series = _passive_replica_daily_returns(portfolio.id)
+        if series is None or not series.available or series.return_observations < 252:
+            continue
+        fingerprint = passive_replica_input_fingerprint(
+            series,
+            PASSIVE_REPLICA_CATALOG_VERSION,
+        )
+        latest = repository.get_latest_passive_replica_compilation(portfolio.id)
+        if latest is not None and latest.input_fingerprint == fingerprint:
+            if latest.status in {"queued", "running", "paused"}:
+                continue
+            if latest.status == "ready" and latest.current_result:
+                continue
+        create_passive_replica_compilation(portfolio.id, background_tasks)
+    await background_tasks()
 
 
 def _create_security_history_preparation(
@@ -483,12 +524,13 @@ async def lifespan(_: FastAPI):
                 repository.replace_factor_model(portfolio.id, demo_factor_model())
     if dependencies is None or dependencies.run_startup_sync:
         await _resume_due_factor_compilations()
-        await _resume_due_passive_replica_compilations()
         await _resume_runnable_security_history_jobs()
         await _restart_newly_configured_preparations()
         await asyncio.to_thread(_sync_benchmark, False)
         if any(portfolio.is_demo for portfolio in repository.list_portfolios()):
             await asyncio.to_thread(_sync_historical_demo, False)
+        await _resume_due_passive_replica_compilations()
+        await _ensure_demo_passive_replicas()
     resume_task = (
         asyncio.create_task(_compilation_resume_loop())
         if dependencies is None or dependencies.run_background_jobs
@@ -995,16 +1037,20 @@ def create_passive_replica_compilation(
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    series = repository.get_daily_returns(portfolio_id) or DailyReturnSeries(
+    series = _passive_replica_daily_returns(portfolio_id) or DailyReturnSeries(
         available=False,
         evidence_status="unavailable",
         methodology="Unavailable",
-        detail="No reviewed daily return history is attached.",
+        detail="No complete daily return history is attached.",
     )
     provider = _passive_replica_provider()
     compilation, created = repository.create_or_get_passive_replica_compilation(
         portfolio_id,
-        provider=provider.provider_name if provider else "not_configured",
+        provider=(
+            provider.provider_name
+            if provider
+            else (HISTORICAL_DEMO_PROVIDER if portfolio.is_demo else "not_configured")
+        ),
         catalog_version=PASSIVE_REPLICA_CATALOG_VERSION,
         input_fingerprint=passive_replica_input_fingerprint(
             series,
@@ -1020,7 +1066,10 @@ def create_passive_replica_compilation(
             compilation.id,
             PassiveReplicaCompilationIssue(
                 code="daily_returns_unavailable",
-                message="A complete cash-flow-reviewed daily return series is required.",
+                message=(
+                    "A complete daily return series from reviewed account evidence or an "
+                    "explicitly labeled historical simulation is required."
+                ),
                 stage="market_data",
             ),
         )
@@ -1039,7 +1088,7 @@ def create_passive_replica_compilation(
             ),
         )
         return repository.get_passive_replica_compilation(compilation.id) or compilation
-    if provider is None:
+    if provider is None and not portfolio.is_demo:
         block_passive_replica_compilation(
             repository,
             compilation.id,
@@ -1059,6 +1108,7 @@ def create_passive_replica_compilation(
             "passive_replica_factor_source",
             passive_replica_factor_source,
         ),
+        series if portfolio.is_demo else None,
     )
     return compilation
 

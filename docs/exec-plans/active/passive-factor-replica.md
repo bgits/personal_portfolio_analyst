@@ -22,7 +22,8 @@ that today's portfolio-relative factor scores are benchmark-centered.
 The first release is a **historical factor-loading replica**, not a custom index and not a
 current-snapshot factor replica. It estimates the portfolio and every candidate over the same
 historical return and public-factor interval, fits on an earlier training interval, freezes the
-weights, and reports only later holdout behavior as validation.
+weights, and reports only later holdout behavior as validation. Eligible inputs are a complete
+cash-flow-reviewed series or the explicitly typed hypothetical historical demo series.
 
 The current Factors scores remain a separate cross-sectional snapshot. They are robustly
 normalized over the covered holdings in the current portfolio and therefore cannot be matched
@@ -47,7 +48,9 @@ catalog version and all selected proxy labels.
 
 ## Evidence and model rules
 
-- A complete cash-flow-reviewed daily portfolio series is required.
+- A complete cash-flow-reviewed daily portfolio series is required for investor accounts. The
+  fixed observed-price demo may use its `hypothetical_historical` series without claiming account
+  evidence.
 - Candidate adjusted closes come from the backend Tiingo adapter and are stored only as
   normalized provider, symbol, date, adjusted close, and fetch time.
 - The adjusted-close cache is cache-first and quota-aware. A fresh complete symbol range
@@ -148,6 +151,8 @@ catalog version and all selected proxy labels.
 
 - A portfolio with at least 252 valid common intervals can create a ready replica using no
   more than five catalog proxies whose positive weights sum to one.
+- An eligible illustrative portfolio automatically prepares and persists the same model during
+  startup, and repeated startups skip a fingerprint-current ready result.
 - A fresh complete adjusted-close cache causes zero repeated Tiingo calls for the same run.
 - Concurrent duplicate generation requests return one active run and do not fan out provider
   calls.
@@ -208,6 +213,9 @@ catalog version and all selected proxy labels.
 - 2026-07-17: Move generation, durable run status, selected weights, and the phase-aware result
   out of Factors and into the existing dedicated Passive comparison destination. Keep Factors
   focused on current cross-sectional style characteristics.
+- 2026-07-19: Extend eligibility to the explicitly labeled hypothetical historical demo and
+  prepare that result automatically at startup. Keep ordinary portfolios cash-flow-reviewed and
+  keep all dashboard reads cache-only.
 
 ## Progress log
 
@@ -259,6 +267,9 @@ catalog version and all selected proxy labels.
 - 2026-07-17: Moved the passive-replica builder and result workflow from Factors to the
   portfolio-scoped Passive comparison page, retaining the same durable compilation and
   historical evidence gates.
+- 2026-07-19: Reused the existing compiler for the observed-price demo, including six-factor fit,
+  frozen weights, chronological holdout, durable persistence, and shared Performance projection.
+  Complete fixed candidate ranges can run cache-only without weakening missing-row gates.
 
 ## Validation commands
 

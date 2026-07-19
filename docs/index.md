@@ -51,6 +51,8 @@ owns the decision you need.
   and relative-analytics implementation plan
 - `exec-plans/active/historical-demo-market-data.md`: observed-price hypothetical demo,
   fixed scenario manifest, cache-only loading, and unavailable-without-history behavior
+- `exec-plans/active/demo-passive-replica.md`: automatically prepared historical factor-loading
+  replica for eligible illustrative portfolios
 - `exec-plans/active/quantstats-comparison-parity.md`: paired benchmark tear-sheet layout,
   comparative chart, and metric-parity implementation plan
 - `exec-plans/active/consumer-investor-reskin.md`: active-versus-passive decision hierarchy,

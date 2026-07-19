@@ -615,6 +615,68 @@ def test_api_compiles_persists_and_reuses_cached_candidate_prices(tmp_path, monk
     assert provider.calls == [item.symbol for item in PASSIVE_REPLICA_CATALOG]
 
 
+def test_demo_replica_is_prepared_automatically_from_cached_historical_evidence(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    series, prices, factors = _synthetic_replica_inputs()
+    series = series.model_copy(
+        update={
+            "evidence_status": "hypothetical_historical",
+            "methodology": "Hypothetical portfolio from observed adjusted closes",
+            "points": [
+                point.model_copy(update={"evidence_status": "hypothetical_historical"})
+                for point in series.points
+            ],
+        }
+    )
+    repository = PortfolioRepository(tmp_path / "demo-replica.sqlite3")
+    repository.ensure_schema()
+    record = repository.create_portfolio(
+        "Illustrative historical portfolio",
+        "Historical demo",
+        series.end_date or date(2025, 1, 1),
+        [Holding(symbol="AAA", name="Synthetic holding", quantity=1, market_value=100)],
+        [],
+        [],
+        is_demo=True,
+    )
+    for candidate in PASSIVE_REPLICA_CATALOG:
+        repository.upsert_market_prices(candidate.symbol, "tiingo", prices[candidate.symbol])
+
+    monkeypatch.setattr(api_main, "repository", repository)
+    monkeypatch.setattr(api_main, "passive_replica_price_provider", None)
+    monkeypatch.setattr(
+        api_main,
+        "passive_replica_factor_source",
+        _SyntheticFactorSource(factors),
+    )
+    monkeypatch.setattr(
+        api_main,
+        "_passive_replica_daily_returns",
+        lambda portfolio_id: series if portfolio_id == record.id else None,
+    )
+    monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+
+    asyncio.run(api_main._ensure_demo_passive_replicas())
+
+    replica = repository.get_passive_replica(record.id)
+    first_run = repository.get_latest_passive_replica_compilation(record.id)
+    assert replica is not None
+    assert replica.available is True
+    assert replica.evidence_status == "hypothetical_historical"
+    assert first_run is not None
+    assert first_run.status == "ready"
+    assert first_run.progress.cached_symbols == len(PASSIVE_REPLICA_CATALOG)
+    assert first_run.progress.fetched_symbols == 0
+
+    asyncio.run(api_main._ensure_demo_passive_replicas())
+
+    latest = repository.get_latest_passive_replica_compilation(record.id)
+    assert latest is not None
+    assert latest.id == first_run.id
+
+
 def test_rate_limited_replica_resumes_same_compilation_without_refetching_checkpoints(
     tmp_path,
     monkeypatch,

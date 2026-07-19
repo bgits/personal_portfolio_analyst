@@ -34,6 +34,11 @@ demo to a visibly hypothetical historical simulation. With an incomplete or abse
 demo keeps performance and price-derived analysis unavailable rather than generating a substitute
 return path.
 
+After the historical demo is available, startup also ensures its passive factor-loading replica.
+Complete cached proxy ranges are reused; missing proxy rows use the configured market-data source.
+The completed result is stored locally and appears on Passive comparison and Performance without a
+dashboard-time provider request.
+
 Refresh eligible historical security-price evidence for one portfolio:
 
 ```bash
