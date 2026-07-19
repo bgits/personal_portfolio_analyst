@@ -17,23 +17,31 @@ the result without overstating the evidence.
 - Architecture and dependency rules: `ARCHITECTURE.md`
 - Visual and interaction direction: `docs/DESIGN.md`
 - Security and financial-data rules: `docs/SECURITY.md`
-- Pre-publication security cleanup plan:
-  `docs/exec-plans/active/pre-publication-security-cleanup.md`
+- Inactive pre-publication security cleanup plan:
+  `docs/exec-plans/inactive/pre-publication-security-cleanup.md`
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Fidelity data import guide: `docs/fidelity-import.md`
-- Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
-- Historical market-data demo plan: `docs/exec-plans/active/historical-demo-market-data.md`
+- Inactive V1 implementation plan: `docs/exec-plans/inactive/v1-mvp.md`
+- Completed historical market-data demo plan:
+  `docs/exec-plans/completed/historical-demo-market-data.md`
 - Completed code-quality remediation plan: `docs/exec-plans/completed/code-quality-remediation.md`
-- Longitudinal update plan: `docs/exec-plans/active/longitudinal-portfolio-updates.md`
-- Consumer-investor reskin plan: `docs/exec-plans/active/consumer-investor-reskin.md`
-- Style-factor exposure and guardrail plan: `docs/exec-plans/active/factor-exposure-rebalance.md`
-- Automated factor-evidence plan: `docs/exec-plans/active/factor-automation.md`
-- Automatic onboarding preparation plan:
-  `docs/exec-plans/active/automatic-analysis-preparation.md`
-- Tiered public-source factor plan: `docs/exec-plans/active/tiered-factor-evidence.md`
-- Scoped factor-guardrail plan: `docs/exec-plans/active/scoped-factor-guardrails.md`
-- Historical passive-replica plan: `docs/exec-plans/active/passive-factor-replica.md`
-- Codex-led Fidelity import plan: `docs/exec-plans/active/codex-fidelity-import.md`
+- Completed longitudinal update plan:
+  `docs/exec-plans/completed/longitudinal-portfolio-updates.md`
+- Completed consumer-investor reskin plan:
+  `docs/exec-plans/completed/consumer-investor-reskin.md`
+- Completed style-factor exposure and guardrail plan:
+  `docs/exec-plans/completed/factor-exposure-rebalance.md`
+- Inactive automated factor-evidence plan: `docs/exec-plans/inactive/factor-automation.md`
+- Completed automatic onboarding preparation plan:
+  `docs/exec-plans/completed/automatic-analysis-preparation.md`
+- Inactive tiered public-source factor plan:
+  `docs/exec-plans/inactive/tiered-factor-evidence.md`
+- Completed scoped factor-guardrail plan:
+  `docs/exec-plans/completed/scoped-factor-guardrails.md`
+- Completed historical passive-replica plan:
+  `docs/exec-plans/completed/passive-factor-replica.md`
+- Completed Codex-led Fidelity import plan:
+  `docs/exec-plans/completed/codex-fidelity-import.md`
 - Current quality assessment: `docs/QUALITY_SCORE.md`
 - Harness-engineering mapping: `docs/references/harness-engineering.md`
 
@@ -83,6 +91,10 @@ commands. If a command is missing, add it to the harness.
 ## Change discipline
 
 - Update the active execution plan when implementation decisions or scope change.
+- When an execution plan's acceptance criteria are met, mark it completed, add its completion
+  date, move it to `docs/exec-plans/completed/`, and update references in the same change.
+- When unfinished plan work is deliberately deferred, mark it inactive, add its inactivation
+  date, move it to `docs/exec-plans/inactive/`, and update references in the same change.
 - Add tests with behavior changes and boundary parsers.
 - Prefer small typed modules and explicit adapters over implicit global behavior.
 - Run `make check` before handing work back.

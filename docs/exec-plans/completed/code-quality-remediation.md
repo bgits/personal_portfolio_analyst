@@ -1,6 +1,6 @@
 # Code-quality, correctness, and upgradeability remediation
 
-Status: Complete
+Status: Completed
 Started: 2026-07-17
 Completed: 2026-07-17
 Archived: 2026-07-17

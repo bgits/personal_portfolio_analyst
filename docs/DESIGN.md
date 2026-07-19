@@ -8,9 +8,9 @@ foreground and focus treatment, a graphite benchmark
 treatment, rounded hairline decision panels, oversized but restrained decision numbers, and
 generous spacing. The product should feel current and energetic without relying on a
 condensed ultra-bold display face, copying another product's identity, turning analysis into
-entertainment, or weakening its evidence boundaries. The current page-role refinement is
-governed by `docs/exec-plans/active/dashboard-decision-first-metrics-workspace.md`; the visual
-system it retains was established by `docs/exec-plans/active/designer-reference-redesign.md`.
+entertainment, or weakening its evidence boundaries. The current page-role refinement was
+governed by `docs/exec-plans/completed/dashboard-decision-first-metrics-workspace.md`; the visual
+system it retains was established by `docs/exec-plans/completed/designer-reference-redesign.md`.
 
 ## Content plan
 

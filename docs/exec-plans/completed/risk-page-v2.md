@@ -202,7 +202,7 @@ bounds, or trade instructions.
 
 - 2026-07-14: Reviewed `docs/product-specs/v1-dashboard.md`, `ARCHITECTURE.md`,
   `docs/DESIGN.md`, `docs/SECURITY.md`, `docs/RELIABILITY.md`,
-  `docs/exec-plans/active/v1-mvp.md`, `docs/exec-plans/active/codex-fidelity-import.md`,
+  `docs/exec-plans/inactive/v1-mvp.md`, `docs/exec-plans/completed/codex-fidelity-import.md`,
   `docs/QUALITY_SCORE.md`, and `docs/references/harness-engineering.md`.
 - 2026-07-14: Traced the current model through `risk.py`, `engine.py`, dashboard Pydantic and
   TypeScript types, the Risk page, chart component, position inspector, and frontend fixture.

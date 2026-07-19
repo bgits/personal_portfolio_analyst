@@ -408,7 +408,7 @@ the complete catalog in governed decision order. The selected metric keys and th
 stored in the versioned browser-local workspace profile for that portfolio. The view is not
 named, API-backed, or synchronized; transient search text is not stored. Search and row-order
 controls do not print, while the selected table view prints in user-authored order. This refinement is tracked in
-`docs/exec-plans/active/performance-metric-view-filters.md`.
+`docs/exec-plans/completed/performance-metric-view-filters.md`.
 
 The application supplies qualified evidence for judging whether active management earned
 its keep; it does not quantify the user's time, taxes, concentration, or effort, claim that
@@ -417,7 +417,7 @@ rate, or present returns as net of fees. Report-period text remains the static f
 coverage label. Performance may add `range=all|1y|3y|5y` as a presentation filter over dated
 Growth chart paths only; full-period metrics and precomputed tables remain unchanged and the
 distinction is disclosed beside the control. The current Dashboard and tear-sheet page-role refinement is
-tracked in `docs/exec-plans/active/dashboard-decision-first-metrics-workspace.md`.
+tracked in `docs/exec-plans/completed/dashboard-decision-first-metrics-workspace.md`.
 
 The active-case readout is favorable only when full-period geometric active return is
 positive, strategy Sharpe is higher, paired drawdown or volatility evidence is available,

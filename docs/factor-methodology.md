@@ -111,5 +111,5 @@ custom index or recommendation.
 - [Provider configuration](provider-configuration.md)
 - [Reliability and analytical guardrails](RELIABILITY.md#factor-and-passive-replica-data-gates)
 - [V1 product specification](product-specs/v1-dashboard.md#automated-style-factor-compilation)
-- [Tiered factor evidence plan](exec-plans/active/tiered-factor-evidence.md)
-- [Passive factor replica plan](exec-plans/active/passive-factor-replica.md)
+- [Tiered factor evidence plan](exec-plans/inactive/tiered-factor-evidence.md)
+- [Passive factor replica plan](exec-plans/completed/passive-factor-replica.md)
