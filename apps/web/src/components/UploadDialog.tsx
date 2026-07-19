@@ -1,4 +1,4 @@
-import { Bot, Check, CircleAlert, ClipboardPaste, FileSpreadsheet, LockKeyhole, RefreshCcw, Upload, X } from "lucide-react";
+import { CircleAlert, ClipboardPaste, FileSpreadsheet, LockKeyhole, RefreshCcw, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { DragEvent } from "react";
 import type {
@@ -45,10 +45,6 @@ interface UploadDialogProps {
   ) => Promise<void>;
 }
 
-function codexSetupPrompt(name: string): string {
-  return `Use $fidelity-positions-export, $fidelity-balance-history, and $fidelity-cash-flow-history to set up my Fidelity account in the local Portfolio Analyst web app as "${name}". Keep every raw or normalized customer file in a user-selected private directory outside the repository with owner-only permissions. Use the same account boundary for positions, BalanceHistory, and Activity & Orders. Resolve every needs_review cash-flow candidate with me, explicitly confirm complete activity coverage, and only then use the repository's guarded make codex-import harness to attach the account. Do not expose credentials, account identifiers, holdings, balances, transaction descriptions, flow amounts, raw rows, filenames, or private paths in chat or diagnostics. Never call balance growth a return or label date-level flow-adjusted estimates as time-weighted returns.`;
-}
-
 type CsvTarget = "cashFlows" | "positions";
 
 function formatRequirements(items: string[]): string {
@@ -85,8 +81,6 @@ export function UploadDialog({
   const [balanceHistoryPayload, setBalanceHistoryPayload] = useState("");
   const [cashFlows, setCashFlows] = useState<File[]>([]);
   const [flowReviewComplete, setFlowReviewComplete] = useState(false);
-  const [mode, setMode] = useState<"codex" | "manual">("codex");
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const [dragTarget, setDragTarget] = useState<CsvTarget | null>(null);
   const [fileDropError, setFileDropError] = useState<{ message: string; target: CsvTarget } | null>(null);
   const [cashFlowPreview, setCashFlowPreview] = useState<CashFlowReviewPreview | null>(null);
@@ -103,8 +97,6 @@ export function UploadDialog({
       const nextOperation = selectedPortfolio && !selectedPortfolio.is_demo ? "update" : "create";
       setOperation(nextOperation);
       setName(nextOperation === "update" ? selectedPortfolio?.name ?? "" : "");
-      setMode(nextOperation === "update" ? "manual" : "codex");
-      setCopyStatus("idle");
       setPositions([]);
       setBalanceHistoryPayload("");
       setCashFlows([]);
@@ -118,8 +110,6 @@ export function UploadDialog({
       setUpdatePreview(null);
       setUpdatePreviewBusy(false);
       setUpdatePreviewError(null);
-    } else {
-      setBalanceHistoryPayload("");
     }
   }, [open, selectedPortfolio]);
 
@@ -131,15 +121,6 @@ export function UploadDialog({
       document.body.style.overflow = priorOverflow;
     };
   }, [open]);
-
-  async function copyPrompt() {
-    try {
-      await navigator.clipboard.writeText(codexSetupPrompt(name.trim()));
-      setCopyStatus("copied");
-    } catch {
-      setCopyStatus("error");
-    }
-  }
 
   function resetCashFlowReview() {
     setCashFlowPreview(null);
@@ -239,7 +220,7 @@ export function UploadDialog({
 
   const missingManualRequirements = [
     !name.trim() && "an account display name",
-    !balanceHistoryPayload.trim() && "a BalanceHistory response",
+    !balanceHistoryPayload.trim() && "a BalanceHistory JSON response",
     !positions.length && "at least one Positions CSV",
     !cashFlows.length && "at least one Fidelity Activity or reviewed cash-flow CSV",
     cashFlows.length && !cashFlowPreview && "a cash-flow preview",
@@ -289,7 +270,6 @@ export function UploadDialog({
               onClick={() => {
                 setOperation("update");
                 setName(selectedPortfolio.name);
-                setMode("manual");
                 resetCashFlowReview();
               }}
             >
@@ -301,7 +281,6 @@ export function UploadDialog({
               onClick={() => {
                 setOperation("create");
                 setName("");
-                setMode("codex");
                 resetCashFlowReview();
               }}
             >
@@ -310,11 +289,6 @@ export function UploadDialog({
             </button>
           </div>
         )}
-        <div className="setup-mode" role="tablist" aria-label="Account setup method">
-          <button role="tab" aria-selected={mode === "codex"} className={mode === "codex" ? "active" : ""} onClick={() => setMode("codex")}>Guided import (AI assistant)</button>
-          <button role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "active" : ""} onClick={() => setMode("manual")}>Import files yourself</button>
-        </div>
-
         {providerReadiness && !providerReadiness.market_data_configured && (
           <div className="provider-readiness-warning" role="status">
             <CircleAlert size={18} aria-hidden="true" />
@@ -325,42 +299,13 @@ export function UploadDialog({
           </div>
         )}
 
-        {mode === "codex" ? (
-          <div className="codex-setup-path">
-            <div className="codex-setup-heading">
-              <Bot size={24} />
-              <div><strong>Guided Fidelity import</strong><span>AI assistant</span></div>
-            </div>
-            <p>The assistant gathers and checks information from your signed-in Fidelity tab, then asks you to review any transfers before finishing.</p>
-            <ol className="setup-steps">
-              <li><span>1</span><div><strong>Current holdings</strong><small>Your latest Fidelity positions file</small></div></li>
-              <li><span>2</span><div><strong>Account history</strong><small>Daily values from your Fidelity balance chart</small></div></li>
-              <li><span>3</span><div><strong>Deposits and withdrawals</strong><small>Review transfers or other activity that may have moved money</small></div></li>
-              <li><span>4</span><div><strong>Check and finish</strong><small>Nothing is added to your analysis until the required information fits together</small></div></li>
-            </ol>
-            <label className="field-label setup-action-name">
-              Account display name
-              <input aria-label="Account display name" required value={name} onChange={(event) => { setName(event.target.value); setCopyStatus("idle"); }} placeholder="e.g. Joint brokerage" />
-              <small>Used only as the local label for this analysis.</small>
-            </label>
-            <button className="primary-button primary-button--wide" disabled={!name.trim()} onClick={() => void copyPrompt()}>
-              {copyStatus === "copied" ? <Check size={17} /> : <Bot size={17} />}
-              {copyStatus === "copied" ? "Instructions copied" : "Copy setup instructions"}
-            </button>
-            <p className={`copy-status ${copyStatus === "error" ? "copy-status--error" : ""}`} aria-live="polite">
-              {copyStatus === "copied" && "Paste the instructions into a Codex task opened from this project."}
-              {copyStatus === "error" && "We couldn't copy the instructions. Open this project in Codex and ask it to use the three Fidelity skills."}
-              {copyStatus === "idle" && "You sign in to Fidelity yourself. The assistant never asks for your password or verification code."}
-            </p>
-          </div>
-        ) : (
-          <div className="manual-setup-path">
-            <p className="manual-boundary"><strong>Provide the three required pieces of account information.</strong> We check that they fit together before anything is saved.</p>
+        <div className="manual-setup-path">
+            <p className="manual-boundary"><strong>Provide the three required pieces of account information yourself.</strong> The app does not sign in to Fidelity or retrieve account information; it checks JSON and files you already possess before anything is saved.</p>
             <div className="evidence-control">
               <label className="balance-paste">
                 <span className="balance-paste__heading">
                   <ClipboardPaste size={22} />
-                  <span><strong>Paste BalanceHistory response</strong><small>1 of 3 · DevTools Response JSON, not request headers</small></span>
+                  <span><strong>Paste BalanceHistory response</strong><small>1 of 3 · Response JSON already in your possession</small></span>
                 </span>
                 <textarea
                   aria-label="Fidelity BalanceHistory response JSON"
@@ -373,12 +318,12 @@ export function UploadDialog({
                   spellCheck={false}
                 />
                 <span className="balance-paste__status">
-                  {balanceHistoryPayload.trim() ? "Response ready to validate" : "Click here and paste the copied response object"}
+                  {balanceHistoryPayload.trim() ? "Response ready to validate" : "Click here and paste the response object"}
                 </span>
               </label>
               <HelpTooltip
-                label="Where to get the BalanceHistory response"
-                text="In Fidelity, open Portfolio Summary and find the Balance card. Open DevTools (Command-Option-I), choose Network → Fetch/XHR, filter for BalanceHistory, and switch the chart to its longest range. Select the successful request, open Response, and copy only the response JSON—never headers, cookies, request variables, or cURL."
+                label="BalanceHistory JSON requirements"
+                text="Paste a BalanceHistory response JSON object already in your possession. The app validates it locally, does not retain the raw response, and cannot obtain account information from Fidelity for you. Do not paste headers, cookies, credentials, or other session data."
               />
             </div>
             <div className="evidence-control">
@@ -478,7 +423,7 @@ export function UploadDialog({
               </div>
               <HelpTooltip
                 label="Where to get the Fidelity activity CSV"
-                text="In Fidelity, open Activity & Orders for the same account and dates as BalanceHistory. Choose a Custom range, leave every activity category enabled, then select Download → Download as CSV. Fidelity allows up to 365 days per export, so longer periods need contiguous files. Upload the raw exports here; we check them locally and ask you to review any activity that could have moved money into or out of the account."
+                text="If you already downloaded Activity & Orders CSVs directly from Fidelity, choose files for the same account and dates as the pasted balance history. Keep every activity category and contiguous date window. The app checks the files locally and asks you to review activity that could have moved money into or out of the account."
               />
               {cashFlowPreviewError && <p className="cash-flow-review-error" role="alert">{cashFlowPreviewError}</p>}
               {cashFlowPreview && (
@@ -547,7 +492,7 @@ export function UploadDialog({
             </label>
             <label className="field-label setup-action-name">
               Account display name
-              <input aria-label="Account display name" required value={name} onChange={(event) => { setName(event.target.value); setCopyStatus("idle"); setUpdatePreview(null); }} placeholder="e.g. Joint brokerage" />
+              <input aria-label="Account display name" required value={name} onChange={(event) => { setName(event.target.value); setUpdatePreview(null); }} placeholder="e.g. Joint brokerage" />
               <small>Used only as the local label for this analysis.</small>
             </label>
             {error && <p className="dialog-error">{error}</p>}
@@ -580,7 +525,7 @@ export function UploadDialog({
               aria-describedby="manual-import-readiness"
               disabled={busy || updatePreviewBusy || !manualReady}
               onClick={() => {
-                if (!positions.length || !cashFlows.length) return;
+                if (!positions.length || !balanceHistoryPayload.trim() || !cashFlows.length) return;
                 if (operation === "update") {
                   if (!updatePreview) void previewUpdate();
                   else if (onUpdate) void onUpdate(name.trim(), positions, balanceHistoryPayload.trim(), cashFlows, cashFlowResolutions, updatePreview);
@@ -601,12 +546,9 @@ export function UploadDialog({
                     : "Import data"}
             </button>
           </div>
-        )}
         <div className="privacy-note setup-privacy-note">
           <LockKeyhole size={17} />
-          <span>{mode === "codex"
-            ? "Requires Codex desktop. Your Fidelity files remain in the private folder you choose; the dashboard saves only the account history, holdings, and analysis it needs."
-            : "Your original response and files are checked on this device, then discarded. Only the account history, holdings, and analysis needed for your dashboard are saved locally."}</span>
+          <span>Your pasted response and original files are checked on this device, then discarded. Only the account history, holdings, and analysis needed for your dashboard are saved locally.</span>
         </div>
       </section>
     </div>

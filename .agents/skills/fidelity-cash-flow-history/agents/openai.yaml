@@ -1,4 +1,0 @@
-interface:
-  display_name: "Fidelity Cash Flow History"
-  short_description: "Export and classify Fidelity external cash flows"
-  default_prompt: "Use $fidelity-cash-flow-history to export and validate Fidelity activity cash-flow candidates for return analysis."

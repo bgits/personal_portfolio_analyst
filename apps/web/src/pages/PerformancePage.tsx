@@ -100,8 +100,8 @@ export function PerformancePage({
         <section className="locked-surface">
           <LockKeyhole size={34} strokeWidth={1.5} />
           <span>Daily performance unavailable</span>
-          <h2>Use guided import to collect and check the required Fidelity information.</h2>
-          <p>{investorEvidenceCopy(daily.detail)} The assistant collects positions, account values, and activity history, then asks you to review any transfers.</p>
+          <h2>Import the required files from your device.</h2>
+          <p>{investorEvidenceCopy(daily.detail)} Add positions, daily account values, and activity history you already possess, then review any transfers.</p>
           <button className="primary-button" onClick={onUpload}>Set up account</button>
         </section>
       )}

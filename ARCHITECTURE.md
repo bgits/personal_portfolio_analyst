@@ -10,11 +10,9 @@ analytics package, and returns a dashboard projection.
 
 ```mermaid
 flowchart LR
-    CHROME["Signed-in Fidelity tab"] --> CODEX["Codex Fidelity skills"]
-    CODEX --> CSV["Private positions CSV"]
-    CODEX --> DAILY["Private daily account values"]
-    CODEX --> FLOWS["Reviewed external-flow candidates"]
-    MANUAL["Manual BalanceHistory, positions, and raw Activity/reviewed flows"] --> INGEST
+    FILES["User-supplied inputs already possessed"] --> CSV["Positions CSV collection"]
+    FILES --> DAILY["Pasted BalanceHistory response JSON"]
+    FILES --> FLOWS["Activity or reviewed cash-flow CSV collection"]
     CSV --> INGEST["Typed ingestion boundary"]
     HISTORY["Optional monthly history CSV"] --> INGEST
     DAILY --> INGEST
@@ -48,6 +46,11 @@ flowchart LR
     API --> UI["React working surface"]
     QUALITY --> UI
 ```
+
+Fidelity account setup is manual and file-only. The application and repository tooling do not
+access an authenticated Fidelity session or assist with obtaining files from one. Any future
+automated Fidelity integration requires Fidelity's written authorization or an approved Fidelity
+Access integration.
 
 ## Dependency rules
 
@@ -92,8 +95,8 @@ local database.
   only a description-free exact candidate fingerprint and its reviewed resolution so a later
   revision can safely reuse the same decision.
 - Validated daily return summaries and points, including their normalized account values,
-  may be stored after the complete import passes; raw positions, pasted BalanceHistory
-  responses, and activity exports are not stored. New reviewed imports write the portfolio and
+  may be stored after the complete import passes; raw positions, uploaded account-value CSVs,
+  and activity exports are not stored. New reviewed imports write the portfolio and
   reusable exact cash-flow resolutions in one transaction.
 - Dashboard composition reads the portfolio, holdings, history, issues, market returns, factor
   evidence, passive-replica result, and latest durable-job states through one SQLite transaction,

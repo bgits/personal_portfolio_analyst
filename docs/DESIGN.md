@@ -285,14 +285,11 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
 - For an existing non-demo account, the primary shell action says `Update data` and the setup
   workspace defaults to `Update this portfolio`. `Create another portfolio` remains an explicit
   adjacent choice; an update must never silently create a duplicate account.
-- New Fidelity evidence collection leads with `Guided import (AI assistant)` and treats the
-  assistant as the onboarding method rather than the product name. Codex desktop appears in
-  supporting requirement and handoff copy, not in the tab, heading, or primary action. Its
-  four-step explanation uses current holdings, account history, deposits and withdrawals,
-  and check and finish. `Import files yourself` remains adjacent and starts with the
-  response-only BalanceHistory JSON, then positions and raw Activity & Orders or reviewed
-  cash-flow CSVs. Existing-account updates continue to default to file import until guided
-  import supports the update preflight-and-apply contract.
+- Fidelity setup is a single manual import path. It starts with a pasted BalanceHistory response
+  JSON already in the user's possession, then positions and raw Activity & Orders or reviewed
+  cash-flow CSVs already on the user's device. There is no method selector, generated assistant
+  prompt, or authenticated-session acquisition guidance. New analyses and existing-account
+  updates use the same user-supplied-input boundary; updates retain preflight and apply.
 - Setup copy describes what the investor provides, what the product checks, and what is saved
   locally. API, ETL, atomicity, normalization, SQLite, and revision terminology remain in
   engineering documentation and diagnostics rather than onboarding copy.
@@ -302,12 +299,13 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   After apply, Dashboard opens with a dismissible `What changed?` summary before the decision
   surface. Snapshot-bound output is described as needing regeneration, never as silently
   carried forward.
-- Both CSV evidence cards support multi-select browsing and desktop drag-and-drop, with a
-  clear drag-over state and inline rejection of non-CSV files. Keep each removable filename
-  list inside its dashed upload boundary so every file is visibly grouped with its evidence leg.
+- The positions and activity CSV evidence cards support multi-select browsing and desktop
+  drag-and-drop, while daily account values use a paste-only JSON field. File cards have a clear
+  drag-over state and inline rejection of non-CSV files. Keep each removable filename list inside
+  its dashed upload boundary so every file is visibly grouped with its evidence leg.
 - Each manual evidence input includes a compact question-mark control. Hover and keyboard
-  focus reveal readable Fidelity-specific acquisition guidance beside the dialog, without
-  covering the import controls. Narrow screens fall back to an in-viewport placement.
+  focus reveal readable file requirements beside the dialog without suggesting automated
+  acquisition. Narrow screens fall back to an in-viewport placement.
 - Keep the account display name adjacent to the action that requires it. When an action is
   disabled, state every unmet setup requirement beside that action instead of relying on an
   off-screen field or disabled styling to explain the block.

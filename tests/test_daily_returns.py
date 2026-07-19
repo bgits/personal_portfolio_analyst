@@ -55,7 +55,7 @@ def test_daily_value_parser_flags_duplicates_and_long_gaps() -> None:
     }
 
 
-def test_balance_history_parser_accepts_devtools_response_json() -> None:
+def test_balance_history_parser_accepts_response_file_json_shape() -> None:
     content = """{
       "sysMsg": null,
       "balHistoryDetail": {

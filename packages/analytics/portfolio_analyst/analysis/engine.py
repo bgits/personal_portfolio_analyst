@@ -753,7 +753,7 @@ def _daily_return_capability_status(daily_returns: DailyReturnSeries) -> str:
         return "Hypothetical historical simulation"
     if daily_returns.available:
         return "Cash-flow reviewed"
-    return "Needs Codex ETL"
+    return "Needs daily return files"
 
 
 def _default_passive_replica(daily_returns: DailyReturnSeries) -> PassiveReplicaAnalysis:

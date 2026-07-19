@@ -2,9 +2,10 @@
 
 ## Outcome
 
-A user can start with guided import, an AI-assisted workflow powered by Codex desktop, or
-choose to paste a Fidelity BalanceHistory response and upload the other two reviewed evidence files, then reach a trustworthy, visually clear
-portfolio overview with cash-flow-reviewed daily returns. A legacy positions/monthly-history
+A user can manually paste daily account-value JSON already in their possession and select current
+positions and reviewed activity files already on the device, then reach a trustworthy portfolio overview with
+cash-flow-reviewed daily returns. The application does not access an authenticated Fidelity
+session or obtain files for the user. A legacy positions/monthly-history
 API remains available for snapshot-only integrations, but it is not the dashboard's primary
 manual setup path. An accepted reviewed import or update automatically starts a durable
 compilation that can acquire a versioned style-factor profile for the current portfolio;
@@ -86,22 +87,13 @@ Optional columns:
 
 History produces Modified Dietz estimates. It does not claim exact TWR. This input remains
 supported by the legacy `POST /api/portfolios/import` boundary but is not interchangeable
-with the three files required for reviewed daily returns.
+with the three inputs required for reviewed daily returns.
 
 ### Reviewed daily-return setup
 
-Guided import uses Codex desktop and the repo-scoped Fidelity positions, BalanceHistory, and
-activity skills to produce three private inputs. The Codex handoff accepts a current positions CSV and a
-validated daily account-value CSV with:
-
-`date, account_value`
-
-The `Import files yourself` tab instead starts with a response-only JSON object copied from the
-successful Fidelity `BalanceHistory` request in DevTools. The API accepts either the
-top-level `balHistoryDetail.balances[]` shape or the nested GraphQL response shape, then
-normalizes each `{date, value}` observation into the same daily account-value records.
-The user then uploads one or more current positions CSVs and either raw Fidelity Activity &
-Orders exports or privacy-minimized cash-flow candidate CSVs with:
+Manual import is the only supported Fidelity setup path. It accepts a pasted BalanceHistory
+response JSON already in the user's possession, one or more current positions CSVs, and either
+raw Fidelity Activity & Orders exports or privacy-minimized cash-flow candidate CSVs with:
 
 `date, flow_amount, direction, status`
 
@@ -122,12 +114,16 @@ the local database may retain only an exact, description-free fingerprint of a r
 candidate and its resolution. A later update can reuse that decision only when date, amount,
 direction, rule, and source row all match; otherwise the candidate requires review again.
 
-The guarded `make codex-import` target sends three prepared CSV files to its localhost API
-boundary. The dashboard's manual setup form sends the pasted BalanceHistory JSON plus the
-positions, Activity/reviewed-flow CSV collections, and candidate resolutions. Both paths recalculate the series, reject any blocking
-issue atomically, and persist normalized holdings, normalized daily account values, and the
-validated derived daily series. The raw JSON and uploads are discarded. Manual setup
-requires the same explicit complete-flow-review attestation as the Codex harness.
+The dashboard sends the pasted BalanceHistory response, user-selected positions and
+Activity/reviewed-flow CSV collections, plus candidate resolutions to the loopback API. The API
+recalculates the series, rejects any blocking issue atomically, and persists normalized holdings,
+normalized daily account values, and the validated derived daily series. The raw JSON and uploads
+are discarded. Setup requires an explicit complete-flow-review attestation.
+
+No supported application, CLI, repository skill, or documentation uses an AI assistant, browser
+session control, or another third-party tool to obtain Fidelity account information. Any future
+automated Fidelity integration requires Fidelity's written authorization or an approved Fidelity
+Access integration.
 
 ### Existing portfolio updates and revisions
 
@@ -622,6 +618,7 @@ and provider data are never stored in the browser.
 ## Non-goals
 
 - Brokerage login automation
+- Third-party assistance obtaining or downloading authenticated Fidelity account information
 - Trading or order generation
 - Application-generated forward-looking expected-return forecasts or unconstrained
   maximum-Sharpe recommendations; explicit user-authored return assumptions remain supported

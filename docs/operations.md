@@ -59,25 +59,17 @@ continue to use normalized cache state and do not contact the provider.
 See [Provider configuration](provider-configuration.md) for credentials, benchmark selection,
 and quota settings.
 
-## Attach Codex-prepared Fidelity evidence
+## Import Fidelity evidence
 
-The guarded import requires current positions, normalized daily account values, reviewed cash
-flows, a local account label, and explicit confirmation that every activity candidate has been
-resolved:
+Use the dashboard's **Set up account** action to paste a BalanceHistory response JSON already in
+your possession and select positions plus activity or reviewed cash-flow CSVs already on the
+device. This manual import is the only supported Fidelity setup path. The local API parses the
+inputs in memory, requires explicit cash-flow review, and discards the raw JSON and original
+uploads. Do not place private financial files in Git-tracked paths.
 
-```bash
-make codex-import \
-  POSITIONS_CSV=/private/path/positions.csv \
-  BALANCE_CSV=/private/path/daily-values.csv \
-  CASH_FLOW_CSV=/private/path/reviewed-cash-flows.csv \
-  ACCOUNT_NAME="Local account label" \
-  FLOW_REVIEW_COMPLETE=1
-```
-
-Set `FLOW_REVIEW_COMPLETE=1` only after reviewing the complete Activity & Orders period and
-resolving every ambiguous deposit, withdrawal, transfer, journal, delivery, adjustment, or
-distribution. The command sends the prepared evidence only to the loopback API. Do not place
-live financial files in Git-tracked paths.
+The repository does not support tooling that accesses an authenticated Fidelity session. Any
+future automated Fidelity integration requires Fidelity's written authorization or an approved
+Fidelity Access integration.
 
 ## Validate a change
 
@@ -94,6 +86,7 @@ make test
 make lint
 make build
 make publication-check
+make fidelity-access-check
 ```
 
 ## Find change hotspots

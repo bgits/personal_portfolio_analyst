@@ -5,6 +5,12 @@ Started: 2026-07-13
 Completed: 2026-07-14
 Archived: 2026-07-19
 
+> Compliance retirement — 2026-07-19: This plan records the implementation that existed at
+> completion. Its authenticated-session collection workflow, repository skills, generated prompt,
+> API route, and CLI harness have since been removed and are no longer supported. Manual import of
+> files already possessed by the user remains supported. Any future automated Fidelity integration
+> requires Fidelity's written authorization or an approved Fidelity Access integration.
+
 ## Outcome
 
 Make Codex the private Fidelity extraction and ETL engine while keeping Portfolio

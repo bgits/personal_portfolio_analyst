@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns codex-import benchmark-sync historical-demo-sync security-history-sync publication-check test lint check build browser-install browser-smoke crap clean
+.PHONY: setup dev api web daily-returns benchmark-sync historical-demo-sync security-history-sync publication-check fidelity-access-check test lint check build browser-install browser-smoke crap clean
 
 setup:
 	uv sync --extra dev
@@ -29,21 +29,6 @@ daily-returns:
 		--max-calendar-gap-days "$(or $(MAX_CALENDAR_GAP_DAYS),4)" \
 		$(if $(filter 1,$(OVERWRITE)),--overwrite,)
 
-codex-import:
-	@test -n "$(POSITIONS_CSV)" || (echo "POSITIONS_CSV is required" && exit 2)
-	@test -n "$(BALANCE_CSV)" || (echo "BALANCE_CSV is required" && exit 2)
-	@test -n "$(CASH_FLOW_CSV)" || (echo "CASH_FLOW_CSV is required" && exit 2)
-	@test -n "$(ACCOUNT_NAME)" || (echo "ACCOUNT_NAME is required" && exit 2)
-	@test "$(FLOW_REVIEW_COMPLETE)" = "1" || \
-		(echo "Set FLOW_REVIEW_COMPLETE=1 only after resolving every candidate" && exit 2)
-	@uv run python scripts/import_codex_fidelity_account.py \
-		"$(POSITIONS_CSV)" "$(BALANCE_CSV)" "$(CASH_FLOW_CSV)" \
-		--name "$(ACCOUNT_NAME)" \
-		--api-base "$(or $(API_BASE),http://127.0.0.1:8000)" \
-		--confirm-flow-review-complete \
-		--default-flow-weight "$(or $(FLOW_WEIGHT),0.5)" \
-		--max-calendar-gap-days "$(or $(MAX_CALENDAR_GAP_DAYS),4)"
-
 benchmark-sync:
 	@set -a; test ! -f .env || . ./.env; set +a; \
 		uv run python scripts/sync_benchmark.py
@@ -61,11 +46,11 @@ security-history-sync:
 publication-check:
 	uv run python scripts/check_publication_safety.py
 
+fidelity-access-check:
+	uv run python scripts/check_fidelity_access_compliance.py
+
 test:
 	uv run pytest
-	uv run python .agents/skills/fidelity-balance-history/scripts/test_parse_balance_history.py
-	uv run python .agents/skills/fidelity-cash-flow-history/scripts/test_normalize_activity_cash_flows.py
-	uv run python .agents/skills/fidelity-positions-export/scripts/test_validate_positions_export.py
 	pnpm --dir apps/web test -- --run
 
 lint:
@@ -80,6 +65,7 @@ lint:
 	uv run python scripts/check_architecture.py
 	uv run python scripts/check_api_contract.py
 	uv run python scripts/check_frontend_styles.py
+	$(MAKE) fidelity-access-check
 	$(MAKE) publication-check
 
 build:

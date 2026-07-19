@@ -2,6 +2,11 @@
 
 V1 is local-first and intended for private beta use.
 
+Fidelity account setup is manual and file-only. The user selects files already on the device;
+the application does not access, observe, or automate an authenticated Fidelity session. Any
+future automated Fidelity integration requires Fidelity's written authorization or an approved
+Fidelity Access integration.
+
 ## Data handling
 
 - Brokerage credentials and MFA codes are never collected.
@@ -19,14 +24,14 @@ V1 is local-first and intended for private beta use.
   private paths, or sleeve allocations. Tiingo and a remote provider can still learn the held
   symbol set, so processing and retention terms require review before hosted release.
 - A completed import may store normalized account values, daily return points, and
-  methodology, but not pasted Fidelity responses, activity descriptions, or account
+  methodology, but not uploaded account-value files, activity descriptions, or account
   identifiers. Client filenames are never portfolio lineage; imports retain only a generic
   source label.
 - Revision history stores only normalized dashboard output that is already permitted in local
-  SQLite. It never stores raw positions files, pasted BalanceHistory JSON, activity rows,
+  SQLite. It never stores raw positions files, uploaded account-value CSVs, activity rows,
   filenames, private paths, request headers, or browser secrets.
 - Full account numbers are neither required nor stored.
-- Logs must not include pasted responses, uploaded rows, or statement contents.
+- Logs must not include uploaded rows or statement contents.
 - Logs must not include factor-profile rows, per-security factor exposures, classifications,
   target weights, or modeled dollar transitions.
 - Factor-compilation logs are limited to compilation IDs, lifecycle states, stage names,

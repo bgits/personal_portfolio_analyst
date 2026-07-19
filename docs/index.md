@@ -9,7 +9,8 @@ owns the decision you need.
 - `factor-methodology.md`: style-factor evidence tiers, regressions, freshness and coverage
   gates, score interpretation, and model-labeling boundaries
 - `operations.md`: local startup, cache refresh, guarded import, and validation commands
-- `fidelity-import.md`: guided and manual Fidelity collection, review, import, and safety steps
+- `fidelity-import.md`: manual Fidelity file requirements, local review, privacy, and compliance
+  boundary
 - `crap-analysis.md`: cross-language complexity-and-coverage hotspot analysis
 - `product-specs/v1-dashboard.md`: supported users, inputs, outputs, and gates
 - `DESIGN.md`: visual thesis, content plan, and interaction thesis
@@ -41,10 +42,12 @@ owns the decision you need.
 - `exec-plans/completed/passive-factor-replica.md`: cache-first historical factor-loading
   replication, governed index proxies, chronological holdout validation, and comparison UX
 - `exec-plans/completed/daily-return-etl.md`: daily account-return ETL implementation plan
-- `exec-plans/completed/codex-fidelity-import.md`: Codex-led Fidelity collection and local
-  dashboard handoff plan
-- `exec-plans/completed/guided-import-onboarding.md`: plain-language guided-import hierarchy,
-  account-setup copy, and update-safe default behavior
+- `exec-plans/completed/codex-fidelity-import.md`: historical Codex-led Fidelity collection and
+  local dashboard handoff plan, retired for compliance
+- `exec-plans/completed/guided-import-onboarding.md`: historical guided-import hierarchy and
+  account-setup copy, retired for compliance
+- `exec-plans/completed/fidelity-access-compliance-retirement.md`: manual-only Fidelity setup,
+  retired authenticated-session workflows, and repository regression enforcement
 - `exec-plans/completed/strategy-tear-sheet.md`: reviewed daily-return strategy tear sheet
   implementation plan
 - `exec-plans/completed/tiingo-benchmarks.md`: configured Tiingo benchmark cache, alignment,

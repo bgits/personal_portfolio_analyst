@@ -4,6 +4,12 @@ Status: Inactive — implementation complete; real-export validation deferred
 Started: 2026-07-13
 Inactivated: 2026-07-19
 
+> Compliance retirement — 2026-07-19: Historical progress entries below describe the Fidelity
+> assistant and session-capture implementation as it existed at the time. Those workflows and
+> repository skills have been removed. The current product supports only manual import of files
+> already possessed by the user. Any future automated Fidelity integration requires Fidelity's
+> written authorization or an approved Fidelity Access integration.
+
 ## Outcome
 
 Build a local-first, SQLite-backed dashboard that imports Fidelity-style
