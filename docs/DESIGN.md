@@ -81,6 +81,16 @@ the phase legend.
 Each view has one job. Explanatory copy is limited to scope, freshness,
 methodology, or action.
 
+Investor-facing copy follows a three-level accessibility hierarchy. Headings, status labels,
+and first-read explanations state what the result means, what supports it, and what the investor
+can do next in plain language. Estimate, proxy, current-snapshot, missing-coverage, exclusion,
+and action-required boundaries remain adjacent to the affected result. Model identifiers,
+estimator names, coefficients, annualization rules, and detailed assumptions live inside
+contextual native `How this is calculated` disclosures. Data & assumptions retains the complete
+technical audit trail in focused disclosures rather than one dense methodology paragraph.
+Progressive disclosure reduces cognitive load; it never hides a limitation that could change an
+investor's interpretation.
+
 Factors owns the cross-sectional model workspace. Its available state is titled `Style &
 exposures` and begins with a plain-language current-lean narrative, the three largest tilts,
 top holdings driving each tilt, evidence state, and exact missing coverage. Compact coverage
@@ -218,6 +228,9 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   definitions on pointer hover and keyboard focus without expanding the page or obscuring
   its scan-first layout.
 - Upload and capability changes are confirmed with visible, persistent status.
+- Methodology disclosures use native `details` and `summary`, have visible keyboard focus, keep
+  material limitations outside the collapsed region, and expand in print so the audit trail is
+  preserved.
 - Reviewed onboarding and updates return to Dashboard with one `Preparing your analysis`
   surface. While any task is non-ready, it keeps account data usable, summarizes benchmark,
   passive, style, and historical-risk preparation, shows estimated availability, and links each

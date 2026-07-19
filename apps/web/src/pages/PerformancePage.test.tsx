@@ -166,7 +166,7 @@ test("keeps the monthly estimate caveat compact without exposing implementation 
 
   expect(container.querySelector(".model-callout--performance")).not.toBeInTheDocument();
   expect(container.querySelector(".performance-evidence-line")).toHaveTextContent(
-    "Synthetic monthly estimate. Add reviewed daily evidence for a higher-frequency series.",
+    "Synthetic monthly estimate. Add complete daily portfolio values and cash flows for daily results.",
   );
   expect(screen.queryByText(/Modified Dietz/i)).not.toBeInTheDocument();
 });
@@ -180,7 +180,7 @@ test("renders performance details with the complete metric rail beside the resto
   expect(screen.queryByRole("heading", { name: "Strategy and benchmark return comparison" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Key statistics" })).not.toBeInTheDocument();
   expect(screen.queryByText(/worth it/i)).not.toBeInTheDocument();
-  expect(screen.getByRole("navigation", { name: "Tear sheet sections" })).toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "Performance report sections" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Drawdowns" })).toHaveAttribute("href", "#tear-sheet-drawdowns");
   expect(screen.getByRole("heading", { name: "Cumulative strategy return" })).toBeInTheDocument();
   expect(screen.getByText("Rolling 252-observation strategy return")).toBeInTheDocument();
@@ -397,7 +397,7 @@ test("preserves the reduced monthly estimate when reviewed daily evidence is una
 
   expect(screen.getByRole("heading", { level: 1, name: "Return evidence, clearly labeled" })).toBeInTheDocument();
   expect(screen.getByText("Monthly estimate")).toBeInTheDocument();
-  expect(screen.queryByRole("navigation", { name: "Tear sheet sections" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Performance report sections" })).not.toBeInTheDocument();
 });
 
 test("blocks rejected daily evidence instead of rendering legacy performance values", () => {
@@ -408,10 +408,10 @@ test("blocks rejected daily evidence instead of rendering legacy performance val
 
   render(<PerformancePage data={data} onUpload={onUpload} />);
 
-  expect(screen.getByText("Strategy tear sheet unavailable")).toBeInTheDocument();
+  expect(screen.getByText("Performance report unavailable")).toBeInTheDocument();
   expect(screen.getByText(/stored daily return points are incomplete/)).toBeInTheDocument();
   expect(screen.queryByText("Cumulative return")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Re-import reviewed evidence" }));
+  fireEvent.click(screen.getByRole("button", { name: "Re-import daily history" }));
   expect(onUpload).toHaveBeenCalledOnce();
 });
 

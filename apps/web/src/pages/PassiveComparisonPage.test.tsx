@@ -79,8 +79,8 @@ describe("PassiveComparisonPage", () => {
     render(<PassiveComparisonPage data={data} onData={onData} />);
 
     expect(screen.getByRole("heading", { name: "Could passive do the same job?" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Approximate the portfolio with standard index proxies/i })).toBeInTheDocument();
-    expect(screen.getByText(/This replica uses reviewed daily returns and public factor returns/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Build a comparable mix of index funds/i })).toBeInTheDocument();
+    expect(screen.getByText(/This mix uses daily portfolio returns and public factor data/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Build passive replica" }));
 
     await waitFor(() => expect(startPassiveReplicaCompilation).toHaveBeenCalledWith("portfolio-1", expect.any(AbortSignal)));

@@ -66,7 +66,7 @@ describe("App route state", () => {
     expect(window.location.pathname).toBe("/portfolios/one/risk");
     expect(window.location.search).toBe("?holding=AAA");
 
-    fireEvent.click(screen.getByRole("link", { name: "Strategy Tear Sheet" }));
+    fireEvent.click(screen.getByRole("link", { name: "Performance" }));
     expect(
       await screen.findByRole("heading", { name: "Performance view" }),
     ).toBeInTheDocument();

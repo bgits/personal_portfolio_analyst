@@ -19,7 +19,7 @@ import {
   pollDurableJob,
 } from "../../lib/durableJobPolling";
 import { shortDateTime } from "../../lib/format";
-import { hideMarketDataVendor } from "../../lib/presentationCopy";
+import { hideMarketDataVendor, investorEvidenceCopy } from "../../lib/presentationCopy";
 import type {
   DashboardData,
   PassiveReplicaCompilation,
@@ -151,8 +151,8 @@ export function PassiveReplicaBuilder({
       <div className="section-heading passive-replica-builder__heading">
         <div>
           <span>Passive comparison</span>
-          <h2 id="passive-replica-builder-heading">Approximate the portfolio with standard index proxies</h2>
-          <p>After reviewed account setup, the application automatically fits a small long-only ETF-proxy mix and tests the frozen mix on later observations.</p>
+          <h2 id="passive-replica-builder-heading">Build a comparable mix of index funds</h2>
+          <p>After daily account history is set up, the application builds a small long-only ETF mix and tests the fixed weights on later dates.</p>
         </div>
         <button
           className="primary-button passive-replica-builder__action"
@@ -167,18 +167,18 @@ export function PassiveReplicaBuilder({
 
       <div className="passive-replica-boundary">
         <CircleAlert size={17} aria-hidden="true" />
-        <p><strong>Historical comparison.</strong> This replica uses reviewed daily returns and public factor returns, then tests frozen proxy weights on later observations. It is not a custom index, product recommendation, or trade.</p>
+        <p><strong>Historical comparison.</strong> This mix uses daily portfolio returns and public factor data, then tests fixed fund weights on later dates. It is not a custom index, product recommendation, or trade.</p>
       </div>
 
       {unavailable && (
-        <p className="passive-replica-builder__message">{compilation?.issue?.message ?? "Reviewed daily account values and cash flows are required before the historical replica can be built."}</p>
+        <p className="passive-replica-builder__message">{compilation?.issue ? investorEvidenceCopy(compilation.issue.message) : "Daily account values and cash flows are required before the historical comparison can be built."}</p>
       )}
       {error && <p className="factor-automation-error" role="alert">{hideMarketDataVendor(error)}</p>}
 
       <div className="passive-replica-run" data-status={compilation?.status ?? "empty"}>
         <div className="passive-replica-run__summary">
           <div><span>Replica run</span><strong>{statusLabel}</strong></div>
-          <small>{compilation ? `Requested ${shortDateTime(compilation.requested_at)}` : "Eligible preparation starts automatically after reviewed account setup."}</small>
+          <small>{compilation ? `Requested ${shortDateTime(compilation.requested_at)}` : "Preparation starts automatically after daily account history is set up."}</small>
         </div>
         {compilation && (
           <ol className="passive-replica-stages" aria-label="Passive replica generation stages">
@@ -227,7 +227,7 @@ export function PassiveReplicaBuilder({
             </a>
           ))}
         </div>
-        <p>Catalog membership is governed and versioned. Inclusion supports comparison only; it is not approval, a recommendation, or an instruction to transact.</p>
+        <p>The available fund list is versioned. Inclusion supports comparison only; it is not approval, a recommendation, or an instruction to transact.</p>
       </details>
     </section>
   );

@@ -1,5 +1,6 @@
 import { CircleAlert, ExternalLink } from "lucide-react";
 import { percent, ratio, shortDate, signedPercent } from "../../lib/format";
+import { investorEvidenceCopy } from "../../lib/presentationCopy";
 import type { DashboardData } from "../../types";
 import { PassiveReplicaPathChart } from "../passive-replica/PassiveReplicaPathChart";
 
@@ -14,12 +15,12 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
           <div>
             <span>Passive comparison</span>
             <h2 id="passive-replica-heading">No validated passive replica yet</h2>
-            <p>Build one above after reviewed daily evidence is available. The result remains separate from the configured broad-market benchmark.</p>
+            <p>Build one above after complete daily portfolio values and cash flows are available. The result remains separate from your usual broad-market benchmark.</p>
           </div>
         </div>
         <div className="passive-replica-boundary">
           <CircleAlert size={17} aria-hidden="true" />
-          <p>{replica.detail}</p>
+          <p>{investorEvidenceCopy(replica.detail)}</p>
         </div>
       </section>
     );
@@ -35,9 +36,9 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
     <section className="passive-replica-comparison" id="tear-sheet-replica" aria-labelledby="passive-replica-heading">
       <div className="section-heading passive-replica-comparison__heading">
         <div>
-          <span>Historical factor-loading replica</span>
+          <span>Passive mix matched to historical behavior</span>
           <h2 id="passive-replica-heading">How much of the portfolio could a small passive mix reproduce?</h2>
-          <p>See the complete comparable history without losing the validation boundary: the fitted backcast is dashed, and the later frozen-weight holdout is solid.</p>
+          <p>The dashed line shows the period used to build the mix. The solid line shows how those fixed weights behaved afterward.</p>
         </div>
         <span className="passive-replica-comparison__status">Validated holdout</span>
       </div>

@@ -6,7 +6,7 @@ import { RiskEvidencePanel } from "../components/risk/RiskEvidencePanel";
 import { RiskMatrixPanel } from "../components/risk/RiskMatrixPanel";
 import { RiskStressPanel } from "../components/risk/RiskStressPanel";
 import { percent } from "../lib/format";
-import { hideMarketDataVendor } from "../lib/presentationCopy";
+import { investorEvidenceCopy, riskBasisLabel } from "../lib/presentationCopy";
 import type {
   DashboardData,
   HoldingMetric,
@@ -44,13 +44,13 @@ export function RiskPage({
       <section className="page-heading">
         <div>
           <span>Risk</span>
-          <h1>Modeled risk contribution</h1>
-          <p>See what dominates the current covariance model, why it ranks highly, and how much evidence supports the result.</p>
+          <h1>What drives your portfolio&apos;s risk?</h1>
+          <p>See which holdings contribute the most modeled risk, why they rank highly, and how much data supports the result.</p>
         </div>
-        <div className="risk-heading-meta" aria-label="Risk model and confidence">
-          <div className="model-badge">{data.risk.model}</div>
+        <div className="risk-heading-meta" aria-label="Risk evidence basis and quality">
+          <div className="model-badge">{riskBasisLabel(data.risk.evidence.status)}</div>
           <div className={`confidence-badge confidence-badge--${confidence ?? "none"}`}>
-            {confidence ? `${capitalize(confidence)} confidence` : "Confidence unavailable"}
+            {confidence ? `Evidence quality · ${capitalize(confidence)}` : "Evidence quality unavailable"}
           </div>
         </div>
       </section>
@@ -111,7 +111,7 @@ function HistoryRefreshStatus({
   error: string | null;
 }) {
   if (error) {
-    return <div className="risk-history-status risk-history-status--error" role="alert">History refresh failed · {hideMarketDataVendor(error)}</div>;
+    return <div className="risk-history-status risk-history-status--error" role="alert">History refresh failed · {investorEvidenceCopy(error)}</div>;
   }
   if (!result) return null;
   const hasProblem = result.status === "partial" || result.status === "failed" || result.status === "disabled";
@@ -148,14 +148,14 @@ function UnavailableRisk({ data }: { data: DashboardData }) {
       <div>
         <span>Unavailable</span>
         <h2 id="risk-unavailable-heading">Risk analysis is unavailable for this snapshot</h2>
-        <p>{hideMarketDataVendor(data.risk.detail)}</p>
+        <p>{investorEvidenceCopy(data.risk.detail)}</p>
         <p>Current positive-value coverage: {percent.format(data.risk.coverage)}.</p>
         {exclusions.length > 0 && (
           <div className="risk-unavailable__exclusions">
             <h3>Recorded exclusions</h3>
             <ul>
               {exclusions.map((holding) => (
-                <li key={holding.symbol}><strong>{holding.symbol}</strong> — {hideMarketDataVendor(holding.exclusion_reason ?? "Not supported by the current proxy.")}</li>
+                <li key={holding.symbol}><strong>{holding.symbol}</strong> — {investorEvidenceCopy(holding.exclusion_reason ?? "Not supported by the current estimate.")}</li>
               ))}
             </ul>
           </div>

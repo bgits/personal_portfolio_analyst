@@ -52,7 +52,7 @@ test("labels an unmodeled holding as excluded and does not manufacture an explan
 
   expect(screen.getByRole("dialog", { name: "UNSUPPORTED" })).toBeInTheDocument();
   expect(screen.getByText("Excluded from model")).toBeInTheDocument();
-  expect(screen.getByText("Private holdings do not have V1 proxy-risk coverage.")).toBeInTheDocument();
+  expect(screen.getByText("Private holdings do not have risk-model support.")).toBeInTheDocument();
   expect(screen.queryByText("Why it ranks here")).not.toBeInTheDocument();
 });
 
@@ -68,7 +68,7 @@ test("uses historical volatility and correlation language for a historical model
     />,
   );
 
-  expect(screen.getByText("Historical adjusted returns")).toBeInTheDocument();
+  expect(screen.getByText("Based on daily market prices")).toBeInTheDocument();
   expect(screen.getByText("Annualized volatility")).toBeInTheDocument();
   expect(screen.getByText("Average historical correlation")).toBeInTheDocument();
   expect(screen.getByText(/within this historical model/i)).toBeInTheDocument();

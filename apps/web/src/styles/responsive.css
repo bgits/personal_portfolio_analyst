@@ -560,6 +560,22 @@
     border-top: 1px solid var(--line);
     border-left: 0;
   }
+
+  .risk-methodology-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .risk-methodology-facts > div + div {
+    border-left: 0;
+  }
+
+  .risk-methodology-facts > div:nth-child(even) {
+    border-left: 1px solid var(--line);
+  }
+
+  .risk-methodology-facts > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
 }
 
 @media (max-width: 720px) {
@@ -750,6 +766,35 @@
 
   .risk-evidence-summary dl > div:nth-child(n) {
     border-left: 0;
+  }
+
+  .risk-methodology-facts,
+  .risk-methodology-inputs {
+    grid-template-columns: 1fr;
+  }
+
+  .risk-methodology-facts > div:nth-child(n) {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .risk-methodology-facts > div:first-child {
+    border-top: 0;
+  }
+
+  .risk-methodology-inputs {
+    gap: 0;
+  }
+
+  .risk-methodology-inputs article + article {
+    margin-top: 20px;
+    padding: 20px 0 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .methodology-disclosure > summary {
+    gap: 16px;
   }
 
   .risk-unavailable {

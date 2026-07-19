@@ -87,7 +87,7 @@ test("compares modeled capital with modeled risk and supports keyboard drill-dow
   expect(screen.getByRole("region", { name: "Scrollable modeled position comparison" })).toHaveAttribute("tabindex", "0");
 
   expect(screen.getByRole("heading", { name: "1 excluded position" })).toBeInTheDocument();
-  expect(screen.getByText("Private holdings do not have V1 proxy-risk coverage.")).toBeInTheDocument();
+  expect(screen.getByText("Private holdings do not have risk-model support.")).toBeInTheDocument();
 });
 
 test("switches among backend stress scenarios and keeps the non-forecast boundary adjacent", () => {
@@ -111,7 +111,7 @@ test("inspects proxy correlation by default and switches to exact annual covaria
   const data = dashboardFixture();
   render(<RiskPage data={data} onSelect={vi.fn()} />);
 
-  expect(screen.getByRole("heading", { name: "Proxy correlation & covariance matrix" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "How your holdings move together" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Correlation" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("button", { name: "Covariance" })).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByRole("table", { name: "Proxy correlation by modeled asset" })).toBeInTheDocument();
@@ -219,18 +219,25 @@ test("keeps the compact matrix available when the full-matrix request fails", as
   expect(screen.getByRole("button", { name: "Show all 24" })).not.toBeDisabled();
 });
 
-test("renders evidence, low confidence, assumptions, limitations, and modest diversification context", () => {
-  render(<RiskPage data={dashboardFixture()} onSelect={vi.fn()} />);
+test("leads with evidence quality and material limits before technical calculation detail", () => {
+  const { container } = render(<RiskPage data={dashboardFixture()} onSelect={vi.fn()} />);
 
-  expect(screen.getAllByText("Low confidence").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("proxy_covariance_v1").length).toBeGreaterThan(0);
+  expect(screen.getByText("Evidence quality · Low")).toBeInTheDocument();
+  expect(screen.getByText("Asset-type risk estimate")).toBeInTheDocument();
+  expect(container.querySelector(".risk-heading-meta")).not.toHaveTextContent("proxy_covariance_v1");
   expect(screen.getByText("Jul 10, 2026")).toBeInTheDocument();
-  expect(screen.getByText("Security return observations")).toBeInTheDocument();
-  expect(screen.getByText(/Annual volatility priors: stocks and other holdings 40%/)).toBeInTheDocument();
-  expect(screen.getByText(/Constant correlations: same non-cash type 35%/)).toBeInTheDocument();
   expect(screen.getByText("No security-level return history")).toBeInTheDocument();
   expect(screen.getByText("12%")).toBeInTheDocument();
   expect(screen.getByText(/reduction versus perfect co-movement using the same asset volatilities/i)).toBeInTheDocument();
+
+  const summary = screen.getByText("How risk is calculated").closest("summary");
+  const disclosure = summary?.closest("details");
+  expect(disclosure).not.toHaveAttribute("open");
+  fireEvent.click(summary!);
+  expect(disclosure).toHaveAttribute("open");
+  expect(screen.getByText("Price-return observations")).toBeInTheDocument();
+  expect(screen.getByText(/Annual volatility priors: stocks and other holdings 40%/)).toBeInTheDocument();
+  expect(screen.getByText(/Constant correlations: same non-cash type 35%/)).toBeInTheDocument();
 });
 
 function expandedMatrixFixture() {
@@ -288,14 +295,21 @@ test("labels and explains a historical shrinkage matrix", () => {
 
   expect(container.querySelector(".model-callout--risk")).not.toBeInTheDocument();
   expect(screen.queryByText("Historical adjusted-return covariance.")).not.toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Historical correlation & covariance matrix" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "How your holdings move together" })).toBeInTheDocument();
   expect(screen.getByRole("table", { name: "Historical correlation by modeled asset" })).toBeInTheDocument();
-  expect(screen.getByText("Security return observations")).toBeInTheDocument();
-  expect(screen.getByText("1,259")).toBeInTheDocument();
-  expect(screen.getAllByText("Ledoit-Wolf shrinkage").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("18%").length).toBeGreaterThan(0);
-  expect(screen.getByText(/CASH — Cash has no governed EOD return series/i)).toBeInTheDocument();
+  expect(screen.getByText(/CASH — Cash is excluded because this app does not have daily return history for it/i)).toBeInTheDocument();
   expect(screen.getByText(/AAA — Included because it is material/i)).toBeInTheDocument();
+
+  const summary = screen.getByText("How risk is calculated").closest("summary");
+  const disclosure = summary?.closest("details");
+  expect(disclosure).not.toHaveAttribute("open");
+  fireEvent.click(summary!);
+  expect(disclosure).toHaveAttribute("open");
+  expect(screen.getByText("Price-return observations")).toBeInTheDocument();
+  expect(screen.getByText("1,259")).toBeInTheDocument();
+  expect(screen.getByText("Ledoit-Wolf shrinkage")).toBeInTheDocument();
+  expect(screen.getByText("252 return periods")).toBeInTheDocument();
+  expect(within(disclosure!).getByText("18%")).toBeInTheDocument();
 });
 
 test("presents synthetic demo provenance without an internal provider identifier", () => {
@@ -392,12 +406,12 @@ test("shows an explicit unavailable state without leaking modeled figures or str
   expect(unavailableSection).not.toBeNull();
   expect(within(unavailableSection!).getByText("At least two supported positive-value holdings are required.")).toBeInTheDocument();
   const excludedItem = screen.getByText("UNSUPPORTED").closest("li");
-  expect(excludedItem).toHaveTextContent("Private holdings do not have V1 proxy-risk coverage.");
+  expect(excludedItem).toHaveTextContent("Private holdings do not have risk-model support.");
   expect(screen.queryByRole("region", { name: "Modeled risk summary" })).not.toBeInTheDocument();
   expect(screen.queryByRole("table", { name: "Modeled capital and risk contribution by position" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "See what a fixed shock would change" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "Proxy correlation & covariance matrix" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "How your holdings move together" })).not.toBeInTheDocument();
   expect(screen.queryByText("12%")).not.toBeInTheDocument();
-  expect(screen.getByText("Confidence unavailable")).toBeInTheDocument();
-  expect(screen.getAllByText("Unavailable", { selector: "dd" })).toHaveLength(2);
+  expect(screen.getByText("Evidence quality unavailable")).toBeInTheDocument();
+  expect(screen.getByText("Not rated")).toBeInTheDocument();
 });

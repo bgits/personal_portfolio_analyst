@@ -809,7 +809,7 @@ export function EfficientFrontierWorkspace({
             <dl>
               <div><dt>{isDemo ? "Synthetic window" : "Historical window"}</dt><dd>{formatDate(frontier.start_date)} – {formatDate(frontier.end_date)}</dd></div>
               <div><dt>Return input</dt><dd>{isAdjusted ? "Black–Litterman posterior" : "Annualized arithmetic mean"}</dd></div>
-              <div><dt>Risk model</dt><dd>{isAdjusted ? `${isDemo ? "Synthetic baseline" : "Historical covariance"} + posterior uncertainty` : `Ledoit-Wolf covariance${isDemo ? " · synthetic inputs" : ""}`}</dd></div>
+              <div><dt>Risk input</dt><dd>{isAdjusted ? `${isDemo ? "Synthetic baseline" : "Historical price relationships"} + uncertainty from your views` : `${isDemo ? "Synthetic" : "Historical"} daily price relationships`}</dd></div>
               <div><dt>Scenario policy</dt><dd>Long-only · {percent.format(activeFrontier.weight_cap ?? 0)} cap</dd></div>
               <div><dt>Modeled coverage</dt><dd>{percent.format(risk.coverage)}</dd></div>
               <div><dt>Excluded holdings</dt><dd>{risk.evidence.exclusions.length}</dd></div>

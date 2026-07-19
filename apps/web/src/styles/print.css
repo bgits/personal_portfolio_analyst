@@ -315,6 +315,18 @@
     display: block !important;
   }
 
+  .methodology-disclosure > summary {
+    display: none !important;
+  }
+
+  .methodology-disclosure:not([open]) > :not(summary) {
+    display: block !important;
+  }
+
+  .methodology-disclosure__body {
+    padding-top: 12px;
+  }
+
   .chart-figure,
   .tear-sheet-table-block,
   .gate-row,
