@@ -45,11 +45,15 @@ returns, monthly history, and factor profiles, the demo generates deterministic 
 adjusted-close paths for every supported non-cash holding. Those paths exceed the same 757-price
 exact-shared gate used by user portfolios and exercise the existing historical-risk, efficient-
 frontier, feasible-mix, named-preset, and Black-Litterman workflows without weakening a gate or
-handcrafting analytical output.
+handcrafting analytical output. When no aligned provider benchmark is cached, it also generates
+a deterministic passive benchmark path and passes it through the standard date-alignment and
+comparative tear-sheet calculations so the active-versus-passive decision surface remains
+available without provider credentials.
 
-Demo security paths are in-memory synthetic inputs, not Tiingo observations, market history,
-account returns, forecasts, or provider research. They are never written to the shared provider
-cache and are labeled illustrative beside the affected Risk and Rebalance results.
+Demo benchmark and security paths are in-memory synthetic inputs, not Tiingo observations,
+market history, account returns, forecasts, or provider research. They are never written to the
+shared provider cache and are labeled illustrative beside the affected comparison, Risk, and
+Rebalance results.
 
 ### Required positions CSV collection
 

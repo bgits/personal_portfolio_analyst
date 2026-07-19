@@ -407,9 +407,11 @@
 - SQLite writes are short and centralized in the API process.
 - Health checks do not mutate state.
 - The illustrative demo is idempotently seeded only when the database is empty. Its deterministic
-  in-memory security-price paths contain 790 aligned positive weekday observations through the
-  snapshot, end at the synthetic holding prices, and pass through the unchanged historical-risk
-  and Rebalance gates. Demo history synchronization performs no provider call or cache write.
+  in-memory benchmark and security-price paths contain 790 aligned positive weekday observations
+  through the snapshot. When no aligned provider benchmark is cached, the synthetic benchmark
+  passes through the unchanged alignment and comparative tear-sheet calculations; security paths
+  end at the synthetic holding prices and pass through the unchanged historical-risk and
+  Rebalance gates. Synthetic demo paths perform no provider call or cache write.
 - Every imported portfolio receives a stable identifier and source label.
 - Every accepted update preserves that stable identifier, increments a monotonic revision,
   archives the superseded dashboard, and requires factor and passive-replica regeneration for

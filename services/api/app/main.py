@@ -70,6 +70,7 @@ from portfolio_analyst.types import (
 
 from app.demo import (
     DEMO_SECURITY_PRICE_PROVIDER,
+    demo_benchmark,
     demo_benchmark_stress_prices,
     demo_daily_returns,
     demo_factor_model,
@@ -676,6 +677,12 @@ def _dashboard(
     if inputs is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
     benchmark = _load_benchmark(inputs.daily_returns) if inputs.daily_returns else None
+    if (
+        inputs.portfolio.is_demo
+        and inputs.daily_returns
+        and (benchmark is None or not benchmark.available)
+    ):
+        benchmark = demo_benchmark(inputs.daily_returns)
     security_prices = _load_security_prices(inputs.portfolio, inputs.holdings)
     benchmark_stress_input = _load_benchmark_stress_input(inputs.portfolio)
     result = build_dashboard(

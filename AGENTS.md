@@ -20,6 +20,7 @@ the result without overstating the evidence.
 - Pre-publication security cleanup plan:
   `docs/exec-plans/active/pre-publication-security-cleanup.md`
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
+- Fidelity data import guide: `docs/fidelity-import.md`
 - Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
 - Completed code-quality remediation plan: `docs/exec-plans/completed/code-quality-remediation.md`
 - Longitudinal update plan: `docs/exec-plans/active/longitudinal-portfolio-updates.md`

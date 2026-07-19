@@ -12,8 +12,11 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from app import main as api_main
 from app.demo import (
+    DEMO_BENCHMARK_PROVIDER,
     DEMO_SECURITY_PRICE_PROVIDER,
     DEMO_SNAPSHOT_DATE,
+    demo_benchmark,
+    demo_daily_returns,
     demo_factor_model,
     demo_holdings,
     demo_security_prices,
@@ -501,6 +504,23 @@ def test_demo_security_prices_are_deterministic_aligned_and_snapshot_bounded() -
     )
 
 
+def test_demo_benchmark_is_deterministic_aligned_and_visibly_synthetic() -> None:
+    portfolio = demo_daily_returns()
+    first = demo_benchmark(portfolio)
+    second = demo_benchmark(portfolio)
+
+    assert first == second
+    assert first.available is True
+    assert first.provider == DEMO_BENCHMARK_PROVIDER
+    assert first.symbol == "PASSIVE"
+    assert first.observations == portfolio.observations
+    assert first.return_observations == portfolio.return_observations
+    assert first.start_date == portfolio.start_date
+    assert first.end_date == portfolio.end_date
+    assert "Synthetic illustrative passive benchmark" in first.detail
+    assert "no observed market prices or customer data" in first.detail
+
+
 def test_seeded_demo_exposes_complete_synthetic_analysis(tmp_path, monkeypatch) -> None:
     repository = PortfolioRepository(tmp_path / "test.sqlite3")
     unexpected_provider = Mock()
@@ -535,6 +555,10 @@ def test_seeded_demo_exposes_complete_synthetic_analysis(tmp_path, monkeypatch) 
     assert payload["tear_sheet"]["available"] is True
     assert payload["tear_sheet"]["observations"] > 750
     assert "Synthetic illustrative history" in payload["tear_sheet"]["detail"]
+    assert payload["benchmark"]["available"] is True
+    assert payload["benchmark"]["provider"] == DEMO_BENCHMARK_PROVIDER
+    assert payload["benchmark"]["symbol"] == "PASSIVE"
+    assert "Synthetic illustrative passive benchmark" in payload["benchmark"]["detail"]
     metrics = {metric["key"]: metric for metric in payload["tear_sheet"]["metrics"]}
     gates = {gate["key"]: gate for gate in payload["tear_sheet"]["gates"]}
     assert metrics["risk_free_rate_assumption"]["value"] == 0.04

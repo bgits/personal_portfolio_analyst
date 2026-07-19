@@ -2,9 +2,11 @@ from datetime import date, timedelta
 from decimal import Decimal
 from math import cos, sin
 
+from portfolio_analyst.analysis.benchmark import align_benchmark_prices
 from portfolio_analyst.analysis.daily_returns import calculate_daily_return_series
 from portfolio_analyst.types import (
     BenchmarkPricePoint,
+    BenchmarkSeries,
     DailyAccountValue,
     DailyReturnSeries,
     FactorExposureVector,
@@ -18,6 +20,8 @@ from portfolio_analyst.types import (
 
 DEMO_SNAPSHOT_DATE = date(2026, 7, 10)
 DEMO_RETURN_HISTORY_START = date(2023, 7, 3)
+DEMO_BENCHMARK_PROVIDER = "synthetic_demo"
+DEMO_BENCHMARK_SYMBOL = "PASSIVE"
 DEMO_SECURITY_PRICE_PROVIDER = "synthetic_demo"
 
 _DEMO_SECURITY_RETURN_PARAMETERS = {
@@ -152,6 +156,29 @@ def demo_benchmark_stress_prices(symbol: str = "SPY") -> SecurityPriceSeries:
             )
             for price_date, wealth in zip(dates, wealth_path, strict=True)
         ],
+    )
+
+
+def demo_benchmark(portfolio: DailyReturnSeries) -> BenchmarkSeries:
+    """Build a deterministic passive path for the illustrative portfolio only."""
+
+    aligned = align_benchmark_prices(
+        portfolio,
+        demo_benchmark_stress_prices(DEMO_BENCHMARK_SYMBOL).points,
+        symbol=DEMO_BENCHMARK_SYMBOL,
+        name="Illustrative passive benchmark",
+        provider=DEMO_BENCHMARK_PROVIDER,
+        max_asof_gap_days=0,
+    )
+    return aligned.model_copy(
+        update={
+            "methodology": "Deterministic synthetic adjusted-close path",
+            "detail": (
+                "Synthetic illustrative passive benchmark; no observed market prices or "
+                "customer data are used. The path is aligned through the standard benchmark "
+                "calculation without a provider request or cache write."
+            ),
+        }
     )
 
 
