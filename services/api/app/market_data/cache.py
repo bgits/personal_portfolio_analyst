@@ -71,6 +71,7 @@ def sync_adjusted_close_cache(
     start_date: date,
     end_date: date,
     *,
+    provider_symbol: str | None = None,
     policy: AdjustedCloseCachePolicy | None = None,
     force: bool = False,
 ) -> AdjustedCloseCacheResult:
@@ -97,7 +98,7 @@ def sync_adjusted_close_cache(
     fetch_start = start_date
     if state.covers and not force and policy.correction_window_days:
         fetch_start = max(start_date, end_date - timedelta(days=policy.correction_window_days))
-    points = provider.fetch_adjusted_closes(symbol, fetch_start, end_date)
+    points = provider.fetch_adjusted_closes(provider_symbol or symbol, fetch_start, end_date)
     repository.upsert_market_prices(symbol, policy.provider, points)
     refreshed = repository.get_market_price_cache_metadata(symbol, policy.provider)
     if refreshed is None:

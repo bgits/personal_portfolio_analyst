@@ -4,7 +4,6 @@ from math import prod, sqrt
 from statistics import fmean, stdev
 
 import pytest
-from app.demo import demo_daily_returns
 from portfolio_analyst.analysis.daily_returns import calculate_daily_return_series
 from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
 from portfolio_analyst.types import DailyAccountValue, DailyReturnSeries, TearSheetMetric
@@ -314,15 +313,3 @@ def test_unavailable_daily_series_keeps_tear_sheet_locked() -> None:
     assert result.available is False
     assert result.metrics == []
     assert next(gate for gate in result.gates if gate.key == "daily_series").available is False
-
-
-def test_synthetic_demo_daily_history_is_deterministic_and_visibly_separate() -> None:
-    first = demo_daily_returns()
-    second = demo_daily_returns()
-
-    assert first == second
-    assert first.available is True
-    assert first.evidence_status == "cash_flow_reviewed"
-    assert first.observations > 750
-    assert first.points[-1].account_value == Decimal("380000.00")
-    assert "Synthetic illustrative history" in first.detail

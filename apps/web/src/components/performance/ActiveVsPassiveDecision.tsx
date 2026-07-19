@@ -81,10 +81,10 @@ function buildDecisionReadout(
   const sharpeAhead = sharpeComparable && strategySharpe > benchmarkSharpe;
   const formattedEdge = formatTearSheetValue(Math.abs(edge), activeReturn.format);
   const headline = edge > 0
-    ? `Ahead of ${benchmarkShortLabel} by ${formattedEdge} over this interval.`
+    ? `Ahead of ${benchmarkShortLabel} by ${formattedEdge} cumulatively over this interval.`
     : edge < 0
-      ? `Behind ${benchmarkShortLabel} by ${formattedEdge} over this interval.`
-      : `Even with ${benchmarkShortLabel} over this interval.`;
+      ? `Behind ${benchmarkShortLabel} by ${formattedEdge} cumulatively over this interval.`
+      : `Even with ${benchmarkShortLabel} cumulatively over this interval.`;
   const detail = sharpeComparable
     ? sharpeAhead
       ? "The strategy also produced the higher Sharpe ratio."
@@ -192,7 +192,11 @@ export function ActiveVsPassiveIntro({ data }: { data: DashboardData }) {
             <span>{shortDate(report.start_date)} – {shortDate(report.end_date)}</span>
           </div>
         )}
-        {data.portfolio.is_demo && <div className="demo-badge">Illustrative data</div>}
+        {data.portfolio.is_demo && (
+          <div className="demo-badge">
+            {report.evidence_status === "hypothetical_historical" ? "Historical simulation" : "Illustrative data"}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -287,7 +291,10 @@ export function ActiveVsPassiveDecisionSummary({
             benchmarkLabel={benchmarkShortLabel}
             comparisonAvailable={comparisonAvailable}
           />
-          <p className="key-statistics-footnote">Values use the full report interval. Relative measures remain unavailable until benchmark evidence passes every alignment gate.</p>
+          <p className="key-statistics-footnote">
+            Values use the full report interval.
+            {!comparisonAvailable && " Relative measures remain unavailable until benchmark evidence passes every alignment gate."}
+          </p>
         </section>
 
         <section className="primary-performance-card" aria-labelledby={performanceHeadingId}>

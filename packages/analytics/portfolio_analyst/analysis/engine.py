@@ -228,6 +228,7 @@ def _risk_metric_maps(
 def _historical_risk_evidence(
     historical: HistoricalRiskResult,
     synthetic_demo_history: bool,
+    hypothetical_demo_history: bool,
 ) -> tuple[RiskEvidence, str]:
     evidence = RiskEvidence(
         status="historical_adjusted_returns",
@@ -265,7 +266,12 @@ def _historical_risk_evidence(
                 "Synthetic security paths are illustrative inputs, not observed market "
                 "returns, forecasts, or provider research."
                 if synthetic_demo_history
-                else "Security price returns are not broker-verified account returns."
+                else (
+                    "Observed security prices support a hypothetical model portfolio, not an "
+                    "investor account record."
+                    if hypothetical_demo_history
+                    else "Security price returns are not broker-verified account returns."
+                )
             ),
             *(
                 ["Synthetic paths are not broker-verified account returns."]
@@ -296,8 +302,13 @@ def _historical_risk_evidence(
         )
         if synthetic_demo_history
         else (
-            "Ledoit-Wolf covariance from exact-calendar adjusted daily returns, annualized "
-            "over 252 return periods."
+            "Illustrative Ledoit-Wolf covariance from exact-calendar observed adjusted daily "
+            "returns, annualized over 252 return periods."
+            if hypothetical_demo_history
+            else (
+                "Ledoit-Wolf covariance from exact-calendar adjusted daily returns, annualized "
+                "over 252 return periods."
+            )
         )
     )
     if historical.history_exceptions:
@@ -360,6 +371,7 @@ def _risk_summary(
     total_value: float,
     historical: HistoricalRiskResult,
     synthetic_demo_history: bool,
+    hypothetical_demo_history: bool,
     include_full_risk_matrix: bool,
 ) -> tuple[RiskSummary, float]:
     modeled_symbols = set(model.symbols)
@@ -374,7 +386,11 @@ def _risk_summary(
         else None
     )
     evidence, detail = (
-        _historical_risk_evidence(historical, synthetic_demo_history)
+        _historical_risk_evidence(
+            historical,
+            synthetic_demo_history,
+            hypothetical_demo_history,
+        )
         if historical.model is not None
         else _proxy_risk_evidence(historical)
     )
@@ -439,6 +455,7 @@ def _ready_frontier(
     risk_parity_result: tuple[np.ndarray, bool, str],
     return_methodology: str,
     synthetic_demo_history: bool,
+    hypothetical_demo_history: bool,
 ) -> EfficientFrontierAnalysis:
     minimum_target, minimum_success, minimum_message = minimum_result
     sharpe_target, sharpe_success, sharpe_message = sharpe_result
@@ -454,8 +471,15 @@ def _ready_frontier(
             )
             if synthetic_demo_history
             else (
-                "An ex-post constrained frontier from the same adjusted-return window as the "
-                "historical covariance model; historical arithmetic returns are not forecasts."
+                "An illustrative ex-post constrained frontier from the same observed "
+                "adjusted-return window as the hypothetical model portfolio; historical "
+                "arithmetic returns are not account returns or forecasts."
+                if hypothetical_demo_history
+                else (
+                    "An ex-post constrained frontier from the same adjusted-return window as "
+                    "the historical covariance model; historical arithmetic returns are not "
+                    "forecasts."
+                )
             )
         ),
         return_methodology=return_methodology,
@@ -550,6 +574,7 @@ def _frontier_analysis(
     modeled_value: float,
     return_methodology: str,
     synthetic_demo_history: bool,
+    hypothetical_demo_history: bool,
 ) -> EfficientFrontierAnalysis:
     if historical.model is None or historical.return_observations is None:
         return _unavailable_frontier(
@@ -598,6 +623,7 @@ def _frontier_analysis(
             risk_parity_result,
             return_methodology,
             synthetic_demo_history,
+            hypothetical_demo_history,
         )
     failure = next(
         (message for success, message in readiness if not success),
@@ -662,6 +688,7 @@ def _build_risk_projection(
     )
     providers = {series.provider for series in security_prices if series.points}
     synthetic_demo_history = portfolio.is_demo and providers == {"synthetic_demo"}
+    hypothetical_demo_history = portfolio.is_demo and bool(providers) and not synthetic_demo_history
     return_methodology = (
         SYNTHETIC_DEMO_FRONTIER_RETURN_METHODOLOGY
         if synthetic_demo_history
@@ -680,6 +707,7 @@ def _build_risk_projection(
             total_value,
             historical,
             synthetic_demo_history,
+            hypothetical_demo_history,
             include_full_risk_matrix,
         )
         metric_maps = _risk_metric_maps(model)
@@ -693,6 +721,7 @@ def _build_risk_projection(
                 modeled_value,
                 return_methodology,
                 synthetic_demo_history,
+                hypothetical_demo_history,
             ),
             model_name=model_name,
             risk_by_symbol=metric_maps[0],
@@ -720,12 +749,19 @@ def _factor_capability_status(analysis: FactorAnalysis) -> str:
 def _daily_return_capability_status(daily_returns: DailyReturnSeries) -> str:
     if daily_returns.evidence_status == "modified_dietz_estimate":
         return "Modified Dietz estimate"
+    if daily_returns.evidence_status == "hypothetical_historical":
+        return "Hypothetical historical simulation"
     if daily_returns.available:
         return "Cash-flow reviewed"
     return "Needs Codex ETL"
 
 
 def _default_passive_replica(daily_returns: DailyReturnSeries) -> PassiveReplicaAnalysis:
+    if daily_returns.evidence_status == "hypothetical_historical":
+        return unavailable_passive_replica(
+            "A passive factor replica is not generated for the hypothetical historical demo.",
+            gate="not_generated",
+        )
     if daily_returns.available:
         return unavailable_passive_replica(
             "Build a historical factor-loading replica from the reviewed daily return series.",

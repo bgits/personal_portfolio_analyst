@@ -49,6 +49,8 @@ owns the decision you need.
   implementation plan
 - `exec-plans/active/tiingo-benchmarks.md`: configured Tiingo benchmark cache, alignment,
   and relative-analytics implementation plan
+- `exec-plans/active/historical-demo-market-data.md`: observed-price hypothetical demo,
+  fixed scenario manifest, cache-only loading, and unavailable-without-history behavior
 - `exec-plans/active/quantstats-comparison-parity.md`: paired benchmark tear-sheet layout,
   comparative chart, and metric-parity implementation plan
 - `exec-plans/active/consumer-investor-reskin.md`: active-versus-passive decision hierarchy,

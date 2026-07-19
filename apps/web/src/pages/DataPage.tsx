@@ -148,7 +148,11 @@ export function DataPage({
               <ChevronDown size={18} aria-hidden="true" />
             </summary>
             <div className="methodology-disclosure__body">
-              <p>Performance uses flow-adjusted estimates when exact cash-flow timing is unavailable. On affected intervals, cash flows are assumed to occur halfway through the period using the Modified Dietz method. These results are estimates, not exact time-weighted returns.</p>
+              {data.daily_returns.evidence_status === "hypothetical_historical" ? (
+                <p>The illustrative performance path is a quarterly-rebalanced hypothetical portfolio built from observed adjusted-close market prices and fixed starting weights. It is not an investor account record and excludes fees, taxes, slippage, and intraday execution.</p>
+              ) : (
+                <p>Performance uses flow-adjusted estimates when exact cash-flow timing is unavailable. On affected intervals, cash flows are assumed to occur halfway through the period using the Modified Dietz method. These results are estimates, not exact time-weighted returns.</p>
+              )}
               <p>The configured benchmark is a separate adjusted-close ETF total-return proxy. It is aligned to the same available dates for comparison and does not change the portfolio&apos;s evidence status.</p>
             </div>
           </details>

@@ -23,6 +23,17 @@ Refresh the configured benchmark cache without restarting the app:
 make benchmark-sync
 ```
 
+Fill or refresh the fixed public-symbol cache used by the optional historical demo:
+
+```bash
+make historical-demo-sync
+```
+
+This command does not select symbols from an imported portfolio. The complete cache upgrades the
+demo to a visibly hypothetical historical simulation. With an incomplete or absent cache, the
+demo keeps performance and price-derived analysis unavailable rather than generating a substitute
+return path.
+
 Refresh eligible historical security-price evidence for one portfolio:
 
 ```bash

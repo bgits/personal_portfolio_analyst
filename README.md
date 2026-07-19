@@ -63,7 +63,10 @@ the [Fidelity import guide](docs/fidelity-import.md) for the exact steps and saf
   sharing boundaries are documented in [Security and privacy](docs/SECURITY.md).
 - Missing information, unsupported holdings, exclusions, assumptions, and failed analyses remain
   visible instead of being filled with guesses.
-- The included demo portfolio and committed fixtures are synthetic and visibly illustrative.
+- The included demo is always visibly illustrative. With a complete optional local market cache,
+  it is a hypothetical historical simulation using observed adjusted closes for the model
+  holdings and SPY. If that cache is incomplete, performance stays unavailable instead of being
+  filled with a synthetic price path. Committed financial fixtures remain synthetic.
 
 ## Current limitations
 

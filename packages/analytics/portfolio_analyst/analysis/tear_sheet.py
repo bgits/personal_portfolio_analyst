@@ -73,17 +73,32 @@ class _SeriesProjection:
 def _gates(
     daily_available: bool,
     benchmark: BenchmarkSeries | None = None,
+    *,
+    hypothetical_historical: bool = False,
 ) -> list[TearSheetGate]:
     benchmark_available = bool(benchmark and benchmark.available)
     return [
         TearSheetGate(
             key="daily_series",
-            label="Reviewed daily return history",
+            label=(
+                "Hypothetical historical return path"
+                if hypothetical_historical
+                else "Reviewed daily return history"
+            ),
             available=daily_available,
             detail=(
-                "Detailed performance uses the complete cash-flow-reviewed daily series."
+                (
+                    "Detailed performance uses the complete fixed-weight historical "
+                    "simulation built from observed adjusted closes."
+                    if hypothetical_historical
+                    else "Detailed performance uses the complete cash-flow-reviewed daily series."
+                )
                 if daily_available
-                else "A complete cash-flow-reviewed daily series is required."
+                else (
+                    "A complete hypothetical historical return path is required."
+                    if hypothetical_historical
+                    else "A complete cash-flow-reviewed daily series is required."
+                )
             ),
             affected_metrics=["all_strategy_metrics"],
         ),
@@ -141,7 +156,12 @@ def _gates(
             key="exposure",
             label="Historical exposure and trade evidence",
             available=False,
-            detail="Account values do not reveal time in market, trades, or independent bets.",
+            detail=(
+                "A hypothetical model portfolio does not establish investor trades, time in "
+                "market, or independent bets."
+                if hypothetical_historical
+                else "Account values do not reveal time in market, trades, or independent bets."
+            ),
             affected_metrics=["time_in_market", "kelly_criterion", "risk_of_ruin"],
         ),
     ]
@@ -160,7 +180,11 @@ def _unavailable(
         start_date=series.start_date,
         end_date=series.end_date,
         observations=series.observations,
-        gates=_gates(False, benchmark),
+        gates=_gates(
+            False,
+            benchmark,
+            hypothetical_historical=series.evidence_status == "hypothetical_historical",
+        ),
     )
 
 
@@ -664,6 +688,7 @@ def calculate_strategy_tear_sheet(
         gates=_gates(
             True,
             active_benchmark or (benchmark if benchmark and not benchmark.available else None),
+            hypothetical_historical=series.evidence_status == "hypothetical_historical",
         ),
         comparison_available=comparison_available,
         comparison_detail=comparison_detail,

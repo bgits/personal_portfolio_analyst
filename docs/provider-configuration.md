@@ -25,7 +25,8 @@ the browser must never receive provider keys or tokens.
 ## Tiingo market data
 
 Set `TIINGO_API_KEY` to enable the configured daily benchmark, eligible historical security
-risk, direct price-based factor characteristics, and governed passive-replica price inputs.
+risk, direct price-based factor characteristics, governed passive-replica price inputs, and the
+explicit fixed historical-demo cache fill.
 
 The available settings are:
 

@@ -63,7 +63,11 @@ export function PerformancePage({
               <span>{shortDate(data.tear_sheet.start_date)} – {shortDate(data.tear_sheet.end_date)}</span>
             </div>
           )}
-          {data.portfolio.is_demo && <div className="demo-badge">Illustrative data</div>}
+          {data.portfolio.is_demo && (
+            <div className="demo-badge">
+              {daily.evidence_status === "hypothetical_historical" ? "Historical simulation" : "Illustrative data"}
+            </div>
+          )}
         </div>
       </section>
       {daily.available && !data.tear_sheet.available ? (

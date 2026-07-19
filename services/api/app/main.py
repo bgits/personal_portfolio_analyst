@@ -69,15 +69,9 @@ from portfolio_analyst.types import (
 )
 
 from app.demo import (
-    DEMO_SECURITY_PRICE_PROVIDER,
-    demo_benchmark,
-    demo_benchmark_stress_prices,
-    demo_daily_returns,
     demo_factor_model,
-    demo_history,
     demo_holdings,
     demo_issues,
-    demo_security_prices,
 )
 from app.factor_data.orchestration import (
     AUTOMATED_FACTOR_FORMULA_VERSION,
@@ -94,6 +88,15 @@ from app.factor_data.provider import (
     factor_provider_from_env,
 )
 from app.factor_data.public_sources import public_source_factor_provider_from_env
+from app.historical_demo import (
+    HISTORICAL_DEMO_BENCHMARK_NAME,
+    HISTORICAL_DEMO_BENCHMARK_SYMBOL,
+    HISTORICAL_DEMO_PROVIDER,
+    HistoricalDemoSyncResult,
+    load_historical_demo,
+    sync_historical_demo_cache,
+    unavailable_historical_demo_benchmark,
+)
 from app.http_models import (
     CashFlowReviewCandidate,
     CashFlowReviewPreview,
@@ -466,12 +469,11 @@ async def lifespan(_: FastAPI):
     if (dependencies is None or dependencies.seed_demo) and not repository.list_portfolios():
         record = repository.create_portfolio(
             "Illustrative growth portfolio",
-            "Synthetic demo",
+            "Historical demo",
             date(2026, 7, 10),
             demo_holdings(),
-            demo_history(),
+            [],
             demo_issues(),
-            daily_returns=demo_daily_returns(),
             is_demo=True,
         )
         repository.replace_factor_model(record.id, demo_factor_model())
@@ -485,6 +487,8 @@ async def lifespan(_: FastAPI):
         await _resume_runnable_security_history_jobs()
         await _restart_newly_configured_preparations()
         await asyncio.to_thread(_sync_benchmark, False)
+        if any(portfolio.is_demo for portfolio in repository.list_portfolios()):
+            await asyncio.to_thread(_sync_historical_demo, False)
     resume_task = (
         asyncio.create_task(_compilation_resume_loop())
         if dependencies is None or dependencies.run_background_jobs
@@ -580,7 +584,25 @@ def provider_readiness() -> ProviderReadiness:
 
 @app.get("/api/portfolios", response_model=list[PortfolioRecord])
 def list_portfolios() -> list[PortfolioRecord]:
-    return repository.list_portfolios()
+    portfolios = repository.list_portfolios()
+    historical_demo_available = (
+        any(portfolio.is_demo for portfolio in portfolios)
+        and load_historical_demo(repository) is not None
+    )
+    return [
+        portfolio.model_copy(
+            update={
+                "source_label": (
+                    "Hypothetical historical demo"
+                    if historical_demo_available
+                    else "Historical demo · market history required"
+                )
+            }
+        )
+        if portfolio.is_demo
+        else portfolio
+        for portfolio in portfolios
+    ]
 
 
 def _sync_benchmark(force: bool) -> BenchmarkSyncResult:
@@ -597,6 +619,17 @@ def _sync_benchmark(force: bool) -> BenchmarkSyncResult:
     return sync_benchmark_cache(
         repository,
         config,
+        provider=(
+            _dependency_override("benchmark_provider", benchmark_provider)
+            or tiingo_provider_from_env(_tiingo_request_gate())
+        ),
+        force=force,
+    )
+
+
+def _sync_historical_demo(force: bool) -> HistoricalDemoSyncResult:
+    return sync_historical_demo_cache(
+        repository,
         provider=(
             _dependency_override("benchmark_provider", benchmark_provider)
             or tiingo_provider_from_env(_tiingo_request_gate())
@@ -634,17 +667,20 @@ def _sync_security_history(
             issue_code="portfolio_not_found",
         )
     if portfolio.is_demo:
-        synthetic_series = demo_security_prices(repository.get_holdings(portfolio_id))
-        return SecurityHistorySyncResult(
-            status="cached",
-            provider=DEMO_SECURITY_PRICE_PROVIDER,
-            requested_assets=len(synthetic_series),
-            cached_assets=len(synthetic_series),
-            detail=(
-                "The illustrative portfolio uses deterministic in-memory security paths; "
-                "no market-data provider request or shared-cache write is required."
-            ),
-        )
+        historical_demo = load_historical_demo(repository)
+        if historical_demo is not None:
+            return SecurityHistorySyncResult(
+                status="cached",
+                provider="tiingo",
+                requested_assets=len(historical_demo.security_prices),
+                cached_assets=len(historical_demo.security_prices),
+                detail=(
+                    "The illustrative historical simulation uses a complete normalized "
+                    "adjusted-close cache; no provider request is required."
+                ),
+            )
+        result = _sync_historical_demo(force)
+        return SecurityHistorySyncResult(**result.model_dump())
     try:
         config = SecurityHistoryConfig.from_env()
     except ValueError as exc:
@@ -676,21 +712,80 @@ def _dashboard(
     inputs = repository.get_dashboard_inputs(portfolio_id)
     if inputs is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    benchmark = _load_benchmark(inputs.daily_returns) if inputs.daily_returns else None
-    if (
-        inputs.portfolio.is_demo
-        and inputs.daily_returns
-        and (benchmark is None or not benchmark.available)
-    ):
-        benchmark = demo_benchmark(inputs.daily_returns)
-    security_prices = _load_security_prices(inputs.portfolio, inputs.holdings)
-    benchmark_stress_input = _load_benchmark_stress_input(inputs.portfolio)
+    historical_demo = load_historical_demo(repository) if inputs.portfolio.is_demo else None
+    portfolio = inputs.portfolio
+    if inputs.portfolio.is_demo:
+        portfolio = inputs.portfolio.model_copy(
+            update={
+                "source_label": (
+                    "Hypothetical historical demo"
+                    if historical_demo is not None
+                    else "Historical demo · market history required"
+                )
+            }
+        )
+    holdings = historical_demo.holdings if historical_demo is not None else inputs.holdings
+    history = [] if inputs.portfolio.is_demo else inputs.history
+    daily_returns = (
+        historical_demo.daily_returns
+        if historical_demo is not None
+        else (None if inputs.portfolio.is_demo else inputs.daily_returns)
+    )
+    if historical_demo is not None:
+        issues = [
+            ValidationIssue(
+                code="illustrative_data",
+                severity="low",
+                message=(
+                    "This is a hypothetical historical simulation built from observed "
+                    "adjusted-close market prices, not an investor account record."
+                ),
+            )
+        ]
+    elif inputs.portfolio.is_demo:
+        issues = [
+            ValidationIssue(
+                code="historical_demo_prices_unavailable",
+                severity="high",
+                message=(
+                    "Observed market history is not ready for the illustrative portfolio. "
+                    "Performance and benchmark comparisons remain unavailable rather than "
+                    "using estimated price paths."
+                ),
+            )
+        ]
+    else:
+        issues = inputs.issues
+    benchmark = (
+        historical_demo.benchmark
+        if historical_demo is not None
+        else (
+            unavailable_historical_demo_benchmark()
+            if inputs.portfolio.is_demo
+            else (_load_benchmark(daily_returns) if daily_returns else None)
+        )
+    )
+    security_prices = (
+        historical_demo.security_prices
+        if historical_demo is not None
+        else _load_security_prices(portfolio, holdings)
+    )
+    benchmark_stress_input = (
+        _BenchmarkStressInput(
+            symbol=historical_demo.benchmark_stress_prices.symbol,
+            name="S&P 500 ETF proxy",
+            provider=historical_demo.benchmark_stress_prices.provider,
+            prices=historical_demo.benchmark_stress_prices,
+        )
+        if historical_demo is not None
+        else _load_benchmark_stress_input(portfolio)
+    )
     result = build_dashboard(
-        inputs.portfolio,
-        inputs.holdings,
-        inputs.history,
-        inputs.issues,
-        inputs.daily_returns,
+        portfolio,
+        holdings,
+        history,
+        issues,
+        daily_returns,
         benchmark,
         security_prices=security_prices,
         benchmark_stress_prices=benchmark_stress_input.prices,
@@ -717,7 +812,7 @@ def _dashboard(
             projected_progress = project_security_history_cache_progress(
                 repository,
                 security_history_job,
-                inputs.holdings,
+                holdings,
                 config=SecurityHistoryConfig.from_env(),
             )
             security_history_job = security_history_job.model_copy(
@@ -726,8 +821,8 @@ def _dashboard(
         except ValueError:
             pass
     preparation = build_analysis_preparation(
-        inputs.portfolio,
-        inputs.holdings,
+        portfolio,
+        holdings,
         result.benchmark,
         result.risk,
         inputs.factor_compilation,
@@ -752,7 +847,10 @@ def _load_security_prices(
     holdings: list[Holding],
 ) -> list[SecurityPriceSeries]:
     if portfolio.is_demo:
-        return demo_security_prices(holdings)
+        historical_demo = load_historical_demo(repository)
+        if historical_demo is not None:
+            return historical_demo.security_prices
+        return []
     try:
         security_config = SecurityHistoryConfig.from_env()
         return load_cached_security_history(
@@ -774,6 +872,21 @@ class _BenchmarkStressInput:
 
 
 def _load_benchmark_stress_input(portfolio: PortfolioRecord) -> _BenchmarkStressInput:
+    if portfolio.is_demo:
+        historical_demo = load_historical_demo(repository)
+        if historical_demo is not None:
+            return _BenchmarkStressInput(
+                symbol=historical_demo.benchmark_stress_prices.symbol,
+                name=HISTORICAL_DEMO_BENCHMARK_NAME,
+                provider=historical_demo.benchmark_stress_prices.provider,
+                prices=historical_demo.benchmark_stress_prices,
+            )
+        return _BenchmarkStressInput(
+            symbol=HISTORICAL_DEMO_BENCHMARK_SYMBOL,
+            name=HISTORICAL_DEMO_BENCHMARK_NAME,
+            provider=HISTORICAL_DEMO_PROVIDER,
+            prices=None,
+        )
     try:
         config = BenchmarkConfig.from_env()
     except ValueError:
@@ -782,13 +895,6 @@ def _load_benchmark_stress_input(portfolio: PortfolioRecord) -> _BenchmarkStress
             name="Configured benchmark ETF proxy",
             provider="tiingo",
             prices=None,
-        )
-    if portfolio.is_demo:
-        return _BenchmarkStressInput(
-            symbol=config.symbol,
-            name=config.name,
-            provider=DEMO_SECURITY_PRICE_PROVIDER,
-            prices=demo_benchmark_stress_prices(config.symbol),
         )
     points = repository.get_market_prices(
         config.symbol,
@@ -837,7 +943,12 @@ def benchmark_stress(
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    holdings = repository.get_holdings(portfolio_id)
+    historical_demo = load_historical_demo(repository) if portfolio.is_demo else None
+    holdings = (
+        historical_demo.holdings
+        if historical_demo is not None
+        else repository.get_holdings(portfolio_id)
+    )
     benchmark_input = _load_benchmark_stress_input(portfolio)
     return build_benchmark_stress_analysis(
         holdings,
@@ -1125,9 +1236,14 @@ def factor_rebalance(portfolio_id: str, policy: FactorPolicy) -> FactorTransitio
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
+    historical_demo = load_historical_demo(repository) if portfolio.is_demo else None
     return optimize_factor_transition(
         portfolio.snapshot_date,
-        repository.get_holdings(portfolio_id),
+        (
+            historical_demo.holdings
+            if historical_demo is not None
+            else repository.get_holdings(portfolio_id)
+        ),
         repository.get_factor_model(portfolio_id),
         policy,
     )
@@ -1144,7 +1260,12 @@ def black_litterman_rebalance(
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    holdings = repository.get_holdings(portfolio_id)
+    historical_demo = load_historical_demo(repository) if portfolio.is_demo else None
+    holdings = (
+        historical_demo.holdings
+        if historical_demo is not None
+        else repository.get_holdings(portfolio_id)
+    )
     try:
         return analyze_black_litterman(
             holdings,
@@ -1931,7 +2052,9 @@ def methodology() -> dict[str, object]:
         "performance": "Modified Dietz estimate when validated monthly history is supplied.",
         "daily_performance": (
             "Cash-flow-reviewed daily valuation returns with date-level Modified Dietz "
-            "estimates on external-flow intervals."
+            "estimates on external-flow intervals. The illustrative demo may instead use a "
+            "separately typed quarterly-rebalanced hypothetical path from one exact observed "
+            "adjusted-close matrix."
         ),
         "benchmark": (
             "Configured adjusted-close ETF proxy, aligned backward to reviewed "

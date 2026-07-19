@@ -869,12 +869,12 @@ export interface DailyReturnPoint {
   external_flow: string | number;
   daily_return: number | null;
   cumulative_return: number;
-  evidence_status: "initial_value" | "daily_valuation" | "modified_dietz_estimate";
+  evidence_status: "initial_value" | "daily_valuation" | "modified_dietz_estimate" | "hypothetical_historical";
 }
 
 export interface DailyReturnSeries {
   available: boolean;
-  evidence_status: "unavailable" | "cash_flow_reviewed" | "modified_dietz_estimate";
+  evidence_status: "unavailable" | "cash_flow_reviewed" | "modified_dietz_estimate" | "hypothetical_historical";
   methodology: string;
   detail: string;
   observations: number;
@@ -1040,7 +1040,7 @@ export interface TearSheet {
   available: boolean;
   comparison_available: boolean;
   comparison_detail: string;
-  evidence_status: "unavailable" | "cash_flow_reviewed" | "modified_dietz_estimate";
+  evidence_status: "unavailable" | "cash_flow_reviewed" | "modified_dietz_estimate" | "hypothetical_historical";
   methodology: string;
   detail: string;
   start_date: string | null;

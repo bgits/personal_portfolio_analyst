@@ -51,10 +51,14 @@ V1 is local-first and intended for private beta use.
   reading or writing them.
 - Supplied customer factor workbooks, narratives, and derived customer profiles remain outside
   Git. Factor fixtures and demo profiles are synthetic and visibly illustrative.
-- Demo benchmark and security-price paths are deterministic synthetic values generated in
-  process. They are never fetched from a provider, persisted in SQLite, or inserted into the
-  shared Tiingo cache; comparison, Risk, and Rebalance identify their provider and methodology
-  as synthetic demo data.
+- The demo's optional historical scenario uses only a fixed public symbol manifest and normalized
+  adjusted closes already present in the shared Tiingo cache. Its explicit
+  `make historical-demo-sync` mutation sends one declared public symbol and bounded date range at
+  a time through the backend quota coordinator; it sends no portfolio values, quantities,
+  weights, identity, or customer holdings. Dashboard reads are cache-only. Missing one required
+  observation makes all price-derived demo analysis unavailable as one unit. The service does not
+  generate or persist a substitute performance, benchmark, security-price, or stress path. The
+  complete historical scenario remains a hypothetical portfolio, not observed account evidence.
 - `TIINGO_API_KEY` is a backend-only secret in the ignored repository-root `.env` file,
   which must remain mode `0600`. It is sent in an authorization header and must never use a
   `VITE_` prefix, enter browser code, appear in URLs, or be logged or returned.

@@ -11,16 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from app import main as api_main
-from app.demo import (
-    DEMO_BENCHMARK_PROVIDER,
-    DEMO_SECURITY_PRICE_PROVIDER,
-    DEMO_SNAPSHOT_DATE,
-    demo_benchmark,
-    demo_daily_returns,
-    demo_factor_model,
-    demo_holdings,
-    demo_security_prices,
-)
+from app.demo import demo_factor_model
 from app.factor_data.fingerprint import holdings_fingerprint
 from app.factor_data.orchestration import (
     AUTOMATED_FACTOR_FORMULA_VERSION,
@@ -481,190 +472,66 @@ def factor_profile_csv() -> bytes:
     return output.getvalue().encode()
 
 
-def test_demo_security_prices_are_deterministic_aligned_and_snapshot_bounded() -> None:
-    holdings = demo_holdings()
-    first = demo_security_prices(holdings)
-    second = demo_security_prices(holdings)
-
-    assert first == second
-    assert {series.symbol for series in first} == {
-        holding.symbol for holding in holdings if holding.security_type != "Cash"
-    }
-    assert {series.provider for series in first} == {DEMO_SECURITY_PRICE_PROVIDER}
-    assert {len(series.points) for series in first} == {790}
-    assert {tuple(point.price_date for point in series.points) for series in first} == {
-        tuple(point.price_date for point in first[0].points)
-    }
-    assert all(point.adjusted_close > 0 for series in first for point in series.points)
-    assert all(series.points[-1].price_date == DEMO_SNAPSHOT_DATE for series in first)
-    holding_by_symbol = {holding.symbol: holding for holding in holdings}
-    assert all(
-        series.points[-1].adjusted_close == pytest.approx(holding_by_symbol[series.symbol].price)
-        for series in first
-    )
-
-
-def test_demo_benchmark_is_deterministic_aligned_and_visibly_synthetic() -> None:
-    portfolio = demo_daily_returns()
-    first = demo_benchmark(portfolio)
-    second = demo_benchmark(portfolio)
-
-    assert first == second
-    assert first.available is True
-    assert first.provider == DEMO_BENCHMARK_PROVIDER
-    assert first.symbol == "PASSIVE"
-    assert first.observations == portfolio.observations
-    assert first.return_observations == portfolio.return_observations
-    assert first.start_date == portfolio.start_date
-    assert first.end_date == portfolio.end_date
-    assert "Synthetic illustrative passive benchmark" in first.detail
-    assert "no observed market prices or customer data" in first.detail
-
-
-def test_seeded_demo_exposes_complete_synthetic_analysis(tmp_path, monkeypatch) -> None:
+def test_seeded_demo_requires_observed_history_instead_of_synthetic_paths(
+    tmp_path,
+    monkeypatch,
+) -> None:
     repository = PortfolioRepository(tmp_path / "test.sqlite3")
-    unexpected_provider = Mock()
-    unexpected_provider.fetch_adjusted_closes.side_effect = AssertionError(
-        "The demo must not request provider history"
+    monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+    app = api_main.create_app(
+        api_main.ApplicationDependencies(
+            repository=repository,
+            return_view_handoff_store=ReturnViewHandoffStore(tmp_path / "handoffs"),
+            seed_demo=True,
+            run_startup_sync=False,
+            run_background_jobs=False,
+        )
     )
-    monkeypatch.setattr(api_main, "repository", repository)
-    monkeypatch.setattr(api_main, "security_history_provider", unexpected_provider)
 
-    with TestClient(api_main.app) as client:
-        portfolios = client.get("/api/portfolios").json()
-        portfolio_id = portfolios[0]["id"]
+    with TestClient(app) as client:
+        portfolio_id = client.get("/api/portfolios").json()[0]["id"]
         dashboard = client.get(f"/api/portfolios/{portfolio_id}/dashboard")
-        full_matrix_response = client.get(f"/api/portfolios/{portfolio_id}/risk-matrix")
         benchmark_stress = client.post(
             f"/api/portfolios/{portfolio_id}/benchmark-stress",
             json={"shock": -0.40},
-        )
-        invalid_benchmark_stress = client.post(
-            f"/api/portfolios/{portfolio_id}/benchmark-stress",
-            json={"shock": -0.75},
         )
         posterior = client.post(
             f"/api/portfolios/{portfolio_id}/black-litterman",
             json={"views": [{"symbol": "SEZL", "expected_return": 0.18, "confidence": 0.7}]},
         )
         refresh = client.post(f"/api/portfolios/{portfolio_id}/security-history/refresh")
+        methodology = client.get("/api/methodology")
 
     assert dashboard.status_code == 200
     payload = dashboard.json()
-    assert payload["portfolio"]["is_demo"] is True
-    assert payload["tear_sheet"]["available"] is True
-    assert payload["tear_sheet"]["observations"] > 750
-    assert "Synthetic illustrative history" in payload["tear_sheet"]["detail"]
-    assert payload["benchmark"]["available"] is True
-    assert payload["benchmark"]["provider"] == DEMO_BENCHMARK_PROVIDER
-    assert payload["benchmark"]["symbol"] == "PASSIVE"
-    assert "Synthetic illustrative passive benchmark" in payload["benchmark"]["detail"]
-    metrics = {metric["key"]: metric for metric in payload["tear_sheet"]["metrics"]}
-    gates = {gate["key"]: gate for gate in payload["tear_sheet"]["gates"]}
-    assert metrics["risk_free_rate_assumption"]["value"] == 0.04
-    assert metrics["sharpe"]["status"] == "available"
-    assert metrics["probabilistic_sharpe"]["status"] == "available"
-    assert metrics["rolling_sharpe"]["status"] == "available"
-    assert gates["risk_free"]["available"] is True
-    assert payload["factor_analysis"]["available"] is True
-    assert payload["factor_analysis"]["model_id"] == "style_factor_proxy_v1"
-    assert payload["factor_analysis"]["risk_attribution_available"] is False
-    evidence = payload["risk"]["evidence"]
-    assert payload["risk"]["model"] == "historical_shrinkage_v1"
-    assert payload["risk"]["coverage"] == pytest.approx(0.95)
-    assert evidence["status"] == "historical_adjusted_returns"
-    assert evidence["confidence"] == "medium"
-    assert evidence["security_return_observations"] == 789
-    assert evidence["estimator"] == "Ledoit-Wolf shrinkage"
-    assert evidence["provider"] == DEMO_SECURITY_PRICE_PROVIDER
-    assert evidence["start_date"] is not None
-    assert evidence["shrinkage"] is not None
-    assert any("Deterministic synthetic" in item for item in evidence["observed_inputs"])
-    assert any("not observed market returns" in item for item in evidence["limitations"])
-    frontier = payload["efficient_frontier"]
-    assert frontier["available"] is True
-    assert frontier["gate"] == "ready"
-    assert frontier["observations"] == 789
-    assert len(frontier["points"]) == 41
-    assert len(frontier["feasible_portfolios"]) == 160
-    assert [item["method"] for item in frontier["portfolios"]] == [
-        "current",
-        "minimum_variance",
-        "maximum_sharpe",
-        "risk_parity",
-    ]
-    assert "deterministic synthetic" in frontier["return_methodology"]
-    assert len(evidence["exclusions"]) == 1
-    assert evidence["history_exceptions"] == []
+    assert payload["portfolio"]["source_label"] == "Historical demo · market history required"
+    assert payload["daily_returns"]["available"] is False
+    assert payload["daily_returns"]["evidence_status"] == "unavailable"
+    assert payload["daily_returns"]["points"] == []
+    assert payload["tear_sheet"]["available"] is False
+    assert payload["benchmark"]["available"] is False
+    assert payload["benchmark"]["provider"] == "tiingo"
+    assert payload["benchmark"]["symbol"] == "SPY"
+    assert "no estimated return path is shown" in payload["benchmark"]["detail"]
     assert any(
-        item["symbol"] == "SPAXX" and "Cash" in item["reason"] for item in evidence["exclusions"]
+        issue["code"] == "historical_demo_prices_unavailable"
+        for issue in payload["validation_issues"]
     )
-    matrix = payload["risk"]["matrix"]
-    assert matrix["total_modeled_assets"] >= len(matrix["symbols"])
-    assert matrix["default_display_asset_count"] == len(matrix["symbols"])
-    assert matrix["default_displayed_modeled_value_share"] == 1.0
-    assert len(matrix["correlation"]) == len(matrix["symbols"])
-    assert len(matrix["covariance"]) == len(matrix["symbols"])
-    assert all(len(row) == len(matrix["symbols"]) for row in matrix["correlation"])
-    assert all(len(row) == len(matrix["symbols"]) for row in matrix["covariance"])
-    assert all(row[index] == 1.0 for index, row in enumerate(matrix["correlation"]))
-    assert full_matrix_response.status_code == 200
-    full_matrix = full_matrix_response.json()
-    assert len(full_matrix["symbols"]) == full_matrix["total_modeled_assets"]
-    assert full_matrix["default_display_asset_count"] == len(matrix["symbols"])
-    assert full_matrix["symbols"][: len(matrix["symbols"])] == matrix["symbols"]
-    assert len(full_matrix["correlation"]) == full_matrix["total_modeled_assets"]
-    assert len(full_matrix["covariance"]) == full_matrix["total_modeled_assets"]
-    assert {scenario["key"] for scenario in payload["risk"]["stress_scenarios"]} == {
-        "largest_position_down_30",
-        "top_three_down_20",
-        "modeled_non_cash_down_15",
-    }
-    default_stress = payload["risk"]["benchmark_stress"]
-    assert default_stress["available"] is True
-    assert default_stress["shock"] == pytest.approx(-0.30)
-    assert default_stress["benchmark_symbol"] == "SPY"
-    assert default_stress["beta_coverage"] == pytest.approx(1.0)
-    assert default_stress["modeled_weight"] == pytest.approx(0.95)
-    assert default_stress["unchanged_weight"] == pytest.approx(0.05)
-    assert default_stress["minimum_observations"] == 252
-    assert len(default_stress["drivers"]) == 8
+    assert payload["risk"]["model"] == "proxy_covariance_v1"
+    assert payload["risk"]["evidence"]["provider"] != "synthetic_demo"
+    assert payload["efficient_frontier"]["available"] is False
+    assert payload["efficient_frontier"]["gate"] == "missing_historical_returns"
     assert benchmark_stress.status_code == 200
-    requested_stress = benchmark_stress.json()
-    assert requested_stress["available"] is True
-    assert requested_stress["shock"] == pytest.approx(-0.40)
-    assert requested_stress["portfolio_impact"] < default_stress["portfolio_impact"]
-    assert requested_stress["ending_value"] < default_stress["ending_value"]
-    assert invalid_benchmark_stress.status_code == 422
-    assert payload["risk"]["largest_contributor_symbol"]
-    contributor = next(
-        holding
-        for holding in payload["holdings"]
-        if holding["symbol"] == payload["risk"]["largest_contributor_symbol"]
-    )
-    assert contributor["modeled_capital_share"] is not None
-    assert contributor["risk_share_delta"] == payload["risk"]["largest_contributor_delta"]
-    assert contributor["weighted_average_correlation"] is not None
-    assert posterior.status_code == 200, posterior.text
-    assert posterior.json()["available"] is True
-    assert posterior.json()["frontier"]["available"] is True
-    assert posterior.json()["frontier"]["model"] == "black_litterman_v1"
+    assert benchmark_stress.json()["available"] is False
+    assert benchmark_stress.json()["benchmark_symbol"] == "SPY"
+    assert benchmark_stress.json()["benchmark_provider"] == "tiingo"
+    assert posterior.status_code == 200
+    assert posterior.json()["available"] is False
+    assert posterior.json()["gate"] == "missing_historical_returns"
     assert refresh.status_code == 200
-    assert refresh.json()["status"] == "cached"
-    assert refresh.json()["provider"] == DEMO_SECURITY_PRICE_PROVIDER
-    unexpected_provider.fetch_adjusted_closes.assert_not_called()
-    assert (
-        repository.get_security_price_series(
-            [holding.symbol for holding in demo_holdings()],
-            "tiingo",
-            date(2021, 7, 10),
-            DEMO_SNAPSHOT_DATE,
-        )
-        == []
-    )
-
-    with TestClient(api_main.app) as client:
-        methodology = client.get("/api/methodology")
+    assert refresh.json()["status"] == "disabled"
+    assert refresh.json()["provider"] == "tiingo"
+    assert repository.get_daily_returns(portfolio_id) is None
 
     assert methodology.status_code == 200
     assert "annual decimal-return covariance" in methodology.json()["risk_matrix"]

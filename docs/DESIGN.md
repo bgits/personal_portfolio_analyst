@@ -358,9 +358,12 @@ Motion is removed when the user requests reduced motion.
   optional historical curve remains visually distinguishable by line style as well as color.
   Maximum Sharpe is never styled as a recommendation, and proxy covariance never receives a
   decorative return curve.
-- The bundled demo keeps that chart-led composition but replaces historical baseline labels with
-  illustrative return, synthetic window, synthetic inputs, and illustrative baseline language.
-  One stable illustrative-model status remains visible while presets and return views change.
+- The bundled demo keeps that chart-led composition and always uses illustrative-return language.
+  A complete observed-price scenario says historical simulation, shared returns, simulation
+  window, observed prices, and hypothetical portfolio. Without the complete observed matrix, the
+  return comparison and price-dependent workspaces use their governed unavailable states; they do
+  not draw synthetic performance. One stable illustrative-model status remains visible while
+  presets and return views change.
 - CSV and Codex utilities remain secondary to the return-view ledger. A completed Codex worksheet
   is labeled a draft, and Apply remains a local investor action rather than an agent completion
   step.

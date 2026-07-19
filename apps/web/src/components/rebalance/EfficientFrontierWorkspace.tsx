@@ -168,6 +168,7 @@ function presetTarget(
   portfolio: EfficientFrontierPortfolio,
   adjusted = false,
   isDemo = false,
+  usesSyntheticPrices = false,
 ): SelectedTarget {
   const copy = scenarioCopy[portfolio.method];
   return {
@@ -181,7 +182,9 @@ function presetTarget(
     detail: adjusted && portfolio.method === "maximum_sharpe"
       ? `The highest posterior Sharpe tradeoff after blending your annual return views through the ${isDemo ? "illustrative" : "historical"} risk model.`
       : isDemo && portfolio.method === "current"
-      ? "Your current weights inside the synthetic demo's modeled universe."
+      ? usesSyntheticPrices
+        ? "Your current weights inside the synthetic demo's modeled universe."
+        : "Your current weights inside the historical simulation's modeled universe."
       : copy.detail,
     modeled_volatility: portfolio.modeled_volatility,
     annual_return: portfolio.annual_return,
@@ -195,6 +198,7 @@ function resolveSelection(
   frontier: EfficientFrontierAnalysis,
   selection: FrontierSelection,
   isDemo: boolean,
+  usesSyntheticPrices: boolean,
 ): SelectedTarget {
   if (selection.kind === "frontier") {
     const index = Math.max(0, Math.min(frontier.points.length - 1, selection.index));
@@ -209,7 +213,12 @@ function resolveSelection(
   }
   const portfolio = frontier.portfolios.find((item) => item.method === selection.method)
     ?? frontier.portfolios[0];
-  return presetTarget(portfolio, frontier.model === "black_litterman_v1", isDemo);
+  return presetTarget(
+    portfolio,
+    frontier.model === "black_litterman_v1",
+    isDemo,
+    usesSyntheticPrices,
+  );
 }
 
 interface ChartTooltipPoint {
@@ -631,6 +640,7 @@ export function EfficientFrontierWorkspace({
     ? viewState.analysis.frontier
     : null;
   const activeFrontier = adjustedFrontier ?? frontier;
+  const usesSyntheticPrices = isDemo && risk.evidence.provider === "synthetic_demo";
   const current = activeFrontier.portfolios.find(
     (portfolio) => portfolio.method === "current",
   ) ?? activeFrontier.portfolios[0];
@@ -640,12 +650,12 @@ export function EfficientFrontierWorkspace({
   });
   const [showAllPositions, setShowAllPositions] = useState(false);
   const selected = useMemo(
-    () => resolveSelection(activeFrontier, selection, isDemo),
-    [activeFrontier, isDemo, selection],
+    () => resolveSelection(activeFrontier, selection, isDemo, usesSyntheticPrices),
+    [activeFrontier, isDemo, selection, usesSyntheticPrices],
   );
   const currentTarget = useMemo(
-    () => presetTarget(current, adjustedFrontier !== null, isDemo),
-    [adjustedFrontier, current, isDemo],
+    () => presetTarget(current, adjustedFrontier !== null, isDemo, usesSyntheticPrices),
+    [adjustedFrontier, current, isDemo, usesSyntheticPrices],
   );
   const curveIndex = useMemo(
     () => selection.kind === "frontier"
@@ -712,7 +722,7 @@ export function EfficientFrontierWorkspace({
           <strong>
             {isAdjusted
               ? `${viewState.viewCount} ${viewState.viewCount === 1 ? "view" : "views"} active`
-              : `${frontier.observations} ${isDemo ? "synthetic" : "shared"} returns`}
+              : `${frontier.observations} ${usesSyntheticPrices ? "synthetic" : "shared"} returns`}
           </strong>
         </div>
       </header>
@@ -729,7 +739,9 @@ export function EfficientFrontierWorkspace({
               ? `${viewState.viewCount} ${viewState.viewCount === 1 ? "return view" : "return views"} active · select to edit or reset.`
               : "Add your expected returns and see the efficient frontier move.")
             : isDemo && portfolio.method === "current"
-            ? "Your current weights inside the synthetic demo's modeled universe."
+            ? usesSyntheticPrices
+              ? "Your current weights inside the synthetic demo's modeled universe."
+              : "Your current weights inside the historical simulation's modeled universe."
             : scenarioCopy[portfolio.method].detail;
           return (
             <button
@@ -786,6 +798,7 @@ export function EfficientFrontierWorkspace({
           holdings={holdings}
           hidden={!isMaximumSharpeSelected}
           isDemo={isDemo}
+          usesSyntheticPrices={usesSyntheticPrices}
           state={viewState}
           onStateChange={setViewState}
         />
@@ -807,15 +820,15 @@ export function EfficientFrontierWorkspace({
             <h3>{selected.label}</h3>
             <p>{selected.detail} {selectionIsCurrent ? "It may sit below the frontier or outside the capped policy set." : "The dashed guide shows the move from your current modeled mix."}</p>
             <dl>
-              <div><dt>{isDemo ? "Synthetic window" : "Historical window"}</dt><dd>{formatDate(frontier.start_date)} – {formatDate(frontier.end_date)}</dd></div>
+              <div><dt>{usesSyntheticPrices ? "Synthetic window" : isDemo ? "Simulation window" : "Historical window"}</dt><dd>{formatDate(frontier.start_date)} – {formatDate(frontier.end_date)}</dd></div>
               <div><dt>Return input</dt><dd>{isAdjusted ? "Black–Litterman posterior" : "Annualized arithmetic mean"}</dd></div>
-              <div><dt>Risk input</dt><dd>{isAdjusted ? `${isDemo ? "Synthetic baseline" : "Historical price relationships"} + uncertainty from your views` : `${isDemo ? "Synthetic" : "Historical"} daily price relationships`}</dd></div>
+              <div><dt>Risk input</dt><dd>{isAdjusted ? `${usesSyntheticPrices ? "Synthetic baseline" : "Historical price relationships"} + uncertainty from your views` : `${usesSyntheticPrices ? "Synthetic" : "Historical"} daily price relationships`}</dd></div>
               <div><dt>Scenario policy</dt><dd>Long-only · {percent.format(activeFrontier.weight_cap ?? 0)} cap</dd></div>
               <div><dt>Modeled coverage</dt><dd>{percent.format(risk.coverage)}</dd></div>
               <div><dt>Excluded holdings</dt><dd>{risk.evidence.exclusions.length}</dd></div>
               <div><dt>History exceptions</dt><dd>{historyExceptionSymbols.length}</dd></div>
             </dl>
-            <p className="frontier-explainer__boundary"><CircleAlert size={16} />{isAdjusted ? "Posterior returns reflect your assumptions and model uncertainty; they are not forecasts or recommendations." : isDemo ? "Synthetic security paths are illustrative inputs, not observed returns, forecasts, or recommendations." : "Historical security returns are not broker-verified account returns, expected returns, or a recommendation."}</p>
+            <p className="frontier-explainer__boundary"><CircleAlert size={16} />{isAdjusted ? "Posterior returns reflect your assumptions and model uncertainty; they are not forecasts or recommendations." : usesSyntheticPrices ? "Synthetic security paths are illustrative inputs, not observed returns, forecasts, or recommendations." : isDemo ? "Observed security prices support a hypothetical model portfolio, not an investor account record, forecast, or recommendation." : "Historical security returns are not broker-verified account returns, expected returns, or a recommendation."}</p>
           </aside>
         )}
       </div>

@@ -64,7 +64,7 @@ export function RiskPage({
       {!data.risk.available ? (
         <>
           <UnavailableRisk data={data} />
-          <RiskEvidencePanel risk={data.risk} snapshotDate={data.portfolio.snapshot_date} />
+          <RiskEvidencePanel risk={data.risk} snapshotDate={data.portfolio.snapshot_date} isDemo={data.portfolio.is_demo} />
         </>
       ) : (
         <>
@@ -108,7 +108,7 @@ export function RiskPage({
             coverage={data.risk.coverage}
             onRunBenchmarkStress={onRunBenchmarkStress}
           />
-          <RiskEvidencePanel risk={data.risk} snapshotDate={data.portfolio.snapshot_date} />
+          <RiskEvidencePanel risk={data.risk} snapshotDate={data.portfolio.snapshot_date} isDemo={data.portfolio.is_demo} />
         </>
       )}
     </div>

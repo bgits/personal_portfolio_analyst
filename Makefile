@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns codex-import benchmark-sync security-history-sync publication-check test lint check build browser-install browser-smoke crap clean
+.PHONY: setup dev api web daily-returns codex-import benchmark-sync historical-demo-sync security-history-sync publication-check test lint check build browser-install browser-smoke crap clean
 
 setup:
 	uv sync --extra dev
@@ -47,6 +47,10 @@ codex-import:
 benchmark-sync:
 	@set -a; test ! -f .env || . ./.env; set +a; \
 		uv run python scripts/sync_benchmark.py
+
+historical-demo-sync:
+	@set -a; test ! -f .env || . ./.env; set +a; \
+		uv run python scripts/sync_historical_demo.py
 
 security-history-sync:
 	@test -n "$(PORTFOLIO_ID)" || (echo "PORTFOLIO_ID is required" && exit 2)

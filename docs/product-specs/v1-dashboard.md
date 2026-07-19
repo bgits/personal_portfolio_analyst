@@ -40,20 +40,21 @@ positions may be displayed but are not promised full model coverage.
 ### Illustrative demo evidence
 
 A fresh local database includes one visibly illustrative portfolio so the complete interface can
-be explored before private evidence is imported. In addition to synthetic holdings, account
-returns, monthly history, and factor profiles, the demo generates deterministic security-level
-adjusted-close paths for every supported non-cash holding. Those paths exceed the same 757-price
-exact-shared gate used by user portfolios and exercise the existing historical-risk, efficient-
-frontier, feasible-mix, named-preset, and Black-Litterman workflows without weakening a gate or
-handcrafting analytical output. When no aligned provider benchmark is cached, it also generates
-a deterministic passive benchmark path and passes it through the standard date-alignment and
-comparative tear-sheet calculations so the active-versus-passive decision surface remains
-available without provider credentials.
+be explored before private evidence is imported. Its preferred evidence is a fixed, versioned
+historical scenario covering July 3, 2023 through July 10, 2026. Seven public symbols use declared
+initial weights and are rebalanced after the first market close of each calendar quarter. One
+exact observed adjusted-close matrix derives the hypothetical daily values, ending model
+holdings, SPY comparison, historical risk, Rebalance, Black-Litterman, and benchmark-stress
+inputs. The result is labeled `hypothetical_historical`: observed prices do not make the
+constructed weights an investor account record, and fees, taxes, slippage, and intraday execution
+are omitted.
 
-Demo benchmark and security paths are in-memory synthetic inputs, not Tiingo observations,
-market history, account returns, forecasts, or provider research. They are never written to the
-shared provider cache and are labeled illustrative beside the affected comparison, Risk, and
-Rebalance results.
+The historical demo is cache-only and atomic. Every declared security and SPY must have the
+complete exact window. One missing observation makes performance, the SPY comparison, historical
+risk, frontier, Black-Litterman, and benchmark stress unavailable together; no generated return,
+benchmark, or security-price path substitutes for observed history. The seeded illustrative
+positions and factor profiles can still explain the interface boundary, but they cannot produce a
+performance claim. A successful cache load is visibly labeled `Historical simulation`.
 
 ### Required positions CSV collection
 
@@ -651,7 +652,8 @@ and provider data are never stored in the browser.
   betas from 126 to 252 exact aligned adjusted-close return intervals, requires 90% positive
   non-cash coverage, floors long-position loss at -100%, leaves and discloses missing capital, and
   remains a request-scoped linear sensitivity estimate rather than a forecast or historical replay.
-- The full detailed Performance report appears only for complete reviewed daily returns. Sharpe-
+- The full detailed Performance report appears only for complete reviewed daily returns or the
+  explicitly typed hypothetical historical demo. Sharpe-
   family metrics visibly disclose the fixed 4.00% annual effective risk-free assumption;
   paired metric rails and comparative charts appear only with completely aligned Tiingo
   proxy evidence; comparison windows are labeled as observations; target-return-, trade-,

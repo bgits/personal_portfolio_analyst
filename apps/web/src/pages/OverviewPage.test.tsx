@@ -169,8 +169,9 @@ test("keeps the active-case readout qualified when paired risk evidence changes"
     <OverviewPage data={data} onSelect={vi.fn()} onUpload={vi.fn()} />,
   );
 
-  expect(screen.getByText("Ahead of SPY by 2% over this interval.")).toBeInTheDocument();
+  expect(screen.getByText("Ahead of SPY by 2% cumulatively over this interval.")).toBeInTheDocument();
   expect(screen.getByText("Performance evidence favors the active case.")).toBeInTheDocument();
+  expect(screen.queryByText(/Relative measures remain unavailable/)).not.toBeInTheDocument();
 
   benchmarkDrawdown.value = -0.03;
   rerender(<OverviewPage data={data} onSelect={vi.fn()} onUpload={vi.fn()} />);
@@ -186,6 +187,17 @@ test("keeps the active-case readout qualified when paired risk evidence changes"
   expect(screen.getByText("Maximum drawdown matched the benchmark's.")).toBeInTheDocument();
   expect(screen.getByText("Annualized volatility matched the benchmark's.")).toBeInTheDocument();
   expect(screen.getByText("Risk-adjusted return was weaker on Sharpe.")).toBeInTheDocument();
+});
+
+test("labels the observed-price demo as a historical simulation", () => {
+  const data = dashboardFixture();
+  data.daily_returns.evidence_status = "hypothetical_historical";
+  data.tear_sheet.evidence_status = "hypothetical_historical";
+
+  render(<OverviewPage data={data} onSelect={vi.fn()} onUpload={vi.fn()} />);
+
+  expect(screen.getByText("Historical simulation")).toBeInTheDocument();
+  expect(screen.queryByText("Illustrative data")).not.toBeInTheDocument();
 });
 
 test("persists holdings table column choices for the portfolio", () => {

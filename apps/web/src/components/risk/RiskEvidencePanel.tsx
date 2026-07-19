@@ -6,9 +6,11 @@ import type { RiskSummary } from "../../types";
 export function RiskEvidencePanel({
   risk,
   snapshotDate,
+  isDemo = false,
 }: {
   risk: RiskSummary;
   snapshotDate: string;
+  isDemo?: boolean;
 }) {
   return (
     <section className="risk-evidence-section" aria-labelledby="risk-evidence-heading">
@@ -26,6 +28,9 @@ export function RiskEvidencePanel({
           <div><dt>Snapshot</dt><dd>{shortDate(snapshotDate)}</dd></div>
           {risk.evidence.provider === "synthetic_demo" && (
             <div><dt>Input source</dt><dd>Synthetic demo</dd></div>
+          )}
+          {isDemo && risk.evidence.provider !== "synthetic_demo" && (
+            <div><dt>Input source</dt><dd>Observed prices · hypothetical portfolio</dd></div>
           )}
           {risk.evidence.start_date && risk.evidence.end_date && (
             <div><dt>Market history</dt><dd>{shortDate(risk.evidence.start_date)}–{shortDate(risk.evidence.end_date)}</dd></div>

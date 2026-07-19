@@ -453,6 +453,19 @@ test("presents synthetic demo provenance without an internal provider identifier
   expect(screen.queryByText("synthetic_demo")).not.toBeInTheDocument();
 });
 
+test("labels observed prices as a hypothetical portfolio for the historical demo", () => {
+  const data = dashboardFixture();
+  data.portfolio.is_demo = true;
+  data.risk.model = "historical_shrinkage_v1";
+  data.risk.evidence.status = "historical_adjusted_returns";
+  data.risk.evidence.provider = "tiingo";
+
+  render(<RiskPage data={data} onSelect={vi.fn()} />);
+
+  expect(screen.getByText("Observed prices · hypothetical portfolio")).toBeInTheDocument();
+  expect(screen.queryByText("Synthetic demo")).not.toBeInTheDocument();
+});
+
 test("resumes missing security history and reports the aggregate outcome", () => {
   const data = dashboardFixture();
   const onRefreshHistory = vi.fn();

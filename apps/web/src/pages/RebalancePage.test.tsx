@@ -277,6 +277,25 @@ describe("RebalancePage efficient frontier", () => {
     expect(screen.getByText(/synthetic baseline is illustrative/i)).toBeInTheDocument();
   });
 
+  it("distinguishes the observed-price historical demo from the synthetic fallback", () => {
+    const data = frontierFixture();
+    data.portfolio.is_demo = true;
+    data.risk.evidence.provider = "tiingo";
+
+    render(<RebalancePage data={data} />);
+
+    expect(screen.getByText("Illustrative portfolio map")).toBeInTheDocument();
+    expect(screen.getByText("756 shared returns")).toBeInTheDocument();
+    expect(screen.getByText("Simulation window")).toBeInTheDocument();
+    expect(screen.getAllByText(/historical simulation's modeled universe/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Observed security prices support a hypothetical model portfolio/)).toBeInTheDocument();
+    expect(screen.queryByText(/Synthetic security paths are illustrative inputs/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Maximum Sharpe/ }));
+
+    expect(screen.getByText(/historical baseline is a hypothetical simulation/i)).toBeInTheDocument();
+  });
+
   it("lets the range control select any frontier target and update allocation changes", () => {
     render(<RebalancePage data={frontierFixture()} />);
     const scrubber = screen.getByRole("slider", { name: "Select a portfolio along the efficient frontier" });

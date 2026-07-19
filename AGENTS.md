@@ -22,6 +22,7 @@ the result without overstating the evidence.
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Fidelity data import guide: `docs/fidelity-import.md`
 - Current implementation plan: `docs/exec-plans/active/v1-mvp.md`
+- Historical market-data demo plan: `docs/exec-plans/active/historical-demo-market-data.md`
 - Completed code-quality remediation plan: `docs/exec-plans/completed/code-quality-remediation.md`
 - Longitudinal update plan: `docs/exec-plans/active/longitudinal-portfolio-updates.md`
 - Consumer-investor reskin plan: `docs/exec-plans/active/consumer-investor-reskin.md`

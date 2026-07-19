@@ -49,8 +49,18 @@ CashFlowStatus = Literal[
     "resolved_non_external",
     "needs_review",
 ]
-DailyPointEvidence = Literal["initial_value", "daily_valuation", "modified_dietz_estimate"]
-DailySeriesEvidence = Literal["unavailable", "cash_flow_reviewed", "modified_dietz_estimate"]
+DailyPointEvidence = Literal[
+    "initial_value",
+    "daily_valuation",
+    "modified_dietz_estimate",
+    "hypothetical_historical",
+]
+DailySeriesEvidence = Literal[
+    "unavailable",
+    "cash_flow_reviewed",
+    "modified_dietz_estimate",
+    "hypothetical_historical",
+]
 TearSheetMetricFormat = Literal["percent", "ratio", "count", "days"]
 TearSheetMetricStatus = Literal[
     "available",

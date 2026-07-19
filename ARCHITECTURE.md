@@ -107,10 +107,14 @@ local database.
 - V1 market caches store only normalized portfolio/provider symbols, provider, price date,
   adjusted close, request status, and timestamps in SQLite. Raw provider responses and API
   credentials are never persisted there.
-- The illustrative demo's deterministic security adjusted-close paths are generated in process
-  at the service boundary and passed through the same analytics interfaces as cached provider
-  series. They are never inserted into SQLite or the shared Tiingo cache, and demo lifecycle
-  synchronization short-circuits before provider configuration or acquisition.
+- The illustrative demo has one fixed, versioned historical scenario. When every declared
+  security and SPY has the exact required normalized cache window, pure analytics derives a
+  quarterly-rebalanced hypothetical daily-value path and ending model holdings from that one
+  observed adjusted-close matrix. The same matrix feeds benchmark alignment, historical risk,
+  Rebalance, Black-Litterman, and benchmark stress. A dashboard read performs no acquisition or
+  write. If any required row is absent, demo performance, SPY comparison, historical covariance,
+  and price-dependent scenarios remain unavailable as one unit. The service never substitutes an
+  estimated or synthetic price path for missing observed history.
 - Validated public-factor price fields use a separate normalized SQLite cache for close,
   adjusted close, volume, dividend cash, split factor, and fetch time. Its adjusted closes also
   seed the shared range-aware adjusted-close cache used by benchmark, replica, and historical-
@@ -185,10 +189,12 @@ Every dashboard metric belongs to a capability tier:
   ordered symbol axis; service and React never recalculate returns, covariance, optimization,
   or Sharpe. Proxy covariance produces an explicit unavailable gate instead of an assumed
   return axis
-- Illustrative demo: the service supplies deterministic synthetic adjusted-close series through
-  the same typed security-price boundary. Analytics applies the unchanged three-year gate,
-  covariance, frontier, feasible-sampling, preset, and Black-Litterman paths. Provider and
-  methodology metadata remain synthetic, and the generated series never enter a shared cache
+- Illustrative demo: a complete fixed provider cache supplies one exact observed adjusted-close
+  matrix through the standard typed boundary. Analytics constructs a quarterly-rebalanced
+  hypothetical portfolio and applies the unchanged benchmark, three-year risk, frontier,
+  feasible-sampling, preset, Black-Litterman, and benchmark-stress paths. The result is typed
+  `hypothetical_historical`, not cash-flow reviewed or broker-verified. Missing cache evidence
+  switches the entire demo to the visibly synthetic in-memory fallback rather than mixing sources
 - User return views: a request-scoped Black-Litterman calculation accepts only explicit
   absolute annual return views and confidence for symbols inside the governed historical
   universe. Analytics uses a neutral 4.00% prior, Idzorek uncertainty, and the same historical
@@ -216,6 +222,8 @@ Every dashboard metric belongs to a capability tier:
 - Performance estimate: Modified Dietz results from statement-period inputs
 - Daily return history: cash-flow-reviewed daily valuation returns, with daily
   Modified Dietz estimates on date-only external-flow intervals
+- Hypothetical demo history: a fixed quarterly-rebalanced model portfolio derived from one exact
+  adjusted-close matrix, explicitly separate from investor account-performance evidence
 - Benchmark-relative analysis: a configured adjusted-close ETF proxy aligned without
   look-ahead to the complete daily portfolio calendar
 - Historical factor-loading replica: a frozen, long-only mix of at most five governed ETF

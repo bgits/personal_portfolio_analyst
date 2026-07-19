@@ -125,6 +125,9 @@ while normalized CSV remains an advanced reviewed-evidence path.
 - [x] Complete the bundled demo's Rebalance portfolio map with deterministic in-memory synthetic
   security histories and explicit illustrative provenance under
   `demo-rebalance-frontier.md`.
+- [x] Upgrade the demo to a fixed observed-price hypothetical scenario when its complete local
+  cache is available, and keep performance unavailable rather than synthetic when that cache is
+  incomplete, under `historical-demo-market-data.md`.
 
 ## Acceptance criteria
 
@@ -199,6 +202,17 @@ while normalized CSV remains an advanced reviewed-evidence path.
 - 2026-07-18: Keep the technical return methodology in analytics and API contracts, but remove
   its repeated label from Dashboard charts, the Data source manifest, and fallback evidence
   copy. Retain one plain-language flow-adjusted estimate boundary under Methodology.
+- 2026-07-18: Start `historical-demo-market-data.md`: use one fixed Tiingo adjusted-close matrix
+  to derive a hypothetical model portfolio, ending holdings, broad benchmark, Risk, and Rebalance
+  inputs when a complete cache exists. Never relabel a price-built simulation as reviewed account
+  performance.
+- 2026-07-18: Complete `historical-demo-market-data.md`. The fixed quarterly-rebalanced scenario
+  now upgrades atomically from a complete cache, carries `hypothetical_historical` evidence through
+  API and UI, reuses one matrix across Performance, Risk, Rebalance, Black-Litterman, and benchmark
+  stress, and repairs interior cache gaps through the explicit sync harness. `make check` passes.
+- 2026-07-19: Remove the demo's synthetic price and return fallback after runtime testing exposed
+  how it could be mistaken for the selected holdings' history. The fixed portfolio and SPY now use
+  observed adjusted closes only; an incomplete cache yields explicit unavailable states.
 - 2026-07-14: Make active-versus-passive decision value the Performance information
   hierarchy: direct active return and risk-adjusted comparisons precede absolute returns,
   risk, drawdown, and secondary diagnostics. Present this in a larger consumer-investor

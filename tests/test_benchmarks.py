@@ -13,6 +13,7 @@ from app.market_data.benchmarks import (
 )
 from app.market_data.tiingo import BenchmarkProviderError, TiingoBenchmarkProvider
 from app.repo import PortfolioRepository
+from app.return_view_handoffs import ReturnViewHandoffStore
 from fastapi.testclient import TestClient
 from portfolio_analyst.analysis.benchmark import align_benchmark_prices
 from portfolio_analyst.analysis.daily_returns import calculate_daily_return_series
@@ -405,17 +406,37 @@ def test_identical_returns_and_zero_benchmark_periods_have_safe_edge_results() -
 
 def test_api_startup_and_refresh_use_tiingo_cache_without_dashboard_fetches(
     tmp_path,
-    monkeypatch,
 ) -> None:
     repository = PortfolioRepository(tmp_path / "api.sqlite3")
+    repository.ensure_schema()
+    daily_returns = _series_from_returns(
+        date(2025, 1, 1),
+        [0.001 + 0.0002 * ((index % 7) - 3) for index in range(400)],
+    )
+    record = repository.create_portfolio(
+        "Reviewed benchmark test",
+        "Synthetic fixture",
+        daily_returns.end_date,
+        [Holding(symbol="AAA", name="AAA", quantity=1, market_value=100)],
+        [],
+        [],
+        daily_returns=daily_returns,
+    )
     provider = SyntheticTiingoProvider()
-    monkeypatch.setattr(api_main, "repository", repository)
-    monkeypatch.setattr(api_main, "benchmark_provider", provider)
+    app = api_main.create_app(
+        api_main.ApplicationDependencies(
+            repository=repository,
+            return_view_handoff_store=ReturnViewHandoffStore(tmp_path / "handoffs"),
+            benchmark_provider=provider,
+            seed_demo=False,
+            run_startup_sync=True,
+            run_background_jobs=False,
+        )
+    )
 
-    with TestClient(api_main.app) as client:
-        portfolios = client.get("/api/portfolios").json()
+    with TestClient(app) as client:
         calls_after_startup = len(provider.calls)
-        dashboard = client.get(f"/api/portfolios/{portfolios[0]['id']}/dashboard")
+        dashboard = client.get(f"/api/portfolios/{record.id}/dashboard")
         refresh = client.post("/api/benchmarks/refresh")
 
     assert dashboard.status_code == 200
@@ -459,14 +480,31 @@ def test_api_invalid_aligned_benchmark_serializes_no_partial_comparison(
     monkeypatch,
 ) -> None:
     repository = PortfolioRepository(tmp_path / "invalid-api.sqlite3")
-    provider = SyntheticTiingoProvider()
-    monkeypatch.setattr(api_main, "repository", repository)
-    monkeypatch.setattr(api_main, "benchmark_provider", provider)
+    repository.ensure_schema()
+    daily_returns = _series_from_returns(
+        date(2025, 1, 1),
+        [0.001 + 0.0002 * ((index % 7) - 3) for index in range(400)],
+    )
+    record = repository.create_portfolio(
+        "Invalid alignment test",
+        "Synthetic fixture",
+        daily_returns.end_date,
+        [Holding(symbol="AAA", name="AAA", quantity=1, market_value=100)],
+        [],
+        [],
+        daily_returns=daily_returns,
+    )
+    app = api_main.create_app(
+        api_main.ApplicationDependencies(
+            repository=repository,
+            return_view_handoff_store=ReturnViewHandoffStore(tmp_path / "handoffs"),
+            seed_demo=False,
+            run_startup_sync=False,
+            run_background_jobs=False,
+        )
+    )
 
-    with TestClient(api_main.app) as client:
-        portfolio_id = client.get("/api/portfolios").json()[0]["id"]
-        daily_returns = repository.get_daily_returns(portfolio_id)
-        assert daily_returns is not None
+    with TestClient(app) as client:
         invalid = BenchmarkSeries(
             available=True,
             symbol="SPY",
@@ -481,7 +519,7 @@ def test_api_invalid_aligned_benchmark_serializes_no_partial_comparison(
             points=[],
         )
         monkeypatch.setattr(api_main, "_load_benchmark", lambda _: invalid)
-        dashboard = client.get(f"/api/portfolios/{portfolio_id}/dashboard")
+        dashboard = client.get(f"/api/portfolios/{record.id}/dashboard")
 
     assert dashboard.status_code == 200
     tear_sheet = dashboard.json()["tear_sheet"]
