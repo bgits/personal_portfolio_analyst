@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns codex-import benchmark-sync historical-demo-sync security-history-sync publication-check test lint check build browser-install browser-smoke crap clean
+.PHONY: setup dev api web daily-returns codex-import benchmark-sync historical-demo-sync demo-data-export security-history-sync publication-check test lint check build browser-install browser-smoke crap clean
 
 setup:
 	uv sync --extra dev
@@ -49,8 +49,14 @@ benchmark-sync:
 		uv run python scripts/sync_benchmark.py
 
 historical-demo-sync:
-	@set -a; test ! -f .env || . ./.env; set +a; \
-		uv run python scripts/sync_historical_demo.py
+	@uv run python scripts/sync_historical_demo.py
+
+demo-data-export:
+	@test -n "$(DEMO_SOURCE_DB)" || (echo "DEMO_SOURCE_DB is required" && exit 2)
+	@test "$(ACKNOWLEDGE_TIINGO_REDISTRIBUTION)" = "1" || \
+		(echo "Set ACKNOWLEDGE_TIINGO_REDISTRIBUTION=1 only after review" && exit 2)
+	@uv run python scripts/export_bundled_demo_data.py "$(DEMO_SOURCE_DB)" \
+		--acknowledge-tiingo-redistribution $(if $(filter 1,$(OVERWRITE)),--overwrite,)
 
 security-history-sync:
 	@test -n "$(PORTFOLIO_ID)" || (echo "PORTFOLIO_ID is required" && exit 2)

@@ -194,7 +194,7 @@ export function ActiveVsPassiveIntro({ data }: { data: DashboardData }) {
         )}
         {data.portfolio.is_demo && (
           <div className="demo-badge">
-            {report.evidence_status === "hypothetical_historical" ? "Historical simulation" : "Illustrative data"}
+            {report.available ? "Hypothetical history" : "Illustrative data"}
           </div>
         )}
       </div>

@@ -99,6 +99,8 @@ export function RiskStressPanel({
   }
 
   const numericMagnitude = Number(draftMagnitude);
+  const syntheticDemo = result?.benchmark_provider === "synthetic_demo";
+  const observedDemo = result?.benchmark_provider === "tiingo_demo_snapshot";
   const inputInvalid = draftMagnitude.trim() === ""
     || !Number.isFinite(numericMagnitude)
     || numericMagnitude < 1
@@ -110,7 +112,7 @@ export function RiskStressPanel({
         <div>
           <span>Benchmark stress</span>
           <h2 id="risk-stress-heading">Estimate the response to a market decline</h2>
-          <p>Set a decline for the configured ETF proxy. The backend applies observed holding-level sensitivity to today's portfolio.</p>
+          <p>{syntheticDemo ? "Set a decline for the illustrative benchmark path. The demo applies synthetic holding-level sensitivities to its modeled portfolio." : observedDemo ? "Set a decline for the bundled SPY return history. The demo applies observed holding-level sensitivities to its modeled ending portfolio." : "Set a decline for the configured ETF proxy. The application applies observed holding-level sensitivity to today's portfolio."}</p>
         </div>
       </div>
 

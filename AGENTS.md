@@ -24,6 +24,8 @@ the result without overstating the evidence.
 - Inactive V1 implementation plan: `docs/exec-plans/inactive/v1-mvp.md`
 - Completed historical market-data demo plan:
   `docs/exec-plans/completed/historical-demo-market-data.md`
+- Completed bundled complete-demo history plan:
+  `docs/exec-plans/completed/bundled-demo-history.md`
 - Completed code-quality remediation plan: `docs/exec-plans/completed/code-quality-remediation.md`
 - Completed longitudinal update plan:
   `docs/exec-plans/completed/longitudinal-portfolio-updates.md`
@@ -83,7 +85,9 @@ commands. If a command is missing, add it to the harness.
 - Never hide missing data, unsupported holdings, solver failures, or exclusions.
 - Never collect brokerage passwords, MFA codes, or execute trades.
 - Raw uploads are parsed in memory and are not persisted by default.
-- Sample data must be synthetic and visibly labeled as illustrative.
+- Customer-like fixtures and demo account records must be synthetic and visibly illustrative.
+  The only committed observed-data exception is the narrow, attributed, versioned public-market
+  and factor return snapshot under `services/api/app/data/` approved for the offline demos.
 - Exclude infrastructure and implementation jargon from UI and presentation layers. Use
   plain language that helps investors make decisions; retain precise financial-modeling
   terminology when it is necessary for analytical accuracy and transparency.

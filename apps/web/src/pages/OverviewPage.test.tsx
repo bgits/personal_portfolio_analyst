@@ -189,14 +189,14 @@ test("keeps the active-case readout qualified when paired risk evidence changes"
   expect(screen.getByText("Risk-adjusted return was weaker on Sharpe.")).toBeInTheDocument();
 });
 
-test("labels the observed-price demo as a historical simulation", () => {
+test("labels the bundled observed-return demo as hypothetical history", () => {
   const data = dashboardFixture();
   data.daily_returns.evidence_status = "hypothetical_historical";
   data.tear_sheet.evidence_status = "hypothetical_historical";
 
   render(<OverviewPage data={data} onSelect={vi.fn()} onUpload={vi.fn()} />);
 
-  expect(screen.getByText("Historical simulation")).toBeInTheDocument();
+  expect(screen.getByText("Hypothetical history")).toBeInTheDocument();
   expect(screen.queryByText("Illustrative data")).not.toBeInTheDocument();
 });
 

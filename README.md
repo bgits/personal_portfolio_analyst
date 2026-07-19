@@ -11,7 +11,7 @@ data, assumptions, estimates, and unsupported results.
 
 > Personal Portfolio Analyst is a research and decision-support tool, not investment advice.
 
-> **Dashboard preview:** A publication-ready screenshot using only synthetic data will be added
+> **Dashboard preview:** A publication-ready screenshot using only illustrative demo data will be added
 > after the visual design is settled.
 
 ## Quick start
@@ -21,8 +21,10 @@ make setup
 make dev
 ```
 
-Open `http://127.0.0.1:5173`. A synthetic portfolio is included so you can explore the dashboard
-before adding any Fidelity data.
+Open `http://127.0.0.1:5173`. Two complete hypothetical historical portfolios are included so you
+can explore performance, risk, passive comparison, and rebalancing before adding any Fidelity
+data. Their narrow observed-return snapshots are bundled and require no market-data account or
+network request.
 
 ## What can it tell me?
 
@@ -63,10 +65,10 @@ the [Fidelity import guide](docs/fidelity-import.md) for the exact steps and saf
   sharing boundaries are documented in [Security and privacy](docs/SECURITY.md).
 - Missing information, unsupported holdings, exclusions, assumptions, and failed analyses remain
   visible instead of being filled with guesses.
-- The included demo is always visibly illustrative. With a complete optional local market cache,
-  it is a hypothetical historical simulation using observed adjusted closes for the model
-  holdings and SPY. If that cache is incomplete, performance stays unavailable instead of being
-  filled with a synthetic price path. Committed financial fixtures remain synthetic.
+- The two included demos are always visibly hypothetical. Their fixed security, SPY, and
+  passive-proxy paths are reconstructed from bundled observed adjusted returns; bundled public
+  FF5-plus-momentum returns support the passive comparison. The constructed portfolios are not
+  investor accounts, representative results, forecasts, or recommendations.
 
 ## Current limitations
 

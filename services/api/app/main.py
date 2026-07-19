@@ -68,6 +68,7 @@ from portfolio_analyst.types import (
     ValidationIssue,
 )
 
+from app.bundled_demo_history import BundledDemoFactorSource, BundledDemoPriceProvider
 from app.demo import (
     DEMO_PORTFOLIO_NAME,
     LEGACY_DEMO_PORTFOLIO_NAME,
@@ -303,22 +304,29 @@ async def _resume_due_passive_replica_compilations() -> None:
     compilation_ids = repository.list_due_passive_replica_compilation_ids()
     if not compilation_ids:
         return
-    provider = _passive_replica_provider()
+    configured_provider = _passive_replica_provider()
     for compilation_id in compilation_ids:
         compilation = repository.get_passive_replica_compilation(compilation_id)
         if compilation is None:
             continue
         portfolio = repository.get_portfolio(compilation.portfolio_id)
-        if portfolio is None or (provider is None and not portfolio.is_demo):
+        if portfolio is None:
+            continue
+        provider = BundledDemoPriceProvider() if portfolio.is_demo else configured_provider
+        if provider is None:
             continue
         await asyncio.to_thread(
             run_passive_replica_compilation,
             repository,
             compilation_id,
             provider,
-            _dependency_override(
-                "passive_replica_factor_source",
-                passive_replica_factor_source,
+            (
+                BundledDemoFactorSource()
+                if portfolio.is_demo
+                else _dependency_override(
+                    "passive_replica_factor_source",
+                    passive_replica_factor_source,
+                )
             ),
             (
                 _passive_replica_daily_returns(compilation.portfolio_id)
@@ -549,15 +557,15 @@ async def lifespan(_: FastAPI):
     _ensure_seeded_demo_portfolios(
         create_missing=dependencies is None or dependencies.seed_demo,
     )
+    if any(portfolio.is_demo for portfolio in repository.list_portfolios()):
+        await asyncio.to_thread(_sync_historical_demo, False)
     if dependencies is None or dependencies.run_startup_sync:
         await _resume_due_factor_compilations()
         await _resume_runnable_security_history_jobs()
         await _restart_newly_configured_preparations()
         await asyncio.to_thread(_sync_benchmark, False)
-        if any(portfolio.is_demo for portfolio in repository.list_portfolios()):
-            await asyncio.to_thread(_sync_historical_demo, False)
         await _resume_due_passive_replica_compilations()
-        await _ensure_demo_passive_replicas()
+    await _ensure_demo_passive_replicas()
     resume_task = (
         asyncio.create_task(_compilation_resume_loop())
         if dependencies is None or dependencies.run_background_jobs
@@ -660,7 +668,7 @@ def list_portfolios() -> list[PortfolioRecord]:
                 "source_label": (
                     "Hypothetical historical demo"
                     if load_historical_demo_for_portfolio(repository, portfolio) is not None
-                    else "Historical demo · market history required"
+                    else "Illustrative demo · bundled data unavailable"
                 )
             }
         )
@@ -707,14 +715,7 @@ def _sync_benchmark(force: bool) -> BenchmarkSyncResult:
 
 
 def _sync_historical_demo(force: bool) -> HistoricalDemoSyncResult:
-    return sync_historical_demo_cache(
-        repository,
-        provider=(
-            _dependency_override("benchmark_provider", benchmark_provider)
-            or tiingo_provider_from_env(_tiingo_request_gate())
-        ),
-        force=force,
-    )
+    return sync_historical_demo_cache(repository, force=force)
 
 
 def _load_benchmark(daily_returns: DailyReturnSeries) -> BenchmarkSeries:
@@ -750,12 +751,12 @@ def _sync_security_history(
         if historical_demo is not None:
             return SecurityHistorySyncResult(
                 status="cached",
-                provider="tiingo",
+                provider=HISTORICAL_DEMO_PROVIDER,
                 requested_assets=len(historical_demo.security_prices),
                 cached_assets=len(historical_demo.security_prices),
                 detail=(
-                    "The illustrative historical simulation uses a complete normalized "
-                    "adjusted-close cache; no provider request is required."
+                    "The hypothetical simulation uses the complete bundled observed-return "
+                    "snapshot; no external provider request is required."
                 ),
             )
         result = _sync_historical_demo(force)
@@ -803,7 +804,7 @@ def _dashboard(
                 "source_label": (
                     "Hypothetical historical demo"
                     if historical_demo is not None
-                    else "Historical demo · market history required"
+                    else "Illustrative demo · bundled data unavailable"
                 )
             }
         )
@@ -820,8 +821,9 @@ def _dashboard(
                 code="illustrative_data",
                 severity="low",
                 message=(
-                    "This is a hypothetical historical simulation built from observed "
-                    "adjusted-close market prices, not an investor account record."
+                    "This is a quarterly-rebalanced hypothetical simulation built from bundled "
+                    "observed adjusted returns. It is not an observed investor account, a "
+                    "forecast, or a recommendation. Data sourced by Tiingo."
                 ),
             )
         ]
@@ -831,9 +833,8 @@ def _dashboard(
                 code="historical_demo_prices_unavailable",
                 severity="high",
                 message=(
-                    "Observed market history is not ready for the illustrative portfolio. "
-                    "Performance and benchmark comparisons remain unavailable rather than "
-                    "using estimated price paths."
+                    "The bundled observed-return snapshot failed to load for this illustrative "
+                    "portfolio. Restart the local application to restore the demo."
                 ),
             )
         ]
@@ -1086,14 +1087,18 @@ def create_passive_replica_compilation(
         methodology="Unavailable",
         detail="No complete daily return history is attached.",
     )
-    provider = _passive_replica_provider()
+    provider = BundledDemoPriceProvider() if portfolio.is_demo else _passive_replica_provider()
+    factor_source = (
+        BundledDemoFactorSource()
+        if portfolio.is_demo
+        else _dependency_override(
+            "passive_replica_factor_source",
+            passive_replica_factor_source,
+        )
+    )
     compilation, created = repository.create_or_get_passive_replica_compilation(
         portfolio_id,
-        provider=(
-            provider.provider_name
-            if provider
-            else (HISTORICAL_DEMO_PROVIDER if portfolio.is_demo else "not_configured")
-        ),
+        provider=(provider.provider_name if provider else "not_configured"),
         catalog_version=PASSIVE_REPLICA_CATALOG_VERSION,
         input_fingerprint=passive_replica_input_fingerprint(
             series,
@@ -1147,10 +1152,7 @@ def create_passive_replica_compilation(
         repository,
         compilation.id,
         provider,
-        _dependency_override(
-            "passive_replica_factor_source",
-            passive_replica_factor_source,
-        ),
+        factor_source,
         series if portfolio.is_demo else None,
     )
     return compilation
@@ -2150,8 +2152,8 @@ def methodology() -> dict[str, object]:
         "daily_performance": (
             "Cash-flow-reviewed daily valuation returns with date-level Modified Dietz "
             "estimates on external-flow intervals. The illustrative demo may instead use a "
-            "separately typed quarterly-rebalanced hypothetical path from one exact observed "
-            "adjusted-close matrix."
+            "separately typed quarterly-rebalanced path reconstructed from one exact bundled "
+            "matrix of observed adjusted returns."
         ),
         "benchmark": (
             "Configured adjusted-close ETF proxy, aligned backward to reviewed "

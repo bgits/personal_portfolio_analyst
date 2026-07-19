@@ -8,6 +8,11 @@ from math import cos, sin
 import numpy as np
 import pytest
 from app import main as api_main
+from app.bundled_demo_history import (
+    BUNDLED_DEMO_FACTOR_VERSION,
+    BUNDLED_DEMO_PROVIDER,
+    BUNDLED_DEMO_SOURCE_LABEL,
+)
 from app.factor_data.provider import FactorProviderError
 from app.factor_data.public_sources import PublicFactorDataset
 from app.market_data.cache import AdjustedCloseCachePolicy, sync_adjusted_close_cache
@@ -615,15 +620,15 @@ def test_api_compiles_persists_and_reuses_cached_candidate_prices(tmp_path, monk
     assert provider.calls == [item.symbol for item in PASSIVE_REPLICA_CATALOG]
 
 
-def test_demo_replica_is_prepared_automatically_from_cached_historical_evidence(
+def test_demo_replica_is_prepared_automatically_from_bundled_observed_evidence(
     tmp_path,
     monkeypatch,
 ) -> None:
-    series, prices, factors = _synthetic_replica_inputs()
+    series, _, _ = _synthetic_replica_inputs()
     series = series.model_copy(
         update={
             "evidence_status": "hypothetical_historical",
-            "methodology": "Hypothetical portfolio from observed adjusted closes",
+            "methodology": "Illustrative portfolio from deterministic synthetic paths",
             "points": [
                 point.model_copy(update={"evidence_status": "hypothetical_historical"})
                 for point in series.points
@@ -641,16 +646,8 @@ def test_demo_replica_is_prepared_automatically_from_cached_historical_evidence(
         [],
         is_demo=True,
     )
-    for candidate in PASSIVE_REPLICA_CATALOG:
-        repository.upsert_market_prices(candidate.symbol, "tiingo", prices[candidate.symbol])
-
     monkeypatch.setattr(api_main, "repository", repository)
     monkeypatch.setattr(api_main, "passive_replica_price_provider", None)
-    monkeypatch.setattr(
-        api_main,
-        "passive_replica_factor_source",
-        _SyntheticFactorSource(factors),
-    )
     monkeypatch.setattr(
         api_main,
         "_passive_replica_daily_returns",
@@ -667,8 +664,11 @@ def test_demo_replica_is_prepared_automatically_from_cached_historical_evidence(
     assert replica.evidence_status == "hypothetical_historical"
     assert first_run is not None
     assert first_run.status == "ready"
-    assert first_run.progress.cached_symbols == len(PASSIVE_REPLICA_CATALOG)
-    assert first_run.progress.fetched_symbols == 0
+    assert first_run.provider == BUNDLED_DEMO_PROVIDER
+    assert first_run.progress.cached_symbols == 0
+    assert first_run.progress.fetched_symbols == len(PASSIVE_REPLICA_CATALOG)
+    assert BUNDLED_DEMO_SOURCE_LABEL in replica.source_label
+    assert replica.factor_source_version == BUNDLED_DEMO_FACTOR_VERSION
 
     asyncio.run(api_main._ensure_demo_passive_replicas())
 

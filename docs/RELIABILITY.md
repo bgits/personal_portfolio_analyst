@@ -175,13 +175,16 @@
 
 - Passive-replica generation requires an available reviewed daily series or the explicitly typed
   hypothetical historical demo series, plus at least 252 common finite portfolio, candidate, and
-  public-factor intervals. The earliest 75% is the
+  factor intervals. The demos use the bundled public FF5-plus-momentum snapshot. The earliest 75%
+  is the
   training interval; the later 25% is a holdout of at least 63 observations. Exact common
   dates, full-rank regressions, factor-source freshness, and finite positive adjusted closes
   are mandatory. No holdout observation may influence subset selection or weights.
-- Demo startup binds the run to the derived series fingerprint and skips a current ready result.
-  Fixed-window candidate ranges may be reused cache-only when no provider is configured; missing
-  symbols block visibly. Dashboard reads never create, resume, or refit a replica.
+- Demo startup reconstructs the versioned `tiingo_demo_snapshot` holding and candidate paths from
+  bundled adjusted returns, loads the bundled public factor returns, binds the run to the derived
+  series fingerprint, and skips a current ready result. No configured provider or network fallback
+  participates. Missing bundled symbols block visibly. Dashboard reads never create, resume, or
+  refit a replica.
 - Passive-replica comparison statistics use only the stored held-out cumulative paths. SPY,
   replica, and portfolio cumulative return, annualized volatility, maximum drawdown, and
   correlation-to-portfolio share identical dates. They remain separately labeled from the
@@ -382,11 +385,11 @@
   It enumerates subsets up to five instruments, enforces long-only weights that sum to one and
   a 5% minimum for every selected proxy, freezes the chosen training weights, and calculates
   tracking error, correlation, R-squared, residual return, and cumulative paths only afterward.
-  The fit continues to require public-factor observations, but the frozen performance path
-  does not: it uses only comparable selected-proxy adjusted returns and reviewed portfolio
-  returns after the freeze. Full-history output labels the pre-freeze segment an in-sample
-  backcast and applies the fixed weights as a constant-weight daily-rebalanced synthetic mix.
-  A solver or post-solve failure emits no new replica.
+  The fit continues to require aligned public factor observations, but the frozen performance path
+  does not: it uses only comparable selected-proxy returns and portfolio returns after the freeze.
+  Full-history output labels the pre-freeze segment an in-sample backcast and applies the fixed
+  weights as a constant-weight daily-rebalanced synthetic mix. A solver or post-solve failure emits
+  no new replica.
 - The factor solver minimizes one-way turnover over covered current holdings and selected
   reviewed completion profiles. It applies direct-security and fund/sleeve caps, an approved-
   destination minimum, enabled factor bands, and a one-way turnover budget. Sector and theme
@@ -411,14 +414,14 @@
 - SQLite writes are short and centralized in the API process.
 - Health checks do not mutate state.
 - Every configured illustrative scenario is idempotently seeded even when other portfolios already
-  exist. On every read, the portfolio name resolves to one fixed scenario whose loader requires the
-  same exact July 3, 2023 through July 10, 2026 date axis for all declared securities and SPY, with
-  at least 757 prices per security. A complete cache deterministically constructs
-  quarterly-rebalanced hypothetical daily values and ending model holdings, then reuses that matrix
-  for benchmark alignment, historical risk, Rebalance, Black-Litterman, and benchmark stress.
-  Reads make no provider call or cache write. Missing one input leaves that scenario's
-  price-derived paths unavailable; no dashboard mixes observed and generated evidence or silently
-  loads another demo's manifest.
+  exist. Startup loads its versioned bundled observed-return evidence before any dashboard read.
+  The loader requires the same exact 758-date July 3, 2023 through July 10, 2026 axis for every
+  declared security and SPY. A complete cache deterministically constructs quarterly-rebalanced
+  hypothetical daily values and ending model holdings, then reuses that matrix for benchmark
+  alignment, risk, Rebalance, Black-Litterman, and benchmark stress. Startup also prepares each
+  passive replica from bundled observed proxy returns and public factors. Reads make no provider
+  call or cache write. Missing one input leaves that scenario's price-derived paths unavailable;
+  no dashboard mixes sources or silently loads another demo's manifest.
 - Every imported portfolio receives a stable identifier and source label.
 - Every accepted update preserves that stable identifier, increments a monotonic revision,
   archives the superseded dashboard, and requires factor and passive-replica regeneration for

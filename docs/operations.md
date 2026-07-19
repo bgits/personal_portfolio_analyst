@@ -23,21 +23,17 @@ Refresh the configured benchmark cache without restarting the app:
 make benchmark-sync
 ```
 
-Fill or refresh the fixed public-symbol cache used by the optional historical demo:
+Rebuild the local cache from the versioned observed-return snapshots bundled for both demos:
 
 ```bash
 make historical-demo-sync
 ```
 
-This command does not select symbols from an imported portfolio. The complete cache upgrades the
-demo to a visibly hypothetical historical simulation. With an incomplete or absent cache, the
-demo keeps performance and price-derived analysis unavailable rather than generating a substitute
-return path.
-
-After the historical demo is available, startup also ensures its passive factor-loading replica.
-Complete cached proxy ranges are reused; missing proxy rows use the configured market-data source.
-The completed result is stored locally and appears on Passive comparison and Performance without a
-dashboard-time provider request.
+This local command requires no credential and makes no network request. Normal startup performs the
+same idempotent preparation automatically: it reconstructs the fixed holding, SPY, and passive-
+proxy paths from bundled observed adjusted returns, loads the bundled public factor returns, and
+then ensures both passive replicas. The completed results appear on Dashboard, Performance, Risk,
+Passive comparison, and Rebalance without dashboard-time writes.
 
 Refresh eligible historical security-price evidence for one portfolio:
 

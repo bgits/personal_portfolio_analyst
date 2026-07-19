@@ -7,7 +7,7 @@ import { PassiveReplicaPathChart } from "../passive-replica/PassiveReplicaPathCh
 export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
   const replica = data.passive_replica;
   const diagnostics = replica.diagnostics;
-  const historicalDemo = data.portfolio.is_demo
+  const illustrativeDemo = data.portfolio.is_demo
     && data.daily_returns.evidence_status === "hypothetical_historical";
 
   if (!replica.available || !diagnostics) {
@@ -17,7 +17,7 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
           <div>
             <span>Passive comparison</span>
             <h2 id="passive-replica-heading">No validated passive replica yet</h2>
-            <p>{historicalDemo ? "The demo replica is prepared automatically from its observed-price portfolio history. The result remains separate from SPY." : "Build one above after complete daily portfolio values and cash flows are available. The result remains separate from your usual broad-market benchmark."}</p>
+            <p>{illustrativeDemo ? "The demo replica is prepared automatically from its bundled observed-return snapshot and public factor returns. The result remains separate from the SPY comparison." : "Build one above after complete daily portfolio values and cash flows are available. The result remains separate from your usual broad-market benchmark."}</p>
           </div>
         </div>
         <div className="passive-replica-boundary">
@@ -38,7 +38,7 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
     <section className="passive-replica-comparison" id="tear-sheet-replica" aria-labelledby="passive-replica-heading">
       <div className="section-heading passive-replica-comparison__heading">
         <div>
-          <span>Passive mix matched to historical behavior</span>
+          <span>{illustrativeDemo ? "Passive mix matched to illustrative behavior" : "Passive mix matched to historical behavior"}</span>
           <h2 id="passive-replica-heading">How much of the portfolio could a small passive mix reproduce?</h2>
           <p>The dashed line shows the period used to build the mix. The solid line shows how those fixed weights behaved afterward.</p>
         </div>
@@ -94,7 +94,7 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
             <div><dt>Training interval</dt><dd>{replica.training_start_date && replica.training_end_date ? `${shortDate(replica.training_start_date)} – ${shortDate(replica.training_end_date)}` : "Unavailable"}</dd></div>
             <div><dt>Training observations</dt><dd>{replica.training_observations}</dd></div>
             <div><dt>Factor-loading RMSE</dt><dd>{ratio.format(diagnostics.factor_loading_rmse)}</dd></div>
-            <div><dt>Factor source</dt><dd>{replica.factor_source_version ?? "Unavailable"}</dd></div>
+            <div><dt>Factor source</dt><dd>{illustrativeDemo ? "Bundled FF5 plus momentum" : replica.factor_source_version ?? "Unavailable"}</dd></div>
             <div><dt>Model formula</dt><dd>{replica.formula_version}</dd></div>
             <div><dt>Catalog version</dt><dd>{replica.catalog_version}</dd></div>
           </dl>
@@ -103,7 +103,7 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
 
       <div className="passive-replica-disclosure">
         <CircleAlert size={17} aria-hidden="true" />
-        <p><strong>Research comparison, not an investment recommendation.</strong> ETF adjusted returns proxy standard index exposures but do not create an investable custom index. The replica is a constant-weight daily-rebalanced synthetic mix; it is not buy-and-hold. Residual return is a historical geometric difference, not alpha or expected outperformance. No fees, spreads, taxes, lots, or trades are modeled.</p>
+        <p><strong>Research comparison, not an investment recommendation.</strong> {illustrativeDemo ? "The demo portfolio is hypothetical; its security, proxy, and benchmark paths use a fixed observed-return snapshot." : "ETF adjusted returns proxy standard index exposures but do not create an investable custom index."} The replica is a constant-weight daily-rebalanced synthetic mix; it is not buy-and-hold. Residual return is a period geometric difference, not alpha or expected outperformance. No fees, spreads, taxes, lots, or trades are modeled.</p>
       </div>
     </section>
   );

@@ -16,19 +16,26 @@ from portfolio_analyst.types import (
 )
 from pydantic import BaseModel
 
+from app.bundled_demo_history import (
+    BUNDLED_DEMO_END,
+    BUNDLED_DEMO_HISTORY_VERSION,
+    BUNDLED_DEMO_PROVIDER,
+    BUNDLED_DEMO_SOURCE_LABEL,
+    BUNDLED_DEMO_START,
+    BundledDemoPriceProvider,
+)
 from app.demo import (
     DEMO_PORTFOLIO_NAME,
     HIGH_RETURN_LOW_SHARPE_DEMO_NAME,
     LEGACY_DEMO_PORTFOLIO_NAME,
 )
 from app.market_data.cache import AdjustedCloseCachePolicy, sync_adjusted_close_cache
-from app.market_data.tiingo import BenchmarkPriceProvider, MarketDataProviderError
 from app.repo import PortfolioRepository
 
-HISTORICAL_DEMO_SCENARIO_VERSION = "quarterly_observed_prices_v2"
-HISTORICAL_DEMO_PROVIDER = "tiingo"
-HISTORICAL_DEMO_START = date(2023, 7, 3)
-HISTORICAL_DEMO_END = date(2026, 7, 10)
+HISTORICAL_DEMO_SCENARIO_VERSION = BUNDLED_DEMO_HISTORY_VERSION
+HISTORICAL_DEMO_PROVIDER = BUNDLED_DEMO_PROVIDER
+HISTORICAL_DEMO_START = BUNDLED_DEMO_START
+HISTORICAL_DEMO_END = BUNDLED_DEMO_END
 HISTORICAL_DEMO_INITIAL_VALUE = 250_000.0
 HISTORICAL_DEMO_BENCHMARK_SYMBOL = "SPY"
 HISTORICAL_DEMO_BENCHMARK_NAME = "S&P 500 ETF proxy"
@@ -56,7 +63,7 @@ HISTORICAL_DEMO_ASSETS: tuple[HistoricalDemoAsset, ...] = (
     HistoricalDemoAsset("VTI", "VTI", "Vanguard Total Stock Market ETF", "ETF", 0.18),
     HistoricalDemoAsset("VXUS", "VXUS", "Vanguard Total International Stock ETF", "ETF", 0.14),
     HistoricalDemoAsset("MSFT", "MSFT", "Microsoft Corp", "Stock", 0.14),
-    HistoricalDemoAsset("BRK.B", "BRK-B", "Berkshire Hathaway Class B", "Stock", 0.12),
+    HistoricalDemoAsset("BRK.B", "BRK.B", "Berkshire Hathaway Class B", "Stock", 0.12),
     HistoricalDemoAsset("AVGO", "AVGO", "Broadcom Inc", "Stock", 0.10),
     HistoricalDemoAsset("QQQ", "QQQ", "Invesco QQQ Trust", "ETF", 0.14),
 )
@@ -95,7 +102,7 @@ class HistoricalDemoEvidence:
 
 
 class HistoricalDemoSyncResult(BaseModel):
-    status: Literal["refreshed", "cached", "partial", "disabled", "failed"]
+    status: Literal["refreshed", "cached", "failed"]
     provider: str = HISTORICAL_DEMO_PROVIDER
     requested_assets: int
     refreshed_assets: int = 0
@@ -115,8 +122,8 @@ def unavailable_historical_demo_benchmark() -> BenchmarkSeries:
         provider=HISTORICAL_DEMO_PROVIDER,
         methodology="Unavailable",
         detail=(
-            "Observed market history for the illustrative portfolio and SPY is not ready. "
-            "Refresh market history to load the comparison; no estimated return path is shown."
+            "The bundled observed-return demo snapshot did not load correctly. Restart the "
+            "local application to restore the illustrative comparison."
         ),
     )
 
@@ -169,82 +176,56 @@ def historical_demo_seed_holdings(scenario: HistoricalDemoScenario) -> list[Hold
 
 def sync_historical_demo_cache(
     repository: PortfolioRepository,
-    provider: BenchmarkPriceProvider | None,
     *,
     force: bool = False,
 ) -> HistoricalDemoSyncResult:
     symbols = _scenario_symbols()
-    if provider is None:
-        return HistoricalDemoSyncResult(
-            status="disabled",
-            requested_assets=len(symbols),
-            detail="The market-data source is not configured.",
-            issue_code="provider_not_configured",
-        )
-
+    provider = BundledDemoPriceProvider()
     refreshed = 0
     cached = 0
-    failed = 0
-    rate_limited = False
     policy = AdjustedCloseCachePolicy(
         provider=HISTORICAL_DEMO_PROVIDER,
-        ttl_hours=12,
-        correction_window_days=10,
+        ttl_hours=168,
+        correction_window_days=0,
         end_tolerance_days=0,
     )
     for symbol, provider_symbol in symbols:
-        if rate_limited:
-            break
-        try:
-            result = sync_adjusted_close_cache(
-                repository,
-                provider,
-                symbol,
-                HISTORICAL_DEMO_START,
-                HISTORICAL_DEMO_END,
-                provider_symbol=provider_symbol,
-                policy=policy,
-                force=force,
-            )
-            if result.status == "refreshed":
-                refreshed += 1
-            else:
-                cached += 1
-        except MarketDataProviderError as exc:
-            failed += 1
-            rate_limited = exc.code == "provider_rate_limited"
+        result = sync_adjusted_close_cache(
+            repository,
+            provider,
+            symbol,
+            HISTORICAL_DEMO_START,
+            HISTORICAL_DEMO_END,
+            provider_symbol=provider_symbol,
+            policy=policy,
+            force=force,
+        )
+        if result.status == "refreshed":
+            refreshed += 1
+        else:
+            cached += 1
 
-    processed = refreshed + cached + failed
-    deferred = len(symbols) - processed
-    if processed == failed:
-        status = "failed"
-    elif failed or deferred:
-        status = "partial"
-    elif refreshed:
-        status = "refreshed"
-    else:
-        status = "cached"
+    status: Literal["refreshed", "cached", "failed"] = "refreshed" if refreshed else "cached"
     scenarios_complete = all(
         load_historical_demo(repository, scenario) is not None
         for scenario in HISTORICAL_DEMO_SCENARIOS
     )
     if status in {"refreshed", "cached"} and not scenarios_complete:
         if not force:
-            return sync_historical_demo_cache(repository, provider, force=True)
+            return sync_historical_demo_cache(repository, force=True)
         status = "failed"
-        failed = len(symbols)
     return HistoricalDemoSyncResult(
         status=status,
         requested_assets=len(symbols),
         refreshed_assets=refreshed,
         cached_assets=cached,
-        failed_assets=failed + deferred,
+        failed_assets=len(symbols) if status == "failed" else 0,
         detail=(
-            "The fixed historical demo cache is complete."
+            "The bundled observed-return demo snapshot is ready."
             if status in {"refreshed", "cached"}
-            else "The fixed historical demo cache remains incomplete."
+            else "The bundled observed-return demo snapshot failed its completeness check."
         ),
-        issue_code="provider_rate_limited" if rate_limited else None,
+        issue_code="bundled_demo_history_incomplete" if status == "failed" else None,
     )
 
 
@@ -316,11 +297,13 @@ def load_historical_demo(
         max_asof_gap_days=0,
     ).model_copy(
         update={
+            "methodology": "Bundled observed adjusted-return benchmark",
             "detail": (
-                "S&P 500 ETF proxy (SPY) uses observed dividend- and split-adjusted closes "
-                "over the fixed hypothetical-demo interval. Prices share the model "
-                "portfolio's exact dates; no dashboard request contacts the provider."
-            )
+                "SPY uses a fixed bundled snapshot of dividend- and split-adjusted daily returns "
+                f"from {BUNDLED_DEMO_START.isoformat()} through {BUNDLED_DEMO_END.isoformat()}. "
+                f"{BUNDLED_DEMO_SOURCE_LABEL}. The hypothetical portfolio shares SPY's exact "
+                "dates; it is not an observed investor account, a forecast, or a recommendation."
+            ),
         }
     )
     benchmark_stress_prices = SecurityPriceSeries(

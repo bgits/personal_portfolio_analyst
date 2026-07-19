@@ -458,11 +458,13 @@ test("labels observed prices as a hypothetical portfolio for the historical demo
   data.portfolio.is_demo = true;
   data.risk.model = "historical_shrinkage_v1";
   data.risk.evidence.status = "historical_adjusted_returns";
-  data.risk.evidence.provider = "tiingo";
+  data.risk.evidence.provider = "tiingo_demo_snapshot";
+  data.risk.benchmark_stress!.benchmark_provider = "tiingo_demo_snapshot";
 
   render(<RiskPage data={data} onSelect={vi.fn()} />);
 
   expect(screen.getByText("Observed prices · hypothetical portfolio")).toBeInTheDocument();
+  expect(screen.getByText(/Set a decline for the bundled SPY return history/)).toBeInTheDocument();
   expect(screen.queryByText("Synthetic demo")).not.toBeInTheDocument();
 });
 

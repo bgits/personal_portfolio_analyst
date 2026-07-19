@@ -17,6 +17,11 @@ from portfolio_analyst.types import (
     PassiveReplicaCompilationProgress,
 )
 
+from app.bundled_demo_history import (
+    BUNDLED_DEMO_FACTOR_SOURCE_LABEL,
+    BUNDLED_DEMO_PROVIDER,
+    BUNDLED_DEMO_SOURCE_LABEL,
+)
 from app.factor_data.provider import FactorProviderError
 from app.factor_data.public_sources import (
     FrenchFactorReturnSource,
@@ -269,14 +274,14 @@ def run_passive_replica_compilation(
             missing_symbols = ", ".join(candidate.symbol for candidate in missing)
             raise PassiveReplicaError(
                 "candidate_price_history_missing",
-                (f"The demo replica needs cached adjusted-close history for: {missing_symbols}."),
+                (f"The passive replica needs adjusted-price history for: {missing_symbols}."),
                 gate="source_unavailable",
             )
         for candidate in [*missing, *stale]:
             if candidate.symbol in progress.completed_symbol_ids:
                 continue
             if price_provider is None:
-                raise RuntimeError("Missing demo proxy history cannot refresh without a provider")
+                raise RuntimeError("Missing proxy history cannot refresh without a provider")
             progress = progress.model_copy(update={"active_symbol": candidate.symbol})
             repository.set_passive_replica_compilation_progress(
                 compilation_id,
@@ -338,6 +343,23 @@ def run_passive_replica_compilation(
             catalog_version=PASSIVE_REPLICA_CATALOG_VERSION,
             factor_source_version=factors.source_version,
         )
+        if provider_name == BUNDLED_DEMO_PROVIDER:
+            analysis = analysis.model_copy(
+                update={
+                    "methodology": (
+                        "Historical factor-loading passive replica with a daily-rebalanced path"
+                    ),
+                    "detail": (
+                        "Bundled observed ETF returns and public factor returns fit the weights "
+                        "on an earlier interval and test the frozen mix on later dates. The "
+                        "portfolio itself remains hypothetical; the result is not a custom "
+                        "index, recommendation, or forecast."
+                    ),
+                    "source_label": (
+                        f"{BUNDLED_DEMO_SOURCE_LABEL}; {BUNDLED_DEMO_FACTOR_SOURCE_LABEL}"
+                    ),
+                }
+            )
 
         current_stage = "holdout_validation"
         repository.set_passive_replica_compilation_stage(

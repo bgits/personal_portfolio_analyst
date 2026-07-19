@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from app import main as api_main
+from app.bundled_demo_history import BUNDLED_DEMO_PROVIDER
 from app.demo import (
     DEMO_PORTFOLIO_NAME,
     HIGH_RETURN_LOW_SHARPE_DEMO_NAME,
@@ -477,7 +478,7 @@ def factor_profile_csv() -> bytes:
     return output.getvalue().encode()
 
 
-def test_seeded_demo_requires_observed_history_instead_of_synthetic_paths(
+def test_seeded_demo_uses_bundled_observed_returns_without_a_provider(
     tmp_path,
     monkeypatch,
 ) -> None:
@@ -502,7 +503,7 @@ def test_seeded_demo_requires_observed_history_instead_of_synthetic_paths(
         )
         posterior = client.post(
             f"/api/portfolios/{portfolio_id}/black-litterman",
-            json={"views": [{"symbol": "SEZL", "expected_return": 0.18, "confidence": 0.7}]},
+            json={"views": [{"symbol": "CLS", "expected_return": 0.18, "confidence": 0.7}]},
         )
         refresh = client.post(f"/api/portfolios/{portfolio_id}/security-history/refresh")
         methodology = client.get("/api/methodology")
@@ -510,33 +511,30 @@ def test_seeded_demo_requires_observed_history_instead_of_synthetic_paths(
     assert dashboard.status_code == 200
     payload = dashboard.json()
     assert payload["portfolio"]["name"] == DEMO_PORTFOLIO_NAME
-    assert payload["portfolio"]["source_label"] == "Historical demo · market history required"
-    assert payload["daily_returns"]["available"] is False
-    assert payload["daily_returns"]["evidence_status"] == "unavailable"
-    assert payload["daily_returns"]["points"] == []
-    assert payload["tear_sheet"]["available"] is False
-    assert payload["benchmark"]["available"] is False
-    assert payload["benchmark"]["provider"] == "tiingo"
+    assert payload["portfolio"]["source_label"] == "Hypothetical historical demo"
+    assert payload["daily_returns"]["available"] is True
+    assert payload["daily_returns"]["evidence_status"] == "hypothetical_historical"
+    assert payload["daily_returns"]["points"]
+    assert payload["tear_sheet"]["available"] is True
+    assert payload["benchmark"]["available"] is True
+    assert payload["benchmark"]["provider"] == BUNDLED_DEMO_PROVIDER
     assert payload["benchmark"]["symbol"] == "SPY"
-    assert "no estimated return path is shown" in payload["benchmark"]["detail"]
-    assert any(
-        issue["code"] == "historical_demo_prices_unavailable"
-        for issue in payload["validation_issues"]
-    )
-    assert payload["risk"]["model"] == "proxy_covariance_v1"
-    assert payload["risk"]["evidence"]["provider"] != "synthetic_demo"
-    assert payload["efficient_frontier"]["available"] is False
-    assert payload["efficient_frontier"]["gate"] == "missing_historical_returns"
+    assert "Data sourced by Tiingo" in payload["benchmark"]["detail"]
+    assert any(issue["code"] == "illustrative_data" for issue in payload["validation_issues"])
+    assert payload["risk"]["model"] == "historical_shrinkage_v1"
+    assert payload["risk"]["evidence"]["provider"] == BUNDLED_DEMO_PROVIDER
+    assert payload["efficient_frontier"]["available"] is True
+    assert payload["efficient_frontier"]["gate"] == "ready"
     assert benchmark_stress.status_code == 200
-    assert benchmark_stress.json()["available"] is False
+    assert benchmark_stress.json()["available"] is True
     assert benchmark_stress.json()["benchmark_symbol"] == "SPY"
-    assert benchmark_stress.json()["benchmark_provider"] == "tiingo"
+    assert benchmark_stress.json()["benchmark_provider"] == BUNDLED_DEMO_PROVIDER
     assert posterior.status_code == 200
-    assert posterior.json()["available"] is False
-    assert posterior.json()["gate"] == "missing_historical_returns"
+    assert posterior.json()["available"] is True
+    assert posterior.json()["gate"] == "ready"
     assert refresh.status_code == 200
-    assert refresh.json()["status"] == "disabled"
-    assert refresh.json()["provider"] == "tiingo"
+    assert refresh.json()["status"] == "cached"
+    assert refresh.json()["provider"] == BUNDLED_DEMO_PROVIDER
     assert repository.get_daily_returns(portfolio_id) is None
 
     assert methodology.status_code == 200

@@ -1,9 +1,9 @@
-from datetime import date, timedelta
-from math import cos, sin
+from datetime import date
 from unittest.mock import Mock
 
 import pytest
 from app import main as api_main
+from app.bundled_demo_history import BUNDLED_DEMO_DATES, BUNDLED_DEMO_PRICE_SYMBOLS
 from app.historical_demo import (
     HIGH_RETURN_LOW_SHARPE_DEMO_SCENARIO,
     HISTORICAL_DEMO_ASSETS,
@@ -22,51 +22,31 @@ from fastapi.testclient import TestClient
 from portfolio_analyst.analysis.hypothetical_portfolio import (
     build_quarterly_rebalanced_hypothetical_portfolio,
 )
+from portfolio_analyst.analysis.tear_sheet import calculate_return_path_metrics
 from portfolio_analyst.types import BenchmarkPricePoint, Holding, SecurityPriceSeries
-
-
-def _weekdays(start_date: date, end_date: date) -> list[date]:
-    dates: list[date] = []
-    current = start_date
-    while current <= end_date:
-        if current.weekday() < 5:
-            dates.append(current)
-        current += timedelta(days=1)
-    return dates
-
-
-def _synthetic_observed_price_fixture(symbol: str, symbol_index: int) -> list[BenchmarkPricePoint]:
-    dates = _weekdays(HISTORICAL_DEMO_START, HISTORICAL_DEMO_END)
-    wealth = 100.0
-    points = [BenchmarkPricePoint(price_date=dates[0], adjusted_close=wealth)]
-    for index, price_date in enumerate(dates[1:], start=1):
-        market_return = 0.00038 + 0.0032 * sin(index * 0.071) + 0.0016 * cos(index * 0.023)
-        if 175 <= index < 190 or 510 <= index < 525:
-            market_return -= 0.004
-        if symbol == HISTORICAL_DEMO_BENCHMARK_SYMBOL:
-            daily_return = market_return
-        else:
-            beta = 0.82 + symbol_index * 0.07
-            idiosyncratic = 0.0015 * sin(index * (0.11 + symbol_index * 0.007) + symbol_index)
-            daily_return = 0.00005 + beta * market_return + idiosyncratic
-        wealth *= 1.0 + daily_return
-        points.append(BenchmarkPricePoint(price_date=price_date, adjusted_close=wealth))
-    return points
 
 
 def _populate_complete_demo_cache(repository: PortfolioRepository) -> None:
     repository.ensure_schema()
-    for index, asset in enumerate(HISTORICAL_DEMO_ASSETS):
-        repository.upsert_market_prices(
-            asset.symbol,
-            HISTORICAL_DEMO_PROVIDER,
-            _synthetic_observed_price_fixture(asset.symbol, index),
-        )
-    repository.upsert_market_prices(
-        HISTORICAL_DEMO_BENCHMARK_SYMBOL,
-        HISTORICAL_DEMO_PROVIDER,
-        _synthetic_observed_price_fixture(HISTORICAL_DEMO_BENCHMARK_SYMBOL, 0),
+    result = sync_historical_demo_cache(repository)
+    assert result.status in {"refreshed", "cached"}
+
+
+def _return_metrics(evidence) -> dict[str, float]:
+    metrics = calculate_return_path_metrics(
+        [
+            (point.valuation_date, point.daily_return)
+            for point in evidence.daily_returns.points
+            if point.daily_return is not None
+        ],
+        evidence.daily_returns.start_date,
+        evidence.daily_returns.end_date,
     )
+    return {
+        metric.key: metric.value
+        for metric in metrics
+        if metric.status == "available" and metric.value is not None
+    }
 
 
 def test_quarterly_hypothetical_builder_rebalances_after_first_quarter_close() -> None:
@@ -168,37 +148,62 @@ def test_each_historical_demo_scenario_uses_its_own_fixed_manifest(tmp_path) -> 
     assert high_return_low_sharpe.benchmark.symbol == "SPY"
     assert high_return_low_sharpe.daily_returns.points != primary.daily_returns.points
 
+    benchmark_metrics = calculate_return_path_metrics(
+        [
+            (point.valuation_date, point.daily_return)
+            for point in primary.benchmark.points
+            if point.daily_return is not None
+        ],
+        primary.benchmark.start_date,
+        primary.benchmark.end_date,
+    )
+    benchmark = {
+        metric.key: metric.value
+        for metric in benchmark_metrics
+        if metric.status == "available" and metric.value is not None
+    }
+    primary_metrics = _return_metrics(primary)
+    concentrated_metrics = _return_metrics(high_return_low_sharpe)
+    assert benchmark["cumulative_return"] == pytest.approx(0.76580405, abs=1e-8)
+    assert benchmark["cagr"] == pytest.approx(0.20717836, abs=1e-8)
+    assert primary_metrics["cagr"] > benchmark["cagr"]
+    assert primary_metrics["sharpe"] > benchmark["sharpe"]
+    assert concentrated_metrics["cagr"] >= benchmark["cagr"] + 0.03
+    assert concentrated_metrics["sharpe"] <= benchmark["sharpe"] - 0.15
 
-def test_historical_demo_sync_uses_fixed_manifest_and_provider_alias(tmp_path) -> None:
+
+def test_historical_demo_sync_loads_the_bundled_fixed_manifest_idempotently(tmp_path) -> None:
     repository = PortfolioRepository(tmp_path / "sync.sqlite3")
     repository.ensure_schema()
-    provider = Mock(provider_name=HISTORICAL_DEMO_PROVIDER)
-    provider.fetch_adjusted_closes.side_effect = lambda symbol, _start, _end: (
-        _synthetic_observed_price_fixture(
-            "BRK.B" if symbol == "BRK-B" else symbol,
-            0,
-        )
-    )
 
-    result = sync_historical_demo_cache(repository, provider)
+    result = sync_historical_demo_cache(repository)
+    repeated = sync_historical_demo_cache(repository)
 
     assert result.status == "refreshed"
     assert result.refreshed_assets == len(HISTORICAL_DEMO_ASSETS) + 1
-    assert [call.args[0] for call in provider.fetch_adjusted_closes.call_args_list] == [
-        *(asset.provider_symbol for asset in HISTORICAL_DEMO_ASSETS),
-        HISTORICAL_DEMO_BENCHMARK_SYMBOL,
-    ]
+    assert repeated.status == "cached"
+    assert repeated.cached_assets == len(HISTORICAL_DEMO_ASSETS) + 1
+    assert all(
+        len(
+            repository.get_market_prices(
+                symbol,
+                HISTORICAL_DEMO_PROVIDER,
+                HISTORICAL_DEMO_START,
+                HISTORICAL_DEMO_END,
+            )
+        )
+        == len(BUNDLED_DEMO_DATES)
+        for symbol in {asset.symbol for asset in HISTORICAL_DEMO_ASSETS}
+        | {HISTORICAL_DEMO_BENCHMARK_SYMBOL}
+    )
     assert load_historical_demo(repository) is not None
 
 
-def test_startup_fills_observed_demo_cache_before_dashboard_reads(tmp_path) -> None:
+def test_clean_startup_prepares_both_complete_demos_without_external_requests(tmp_path) -> None:
     repository = PortfolioRepository(tmp_path / "startup.sqlite3")
-    provider = Mock(provider_name=HISTORICAL_DEMO_PROVIDER)
-    provider.fetch_adjusted_closes.side_effect = lambda symbol, _start, _end: (
-        _synthetic_observed_price_fixture(
-            "BRK.B" if symbol == "BRK-B" else symbol,
-            0,
-        )
+    provider = Mock(provider_name="tiingo")
+    provider.fetch_adjusted_closes.side_effect = AssertionError(
+        "Bundled demos must not contact an external provider"
     )
     app = api_main.create_app(
         api_main.ApplicationDependencies(
@@ -212,41 +217,49 @@ def test_startup_fills_observed_demo_cache_before_dashboard_reads(tmp_path) -> N
     )
 
     with TestClient(app) as client:
-        calls_after_startup = provider.fetch_adjusted_closes.call_count
-        portfolio_id = client.get("/api/portfolios").json()[0]["id"]
-        dashboard = client.get(f"/api/portfolios/{portfolio_id}/dashboard")
+        portfolios = client.get("/api/portfolios").json()
+        dashboards = [
+            client.get(f"/api/portfolios/{portfolio['id']}/dashboard").json()
+            for portfolio in portfolios
+            if portfolio["is_demo"]
+        ]
 
-    assert calls_after_startup == len(HISTORICAL_DEMO_ASSETS) + 1
-    assert provider.fetch_adjusted_closes.call_count == calls_after_startup
-    assert [call.args[0] for call in provider.fetch_adjusted_closes.call_args_list] == [
-        *(asset.provider_symbol for asset in HISTORICAL_DEMO_ASSETS),
-        HISTORICAL_DEMO_BENCHMARK_SYMBOL,
-    ]
-    assert dashboard.json()["daily_returns"]["evidence_status"] == "hypothetical_historical"
-    assert dashboard.json()["benchmark"]["symbol"] == "SPY"
+    provider.fetch_adjusted_closes.assert_not_called()
+    assert len(dashboards) == 2
+    for dashboard in dashboards:
+        assert dashboard["daily_returns"]["available"] is True
+        assert dashboard["tear_sheet"]["available"] is True
+        assert dashboard["benchmark"]["available"] is True
+        assert dashboard["benchmark"]["provider"] == HISTORICAL_DEMO_PROVIDER
+        assert dashboard["risk"]["evidence"]["provider"] == HISTORICAL_DEMO_PROVIDER
+        assert dashboard["efficient_frontier"]["available"] is True
+        assert dashboard["passive_replica"]["available"] is True
+        assert dashboard["passive_replica_compilation"]["status"] == "ready"
+        assert dashboard["passive_replica_compilation"]["provider"] == HISTORICAL_DEMO_PROVIDER
+        assert dashboard["passive_replica"]["source_label"].startswith("Data sourced by Tiingo")
+    with repository._connect() as connection:
+        bundled_symbols = {
+            row["symbol"]
+            for row in connection.execute(
+                "SELECT DISTINCT symbol FROM benchmark_prices WHERE provider = ?",
+                (HISTORICAL_DEMO_PROVIDER,),
+            ).fetchall()
+        }
+    assert bundled_symbols == set(BUNDLED_DEMO_PRICE_SYMBOLS)
 
 
 def test_historical_demo_sync_repairs_an_interior_cache_gap(tmp_path) -> None:
     repository = PortfolioRepository(tmp_path / "repair.sqlite3")
     _populate_complete_demo_cache(repository)
-    missing_date = _weekdays(HISTORICAL_DEMO_START, HISTORICAL_DEMO_END)[100]
+    missing_date = BUNDLED_DEMO_DATES[100]
     with repository._connect() as connection:
         connection.execute(
             "DELETE FROM benchmark_prices WHERE symbol = ? AND price_date = ?",
             (HISTORICAL_DEMO_ASSETS[0].symbol, missing_date.isoformat()),
         )
-    provider = Mock(provider_name=HISTORICAL_DEMO_PROVIDER)
-    provider.fetch_adjusted_closes.side_effect = lambda symbol, _start, _end: (
-        _synthetic_observed_price_fixture(
-            "BRK.B" if symbol == "BRK-B" else symbol,
-            0,
-        )
-    )
-
-    result = sync_historical_demo_cache(repository, provider)
+    result = sync_historical_demo_cache(repository)
 
     assert result.status == "refreshed"
-    assert provider.fetch_adjusted_closes.call_count == len(HISTORICAL_DEMO_ASSETS) + 1
     assert load_historical_demo(repository) is not None
 
 
@@ -302,7 +315,7 @@ def test_seeded_demo_atomically_upgrades_to_historical_simulation_from_cache(tmp
     assert payload["risk"]["evidence"]["provider"] == HISTORICAL_DEMO_PROVIDER
     assert payload["risk"]["model"] == "historical_shrinkage_v1"
     assert payload["efficient_frontier"]["available"] is True
-    assert "synthetic" not in payload["efficient_frontier"]["return_methodology"].lower()
+    assert "observed" in payload["efficient_frontier"]["detail"].lower()
     beta = next(metric for metric in payload["tear_sheet"]["metrics"] if metric["key"] == "beta")
     assert beta["status"] == "available"
     assert 0.5 < beta["value"] < 1.5
@@ -344,7 +357,7 @@ def test_startup_seeds_both_historical_demo_accounts_idempotently(tmp_path) -> N
                 strict=True,
             ):
                 dashboard = client.get(f"/api/portfolios/{portfolio['id']}/dashboard").json()
-                assert dashboard["portfolio"]["source_label"] == ("Hypothetical historical demo")
+                assert dashboard["portfolio"]["source_label"] == "Hypothetical historical demo"
                 assert dashboard["benchmark"]["symbol"] == "SPY"
                 assert {holding["symbol"] for holding in dashboard["holdings"]} == {
                     asset.symbol for asset in scenario.assets

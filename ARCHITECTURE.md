@@ -21,6 +21,9 @@ flowchart LR
     FLOWS --> INGEST
     TIINGO["Tiingo EOD API"] --> PROVIDER["Server-side adjusted-close adapters"]
     PROVIDER --> MARKET["Normalized benchmark and security-price caches"]
+    DEMOBUNDLE["Versioned observed demo return snapshots"] --> DEMOCACHE["Isolated tiingo_demo_snapshot cache"]
+    DEMOBUNDLE --> REPLICAJOB
+    DEMOCACHE --> ANALYTICS
     FACTORCSV["Normalized style-factor CSV plus lineage"] --> FACTORINGEST["Typed factor-profile boundary"]
     INGEST --> PREPARATION["Automatic analysis preparation"]
     USER["Explicit refresh action"] --> FACTORJOB["Durable factor compilation"]
@@ -108,14 +111,14 @@ local database.
   adjusted close, request status, and timestamps in SQLite. Raw provider responses and API
   credentials are never persisted there.
 - Illustrative demos use a fixed, versioned scenario registry keyed by canonical portfolio name.
-  When every symbol in the selected scenario and SPY has the exact required normalized cache
-  window, pure analytics derives a quarterly-rebalanced hypothetical daily-value path and ending
-  model holdings from that scenario's observed adjusted-close matrix. The same matrix feeds
-  benchmark alignment, historical risk, Rebalance, Black-Litterman, and benchmark stress. A
-  dashboard read performs no acquisition or write. If any required row is absent, that demo's
-  performance, SPY comparison, historical covariance, and price-dependent scenarios remain
-  unavailable as one unit. The service never substitutes an estimated or synthetic price path for
-  missing observed history.
+  Startup reconstructs normalized price indices from the narrow Tiingo-derived daily adjusted-
+  return snapshot and loads them into an isolated `tiingo_demo_snapshot` cache. Pure analytics
+  derives a quarterly-rebalanced hypothetical daily-value path and ending model holdings from that
+  exact observed-return matrix. The same matrix feeds benchmark alignment, risk, Rebalance,
+  Black-Litterman, benchmark stress, and passive-proxy histories. Bundled Kenneth R. French FF5
+  plus momentum returns complete the passive replica locally. Dashboard reads perform no
+  acquisition or write. If any required row is absent, that demo's price-derived surfaces remain
+  unavailable as one unit rather than mixing evidence.
 - Validated public-factor price fields use a separate normalized SQLite cache for close,
   adjusted close, volume, dividend cash, split factor, and fetch time. Its adjusted closes also
   seed the shared range-aware adjusted-close cache used by benchmark, replica, and historical-
@@ -190,12 +193,12 @@ Every dashboard metric belongs to a capability tier:
   ordered symbol axis; service and React never recalculate returns, covariance, optimization,
   or Sharpe. Proxy covariance produces an explicit unavailable gate instead of an assumed
   return axis
-- Illustrative demos: a complete fixed provider cache supplies each selected scenario's exact
-  observed adjusted-close matrix through the standard typed boundary. Analytics constructs a quarterly-rebalanced
-  hypothetical portfolio and applies the unchanged benchmark, three-year risk, frontier,
-  feasible-sampling, preset, Black-Litterman, and benchmark-stress paths. The result is typed
-  `hypothetical_historical`, not cash-flow reviewed or broker-verified. Missing cache evidence
-  leaves that scenario's price-derived analysis unavailable rather than mixing sources
+- Illustrative demos: a complete fixed `tiingo_demo_snapshot` cache supplies each selected
+  scenario's exact observed-return matrix through the standard typed boundary. Analytics
+  constructs a quarterly-rebalanced hypothetical portfolio and applies the unchanged benchmark,
+  three-year risk, frontier, feasible-sampling, preset, Black-Litterman, and benchmark-stress
+  paths. Internal `hypothetical_historical` typing separates the constructed portfolio from
+  cash-flow-reviewed account evidence; source metadata attributes the observed market inputs
 - User return views: a request-scoped Black-Litterman calculation accepts only explicit
   absolute annual return views and confidence for symbols inside the governed historical
   universe. Analytics uses a neutral 4.00% prior, Idzorek uncertainty, and the same historical
@@ -224,15 +227,16 @@ Every dashboard metric belongs to a capability tier:
 - Daily return history: cash-flow-reviewed daily valuation returns, with daily
   Modified Dietz estimates on date-only external-flow intervals
 - Hypothetical demo history: a fixed quarterly-rebalanced model portfolio derived from one exact
-  adjusted-close matrix, explicitly separate from investor account-performance evidence
+  bundled observed-return matrix, explicitly separate from investor-account evidence
 - Benchmark-relative analysis: a configured adjusted-close ETF proxy aligned without
   look-ahead to the complete daily portfolio calendar
 - Historical factor-loading replica: a frozen, long-only mix of at most five governed ETF
   proxies fitted on an earlier public-factor interval and evaluated on a later holdout; this
   is separate from current-snapshot style scores and the configured broad benchmark
 - Demo passive replica: the same compiler accepts each selected scenario's explicitly typed
-  `hypothetical_historical` series. Startup ensures a fingerprint-current stored result for each
-  eligible demo; dashboard reads only project it. Complete fixed proxy caches can run cache-only.
+  `hypothetical_historical` series. Startup uses bundled observed proxy returns and public factor
+  returns to ensure a fingerprint-current stored result for each demo without credentials or
+  network access; dashboard reads only project it.
 - Verified performance: reserved for provider-calculated returns or sufficient
   valuation and external-flow evidence
 
@@ -283,8 +287,9 @@ FastAPI, or SQLite. Dashboard and status GET requests remain cache-only.
   response. The dashboard derives one cache-only preparation projection from those durable
   children, current evidence, reusable price-range metadata, and the persisted provider-capacity
   window.
-- Eligible illustrative portfolios ensure their passive-replica child after the observed demo
-  matrix is loaded during startup. The result uses the ordinary durable rows and API projection.
+- Eligible illustrative portfolios load their bundled observed-return matrix and public factor
+  snapshot, then ensure their passive-replica child during startup. The result uses the ordinary
+  durable rows and API projection without an external provider.
 - Benchmark refresh: API startup, successful reviewed import, `make benchmark-sync`, or
   `POST /api/benchmarks/refresh`; dashboard GET requests are cache-only.
 - Security-history preparation: successful reviewed import/update, automatic due-job resume,

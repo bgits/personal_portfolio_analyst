@@ -1,8 +1,9 @@
 # Provider configuration
 
-Provider integrations are optional backend capabilities for local benchmark, security-price,
-style-factor, and passive-comparison evidence. The application remains usable with synthetic
-demo data and displays unavailable provider-backed capabilities when no provider is configured.
+Provider integrations are optional backend capabilities for imported-account benchmark,
+security-price, style-factor, and passive-comparison evidence. Both bundled hypothetical demos
+remain complete from their fixed observed-return snapshots when no provider is configured;
+provider-backed capabilities for imported accounts stay visibly unavailable.
 
 This document owns local provider setup and secret handling. Analytical eligibility and
 freshness rules live in [Reliability and analytical guardrails](RELIABILITY.md); factor evidence
@@ -25,8 +26,9 @@ the browser must never receive provider keys or tokens.
 ## Tiingo market data
 
 Set `TIINGO_API_KEY` to enable the configured daily benchmark, eligible historical security
-risk, direct price-based factor characteristics, governed passive-replica price inputs, and the
-explicit fixed historical-demo cache fill.
+risk, direct price-based factor characteristics, and governed passive-replica price inputs for
+imported accounts. Demo accounts never use this credential at runtime; their narrow attributed
+Tiingo-derived return snapshot is versioned with the repository.
 
 The available settings are:
 
@@ -86,8 +88,9 @@ reviewed before hosted use.
 
 Local configuration does not establish market-data redistribution rights, point-in-time
 fundamentals entitlement, fund look-through coverage, or permission to describe a model as
-licensed or official. Tiingo, public factor-library, fund-name, index-name, normalized-provider,
-and derived-data terms require separate review for the intended deployment.
+licensed or official. The repository owner's explicit approval covers only the narrow attributed
+demo-return snapshot; broader Tiingo, public factor-library, fund-name, index-name, normalized-
+provider, and derived-data use requires separate review for the intended deployment.
 
 The application has no public multi-user authentication or tenant-isolation claim. See
 [Security and privacy](SECURITY.md#deployment-boundary) before changing the loopback-only local

@@ -65,7 +65,7 @@ export function PerformancePage({
           )}
           {data.portfolio.is_demo && (
             <div className="demo-badge">
-              {daily.evidence_status === "hypothetical_historical" ? "Historical simulation" : "Illustrative data"}
+              {daily.available ? "Hypothetical history" : "Illustrative data"}
             </div>
           )}
         </div>

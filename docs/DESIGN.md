@@ -67,9 +67,9 @@ matrix, and shock output.
 Passive comparison owns the explicit passive-replica generation entry point so a central
 active-versus-passive question is never buried inside current-holdings style analysis. The page
 states the current-snapshot versus historical-loading distinction before provider work starts.
-For an eligible illustrative historical portfolio, the same workspace says that the demo mix is
-prepared automatically and opens with its ready result; it does not ask the visitor to supply
-cash-flow evidence for the sample account.
+For an illustrative demo portfolio, the same workspace says that the demo mix is prepared
+automatically from bundled historical returns and opens with its ready result; it does not ask the
+visitor to supply cash-flow evidence or configure market data for the sample account.
 A ready run expands in place to show frozen selected weights beside a complete
 portfolio/replica/SPY path. The teal portfolio and muted-gold SPY lines remain continuous;
 the clay replica is muted and dashed before the labeled freeze boundary, then solid afterward.
@@ -361,12 +361,12 @@ Motion is removed when the user requests reduced motion.
   optional historical curve remains visually distinguishable by line style as well as color.
   Maximum Sharpe is never styled as a recommendation, and proxy covariance never receives a
   decorative return curve.
-- The bundled demo keeps that chart-led composition and always uses illustrative-return language.
-  A complete observed-price scenario says historical simulation, shared returns, simulation
-  window, observed prices, and hypothetical portfolio. Without the complete observed matrix, the
-  return comparison and price-dependent workspaces use their governed unavailable states; they do
-  not draw synthetic performance. One stable illustrative-model status remains visible while
-  presets and return views change.
+- The bundled demo keeps that chart-led composition and uses hypothetical-history language. It
+  distinguishes observed security/benchmark returns from the constructed quarterly-rebalanced
+  portfolio and never presents the result as investor history. Bundled inputs load locally before
+  the first view; a failed integrity gate leaves the affected workspaces unavailable rather than
+  mixing sources. One stable hypothetical-model status remains visible while presets and return
+  views change.
 - CSV and Codex utilities remain secondary to the return-view ledger. A completed Codex worksheet
   is labeled a draft, and Apply remains a local investor action rather than an agent completion
   step.

@@ -42,24 +42,28 @@ V1 is local-first and intended for private beta use.
 - Codex and API diagnostics are limited to status, counts, date ranges, methodology, and
   issue codes; they do not include holdings, balances, returns, cash-flow amounts,
   transaction descriptions, filenames, or private paths.
-- Synthetic fixtures are the only financial files committed to Git.
-- Plans, progress logs, notebooks, generated reports, screenshots, and diagnostics follow the
-  same publication rule as fixtures: examples must be synthetic and must not retain live
-  account-derived counts, dates, holdings cases, weights, hashes, filenames, or private paths.
+- Customer-like fixtures remain synthetic. The only committed observed financial-data exception is
+  the narrow, attributed demo market/factor return snapshot under `services/api/app/data/`.
+- Plans, progress logs, notebooks, generated reports, screenshots, and diagnostics must not retain
+  live account-derived counts, dates, holdings cases, weights, hashes, filenames, or private paths.
+  Apart from the reviewed public demo-return snapshot, financial examples remain synthetic.
 - Private brokerage inputs and derived outputs stay outside the repository or under the ignored
   `.private/` directory. Repository CLIs reject other in-repository private-data paths before
   reading or writing them.
 - Supplied customer factor workbooks, narratives, and derived customer profiles remain outside
-  Git. Factor fixtures and demo profiles are synthetic and visibly illustrative.
-- Each demo's historical scenario uses only a fixed public symbol manifest and normalized
-  adjusted closes already present in the shared Tiingo cache. Its explicit
-  `make historical-demo-sync` mutation sends one deduplicated declared public symbol and bounded date range at
-  a time through the backend quota coordinator; it sends no portfolio values, quantities,
-  weights, identity, or customer holdings. Dashboard reads are cache-only. Missing one required
-  observation makes the selected scenario's price-derived demo analysis unavailable as one unit.
-  The service does not generate or persist a substitute performance, benchmark, security-price,
-  or stress path. Every complete historical scenario remains a hypothetical portfolio, not
-  observed account evidence.
+  Git. Customer-like factor fixtures and demo profiles are synthetic and visibly illustrative.
+- Each demo uses one fixed public symbol manifest and two narrow versioned return snapshots. The
+  market file contains only daily returns normalized from the reviewed Tiingo adjusted-close cache;
+  it excludes raw responses, volumes, fundamentals, credentials, private holdings, portfolio
+  values, and account identity. The factor file contains the public Kenneth R. French FF5 plus
+  momentum returns needed by the passive workflow. Data sourced by
+  [Tiingo](https://www.tiingo.com). The repository owner explicitly approved this demo-only derived
+  snapshot on 2026-07-19; that decision does not authorize a broader dataset or general-purpose
+  redistribution. Startup and `make historical-demo-sync` reconstruct normalized price indices
+  under the isolated `tiingo_demo_snapshot` namespace and make no network request. Dashboard reads
+  are cache-only. Missing one required observation makes the selected scenario's price-derived
+  analysis unavailable as one unit. The securities and benchmark use observed returns, but the
+  constructed portfolio is hypothetical—not an investor account, forecast, or recommendation.
 - `TIINGO_API_KEY` is a backend-only secret in the ignored repository-root `.env` file,
   which must remain mode `0600`. It is sent in an authorization header and must never use a
   `VITE_` prefix, enter browser code, appear in URLs, or be logged or returned.
@@ -149,8 +153,9 @@ V1 is local-first and intended for private beta use.
   persist. A separately reviewed retention and license contract is required before raw-source
   retention.
 - Tiingo EOD configuration supports local direct price characteristics but does not establish
-  fundamentals entitlement, fund look-through, or derived-data redistribution rights. Tiingo,
-  French-library, SEC, and any provider terms must be reviewed for the intended deployment.
+  fundamentals entitlement, fund look-through, or general derived-data redistribution rights. The
+  approved narrow demo snapshot is the only committed exception; Tiingo, French-library, SEC, and
+  other provider terms must still be reviewed for broader deployment.
 
 ## Deployment boundary
 
@@ -178,9 +183,11 @@ illustrative scenario inputs, not product recommendations or executable orders.
 The passive-replica catalog and fitted weights are research comparisons, not suitability
 determinations, recommendations, custom-index publication, or executable orders. Hosted or
 redistributed use requires separate provider, fund-name, index-name, and derived-data review.
-Illustrative demo replicas are computed locally from normalized cache rows and public factors,
-stored in the ordinary local replica tables, and never committed with their prices, factor rows,
-or fitted weights. Startup may perform this mutation; dashboard reads remain cache-only.
+Illustrative demo replicas are computed locally from bundled observed adjusted returns and public
+factor returns, then stored in the ordinary local replica tables. The versioned inputs are
+committed; fitted weights remain local derived state. Startup performs this mutation without a
+credential or network request, and dashboard reads remain cache-only. Any distribution beyond the
+approved narrow demo snapshot still requires provider and derived-data review.
 Historical frontier and maximum-Sharpe outputs are ex-post constrained scenarios, not expected-
 return forecasts, suitability determinations, personalized recommendations, or executable orders.
 Black-Litterman outputs are user-assumption scenarios, not application forecasts, provider

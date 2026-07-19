@@ -31,6 +31,9 @@ dev = [
 where = ["packages/analytics", "services/api"]
 include = ["portfolio_analyst*", "app*"]
 
+[tool.setuptools.package-data]
+app = ["data/*.csv", "data/*.md"]
+
 [tool.pytest.ini_options]
 addopts = "-q --strict-config --strict-markers --maxfail=1"
 pythonpath = ["."]

@@ -227,6 +227,7 @@ def _risk_metric_maps(
 
 def _historical_risk_evidence(
     historical: HistoricalRiskResult,
+    provider: str,
     synthetic_demo_history: bool,
     hypothetical_demo_history: bool,
 ) -> tuple[RiskEvidence, str]:
@@ -234,7 +235,7 @@ def _historical_risk_evidence(
         status="historical_adjusted_returns",
         confidence="medium",
         security_return_observations=historical.observations,
-        provider="synthetic_demo" if synthetic_demo_history else "tiingo",
+        provider=provider,
         estimator="Ledoit-Wolf shrinkage",
         start_date=historical.start_date,
         end_date=historical.end_date,
@@ -370,6 +371,7 @@ def _risk_summary(
     positive: list[Holding],
     total_value: float,
     historical: HistoricalRiskResult,
+    historical_provider: str,
     synthetic_demo_history: bool,
     hypothetical_demo_history: bool,
     include_full_risk_matrix: bool,
@@ -388,6 +390,7 @@ def _risk_summary(
     evidence, detail = (
         _historical_risk_evidence(
             historical,
+            historical_provider,
             synthetic_demo_history,
             hypothetical_demo_history,
         )
@@ -687,6 +690,7 @@ def _build_risk_projection(
         portfolio.snapshot_date,
     )
     providers = {series.provider for series in security_prices if series.points}
+    historical_provider = next(iter(providers)) if len(providers) == 1 else "mixed"
     synthetic_demo_history = portfolio.is_demo and providers == {"synthetic_demo"}
     hypothetical_demo_history = portfolio.is_demo and bool(providers) and not synthetic_demo_history
     return_methodology = (
@@ -706,6 +710,7 @@ def _build_risk_projection(
             positive,
             total_value,
             historical,
+            historical_provider,
             synthetic_demo_history,
             hypothetical_demo_history,
             include_full_risk_matrix,

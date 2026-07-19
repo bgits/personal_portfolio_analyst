@@ -41,24 +41,26 @@ positions may be displayed but are not promised full model coverage.
 
 A fresh local database includes two visibly illustrative portfolios so the complete interface can
 be explored before private evidence is imported. Each portfolio maps to a fixed, versioned
-historical scenario covering July 3, 2023 through July 10, 2026. Public symbols use declared
-initial weights and are rebalanced after the first market close of each calendar quarter. Each
-scenario's exact observed adjusted-close matrix derives its hypothetical daily values, ending
-model holdings, SPY comparison, historical risk, Rebalance, Black-Litterman, and benchmark-stress
-inputs. The result is labeled `hypothetical_historical`: observed prices do not make the
-constructed weights an investor account record, and fees, taxes, slippage, and intraday execution
-are omitted. `demo high sharpe + return` illustrates strong absolute and risk-adjusted historical
-results. `Demo High Return Low Sharpe` illustrates a portfolio that returned more than SPY over
-the same interval but did so with a lower Sharpe ratio; it was selected ex post to demonstrate that
-tradeoff and is not representative or predictive.
+scenario covering July 3, 2023 through July 10, 2026. The repository includes 758 exact-date daily
+adjusted returns for every demo holding, SPY, and all governed passive proxies, plus the public FF5
+and momentum factor returns available through May 29, 2026. Data sourced by Tiingo. Declared
+starting weights are rebalanced after the first observed date of each calendar quarter. The same
+matrix derives daily values, ending model holdings, benchmark comparison, risk, Rebalance,
+Black-Litterman, benchmark stress, and the automatically prepared passive replica. Internal
+`hypothetical_historical` typing keeps the constructed portfolio separate from cash-flow-reviewed
+account history; the interface labels it `Hypothetical history`.
 
-Historical demos are cache-only and atomic per scenario. Every security declared by the selected
-scenario and SPY must have the complete exact window. One missing observation makes that
-scenario's performance, SPY comparison, historical risk, frontier, Black-Litterman, and benchmark
-stress unavailable together; no generated return, benchmark, or security-price path substitutes
-for observed history. The seeded illustrative positions and factor profiles can still explain the
-interface boundary, but they cannot produce a performance claim. A successful cache load is
-visibly labeled `Historical simulation`.
+SPY returned 76.58% cumulatively, or approximately 20.72% annualized, over the exact bundled
+interval. `demo high sharpe + return` illustrates stronger return and Sharpe than that SPY path.
+`Demo High Return Low Sharpe` illustrates a concentrated portfolio with at least three percentage
+points more annualized return than SPY and a Sharpe ratio at least 0.15 lower. The security and
+benchmark returns are observed, but the weights were selected ex post for teaching and are not
+representative results, an investor account, a forecast, or a recommendation.
+
+Demo startup is local, cache-backed, idempotent, and atomic per scenario. It requires no credential
+or network request. Every declared security and SPY must share the complete exact bundled window;
+one missing observation makes the affected price-derived analysis unavailable rather than mixing
+sources. Dashboard reads remain cache-only and never generate or acquire evidence.
 
 ### Required positions CSV collection
 
@@ -251,12 +253,12 @@ weights before evaluating later observations. Factor dates define the fit and fr
 after that boundary, selected-proxy prices and reviewed portfolio returns can extend the
 holdout through the portfolio end date without later factor observations.
 
-An explicitly typed hypothetical historical demo is also eligible. After its fixed observed-price
-scenario is available, application startup ensures that every demo portfolio has a current
-fingerprint-bound replica before it is viewed. A complete normalized candidate cache may be reused
-without credentials because the demo interval is fixed; missing candidate rows still require the
-configured provider. The result retains `hypothetical_historical` lineage and appears through the
-same Passive comparison and Performance contracts. Dashboard reads never initiate the fit.
+An explicitly typed illustrative demo is also eligible. Application startup reconstructs its
+hypothetical portfolio and proxy paths from bundled observed returns, loads the bundled public
+factor returns, and ensures every demo has a current fingerprint-bound replica before it is viewed.
+No provider fallback is used for demo evidence. The result retains `hypothetical_historical`
+lineage and appears through the same Passive comparison and Performance contracts. Dashboard reads
+never initiate the fit.
 
 Catalog `us_equity_index_proxies_v1` contains SPY, IWM, IVE, IVW, QUAL, MTUM, USMV, and VYM.
 Catalog identity, sponsor, exposure-purpose text, and official product URL are versioned code;
@@ -664,10 +666,11 @@ and provider data are never stored in the browser.
   non-cash coverage, floors long-position loss at -100%, leaves and discloses missing capital, and
   remains a request-scoped linear sensitivity estimate rather than a forecast or historical replay.
 - The full detailed Performance report appears only for complete reviewed daily returns or the
-  explicitly typed hypothetical historical demo. Sharpe-
+  explicitly typed illustrative demo. Sharpe-
   family metrics visibly disclose the fixed 4.00% annual effective risk-free assumption;
-  paired metric rails and comparative charts appear only with completely aligned Tiingo
-  proxy evidence; comparison windows are labeled as observations; target-return-, trade-,
+  paired metric rails and comparative charts appear only with completely aligned Tiingo evidence
+  for imported accounts or the fixed bundled observed-return snapshot for demos; comparison
+  windows are labeled accurately; target-return-, trade-,
   exposure-, Sortino-, Omega-, Kelly-, and risk-of-ruin-dependent outputs remain unavailable.
 - Dashboard opens with the active-versus-passive goal and question, then presents paired
   CAGR-or-cumulative return panels, the seven governed key statistics, the primary cumulative

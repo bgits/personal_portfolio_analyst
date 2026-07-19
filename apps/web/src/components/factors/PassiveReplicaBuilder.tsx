@@ -49,7 +49,7 @@ export function PassiveReplicaBuilder({
   data: DashboardData;
   onData: (data: DashboardData) => void;
 }) {
-  const historicalDemo = data.portfolio.is_demo
+  const illustrativeDemo = data.portfolio.is_demo
     && data.daily_returns.evidence_status === "hypothetical_historical";
   const [compilation, setCompilation] = useState(data.passive_replica_compilation);
   const [busy, setBusy] = useState(isActive(data.passive_replica_compilation));
@@ -153,8 +153,8 @@ export function PassiveReplicaBuilder({
       <div className="section-heading passive-replica-builder__heading">
         <div>
           <span>Passive comparison</span>
-          <h2 id="passive-replica-builder-heading">{historicalDemo ? "Demo passive mix" : "Build a comparable mix of index funds"}</h2>
-          <p>{historicalDemo ? "This illustrative account automatically fits a small long-only ETF mix to its observed-price return history and tests the fixed weights on later dates." : "After daily account history is set up, the application builds a small long-only ETF mix and tests the fixed weights on later dates."}</p>
+          <h2 id="passive-replica-builder-heading">{illustrativeDemo ? "Demo passive mix" : "Build a comparable mix of index funds"}</h2>
+          <p>{illustrativeDemo ? "This demo automatically fits a small long-only ETF mix to its bundled historical return path and tests the fixed weights on later observed dates." : "After daily account history is set up, the application builds a small long-only ETF mix and tests the fixed weights on later dates."}</p>
         </div>
         <button
           className="primary-button passive-replica-builder__action"
@@ -169,18 +169,18 @@ export function PassiveReplicaBuilder({
 
       <div className="passive-replica-boundary">
         <CircleAlert size={17} aria-hidden="true" />
-        <p><strong>Historical comparison.</strong> This mix uses daily portfolio returns and public factor data, then tests fixed fund weights on later dates. It is not a custom index, product recommendation, or trade.</p>
+        <p><strong>Historical comparison.</strong> {illustrativeDemo ? "This demo uses a hypothetical portfolio built from bundled observed returns plus bundled public factors, then tests fixed fund weights on later dates." : "This mix uses daily portfolio returns and public factor data, then tests fixed fund weights on later dates."} It is not a custom index, product recommendation, or trade.</p>
       </div>
 
       {unavailable && (
-        <p className="passive-replica-builder__message">{compilation?.issue ? investorEvidenceCopy(compilation.issue.message) : historicalDemo ? "The demo replica is waiting for its observed return and proxy-price history." : "Daily account values and cash flows are required before the historical comparison can be built."}</p>
+        <p className="passive-replica-builder__message">{compilation?.issue ? investorEvidenceCopy(compilation.issue.message) : illustrativeDemo ? "The bundled demo inputs did not load correctly. Restart the local application to restore them." : "Daily account values and cash flows are required before the historical comparison can be built."}</p>
       )}
       {error && <p className="factor-automation-error" role="alert">{hideMarketDataVendor(error)}</p>}
 
       <div className="passive-replica-run" data-status={compilation?.status ?? "empty"}>
         <div className="passive-replica-run__summary">
           <div><span>Replica run</span><strong>{statusLabel}</strong></div>
-          <small>{compilation ? `Requested ${shortDateTime(compilation.requested_at)}` : historicalDemo ? "Preparation starts automatically with the demo." : "Preparation starts automatically after daily account history is set up."}</small>
+          <small>{compilation ? `Requested ${shortDateTime(compilation.requested_at)}` : illustrativeDemo ? "Preparation starts automatically with the demo." : "Preparation starts automatically after daily account history is set up."}</small>
         </div>
         {compilation && (
           <ol className="passive-replica-stages" aria-label="Passive replica generation stages">
@@ -201,7 +201,7 @@ export function PassiveReplicaBuilder({
           <div className="passive-replica-run__progress" role="status">
             <span>Proxy prices</span>
             <strong>{compilation.progress.completed_symbols} of {compilation.progress.total_symbols}</strong>
-            <small>{compilation.progress.cached_symbols} reused · {compilation.progress.fetched_symbols} fetched</small>
+            <small>{illustrativeDemo ? `${compilation.progress.completed_symbols} loaded locally` : `${compilation.progress.cached_symbols} reused · ${compilation.progress.fetched_symbols} fetched`}</small>
             {paused && compilation.next_retry_at && (
               <small>Resumes automatically after {shortDateTime(compilation.next_retry_at)}</small>
             )}

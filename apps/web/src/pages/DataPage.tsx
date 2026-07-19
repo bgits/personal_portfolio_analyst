@@ -149,11 +149,11 @@ export function DataPage({
             </summary>
             <div className="methodology-disclosure__body">
               {data.daily_returns.evidence_status === "hypothetical_historical" ? (
-                <p>The illustrative performance path is a quarterly-rebalanced hypothetical portfolio built from observed adjusted-close market prices and fixed starting weights. It is not an investor account record and excludes fees, taxes, slippage, and intraday execution.</p>
+                <p>The illustrative performance path is a quarterly-rebalanced model reconstructed from bundled observed adjusted returns. The securities and SPY history are observed, but the portfolio weights and rebalancing are hypothetical—not an investor account, forecast, or recommendation. Data sourced by Tiingo.</p>
               ) : (
                 <p>Performance uses flow-adjusted estimates when exact cash-flow timing is unavailable. On affected intervals, cash flows are assumed to occur halfway through the period using the Modified Dietz method. These results are estimates, not exact time-weighted returns.</p>
               )}
-              <p>The configured benchmark is a separate adjusted-close ETF total-return proxy. It is aligned to the same available dates for comparison and does not change the portfolio&apos;s evidence status.</p>
+              <p>{data.portfolio.is_demo ? "The demo benchmark is a bundled SPY adjusted-return snapshot aligned to the same observed dates." : "The configured benchmark is a separate adjusted-close ETF total-return proxy aligned to the same available dates."} It does not change the portfolio&apos;s evidence status.</p>
             </div>
           </details>
           <details className="methodology-disclosure">
