@@ -456,4 +456,76 @@ test("presents the designer-reference key statistics with safe labels and benchm
   ]);
   expect(within(list).getByText("SPY: 0.71")).toBeInTheDocument();
   expect(within(list).queryByText(/win rate/i)).not.toBeInTheDocument();
+
+  const toneFor = (label: string) => within(list)
+    .getByText(label, { selector: ".key-stat-copy > strong" })
+    .closest(".key-stat-row")
+    ?.querySelector(".key-stat-value")
+    ?.getAttribute("data-tone");
+  expect(toneFor("Return edge vs benchmark")).toBe("positive");
+  expect(toneFor("Alpha (annualized)")).toBe("positive");
+  expect(toneFor("Sharpe ratio")).toBe("positive");
+  expect(toneFor("Maximum drawdown")).toBe("positive");
+  expect(toneFor("Annualized volatility")).toBe("positive");
+  expect(toneFor("Information ratio")).toBe("positive");
+  expect(toneFor("Beta")).toBe("neutral");
+});
+
+test("marks benchmark-relative underperformance as negative while keeping ties neutral", () => {
+  const metrics = [
+    metric("annualized_volatility", "Annualized volatility", 0.261),
+    metric("beta", "Beta", 1.34, "available", "ratio"),
+    metric("active_return", "Active return", -0.166),
+    metric("information_ratio", "Information ratio", -0.43, "available", "ratio"),
+    metric("max_drawdown", "Maximum drawdown", -0.269),
+    metric("sharpe", "Sharpe ratio", 0.9, "available", "ratio"),
+    metric("alpha", "Alpha", -0.019),
+  ];
+  const benchmarkMetrics = [
+    metric("sharpe", "Sharpe ratio", 1.06, "available", "ratio"),
+    metric("max_drawdown", "Maximum drawdown", -0.188),
+    metric("annualized_volatility", "Annualized volatility", 0.153),
+  ];
+
+  const { rerender } = render(
+    <PerformanceKeyStatistics
+      metrics={metrics}
+      benchmarkMetrics={benchmarkMetrics}
+      benchmarkLabel="SPY"
+      comparisonAvailable
+    />,
+  );
+
+  const toneFor = (label: string) => screen
+    .getByText(label, { selector: ".key-stat-copy > strong" })
+    .closest(".key-stat-row")
+    ?.querySelector(".key-stat-value")
+    ?.getAttribute("data-tone");
+  for (const label of [
+    "Return edge vs benchmark",
+    "Alpha (annualized)",
+    "Sharpe ratio",
+    "Maximum drawdown",
+    "Annualized volatility",
+    "Information ratio",
+  ]) {
+    expect(toneFor(label)).toBe("negative");
+  }
+  expect(toneFor("Beta")).toBe("neutral");
+
+  rerender(
+    <PerformanceKeyStatistics
+      metrics={[
+        metric("sharpe", "Sharpe ratio", 1.06, "available", "ratio"),
+        metric("max_drawdown", "Maximum drawdown", -0.188),
+        metric("annualized_volatility", "Annualized volatility", 0.153),
+      ]}
+      benchmarkMetrics={benchmarkMetrics}
+      benchmarkLabel="SPY"
+      comparisonAvailable
+    />,
+  );
+  expect(toneFor("Sharpe ratio")).toBe("neutral");
+  expect(toneFor("Maximum drawdown")).toBe("neutral");
+  expect(toneFor("Annualized volatility")).toBe("neutral");
 });

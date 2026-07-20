@@ -54,6 +54,11 @@ evidence, and no worse maximum drawdown or annualized volatility. A positive edg
 conflicting or incomplete risk evidence remains neutral and explicitly mixed.
 Without valid benchmark alignment, the report keeps an explicit unavailable comparison
 state rather than rendering a partial or implied pair.
+Dashboard decision-statistic values use green for favorable evidence and red for unfavorable
+evidence. Return edge, alpha, and information ratio compare with zero; Sharpe compares higher,
+while maximum drawdown compares shallower and annualized volatility compares lower than the
+benchmark. Equal results and beta remain neutral, and unavailable evidence keeps its unavailable
+treatment.
 
 Risk is a snapshot-weighted model-explanation surface, not a second historical-performance report. Its
 reading order is evidence and decision metrics; modeled-universe capital share versus

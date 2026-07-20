@@ -44,6 +44,14 @@ const KEY_STAT_PRESENTATION: Record<string, { label: string; detail: string }> =
 
 const PAIRED_STAT_KEYS = new Set(["sharpe", "max_drawdown", "annualized_volatility"]);
 
+const POSITIVE_ABOVE_ZERO_STAT_KEYS = new Set(["active_return", "alpha", "information_ratio"]);
+
+const PAIRED_STAT_DIRECTIONS: Record<string, "higher" | "lower"> = {
+  sharpe: "higher",
+  max_drawdown: "higher",
+  annualized_volatility: "lower",
+};
+
 const RELATIVE_RESULT_KEYS = new Set([
   "active_return",
   "alpha",
@@ -160,6 +168,35 @@ function KeyStatIcon({ metricKey }: { metricKey: string }) {
   return <span aria-hidden="true">β</span>;
 }
 
+type KeyStatValueTone = "positive" | "negative" | "neutral" | "unavailable";
+
+function keyStatValueTone(
+  metric: TearSheetMetric,
+  benchmarkMetric?: TearSheetMetric,
+): KeyStatValueTone {
+  if (metric.status !== "available" || metric.value == null) return "unavailable";
+
+  let referenceValue: number;
+  let favorableDirection: "higher" | "lower";
+  if (POSITIVE_ABOVE_ZERO_STAT_KEYS.has(metric.key)) {
+    referenceValue = 0;
+    favorableDirection = "higher";
+  } else {
+    const pairedDirection = PAIRED_STAT_DIRECTIONS[metric.key];
+    if (!pairedDirection || benchmarkMetric?.status !== "available" || benchmarkMetric.value == null) {
+      return "neutral";
+    }
+    referenceValue = benchmarkMetric.value;
+    favorableDirection = pairedDirection;
+  }
+
+  if (metric.value === referenceValue) return "neutral";
+  const favorable = favorableDirection === "higher"
+    ? metric.value > referenceValue
+    : metric.value < referenceValue;
+  return favorable ? "positive" : "negative";
+}
+
 export function PerformanceKeyStatistics({
   metrics,
   benchmarkMetrics,
@@ -185,14 +222,10 @@ export function PerformanceKeyStatistics({
         const benchmarkMetric = PAIRED_STAT_KEYS.has(metric.key)
           ? benchmarkByKey.get(metric.key)
           : undefined;
-        const directional = ["active_return", "alpha", "information_ratio"].includes(metric.key);
-        const valueClass = displayedMetric.status !== "available"
-          ? "key-stat-value key-stat-value--unavailable"
-          : directional && (displayedMetric.value ?? 0) > 0
-            ? "key-stat-value key-stat-value--positive"
-            : directional && (displayedMetric.value ?? 0) < 0
-              ? "key-stat-value key-stat-value--negative"
-              : "key-stat-value";
+        const valueTone = keyStatValueTone(displayedMetric, benchmarkMetric);
+        const valueClass = valueTone === "neutral"
+          ? "key-stat-value"
+          : `key-stat-value key-stat-value--${valueTone}`;
         return (
           <div className="key-stat-row" role="listitem" key={metric.key}>
             <div className="key-stat-icon"><KeyStatIcon metricKey={metric.key} /></div>
@@ -203,7 +236,7 @@ export function PerformanceKeyStatistics({
                 <span>{benchmarkLabel}: {formatTearSheetValue(benchmarkMetric.value, benchmarkMetric.format)}</span>
               )}
             </div>
-            <div className={valueClass}>
+            <div className={valueClass} data-tone={valueTone}>
               <strong>{displayedMetric.status === "available" ? formatTearSheetValue(displayedMetric.value, displayedMetric.format) : "—"}</strong>
               {displayedMetric.status !== "available" && <span>{tearSheetStatusLabel(displayedMetric.status)}</span>}
             </div>

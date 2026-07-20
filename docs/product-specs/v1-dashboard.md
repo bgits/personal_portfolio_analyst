@@ -454,6 +454,13 @@ other relative measures are single strategy-versus-benchmark outputs; their merg
 context identifies the configured proxy as the reference and never implies an independent
 benchmark-side relative metric.
 
+Dashboard decision-statistic values use favorable, unfavorable, and neutral tones only when
+the comparison has an analytical direction. Positive return edge, alpha, and information ratio
+are favorable; higher Sharpe, shallower maximum drawdown, and lower annualized volatility than
+the paired benchmark are favorable, with the inverse results unfavorable. Exact ties and beta
+are neutral. Missing or gated evidence remains unavailable rather than receiving a directional
+tone.
+
 The Performance catalog includes a presentation-only metric-view builder. A bounded
 fuzzy search matches metric names, keys, groups, and definitions; choosing a result pins it as
 a removable, reorderable chip. One or more pins reduce the table to those metrics; their chip
