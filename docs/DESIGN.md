@@ -76,9 +76,12 @@ A ready run expands in place to show frozen selected weights beside a complete
 portfolio/replica/SPY path. The teal portfolio and muted-gold SPY lines remain continuous;
 the clay replica is muted and dashed before the labeled freeze boundary, then solid afterward.
 A compact full-history/holdout-only control changes scope without hiding the validation split.
-Once a complete path is ready, the validated comparison becomes the first section after the page
-title. Its `Risk-scaled passive test` workbench sits immediately after the comparison heading,
-before holdout diagnostics, selected weights, or factor-loading details. This is the point where
+Once a complete path is ready, its `Risk-scaled passive test` workbench becomes the first section
+after the page title, before holdout diagnostics, selected weights, or factor-loading details.
+The larger replica-introduction masthead is removed on this action-oriented page; its fit-period
+and later-validation context remains available in a compact native disclosure immediately below
+the workbench. The governed Performance report retains the fuller visible comparison heading.
+This is the point where
 an investor can act on the page's question without mistaking the hypothetical for the governed
 Performance report. A narrow instrument rail chooses the ETF proxy or replica index,
 sets exposure and margin cost, and offers one prominent portfolio-volatility match action. The

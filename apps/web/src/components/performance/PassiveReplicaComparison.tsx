@@ -1,4 +1,4 @@
-import { CircleAlert, ExternalLink } from "lucide-react";
+import { ChevronDown, CircleAlert, ExternalLink } from "lucide-react";
 import { percent, ratio, shortDate, signedPercent } from "../../lib/format";
 import { investorEvidenceCopy } from "../../lib/presentationCopy";
 import type {
@@ -43,23 +43,32 @@ export function PassiveReplicaComparison({
   }
 
   const completePath = replica.full_points.length > 0;
+  const showRiskWorkbench = Boolean(completePath && onRunPassiveLeverage);
   const maxLoadingDifference = Math.max(
     0.25,
     ...replica.factor_loadings.map((loading) => Math.abs(loading.difference)),
   );
 
   return (
-    <section className="passive-replica-comparison" id="tear-sheet-replica" aria-labelledby="passive-replica-heading">
-      <div className="section-heading passive-replica-comparison__heading">
-        <div>
-          <span>{illustrativeDemo ? "Passive mix matched to illustrative behavior" : "Passive mix matched to historical behavior"}</span>
-          <h2 id="passive-replica-heading">How much of the portfolio could a small passive mix reproduce?</h2>
-          <p>The dashed line shows the period used to build the mix. The solid line shows how those fixed weights behaved afterward.</p>
+    <section
+      className={`passive-replica-comparison${showRiskWorkbench ? " passive-replica-comparison--risk-first" : ""}`}
+      id="tear-sheet-replica"
+      aria-labelledby="passive-replica-heading"
+    >
+      {showRiskWorkbench ? (
+        <h2 className="sr-only" id="passive-replica-heading">Passive replica comparison</h2>
+      ) : (
+        <div className="section-heading passive-replica-comparison__heading">
+          <div>
+            <span>{illustrativeDemo ? "Passive mix matched to illustrative behavior" : "Passive mix matched to historical behavior"}</span>
+            <h2 id="passive-replica-heading">How much of the portfolio could a small passive mix reproduce?</h2>
+            <p>The dashed line shows the period used to build the mix. The solid line shows how those fixed weights behaved afterward.</p>
+          </div>
+          <span className="passive-replica-comparison__status">Validated holdout</span>
         </div>
-        <span className="passive-replica-comparison__status">Validated holdout</span>
-      </div>
+      )}
 
-      {completePath && onRunPassiveLeverage && (
+      {showRiskWorkbench && onRunPassiveLeverage && (
         <PassiveLeverageLab
           portfolioId={data.portfolio.id}
           benchmarkSymbol={data.benchmark.symbol}
@@ -67,6 +76,26 @@ export function PassiveReplicaComparison({
           replicaFundCount={replica.weights.length}
           onRun={onRunPassiveLeverage}
         />
+      )}
+
+      {showRiskWorkbench && (
+        <details className="passive-replica-context">
+          <summary>
+            <span>
+              <strong>About this comparison</strong>
+              <small>Validated on later observations</small>
+            </span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </summary>
+          <div>
+            <p>
+              {illustrativeDemo
+                ? "This mix was matched to the illustrative portfolio using an earlier period, then evaluated with fixed weights on later observations."
+                : "This mix was matched to the portfolio using an earlier period, then evaluated with fixed weights on later observations."}
+            </p>
+            <p>In the detailed charts below, dashed replica lines mark the period used to build the mix. Solid lines show how the fixed weights behaved afterward.</p>
+          </div>
+        </details>
       )}
 
       <dl className="passive-replica-metrics" aria-label="Passive replica holdout diagnostics">

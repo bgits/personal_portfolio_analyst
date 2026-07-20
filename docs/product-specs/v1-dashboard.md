@@ -240,8 +240,10 @@ returns, or factor-risk attribution.
 Reviewed onboarding and updates automatically create the initial passive-replica run when the
 daily series is eligible. The dedicated Passive comparison view follows that separate durable
 run and retains an explicit refit action after completion. When a validated result exists, the
-comparison and risk-scaled historical test appear immediately after the page heading, followed by
-supporting diagnostics; the build/refit surface moves to the bottom. Without a validated result,
+risk-scaled historical test appears immediately after the page heading, followed by a compact
+expandable explanation and supporting diagnostics; the build/refit surface moves to the bottom.
+The full comparison heading remains on Performance, where no interactive risk test replaces it.
+Without a validated result,
 the required build surface remains first. The run is bound to the exact reviewed daily-return
 series and catalog version. It does not
 use the current portfolio-relative factor z-scores as ETF targets. Instead, the analytics

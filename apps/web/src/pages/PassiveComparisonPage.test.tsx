@@ -154,22 +154,28 @@ describe("PassiveComparisonPage", () => {
       />,
     );
 
-    const comparisonHeading = screen.getByRole("heading", { name: "How much of the portfolio could a small passive mix reproduce?" });
     const riskTestHeading = screen.getByRole("heading", { name: "How close does passive get at the risk you choose?" });
+    const comparisonContext = screen.getByText("About this comparison").closest("details");
     const holdoutMetrics = screen.getByLabelText("Passive replica holdout diagnostics");
     const builderHeading = screen.getByRole("heading", { name: "Demo passive mix" });
+    expect(screen.queryByRole("heading", { name: "How much of the portfolio could a small passive mix reproduce?" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Passive replica comparison" })).toHaveClass("sr-only");
+    expect(comparisonContext).not.toHaveAttribute("open");
     expect(
-      comparisonHeading.compareDocumentPosition(riskTestHeading)
+      riskTestHeading.compareDocumentPosition(comparisonContext as Node)
       & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      riskTestHeading.compareDocumentPosition(holdoutMetrics)
+      (comparisonContext as Node).compareDocumentPosition(holdoutMetrics)
       & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       holdoutMetrics.compareDocumentPosition(builderHeading)
       & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    fireEvent.click(screen.getByText("About this comparison"));
+    expect(comparisonContext).toHaveAttribute("open");
+    expect(screen.getByText(/matched to the illustrative portfolio using an earlier period/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Selected index proxies" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /IWM.*65%/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Full history" })).toHaveAttribute("aria-pressed", "true");
