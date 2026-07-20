@@ -59,13 +59,6 @@ export function PassiveReplicaComparison({
         <span className="passive-replica-comparison__status">Validated holdout</span>
       </div>
 
-      <dl className="passive-replica-metrics" aria-label="Passive replica holdout diagnostics">
-        <div><dt>Tracking error</dt><dd>{percent.format(diagnostics.holdout_tracking_error)}</dd><small>Annualized holdout</small></div>
-        <div><dt>Correlation</dt><dd>{ratio.format(diagnostics.holdout_correlation)}</dd><small>Daily holdout returns</small></div>
-        <div><dt>R-squared</dt><dd>{percent.format(diagnostics.holdout_r_squared)}</dd><small>Descriptive fit</small></div>
-        <div><dt>Residual return</dt><dd>{signedPercent.format(diagnostics.holdout_residual_return)}</dd><small>Portfolio minus replica wealth</small></div>
-      </dl>
-
       {completePath && onRunPassiveLeverage && (
         <PassiveLeverageLab
           portfolioId={data.portfolio.id}
@@ -75,6 +68,13 @@ export function PassiveReplicaComparison({
           onRun={onRunPassiveLeverage}
         />
       )}
+
+      <dl className="passive-replica-metrics" aria-label="Passive replica holdout diagnostics">
+        <div><dt>Tracking error</dt><dd>{percent.format(diagnostics.holdout_tracking_error)}</dd><small>Annualized holdout</small></div>
+        <div><dt>Correlation</dt><dd>{ratio.format(diagnostics.holdout_correlation)}</dd><small>Daily holdout returns</small></div>
+        <div><dt>R-squared</dt><dd>{percent.format(diagnostics.holdout_r_squared)}</dd><small>Descriptive fit</small></div>
+        <div><dt>Residual return</dt><dd>{signedPercent.format(diagnostics.holdout_residual_return)}</dd><small>Portfolio minus replica wealth</small></div>
+      </dl>
 
       <div className="passive-replica-comparison__grid">
         <div className="passive-replica-primary">

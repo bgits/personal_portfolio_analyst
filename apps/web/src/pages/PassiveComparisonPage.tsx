@@ -18,6 +18,9 @@ export function PassiveComparisonPage({
     signal: AbortSignal,
   ) => Promise<PassiveLeverageAnalysis>;
 }) {
+  const comparisonReady = data.passive_replica.available
+    && data.passive_replica.diagnostics !== null;
+
   return (
     <div className="page-enter passive-comparison-page">
       <section className="page-heading">
@@ -27,8 +30,13 @@ export function PassiveComparisonPage({
           <p>Build a mix of index funds designed to resemble your portfolio&apos;s investment style, then compare it with your usual benchmark.</p>
         </div>
       </section>
+      {comparisonReady && (
+        <PassiveReplicaComparison data={data} onRunPassiveLeverage={onRunPassiveLeverage} />
+      )}
       <PassiveReplicaBuilder data={data} onData={onData} />
-      <PassiveReplicaComparison data={data} onRunPassiveLeverage={onRunPassiveLeverage} />
+      {!comparisonReady && (
+        <PassiveReplicaComparison data={data} onRunPassiveLeverage={onRunPassiveLeverage} />
+      )}
     </div>
   );
 }

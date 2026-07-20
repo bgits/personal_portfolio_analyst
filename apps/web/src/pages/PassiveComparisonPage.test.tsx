@@ -7,7 +7,7 @@ import {
   startPassiveReplicaCompilation,
 } from "../api";
 import { dashboardFixture } from "../test/dashboardFixture";
-import type { PassiveReplicaCompilation } from "../types";
+import type { PassiveLeverageAnalysis, PassiveReplicaCompilation } from "../types";
 import { PassiveComparisonPage } from "./PassiveComparisonPage";
 
 vi.mock("recharts", () => {
@@ -81,6 +81,12 @@ describe("PassiveComparisonPage", () => {
     expect(screen.getByRole("heading", { name: "Could passive do the same job?" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Build a comparable mix of index funds/i })).toBeInTheDocument();
     expect(screen.getByText(/This mix uses daily portfolio returns and public factor data/i)).toBeInTheDocument();
+    const builderHeading = screen.getByRole("heading", { name: /Build a comparable mix of index funds/i });
+    const unavailableHeading = screen.getByRole("heading", { name: "No validated passive replica yet" });
+    expect(
+      builderHeading.compareDocumentPosition(unavailableHeading)
+      & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Build passive replica" }));
 
     await waitFor(() => expect(startPassiveReplicaCompilation).toHaveBeenCalledWith("portfolio-1", expect.any(AbortSignal)));
@@ -137,10 +143,33 @@ describe("PassiveComparisonPage", () => {
       ],
     };
 
-    render(<PassiveComparisonPage data={data} onData={vi.fn()} />);
+    const onRunPassiveLeverage = vi.fn(
+      () => new Promise<PassiveLeverageAnalysis>(() => undefined),
+    );
+    render(
+      <PassiveComparisonPage
+        data={data}
+        onData={vi.fn()}
+        onRunPassiveLeverage={onRunPassiveLeverage}
+      />,
+    );
 
-    expect(screen.getByRole("heading", { name: "Demo passive mix" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "How much of the portfolio could a small passive mix reproduce?" })).toBeInTheDocument();
+    const comparisonHeading = screen.getByRole("heading", { name: "How much of the portfolio could a small passive mix reproduce?" });
+    const riskTestHeading = screen.getByRole("heading", { name: "How close does passive get at the risk you choose?" });
+    const holdoutMetrics = screen.getByLabelText("Passive replica holdout diagnostics");
+    const builderHeading = screen.getByRole("heading", { name: "Demo passive mix" });
+    expect(
+      comparisonHeading.compareDocumentPosition(riskTestHeading)
+      & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      riskTestHeading.compareDocumentPosition(holdoutMetrics)
+      & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      holdoutMetrics.compareDocumentPosition(builderHeading)
+      & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Selected index proxies" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /IWM.*65%/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Full history" })).toHaveAttribute("aria-pressed", "true");

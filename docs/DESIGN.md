@@ -68,16 +68,19 @@ Passive comparison owns the explicit passive-replica generation entry point so a
 active-versus-passive question is never buried inside current-holdings style analysis. The page
 states the current-snapshot versus historical-loading distinction before provider work starts.
 For an illustrative demo portfolio, the same workspace says that the demo mix is prepared
-automatically from bundled historical returns and opens with its ready result; it does not ask the
-visitor to supply cash-flow evidence or configure market data for the sample account.
+automatically from bundled historical returns and opens with its ready result; the build/refit
+surface moves below all ready evidence rather than leading with an action that is no longer
+required. An account without a validated replica still sees the build surface first. The demo does
+not ask the visitor to supply cash-flow evidence or configure market data for the sample account.
 A ready run expands in place to show frozen selected weights beside a complete
 portfolio/replica/SPY path. The teal portfolio and muted-gold SPY lines remain continuous;
 the clay replica is muted and dashed before the labeled freeze boundary, then solid afterward.
 A compact full-history/holdout-only control changes scope without hiding the validation split.
-Once a complete path is ready, a `Risk-scaled passive test` workbench sits immediately after the
-holdout diagnostic rail and before selected weights or factor-loading details. This is the point
-where an investor can act on the page's question without mistaking the hypothetical for the
-governed Performance report. A narrow instrument rail chooses the ETF proxy or replica index,
+Once a complete path is ready, the validated comparison becomes the first section after the page
+title. Its `Risk-scaled passive test` workbench sits immediately after the comparison heading,
+before holdout diagnostics, selected weights, or factor-loading details. This is the point where
+an investor can act on the page's question without mistaking the hypothetical for the governed
+Performance report. A narrow instrument rail chooses the ETF proxy or replica index,
 sets exposure and margin cost, and offers one prominent portfolio-volatility match action. The
 adjacent canvas keeps portfolio, unlevered source, and financed scenario on one date axis. Replica
 mode preserves the dashed backcast and solid holdout boundary; ETF mode removes that phase device.
