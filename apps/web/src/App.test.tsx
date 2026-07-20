@@ -72,9 +72,8 @@ describe("App route state", () => {
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe("/portfolios/one/performance");
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Portfolio" }), {
-      target: { value: "two" },
-    });
+    fireEvent.click(screen.getByRole("combobox", { name: /Portfolio First/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Second/ }));
     await waitFor(() => expect(fetchDashboard).toHaveBeenLastCalledWith("two"));
     expect(window.location.pathname).toBe("/portfolios/two/performance");
 

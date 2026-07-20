@@ -164,6 +164,10 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
 
 ## Interaction thesis
 
+- The header portfolio picker is a custom select-only combobox. Its closed state keeps the
+  portfolio name, account/demo context, and snapshot date readable; its listbox gives every
+  option the same context, marks the current selection explicitly, and supports pointer,
+  Arrow, Home, End, typeahead, Enter, and Escape interaction with visible focus restoration.
 - Every primary workspace has a canonical portfolio-scoped URL. Primary navigation and
   portfolio changes participate in browser Back and Forward history; reloads, bookmarks, and
   support links retain the selected portfolio, view, and bounded inspectable query state.

@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, type PropsWithChildren } from "react";
 import type { PageKey, PortfolioRecord } from "../types";
-import { shortDate } from "../lib/format";
+import { PortfolioPicker } from "./PortfolioPicker";
 
 const NAVIGATION: { key: PageKey; label: string; icon: typeof Gauge }[] = [
   { key: "home", label: "Dashboard", icon: Gauge },
@@ -160,21 +160,11 @@ export function Shell({
         <div className="desktop-navigation">
           <PrimaryNavigation page={page} onPageChange={onPageChange} pageHref={pageHref} />
         </div>
-        <div className="portfolio-picker">
-          <label htmlFor="portfolio-select">Portfolio</label>
-          <select
-            id="portfolio-select"
-            value={selectedId}
-            onChange={(event) => onPortfolioChange(event.target.value)}
-          >
-            {portfolios.map((portfolio) => (
-              <option value={portfolio.id} key={portfolio.id}>
-                {portfolio.name}
-              </option>
-            ))}
-          </select>
-          {selected && <span>As of {shortDate(selected.snapshot_date)}</span>}
-        </div>
+        <PortfolioPicker
+          portfolios={portfolios}
+          selectedId={selectedId}
+          onChange={onPortfolioChange}
+        />
         <div className="topbar-actions">
           <button className="icon-button" onClick={onRefresh} aria-label="Refresh analysis">
             <RefreshCcw size={19} />

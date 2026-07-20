@@ -54,8 +54,20 @@ test("keeps reference-aligned navigation prominent and contains focus in the mob
   expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("dialog", { name: "Mobile navigation" })).not.toBeInTheDocument();
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Portfolio" }), { target: { value: "two" } });
+  const portfolioPicker = screen.getByRole("combobox", { name: /Portfolio Long-term account/ });
+  expect(portfolioPicker).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(portfolioPicker);
+  const portfolioList = screen.getByRole("listbox", { name: "Switch portfolio" });
+  const firstPortfolio = within(portfolioList).getByRole("option", { name: /Long-term account/ });
+  const secondPortfolio = within(portfolioList).getByRole("option", { name: /Second account/ });
+  expect(firstPortfolio).toHaveAttribute("aria-selected", "true");
+  expect(secondPortfolio).toHaveAttribute("aria-selected", "false");
+  fireEvent.keyDown(portfolioList, { key: "ArrowDown" });
+  expect(portfolioList).toHaveAttribute("aria-activedescendant", secondPortfolio.id);
+  fireEvent.keyDown(portfolioList, { key: "Enter" });
   expect(onPortfolioChange).toHaveBeenCalledWith("two");
+  expect(screen.queryByRole("listbox", { name: "Switch portfolio" })).not.toBeInTheDocument();
+  await waitFor(() => expect(portfolioPicker).toHaveFocus());
 
   const menuButton = screen.getByRole("button", { name: "Open menu" });
   fireEvent.click(menuButton);
@@ -71,6 +83,39 @@ test("keeps reference-aligned navigation prominent and contains focus in the mob
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.queryByRole("dialog", { name: "Mobile navigation" })).not.toBeInTheDocument();
   await waitFor(() => expect(menuButton).toHaveFocus());
+});
+
+test("describes portfolio context and restores focus when the picker is dismissed", async () => {
+  render(
+    <Shell
+      page="home"
+      onPageChange={vi.fn()}
+      pageHref={(nextPage) => `/portfolios/one/${nextPage}`}
+      portfolios={[
+        { ...portfolios[0], is_demo: true },
+        portfolios[1],
+      ]}
+      selectedId="one"
+      onPortfolioChange={vi.fn()}
+      onUpload={vi.fn()}
+      onRefresh={vi.fn()}
+      mobileOpen={false}
+      onMobileOpen={vi.fn()}
+    >
+      <div>Analysis content</div>
+    </Shell>,
+  );
+
+  const picker = screen.getByRole("combobox", { name: /Portfolio Long-term account/ });
+  expect(picker).toHaveTextContent("Illustrative demo · Jul 14, 2026");
+  fireEvent.keyDown(picker, { key: "ArrowDown" });
+  const listbox = screen.getByRole("listbox", { name: "Switch portfolio" });
+  const secondPortfolio = within(listbox).getByRole("option", { name: /Second account/ });
+  fireEvent.keyDown(listbox, { key: "s" });
+  expect(listbox).toHaveAttribute("aria-activedescendant", secondPortfolio.id);
+  fireEvent.keyDown(listbox, { key: "Escape" });
+  expect(screen.queryByRole("listbox", { name: "Switch portfolio" })).not.toBeInTheDocument();
+  await waitFor(() => expect(picker).toHaveFocus());
 });
 
 test("returns to the top when navigating between analysis pages", () => {

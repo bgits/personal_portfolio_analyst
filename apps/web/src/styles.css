@@ -292,44 +292,6 @@ a {
   display: none;
 }
 
-.portfolio-picker {
-  display: grid;
-  width: 174px;
-  min-width: 174px;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 1px;
-  margin-left: auto;
-}
-
-.portfolio-picker label {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-.portfolio-picker select {
-  width: 100%;
-  min-width: 0;
-  max-width: 220px;
-  padding: 0;
-  border: 0;
-  color: var(--ink);
-  background: transparent;
-  font-size: 14px;
-  font-weight: 600;
-  outline: 0;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.portfolio-picker span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .topbar-actions {
   display: flex;
   align-items: center;
