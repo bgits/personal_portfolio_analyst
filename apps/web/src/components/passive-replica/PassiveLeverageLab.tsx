@@ -337,7 +337,7 @@ export function PassiveLeverageLab({
             </div>
             <p>
               {borrowedShare > 0
-                ? `${percent.format(borrowedShare)} modeled as borrowed capital.`
+                ? `${percent.format(borrowedShare)} as borrowed capital.`
                 : exposure < 1
                   ? `${percent.format(1 - exposure)} held as non-interest-bearing cash.`
                   : "Fully invested with no modeled borrowing."}
@@ -422,8 +422,7 @@ export function PassiveLeverageLab({
               <p className="passive-leverage-result__method">
                 <strong>{percent.format(result.exposure)} exposure</strong>
                 <span>{percent.format(result.borrowed_share)} borrowed</span>
-                <span>{percent.format(result.annual_margin_rate)} annual margin</span>
-                <span>{result.observations} aligned returns</span>
+                <span>{percent.format(result.annual_margin_rate)} annual margin rate</span>
               </p>
             </>
           ) : (
