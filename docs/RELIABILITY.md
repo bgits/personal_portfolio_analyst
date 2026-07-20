@@ -16,6 +16,21 @@
 - Performance estimates require contiguous period inputs and positive denominators.
 - Daily return histories require unique positive daily values, explicit completion of
   external-flow review, date-aligned flows, and positive flow-adjusted denominators.
+- Account-balance CSV export is limited to the current revision of a non-demo portfolio with an
+  available stored daily series. It emits each normalized valuation date and account value once,
+  in ascending order, without interpolation, return reconstruction, or raw-JSON recovery.
+- Daily-performance CSV export requires an available reviewed or explicitly hypothetical daily
+  series. Its base row set is the portfolio valuation calendar; benchmark, tear-sheet, rolling,
+  and passive-replica values join on exact dates only and remain blank when no matching point
+  exists.
+- Complete analysis packages serialize typed normalized projections rather than tables or raw
+  inputs. Every focused CSV has a stable header, unavailable datasets are header-only, and the
+  manifest records exact portfolio revision, evidence status, demo lineage, schema version, and
+  included members. An unknown revision fails with 404 instead of falling back to current data.
+- Archived packages use only the immutable dashboard envelope saved for that revision. Current-
+  only normalized factor profiles and a recalculated complete risk matrix remain absent and must
+  not be substituted from a later model. Current packages request the full modeled-universe matrix
+  through the same typed analytics path as the on-demand Risk inspector.
 - `needs_review` activity blocks the complete daily series and all derived metrics.
 - Raw Fidelity activity is classified conservatively at the ingestion boundary. Transfers,
   journals, deliveries, adjustments, ambiguous distributions, sign mismatches, and

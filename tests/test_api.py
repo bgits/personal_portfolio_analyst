@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import re
+import zipfile
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from math import sin
@@ -246,6 +247,70 @@ def test_holdings_csv_neutralizes_formula_shaped_text(
     assert formula_row["name"] == "'+Synthetic name"
     assert formula_row["security_type"] == "'@Synthetic type"
     assert safe_row["name"] == "Ordinary name"
+    assert list(rows[0]) == [
+        "symbol",
+        "name",
+        "quantity",
+        "price",
+        "market_value",
+        "cost_basis",
+        "security_type",
+        "source_security_type",
+        "price_as_of",
+        "supported",
+        "exclusion_reason",
+        "portfolio_weight",
+        "volatility",
+        "risk_contribution",
+        "modeled_capital_share",
+        "risk_share_delta",
+        "weighted_average_correlation",
+    ]
+
+
+def test_demo_analysis_package_retains_hypothetical_lineage(tmp_path, monkeypatch) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+
+    with TestClient(api_main.app) as client:
+        demo = next(item for item in client.get("/api/portfolios").json() if item["is_demo"])
+        response = client.get(f"/api/portfolios/{demo['id']}/analysis-export.zip")
+        balance_response = client.get(f"/api/portfolios/{demo['id']}/account-balances.csv")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/zip")
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        manifest = list(csv.DictReader(io.StringIO(archive.read("manifest.csv").decode("utf-8"))))
+        manifest_values = {row["field"]: row["value"] for row in manifest}
+        daily_rows = list(
+            csv.DictReader(io.StringIO(archive.read("daily_performance.csv").decode("utf-8")))
+        )
+        passive_metric_rows = list(
+            csv.DictReader(io.StringIO(archive.read("passive_replica_metrics.csv").decode("utf-8")))
+        )
+    assert manifest_values["portfolio_is_demo"] == "true"
+    assert datetime.fromisoformat(manifest_values["export_generated_at"]).tzinfo is not None
+    assert manifest_values["daily_returns_evidence_status"] == "hypothetical_historical"
+    assert manifest_values["risk_matrix_scope"] == "full_modeled_universe"
+    assert daily_rows
+    assert {row["portfolio_evidence_status"] for row in daily_rows} == {"hypothetical_historical"}
+    nonempty_passive_values = {
+        "full_portfolio": False,
+        "full_replica": False,
+        "full_benchmark": False,
+    }
+    for row in passive_metric_rows:
+        if row["scope"] == "full_portfolio":
+            nonempty_passive_values["full_portfolio"] |= row["portfolio_value"] != ""
+            assert row["replica_value"] == row["benchmark_value"] == ""
+        elif row["scope"] == "full_replica":
+            nonempty_passive_values["full_replica"] |= row["replica_value"] != ""
+            assert row["portfolio_value"] == row["benchmark_value"] == ""
+        elif row["scope"] == "full_benchmark":
+            nonempty_passive_values["full_benchmark"] |= row["benchmark_value"] != ""
+            assert row["portfolio_value"] == row["replica_value"] == ""
+    assert all(nonempty_passive_values.values())
+    assert balance_response.status_code == 409
 
 
 def test_full_risk_matrix_endpoint_expands_the_compact_dashboard_projection(
@@ -276,6 +341,7 @@ def test_full_risk_matrix_endpoint_expands_the_compact_dashboard_projection(
     with TestClient(api_main.app) as client:
         compact_response = client.get(f"/api/portfolios/{record.id}/dashboard")
         full_response = client.get(f"/api/portfolios/{record.id}/risk-matrix")
+        package_response = client.get(f"/api/portfolios/{record.id}/analysis-export.zip")
 
     assert compact_response.status_code == 200
     assert full_response.status_code == 200
@@ -287,6 +353,18 @@ def test_full_risk_matrix_endpoint_expands_the_compact_dashboard_projection(
     assert full["symbols"][:20] == compact["symbols"]
     assert [row[:20] for row in full["correlation"][:20]] == compact["correlation"]
     assert [row[:20] for row in full["covariance"][:20]] == compact["covariance"]
+    assert package_response.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(package_response.content)) as archive:
+        packaged_matrix = list(
+            csv.DictReader(io.StringIO(archive.read("risk_matrix.csv").decode("utf-8")))
+        )
+        manifest = {
+            row["field"]: row["value"]
+            for row in csv.DictReader(io.StringIO(archive.read("manifest.csv").decode("utf-8")))
+        }
+    assert len(packaged_matrix) == 22 * 22
+    assert {row["symbol_a"] for row in packaged_matrix} == set(full["symbols"])
+    assert manifest["risk_matrix_scope"] == "full_modeled_universe"
 
 
 def test_full_risk_matrix_endpoint_preserves_the_risk_availability_gate(
@@ -962,6 +1040,89 @@ def test_manual_evidence_import_persists_validated_daily_returns(tmp_path, monke
             Decimal("101"),
         ]
 
+        balance_export = client.get(
+            f"/api/portfolios/{payload['portfolio']['id']}/account-balances.csv"
+        )
+        assert balance_export.status_code == 200
+        assert balance_export.headers["content-type"].startswith("text/csv")
+        assert balance_export.headers["content-disposition"] == (
+            f'attachment; filename="{payload["portfolio"]["id"]}-account-balance-history.csv"'
+        )
+        assert list(csv.DictReader(io.StringIO(balance_export.text))) == [
+            {"date": "2026-07-09", "account_balance": "100"},
+            {"date": "2026-07-10", "account_balance": "101"},
+        ]
+
+        daily_export = client.get(
+            f"/api/portfolios/{payload['portfolio']['id']}/daily-performance.csv"
+        )
+        assert daily_export.status_code == 200
+        daily_rows = list(csv.DictReader(io.StringIO(daily_export.text)))
+        assert [row["valuation_date"] for row in daily_rows] == ["2026-07-09", "2026-07-10"]
+        assert [row["account_value"] for row in daily_rows] == ["100", "101"]
+        assert daily_rows[0]["portfolio_daily_return"] == ""
+        assert daily_rows[1]["portfolio_daily_return"] == "0.01"
+
+        package = client.get(f"/api/portfolios/{payload['portfolio']['id']}/analysis-export.zip")
+        assert package.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+            names = set(archive.namelist())
+            assert {
+                "manifest.csv",
+                "holdings.csv",
+                "daily_performance.csv",
+                "performance_metrics.csv",
+                "risk_summary.csv",
+                "factor_exposures.csv",
+                "factor_compilation.csv",
+                "factor_compilation_coverage.csv",
+                "factor_compilation_issues.csv",
+                "passive_replica_summary.csv",
+                "passive_replica_compilation.csv",
+                "passive_replica_compilation_issues.csv",
+                "optimization_summary.csv",
+                "capabilities.csv",
+                "daily_return_issues.csv",
+                "validation_issues.csv",
+            } <= names
+            manifest = list(
+                csv.DictReader(io.StringIO(archive.read("manifest.csv").decode("utf-8")))
+            )
+            manifest_values = {row["field"]: row["value"] for row in manifest}
+            packaged_daily = list(
+                csv.DictReader(io.StringIO(archive.read("daily_performance.csv").decode("utf-8")))
+            )
+        assert manifest_values["portfolio_revision_number"] == "1"
+        assert manifest_values["portfolio_is_demo"] == "false"
+        assert packaged_daily == daily_rows
+
+
+def test_account_balance_export_requires_imported_daily_history(tmp_path, monkeypatch) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    repository.ensure_schema()
+    record = repository.create_portfolio(
+        "Monthly-only fixture",
+        "Synthetic fixture",
+        date(2026, 7, 10),
+        [Holding(symbol="AAA", name="Alpha", quantity=1, market_value=100)],
+        [],
+        [],
+    )
+    monkeypatch.setattr(api_main, "repository", repository)
+
+    with TestClient(api_main.app) as client:
+        response = client.get(f"/api/portfolios/{record.id}/account-balances.csv")
+        daily_response = client.get(f"/api/portfolios/{record.id}/daily-performance.csv")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "Daily account balance history is not attached to this portfolio."
+    }
+    assert daily_response.status_code == 409
+    assert daily_response.json() == {
+        "detail": "Daily performance history is not available for this portfolio."
+    }
+
 
 def test_manual_evidence_import_merges_multiple_csv_files(tmp_path, monkeypatch) -> None:
     repository = PortfolioRepository(tmp_path / "test.sqlite3")
@@ -1253,6 +1414,35 @@ BBB,Synthetic B,1,$30,$25,07/11/2026
         assert archived.status_code == 200
         assert archived.json()["daily_returns"] == original["daily_returns"]
         assert {item["symbol"] for item in archived.json()["holdings"]} == {"AAA"}
+
+        archived_package = client.get(
+            f"/api/portfolios/{portfolio_id}/revisions/1/analysis-export.zip"
+        )
+        assert archived_package.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(archived_package.content)) as archive:
+            archived_manifest = list(
+                csv.DictReader(io.StringIO(archive.read("manifest.csv").decode("utf-8")))
+            )
+            archived_holdings = list(
+                csv.DictReader(io.StringIO(archive.read("holdings.csv").decode("utf-8")))
+            )
+            archived_factor_profiles = list(
+                csv.DictReader(io.StringIO(archive.read("factor_profiles.csv").decode("utf-8")))
+            )
+        archived_manifest_values = {row["field"]: row["value"] for row in archived_manifest}
+        assert archived_manifest_values["portfolio_revision_number"] == "1"
+        assert archived_manifest_values["factor_profiles_included"] == "false"
+        assert {row["symbol"] for row in archived_holdings} == {"AAA"}
+        assert archived_factor_profiles == []
+
+        missing_package = client.get(
+            f"/api/portfolios/{portfolio_id}/revisions/99/analysis-export.zip"
+        )
+        assert missing_package.status_code == 404
+        zero_revision_package = client.get(
+            f"/api/portfolios/{portfolio_id}/revisions/0/analysis-export.zip"
+        )
+        assert zero_revision_package.status_code == 404
 
         stale_apply = client.post(
             f"/api/portfolios/{portfolio_id}/updates/fidelity-evidence",

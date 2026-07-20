@@ -27,6 +27,15 @@ Fidelity Access integration.
   methodology, but not uploaded account-value files, activity descriptions, or account
   identifiers. Client filenames are never portfolio lineage; imports retain only a generic
   source label.
+- Account-balance, daily-performance, holdings, and analysis-package downloads serialize only
+  typed normalized or derived application contracts. They do not contain raw Fidelity inputs,
+  account identifiers, activity descriptions, client filenames, private paths, provider bodies,
+  credentials, headers, cookies, or session material. ZIP members use a fixed application-owned
+  name set, and every text cell neutralizes spreadsheet formula prefixes.
+- Analysis packages include normalized benchmark, factor, passive-replica, and modeled scenario
+  results already visible in the local dashboard. They are private financial data and remain
+  subject to the local-only boundary. Hosted sharing or redistribution requires tenant isolation,
+  access control, retention policy, and the existing provider and derived-data licensing review.
 - Revision history stores only normalized dashboard output that is already permitted in local
   SQLite. It never stores raw positions files, uploaded account-value CSVs, activity rows,
   filenames, private paths, request headers, or browser secrets.
@@ -176,8 +185,8 @@ remain supported. Binding the service to a non-loopback interface is unsupported
 separately reviewed authenticated deployment boundary.
 
 The single-page application fallback resolves candidate assets under `apps/web/dist` and
-returns the application index rather than serving a path that escapes that directory. CSV
-exports neutralize formula-shaped holding text before it reaches spreadsheet software.
+returns the application index rather than serving a path that escapes that directory. Every CSV
+serializer neutralizes formula-shaped text before it reaches spreadsheet software.
 
 ## Product boundary
 

@@ -47,6 +47,7 @@ flowchart LR
     MARKET --> ANALYTICS
     ANALYTICS --> API["FastAPI dashboard projection"]
     API --> UI["React working surface"]
+    API --> EXPORTS["Typed CSV and revision package serializers"]
     QUALITY --> UI
 ```
 
@@ -77,6 +78,12 @@ handoff store, providers, seeding, startup synchronization, and background-work 
 construct applications with temporary state instead of importing or mutating the configured
 local database.
 
+`services/api/app/exports` is the service-owned portability boundary. It serializes
+`DashboardData` and, for a current transactional snapshot, approved normalized model evidence into
+stable CSVs. It does not import provider adapters, parse raw inputs, query SQLite, or recalculate
+analytics. A complete export is a fixed-member ZIP of focused rectangular CSVs plus a manifest;
+different row grains are never coerced into one sparse table.
+
 ## Storage
 
 - SQLite is the V1 system of record for normalized portfolios and analysis inputs.
@@ -104,6 +111,10 @@ local database.
 - Dashboard composition reads the portfolio, holdings, history, issues, market returns, factor
   evidence, passive-replica result, and latest durable-job states through one SQLite transaction,
   so a response cannot mix revisions.
+- Current export composition reuses that transactionally loaded input snapshot. Archived export
+  composition reads the exact immutable dashboard envelope and does not add current-only factor
+  profiles or other evidence from a later revision. Export responses are generated in memory and
+  are not persisted by the service.
 - A portfolio ID is stable across accepted updates. The current normalized inputs remain in the
   existing projection tables; before replacement, the prior normalized dashboard is serialized
   into an immutable `(portfolio_id, revision_number)` row. Apply uses one `BEGIN IMMEDIATE`

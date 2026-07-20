@@ -48,6 +48,19 @@ The raw response is parsed in memory and discarded. Use only JSON you already po
 authorized to use. Do not ask an assistant or other third-party tool to obtain it from an
 authenticated Fidelity session.
 
+After a successful import, open **Data & assumptions** and select **Export balance history** to
+download the current revision's normalized values as a CSV with `date,account_balance` columns.
+The rows contain only the valuation dates and account values supplied through the accepted JSON;
+the app does not fill missing dates or recreate the discarded response.
+
+The same page can export daily performance, the current normalized holdings, or a full analysis
+package. Daily performance combines accepted values, reviewed flows, derived returns, and any
+available exact-date comparison evidence. The ZIP keeps different datasets in focused CSV files
+and records their portfolio revision and evidence status in `manifest.csv`. Archived revision
+cards download the analysis saved with that revision; they never borrow newer holdings or model
+evidence. None of these downloads recreates the raw BalanceHistory response, positions files, or
+Activity & Orders rows.
+
 ## Positions CSVs
 
 Download positions yourself through the Fidelity interface, then select the resulting CSV files

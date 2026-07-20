@@ -4,11 +4,50 @@ import { dashboardFixture } from "../test/dashboardFixture";
 import { DataPage } from "./DataPage";
 
 vi.mock("../api", () => ({
+  accountBalancesExportUrl: vi.fn(() => "/account-balances.csv"),
+  analysisExportUrl: vi.fn((_portfolioId: string, revision?: number) => (
+    revision == null ? "/analysis-export.zip" : `/revisions/${revision}/analysis-export.zip`
+  )),
+  dailyPerformanceExportUrl: vi.fn(() => "/daily-performance.csv"),
   fetchPortfolioRevisions: vi.fn().mockResolvedValue([]),
   holdingsExportUrl: vi.fn(() => "/holdings.csv"),
 }));
 
 afterEach(cleanup);
+
+it("offers a balance-history CSV for an imported daily account history", () => {
+  const data = dashboardFixture();
+  data.portfolio.is_demo = false;
+
+  render(<DataPage data={data} onSectionChange={vi.fn()} />);
+
+  expect(screen.getByRole("link", { name: "Export balance history" })).toHaveAttribute(
+    "href",
+    "/account-balances.csv",
+  );
+  expect(screen.getByRole("link", { name: "Export daily performance" })).toHaveAttribute(
+    "href",
+    "/daily-performance.csv",
+  );
+  expect(screen.getByRole("link", { name: "Export holdings data" })).toHaveAttribute(
+    "href",
+    "/holdings.csv",
+  );
+  expect(screen.getByRole("link", { name: "Download full analysis" })).toHaveAttribute(
+    "href",
+    "/analysis-export.zip",
+  );
+  expect(
+    screen.getByRole("link", { name: "Download revision 1 analysis package" }),
+  ).toHaveAttribute("href", "/revisions/1/analysis-export.zip");
+});
+
+it("does not present account balances from an illustrative demo as user history", () => {
+  render(<DataPage data={dashboardFixture()} onSectionChange={vi.fn()} />);
+
+  expect(screen.queryByRole("link", { name: "Export balance history" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Export daily performance" })).toBeInTheDocument();
+});
 
 it("places the style licensing boundary under Data and assumptions", () => {
   const data = dashboardFixture();

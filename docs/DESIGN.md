@@ -111,6 +111,12 @@ technical audit trail in focused disclosures rather than one dense methodology p
 Progressive disclosure reduces cognitive load; it never hides a limitation that could change an
 investor's interpretation.
 
+Data & assumptions places a compact export action rail beside the page title: account balances
+when accepted imported evidence permits it, daily performance when a supported daily series is
+available, holdings, and the full analysis package. The actions wrap at narrow widths and retain
+plain, distinct labels instead of collapsing into an ambiguous download menu. Each revision card
+has a quiet `Download package` action so the requested historical snapshot is explicit.
+
 Factors owns the cross-sectional model workspace. Its available state is titled `Style &
 exposures` and begins with a plain-language current-lean narrative, the three largest tilts,
 top holdings driving each tilt, evidence state, and exact missing coverage. Compact coverage

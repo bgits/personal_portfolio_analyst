@@ -1,7 +1,5 @@
 import asyncio
-import csv
 import hashlib
-import io
 import json
 import re
 from contextlib import asynccontextmanager, suppress
@@ -45,6 +43,7 @@ from portfolio_analyst.analysis.passive_leverage import (
     PassiveLeverageError,
     build_passive_leverage_analysis,
 )
+from portfolio_analyst.contracts.factors import FactorModelEvidence
 from portfolio_analyst.ingest.fidelity_activity import CashFlowEvidence, CashFlowResolution
 from portfolio_analyst.types import (
     BenchmarkSeries,
@@ -79,6 +78,13 @@ from app.demo import (
     LEGACY_DEMO_PORTFOLIO_NAME,
     demo_factor_model,
     demo_issues,
+)
+from app.exports import (
+    build_account_balances_csv,
+    build_analysis_export_zip,
+    build_daily_performance_csv,
+    build_holdings_csv,
+    spreadsheet_safe_cell,
 )
 from app.factor_data.orchestration import (
     AUTOMATED_FACTOR_FORMULA_VERSION,
@@ -155,6 +161,7 @@ from app.passive_replica.orchestration import (
 from app.preparation import build_analysis_preparation
 from app.repo import (
     ActiveFactorCompilationError,
+    PortfolioDashboardInputs,
     PortfolioRepository,
     PortfolioRevisionConflictError,
 )
@@ -793,8 +800,9 @@ def _dashboard(
     portfolio_id: str,
     *,
     include_full_risk_matrix: bool = False,
+    dashboard_inputs: PortfolioDashboardInputs | None = None,
 ) -> DashboardData:
-    inputs = repository.get_dashboard_inputs(portfolio_id)
+    inputs = dashboard_inputs or repository.get_dashboard_inputs(portfolio_id)
     if inputs is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
     historical_demo = (
@@ -2056,41 +2064,128 @@ def list_portfolio_revisions(portfolio_id: str) -> list[PortfolioRevisionSummary
     response_model=DashboardData,
 )
 def portfolio_revision(portfolio_id: str, revision_number: int) -> DashboardData:
-    portfolio = repository.get_portfolio(portfolio_id)
-    if portfolio is None:
-        raise HTTPException(status_code=404, detail="Portfolio not found")
-    if revision_number == portfolio.revision_number:
-        return _dashboard(portfolio_id)
-    archived = repository.get_portfolio_revision_dashboard(portfolio_id, revision_number)
-    if archived is None:
-        raise HTTPException(status_code=404, detail="Portfolio revision not found")
-    return archived
+    dashboard_data, _ = _export_revision_data(portfolio_id, revision_number)
+    return dashboard_data
 
 
 @app.get("/api/portfolios/{portfolio_id}/holdings.csv")
 def export_holdings(portfolio_id: str) -> StreamingResponse:
     dashboard_data = _dashboard(portfolio_id)
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(
-        ["symbol", "name", "market_value", "weight", "risk_contribution", "security_type"]
-    )
-    for item in dashboard_data.holdings:
-        writer.writerow(
-            [
-                _spreadsheet_safe_cell(item.symbol),
-                _spreadsheet_safe_cell(item.name),
-                item.market_value,
-                item.weight,
-                item.risk_contribution,
-                _spreadsheet_safe_cell(item.security_type),
-            ]
-        )
     return StreamingResponse(
-        iter([output.getvalue()]),
+        iter([build_holdings_csv(dashboard_data)]),
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{portfolio_id}-holdings.csv"'},
     )
+
+
+@app.get("/api/portfolios/{portfolio_id}/account-balances.csv")
+def export_account_balances(portfolio_id: str) -> StreamingResponse:
+    inputs = repository.get_dashboard_inputs(portfolio_id)
+    if inputs is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    if inputs.portfolio.is_demo:
+        raise HTTPException(
+            status_code=409,
+            detail="Account balance export is available only for imported daily account history.",
+        )
+    daily_returns = inputs.daily_returns
+    if daily_returns is None or not daily_returns.available or not daily_returns.points:
+        raise HTTPException(
+            status_code=409,
+            detail="Daily account balance history is not attached to this portfolio.",
+        )
+
+    return StreamingResponse(
+        iter([build_account_balances_csv(daily_returns)]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{portfolio_id}-account-balance-history.csv"'
+            )
+        },
+    )
+
+
+@app.get("/api/portfolios/{portfolio_id}/daily-performance.csv")
+def export_daily_performance(portfolio_id: str) -> StreamingResponse:
+    dashboard_data = _dashboard(portfolio_id)
+    if not dashboard_data.daily_returns.available or not dashboard_data.daily_returns.points:
+        raise HTTPException(
+            status_code=409,
+            detail="Daily performance history is not available for this portfolio.",
+        )
+    return StreamingResponse(
+        iter([build_daily_performance_csv(dashboard_data)]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{portfolio_id}-daily-performance.csv"'
+        },
+    )
+
+
+def _export_revision_data(
+    portfolio_id: str,
+    revision_number: int | None = None,
+    *,
+    include_full_risk_matrix: bool = False,
+) -> tuple[DashboardData, FactorModelEvidence | None]:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    requested_revision = (
+        revision_number if revision_number is not None else portfolio.revision_number
+    )
+    if requested_revision == portfolio.revision_number:
+        inputs = repository.get_dashboard_inputs(portfolio_id)
+        if inputs is None:
+            raise HTTPException(status_code=404, detail="Portfolio not found")
+        return (
+            _dashboard(
+                portfolio_id,
+                dashboard_inputs=inputs,
+                include_full_risk_matrix=include_full_risk_matrix,
+            ),
+            inputs.factor_model,
+        )
+    archived = repository.get_portfolio_revision_dashboard(portfolio_id, requested_revision)
+    if archived is None:
+        raise HTTPException(status_code=404, detail="Portfolio revision not found")
+    return archived, None
+
+
+def _analysis_export_response(
+    portfolio_id: str,
+    revision_number: int | None = None,
+) -> StreamingResponse:
+    dashboard_data, factor_model = _export_revision_data(
+        portfolio_id,
+        revision_number,
+        include_full_risk_matrix=True,
+    )
+    payload = build_analysis_export_zip(dashboard_data, factor_model)
+    return StreamingResponse(
+        iter([payload]),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{portfolio_id}-revision-'
+                f'{dashboard_data.portfolio.revision_number}-analysis-export.zip"'
+            )
+        },
+    )
+
+
+@app.get("/api/portfolios/{portfolio_id}/analysis-export.zip")
+def export_analysis_package(portfolio_id: str) -> StreamingResponse:
+    return _analysis_export_response(portfolio_id)
+
+
+@app.get("/api/portfolios/{portfolio_id}/revisions/{revision_number}/analysis-export.zip")
+def export_revision_analysis_package(
+    portfolio_id: str,
+    revision_number: int,
+) -> StreamingResponse:
+    return _analysis_export_response(portfolio_id, revision_number)
 
 
 @app.get("/api/methodology")
@@ -2169,9 +2264,7 @@ def methodology() -> dict[str, object]:
 
 
 def _spreadsheet_safe_cell(value: str) -> str:
-    if re.match(r"^\s*[=+\-@]", value):
-        return f"'{value}"
-    return value
+    return spreadsheet_safe_cell(value)
 
 
 def _web_file_path(path: str) -> Path:

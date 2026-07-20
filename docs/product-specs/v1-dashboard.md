@@ -122,6 +122,18 @@ recalculates the series, rejects any blocking issue atomically, and persists nor
 normalized daily account values, and the validated derived daily series. The raw JSON and uploads
 are discarded. Setup requires an explicit complete-flow-review attestation.
 
+For a non-demo portfolio with accepted daily evidence, Data & assumptions provides an account-
+balance history CSV for the current revision. It contains exactly `date,account_balance`, ordered
+by normalized valuation date. The export uses persisted normalized account values from the pasted
+JSON; it does not retain or reproduce the raw response, add returns or cash flows, interpolate
+missing dates, or present illustrative demo values as an investor account history.
+
+The same view also provides a unified daily-performance CSV when reviewed investor evidence or an
+explicitly hypothetical demo daily series is available, an expanded current-holdings CSV, and a
+complete analysis ZIP for the current revision. Superseded revision cards provide their own exact-
+revision ZIP. These exports serialize the normalized and derived dashboard contracts; they never
+reproduce raw Fidelity inputs or query a provider.
+
 No supported application, CLI, repository skill, or documentation uses an AI assistant, browser
 session control, or another third-party tool to obtain Fidelity account information. Any future
 automated Fidelity integration requires Fidelity's written authorization or an approved Fidelity
@@ -632,6 +644,38 @@ returning to Rebalance Lab. The original browser polls only while that handoff i
 completed file appears as `Codex draft ready` and still requires the investor to click Apply before
 the existing debounced Black-Litterman request runs. Codex cannot approve or apply assumptions.
 
+### Portfolio exports
+
+Data & assumptions exposes four portable outputs without changing portfolio or model state:
+
+- `Export balance history` emits `date,account_balance` only for the current revision of a
+  non-demo portfolio with accepted daily account values.
+- `Export daily performance` emits one row per normalized valuation date and exact-date joins for
+  account values, reviewed external flows, portfolio returns, benchmark returns, tear-sheet paths,
+  rolling diagnostics, and passive-replica comparisons. Optional evidence is blank rather than
+  forward-filled, interpolated, or reconstructed.
+- `Export holdings` emits the complete normalized holding snapshot plus portfolio weight and
+  available holding-level risk fields.
+- `Download full analysis` emits a ZIP containing a manifest and focused CSVs for portfolio and
+  allocation summaries, holdings, performance and diagnostics, risk and stress evidence, factor
+  evidence and compilation lineage, passive-replica evidence and compilation lineage,
+  optimizations and frontier points, capabilities, preparation tasks, and validation issues.
+  Every member retains a stable header when its dataset is unavailable.
+
+For the current revision, the package requests the complete modeled-universe risk matrix through
+the existing typed analytics projection. Archived packages retain the matrix saved in the
+immutable dashboard envelope because the current-only price inputs are not part of revision
+history; that saved projection may be compact when more than 20 assets were modeled.
+
+The ZIP manifest identifies schema version, portfolio, exact revision, export and analysis times,
+evidence status, demo lineage, and every included member. Current packages include current
+normalized factor profiles when present. Archived packages contain only the typed dashboard
+projection saved with that revision, so current-only evidence is represented by a header-only file
+rather than silently borrowed from a later revision. Formula-shaped text is neutralized for
+spreadsheet use; dates and numbers use stable locale-independent forms. The package is an
+analytical handoff, not a statement, tax report, trade file, recommendation, or raw provider-data
+export.
+
 ## Views
 
 Every view is addressable under the selected portfolio and participates in browser history:
@@ -693,6 +737,10 @@ and provider data are never stored in the browser.
   direct views, invalid percentages, non-UTF-8 or oversized files, and never partially changes
   browser drafts. Codex handoffs accept only loopback browser origins, use an expiring scoped
   token, return a draft rather than an approved model, and write no return-view state to SQLite.
+- Portfolio downloads preserve exact revision and evidence lineage. Daily-performance joins use
+  exact dates, unavailable package datasets retain stable headers, spreadsheet-sensitive text is
+  neutralized, and no download contains raw Fidelity inputs, account identifiers, provider bodies,
+  credentials, or ephemeral return-view and factor-guardrail scenarios.
 - Deterministic shocks reconcile to current normalized market values, keep unsupported
   positive-value holdings unshocked but in the denominator, and never use forecast,
   probability, VaR, or trade-instruction labels.

@@ -540,6 +540,11 @@ a {
   gap: 10px;
 }
 
+.data-export-actions {
+  max-width: 660px;
+  flex-wrap: wrap;
+}
+
 .period-chip {
   display: inline-flex;
   min-height: 44px;
@@ -8657,6 +8662,23 @@ td span {
 .revision-history li small {
   color: var(--muted);
   font-size: 12px;
+}
+
+.revision-export-link {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  color: var(--accent-dark);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.revision-export-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 @media (max-width: 640px) {

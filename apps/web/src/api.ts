@@ -399,3 +399,17 @@ export async function previewFidelityCashFlows(
 export function holdingsExportUrl(portfolioId: string): string {
   return `${API_BASE}/api/portfolios/${portfolioId}/holdings.csv`;
 }
+
+export function accountBalancesExportUrl(portfolioId: string): string {
+  return `${API_BASE}/api/portfolios/${portfolioId}/account-balances.csv`;
+}
+
+export function dailyPerformanceExportUrl(portfolioId: string): string {
+  return `${API_BASE}/api/portfolios/${portfolioId}/daily-performance.csv`;
+}
+
+export function analysisExportUrl(portfolioId: string, revisionNumber?: number): string {
+  return revisionNumber == null
+    ? `${API_BASE}/api/portfolios/${portfolioId}/analysis-export.zip`
+    : `${API_BASE}/api/portfolios/${portfolioId}/revisions/${revisionNumber}/analysis-export.zip`;
+}

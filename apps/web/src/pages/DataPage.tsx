@@ -1,6 +1,12 @@
 import { CheckCircle2, ChevronDown, CircleAlert, Download, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import { fetchPortfolioRevisions, holdingsExportUrl } from "../api";
+import {
+  accountBalancesExportUrl,
+  analysisExportUrl,
+  dailyPerformanceExportUrl,
+  fetchPortfolioRevisions,
+  holdingsExportUrl,
+} from "../api";
 import { percent, shortDate } from "../lib/format";
 import type { DataSection } from "../lib/navigation";
 import { hideMarketDataVendor, presentCapability, riskModelLabel } from "../lib/presentationCopy";
@@ -49,7 +55,16 @@ export function DataPage({
     <div className="page-enter">
       <section className="page-heading">
         <div><span>Data &amp; assumptions</span><h1>What this analysis can support</h1><p>Inputs, coverage, data checks, calculation details, and explicit limitations.</p></div>
-        <a className="secondary-button" href={holdingsExportUrl(data.portfolio.id)}><Download size={17} />Export holdings data</a>
+        <div className="page-heading-actions data-export-actions">
+          {!data.portfolio.is_demo && data.daily_returns.available && (
+            <a className="secondary-button" href={accountBalancesExportUrl(data.portfolio.id)}><Download size={17} />Export balance history</a>
+          )}
+          {data.daily_returns.available && (
+            <a className="secondary-button" href={dailyPerformanceExportUrl(data.portfolio.id)}><Download size={17} />Export daily performance</a>
+          )}
+          <a className="secondary-button" href={holdingsExportUrl(data.portfolio.id)}><Download size={17} />Export holdings data</a>
+          <a className="secondary-button" href={analysisExportUrl(data.portfolio.id)}><Download size={17} />Download full analysis</a>
+        </div>
       </section>
       <nav className="data-section-navigation" aria-label="Data sections">
         {DATA_SECTION_LABELS.map((item) => (
@@ -91,6 +106,13 @@ export function DataPage({
               <strong>Revision {revision.revision_number}</strong>
               <span>Snapshot {shortDate(revision.snapshot_date)}</span>
               <small>{revision.current ? "Current analysis" : `Superseded · ${new Date(revision.accepted_at).toLocaleString()}`}</small>
+              <a
+                className="revision-export-link"
+                href={analysisExportUrl(data.portfolio.id, revision.revision_number)}
+                aria-label={`Download revision ${revision.revision_number} analysis package`}
+              >
+                <Download size={14} /> Download package
+              </a>
             </li>
           ))}
         </ol>
