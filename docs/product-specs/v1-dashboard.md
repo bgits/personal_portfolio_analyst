@@ -72,6 +72,13 @@ preamble and currency formatting, validates every file independently, and explic
 aggregates duplicate symbols across the collection. Rows that cannot be safely interpreted
 become validation issues.
 
+Recognized headers are independent of capitalization and column order. Common presentation
+variants in whitespace, underscores, hyphens, camel case, and currency suffixes normalize to a
+small governed alias catalog; a UTF-8 byte-order mark and additive unknown columns are tolerated.
+Duplicate normalized labels or two recognized aliases for one financial field are rejected as
+ambiguous rather than selected implicitly. A semantic rename outside the catalog, a missing
+required field, or a malformed holding row fails closed with a schema error.
+
 As a temporary V1 policy, a nine-character alphanumeric CUSIP-like row with no
 parseable current value is excluded with a visible warning. Its value remains unknown
 and is never inferred or treated as zero. Other symbol-like rows with missing current
@@ -115,6 +122,13 @@ series atomically. Raw rows and review previews are not persisted. After an acce
 the local database may retain only an exact, description-free fingerprint of a reviewed
 candidate and its resolution. A later update can reuse that decision only when date, amount,
 direction, rule, and source row all match; otherwise the candidate requires review again.
+
+Raw Activity and reviewed cash-flow CSV fields use the same case-, separator-, and order-
+independent resolution. Activity requires only run date, action, symbol, and amount; currently
+exported description, type, and settlement date fields are optional overlap-identity evidence.
+Overlapping rows deduplicate on a stable canonical field order, so merely reordering export
+columns does not double count a flow. Ambiguous headers, non-finite amounts, and transaction rows
+whose width no longer matches the identified header are rejected.
 
 The dashboard sends the pasted BalanceHistory response, user-selected positions and
 Activity/reviewed-flow CSV collections, plus candidate resolutions to the loopback API. The API

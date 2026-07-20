@@ -56,6 +56,14 @@ access an authenticated Fidelity session or assist with obtaining files from one
 automated Fidelity integration requires Fidelity's written authorization or an approved Fidelity
 Access integration.
 
+At the typed ingestion boundary, supported Fidelity and normalized return-evidence fields are
+resolved by canonical meaning rather than source position. Presentation-only differences in case,
+common separators, camel case, currency suffixes, BOMs, preambles, and additive unknown columns
+are normalized before parsing. The resolver rejects duplicate normalized headers and multiple
+aliases for one canonical financial field, so schema flexibility cannot silently choose an
+arbitrary value. Unknown semantic renames remain explicit schema failures until a reviewed alias
+is added.
+
 ## Dependency rules
 
 The enforced dependency direction is:

@@ -40,6 +40,10 @@ account value for each valuation date. This synthetic example shows the accepted
 
 - Each balance must contain a supported date and a finite, positive value.
 - Dates must be unique. The parser normalizes them into ascending order.
+- `balances`, `date`, and `value` are matched without regard to capitalization, common separators,
+  or object-field order. Other wrapper names and nesting may change without affecting discovery.
+- Exact duplicate JSON fields and two fields that normalize to the same required meaning are
+  rejected as ambiguous.
 - Unexplained calendar gaps greater than the supported tolerance block the return series.
 - Paste only the response object. Never paste credentials, cookies, headers, or other session
   data.
@@ -67,6 +71,13 @@ Download positions yourself through the Fidelity interface, then select the resu
 in the setup window. Every selected file must describe the same account boundary and point in
 time. Do not substitute balances, activity, orders, tax-lot, or statement exports.
 
+Positions require a recognized symbol/ticker field and current/market-value field. Common labels
+for description, quantity, last price, cost basis, security type, and price date are optional.
+Capitalization and column order do not matter. Spaces, underscores, hyphens, camel case, common
+`($)` currency suffixes, a UTF-8 byte-order mark, a header within the first 30 rows, and additive
+unknown columns are tolerated. A duplicate normalized header or both `Current Value` and
+`Market Value` in the same file are ambiguous and rejected rather than resolved by position.
+
 ## Activity and cash-flow CSVs
 
 Download Activity & Orders files yourself through the Fidelity interface. Use the same account
@@ -84,6 +95,24 @@ For raw Activity & Orders files, select **Review selected activity**. For every 
 choose **External deposit**, **External withdrawal**, or **Not external**, then confirm that the
 complete account and date range was reviewed. The app does not silently guess how a questionable
 transfer should be treated.
+
+Raw Activity requires run date, action, symbol, and amount fields. Description, transaction type,
+settlement date, account number, and account name are used when present to distinguish overlapping
+rows, but their absence does not block classification. Header capitalization, common separators,
+column order, a UTF-8 byte-order mark, a preamble, and additive unknown columns do not affect the
+result. Overlapping exports remain deduplicated after a column reorder. ISO, four-digit-year U.S.,
+and two-digit-year U.S. run dates are accepted. Ambiguous synonymous headers, non-finite amounts,
+and malformed transaction rows are rejected.
+
+## Schema-change boundary
+
+The importer deliberately distinguishes presentation drift from a semantic contract change.
+Known meaning with different case, order, or common punctuation is normalized. A newly named field
+whose meaning is not in the governed alias catalog fails with a missing-column error; it is not
+guessed from its location or sample values. A different delimiter, non-UTF-8 encoding, different
+Fidelity export type, or changed value semantics requires a reviewed importer update and synthetic
+regression fixture. This makes future unsupported changes visible without risking a plausible but
+incorrect portfolio.
 
 ## Privacy and compliance boundary
 

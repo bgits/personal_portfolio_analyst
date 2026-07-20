@@ -13,22 +13,40 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
-from portfolio_analyst.ingest.daily_history import parse_cash_flow_candidate_files
+from portfolio_analyst.ingest.daily_history import (
+    FLOW_COLUMN_ALIASES,
+    parse_cash_flow_candidate_files,
+)
+from portfolio_analyst.ingest.tabular import header_matches, resolve_columns
 from portfolio_analyst.types import CashFlowCandidate, ValidationIssue
 
 CashFlowInputKind = Literal["fidelity_activity", "reviewed_candidates"]
 CashFlowResolution = Literal["deposit", "withdrawal", "non_external"]
 
-ACTIVITY_REQUIRED_HEADERS = {
-    "Run Date",
-    "Action",
-    "Symbol",
-    "Description",
-    "Type",
-    "Amount ($)",
-    "Settlement Date",
+ACTIVITY_COLUMN_ALIASES = {
+    "run_date": ("run date",),
+    "action": (),
+    "symbol": ("ticker",),
+    "description": ("security description",),
+    "security_type": ("type", "transaction type"),
+    "amount": ("amount dollars",),
+    "settlement_date": ("settlement date",),
+    "account_number": ("account number",),
+    "account_name": ("account name",),
 }
-REVIEWED_REQUIRED_HEADERS = {"date", "flow_amount", "direction", "status"}
+ACTIVITY_REQUIRED_FIELDS = {"run_date", "action", "symbol", "amount"}
+REVIEWED_REQUIRED_FIELDS = {"date", "flow_amount", "direction", "status"}
+ACTIVITY_IDENTITY_FIELDS = (
+    "run_date",
+    "action",
+    "symbol",
+    "description",
+    "security_type",
+    "amount",
+    "settlement_date",
+    "account_number",
+    "account_name",
+)
 
 INCOMING_PATTERNS = (
     re.compile(r"^ELECTRONIC FUNDS TRANSFER RECEIVED\b", re.IGNORECASE),
@@ -91,24 +109,43 @@ def cash_flow_candidate_fingerprint(candidate: CashFlowCandidate) -> str:
 
 def _rows(content: str) -> list[list[str]]:
     try:
-        return list(csv.reader(io.StringIO(content)))
+        normalized = content.lstrip("\ufeff").replace("\r\n", "\n")
+        return list(csv.reader(io.StringIO(normalized)))
     except csv.Error as exc:
         raise ValueError("cash-flow CSV could not be parsed") from exc
 
 
-def _find_header(rows: list[list[str]], required: set[str]) -> tuple[int, list[str]] | None:
-    for index, row in enumerate(rows):
+def _find_header(
+    rows: list[list[str]],
+    aliases: dict[str, tuple[str, ...]],
+    required: set[str],
+    *,
+    source_label: str,
+) -> tuple[int, list[str], dict[str, str]] | None:
+    for index, row in enumerate(rows[:30]):
         headers = [cell.strip() for cell in row]
-        if required.issubset(headers):
-            return index, headers
+        if not required <= header_matches(headers, aliases):
+            continue
+        columns = resolve_columns(headers, aliases, required, source_label=source_label)
+        return index, headers, columns
     return None
 
 
 def _input_kind(content: str) -> CashFlowInputKind:
     rows = _rows(content)
-    if _find_header(rows, ACTIVITY_REQUIRED_HEADERS):
+    if _find_header(
+        rows,
+        ACTIVITY_COLUMN_ALIASES,
+        ACTIVITY_REQUIRED_FIELDS,
+        source_label="Activity",
+    ):
         return "fidelity_activity"
-    if _find_header(rows, REVIEWED_REQUIRED_HEADERS):
+    if _find_header(
+        rows,
+        FLOW_COLUMN_ALIASES,
+        REVIEWED_REQUIRED_FIELDS,
+        source_label="Cash-flow",
+    ):
         return "reviewed_candidates"
     raise ValueError(
         "Cash-flow CSV must be a raw Fidelity Activity & Orders export or a reviewed "
@@ -128,36 +165,71 @@ def _amount(raw: str) -> Decimal | None:
         amount = Decimal(text)
     except InvalidOperation as exc:
         raise ValueError("Fidelity activity contains an invalid amount") from exc
+    if not amount.is_finite():
+        raise ValueError("Fidelity activity contains a non-finite amount")
     return -amount if negative else amount
+
+
+def _run_date(raw: str) -> datetime:
+    for date_format in ("%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y"):
+        try:
+            return datetime.strptime(raw, date_format)
+        except ValueError:
+            continue
+    raise ValueError("Fidelity activity contains an invalid Run Date")
 
 
 def _activity_records(content: str, source_index: int) -> list[_ActivityRecord]:
     rows = _rows(content)
-    header = _find_header(rows, ACTIVITY_REQUIRED_HEADERS)
+    header = _find_header(
+        rows,
+        ACTIVITY_COLUMN_ALIASES,
+        ACTIVITY_REQUIRED_FIELDS,
+        source_label="Activity",
+    )
     if header is None:
         raise ValueError("Activity CSV does not contain the required Fidelity headers")
-    header_index, headers = header
+    header_index, headers, columns = header
+    run_date_index = headers.index(columns["run_date"])
     records: list[_ActivityRecord] = []
     for row_number, row in enumerate(rows[header_index + 1 :], start=header_index + 2):
-        if not row or not any(cell.strip() for cell in row) or len(row) != len(headers):
+        if not row or not any(cell.strip() for cell in row):
+            continue
+        raw_date = row[run_date_index].strip() if run_date_index < len(row) else ""
+        if len(row) != len(headers):
+            if raw_date:
+                try:
+                    _run_date(raw_date)
+                except ValueError:
+                    continue
+                raise ValueError(
+                    f"Fidelity activity row {row_number} does not match the header column count"
+                )
             continue
         record = dict(zip(headers, row, strict=True))
-        raw_date = record["Run Date"].strip()
+        raw_date = record[columns["run_date"]].strip()
         if not raw_date:
             continue
-        try:
-            run_date = datetime.strptime(raw_date, "%m/%d/%Y")
-        except ValueError as exc:
-            raise ValueError("Fidelity activity contains an invalid Run Date") from exc
+        run_date = _run_date(raw_date)
+        amount = _amount(record[columns["amount"]])
+        canonical_values = {
+            canonical: record[source].strip()
+            for canonical, source in columns.items()
+            if canonical in ACTIVITY_IDENTITY_FIELDS
+        }
+        canonical_values["run_date"] = run_date.date().isoformat()
+        canonical_values["amount"] = format(amount, "f") if amount is not None else ""
         records.append(
             _ActivityRecord(
                 source_index=source_index,
                 row_number=row_number,
                 run_date=run_date,
-                action=record["Action"].strip(),
-                symbol=record["Symbol"].strip(),
-                amount=_amount(record["Amount ($)"]),
-                canonical_row=tuple(cell.strip() for cell in row),
+                action=record[columns["action"]].strip(),
+                symbol=record[columns["symbol"]].strip(),
+                amount=amount,
+                canonical_row=tuple(
+                    canonical_values.get(field, "") for field in ACTIVITY_IDENTITY_FIELDS
+                ),
             )
         )
     if not records:

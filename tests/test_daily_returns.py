@@ -1,5 +1,8 @@
+import csv
+import io
 from datetime import date
 from decimal import Decimal
+from itertools import permutations
 
 import pytest
 from portfolio_analyst.analysis.daily_returns import calculate_daily_return_series
@@ -37,6 +40,21 @@ def test_daily_value_parser_sorts_and_validates_values() -> None:
         "2026-01-03",
     ]
     assert values[0].account_value == Decimal("100.00")
+    assert issues == []
+
+
+def test_daily_value_headers_are_case_format_and_order_independent() -> None:
+    content = """ACCOUNT-VALUE,DATE,Future Field
+$110.00,2026-01-03,ignored
+$100.00,2026-01-02,ignored
+"""
+
+    values, issues = parse_daily_account_values(content)
+
+    assert [item.valuation_date.isoformat() for item in values] == [
+        "2026-01-02",
+        "2026-01-03",
+    ]
     assert issues == []
 
 
@@ -102,6 +120,46 @@ def test_balance_history_parser_accepts_nested_graphql_response() -> None:
     assert issues == []
 
 
+def test_balance_history_fields_are_case_and_format_independent() -> None:
+    content = """{
+      "BALANCES": [
+        {"AccountValue": 101, "Balance-Date": "2026-07-10", "futureField": true},
+        {"AccountValue": 100, "Balance-Date": "2026-07-09", "futureField": true}
+      ]
+    }"""
+
+    values, issues = parse_fidelity_balance_history(content)
+
+    assert [item.valuation_date.isoformat() for item in values] == [
+        "2026-07-09",
+        "2026-07-10",
+    ]
+    assert values[1].account_value == Decimal("101")
+    assert issues == []
+
+
+def test_balance_history_rejects_ambiguous_case_variant_fields() -> None:
+    content = """{
+      "balances": [
+        {"date": "2026-07-09", "Date": "2026-07-10", "value": 100}
+      ]
+    }"""
+
+    with pytest.raises(ValueError, match="duplicate column headers"):
+        parse_fidelity_balance_history(content)
+
+
+def test_balance_history_rejects_exact_duplicate_json_fields() -> None:
+    content = """{
+      "balances": [
+        {"date": "2026-07-09", "date": "2026-07-10", "value": 100}
+      ]
+    }"""
+
+    with pytest.raises(ValueError, match="duplicate object field: date"):
+        parse_fidelity_balance_history(content)
+
+
 def test_cash_flow_parser_blocks_review_and_sign_mismatches() -> None:
     content = """date,flow_amount,direction,status,rule
 2026-01-03,20,unknown,needs_review,transfer_requires_boundary_review
@@ -134,6 +192,28 @@ def test_multiple_reviewed_cash_flow_files_are_combined() -> None:
     assert issues == []
 
 
+def test_reviewed_cash_flow_headers_are_case_format_and_order_independent() -> None:
+    fields = {
+        "STATUS": "resolved_external_flow",
+        "Flow-Amount": "20",
+        "DATE": "2026-01-03",
+        "Direction": "deposit",
+    }
+
+    for order in permutations(fields):
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(order)
+        writer.writerow([fields[field] for field in order])
+
+        candidates, issues = parse_cash_flow_candidates(output.getvalue())
+
+        assert len(candidates) == 1
+        assert candidates[0].flow_amount == Decimal("20")
+        assert candidates[0].direction == "deposit"
+        assert issues == []
+
+
 def test_raw_fidelity_activity_is_normalized_and_requires_ambiguous_flow_review() -> None:
     content = """Account activity export
 Run Date,Action,Symbol,Description,Type,Amount ($),Settlement Date
@@ -153,6 +233,51 @@ Run Date,Action,Symbol,Description,Type,Amount ($),Settlement Date
     resolved = apply_cash_flow_resolutions(evidence, {"cash-flow-2": "withdrawal"})
     assert resolved.candidates[1].status == "resolved_external_flow"
     assert resolved.candidates[1].direction == "withdrawal"
+
+
+def test_raw_activity_is_case_format_and_column_order_independent() -> None:
+    first = """\ufeffSynthetic preamble
+Run Date,Action,Symbol,Description,Type,Amount ($),Settlement Date,Future Field
+07/09/2026,DIRECT DEPOSIT,,Synthetic deposit,Cash,20.00,07/09/2026,ignored
+"""
+    reordered = (
+        "future field,settlement-date,AMOUNT,security_type,DESCRIPTION,SYMBOL,"
+        "ACTION,run_date\n"
+        "ignored,07/09/2026,20.00,Cash,Synthetic deposit,,DIRECT DEPOSIT,2026-07-09\n"
+    )
+
+    evidence = parse_cash_flow_evidence_files([first, reordered])
+
+    assert evidence.input_kind == "fidelity_activity"
+    assert len(evidence.candidates) == 1
+    assert evidence.candidates[0].flow_date.isoformat() == "2026-07-09"
+    assert evidence.candidates[0].flow_amount == Decimal("20.00")
+    assert evidence.candidates[0].status == "explicit_external_flow"
+
+
+def test_raw_activity_requires_only_fields_used_for_conservative_classification() -> None:
+    content = """amount,symbol,action,run date
+20.00,,DIRECT DEPOSIT,07/09/2026
+"""
+
+    evidence = parse_cash_flow_evidence_files([content])
+
+    assert len(evidence.candidates) == 1
+    assert evidence.candidates[0].direction == "deposit"
+
+
+def test_raw_activity_rejects_ambiguous_or_nonfinite_amounts() -> None:
+    ambiguous = """Run Date,Action,Symbol,Amount,Amount ($)
+07/09/2026,DIRECT DEPOSIT,,20.00,20.00
+"""
+    nonfinite = """Run Date,Action,Symbol,Amount
+07/09/2026,DIRECT DEPOSIT,,NaN
+"""
+
+    with pytest.raises(ValueError, match="multiple columns for amount"):
+        parse_cash_flow_evidence_files([ambiguous])
+    with pytest.raises(ValueError, match="non-finite amount"):
+        parse_cash_flow_evidence_files([nonfinite])
 
 
 def test_raw_and_reviewed_cash_flow_inputs_cannot_be_mixed() -> None:

@@ -5,8 +5,8 @@ import math
 import re
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
 
+from portfolio_analyst.ingest.tabular import normalize_field_name, resolve_columns
 from portfolio_analyst.types import (
     CashFlowCandidate,
     CashFlowDirection,
@@ -17,6 +17,22 @@ from portfolio_analyst.types import (
 
 VALUE_REQUIRED = {"date", "account_value"}
 FLOW_REQUIRED = {"date", "flow_amount", "direction", "status"}
+VALUE_COLUMN_ALIASES = {
+    "date": ("valuation date",),
+    "account_value": ("account value", "balance value"),
+}
+FLOW_COLUMN_ALIASES = {
+    "date": ("flow date",),
+    "flow_amount": ("flow amount",),
+    "direction": (),
+    "status": (),
+    "timing_weight": ("timing weight",),
+    "rule": (),
+}
+BALANCE_OBSERVATION_ALIASES = {
+    "date": ("balance date",),
+    "value": ("account value", "balance value"),
+}
 FLOW_STATUSES: set[CashFlowStatus] = {
     "explicit_external_flow",
     "resolved_external_flow",
@@ -33,15 +49,11 @@ def _reader(content: str) -> csv.DictReader:
     return csv.DictReader(io.StringIO(normalized))
 
 
-def _fields(reader: csv.DictReader) -> set[str]:
-    return {field.strip().lower() for field in (reader.fieldnames or []) if field}
-
-
-def _row(row: dict[str | None, str | list[str] | None]) -> dict[str, str]:
+def _row(row: dict[str | None, str | list[str] | None], columns: dict[str, str]) -> dict[str, str]:
     return {
-        key.strip().lower(): value.strip()
-        for key, value in row.items()
-        if key is not None and isinstance(value, str)
+        canonical: value.strip() if isinstance(value, str) else ""
+        for canonical, source in columns.items()
+        if (value := row.get(source)) is None or isinstance(value, str)
     }
 
 
@@ -131,20 +143,32 @@ def _balance_value(raw: object, *, observation: int) -> Decimal:
     return value
 
 
-def _find_balance_lists(payload: object) -> list[list[dict[str, Any]]]:
-    found: list[list[dict[str, Any]]] = []
+def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"BalanceHistory JSON contains a duplicate object field: {key}")
+        result[key] = value
+    return result
+
+
+def _find_balance_lists(payload: object) -> list[list[object]]:
+    found: list[list[object]] = []
 
     def walk(node: object) -> None:
         if isinstance(node, dict):
-            balances = node.get("balances")
-            if (
-                isinstance(balances, list)
-                and balances
-                and all(
-                    isinstance(item, dict) and "date" in item and "value" in item
-                    for item in balances
+            balance_keys = [
+                key
+                for key in node
+                if isinstance(key, str) and normalize_field_name(key) == "balances"
+            ]
+            if len(balance_keys) > 1:
+                raise ValueError(
+                    "BalanceHistory JSON contains multiple balances fields after case and "
+                    "formatting normalization"
                 )
-            ):
+            balances = node[balance_keys[0]] if balance_keys else None
+            if isinstance(balances, list) and balances:
                 found.append(balances)
             for value in node.values():
                 walk(value)
@@ -213,8 +237,12 @@ def parse_daily_account_values(
     if max_calendar_gap_days < 1:
         raise ValueError("max_calendar_gap_days must be positive")
     reader = _reader(content)
-    if missing := VALUE_REQUIRED - _fields(reader):
-        raise ValueError(f"Missing required daily value columns: {', '.join(sorted(missing))}")
+    columns = resolve_columns(
+        reader.fieldnames or [],
+        VALUE_COLUMN_ALIASES,
+        VALUE_REQUIRED,
+        source_label="Daily value",
+    )
 
     values: list[DailyAccountValue] = []
     issues: list[ValidationIssue] = []
@@ -229,7 +257,7 @@ def parse_daily_account_values(
                 )
             )
             continue
-        row = _row(raw_row)
+        row = _row(raw_row, columns)
         if not any(row.values()):
             continue
         valuation_date = _date(row.get("date", ""), row_number=row_number, field="date")
@@ -250,7 +278,12 @@ def parse_fidelity_balance_history(
     if max_calendar_gap_days < 1:
         raise ValueError("max_calendar_gap_days must be positive")
     try:
-        payload = json.loads(content, parse_float=Decimal, parse_int=Decimal)
+        payload = json.loads(
+            content,
+            parse_float=Decimal,
+            parse_int=Decimal,
+            object_pairs_hook=_unique_json_object,
+        )
     except json.JSONDecodeError as exc:
         raise ValueError("BalanceHistory paste must be valid JSON") from exc
 
@@ -264,13 +297,22 @@ def parse_fidelity_balance_history(
     errors: list[str] = []
     for candidate_index, rows in enumerate(candidates, start=1):
         try:
-            values = [
-                DailyAccountValue(
-                    valuation_date=_balance_date(row["date"], observation=index),
-                    account_value=_balance_value(row["value"], observation=index),
+            values: list[DailyAccountValue] = []
+            for index, row in enumerate(rows, start=1):
+                if not isinstance(row, dict):
+                    raise ValueError(f"BalanceHistory observation {index} must be a JSON object")
+                columns = resolve_columns(
+                    list(row),
+                    BALANCE_OBSERVATION_ALIASES,
+                    {"date", "value"},
+                    source_label=f"BalanceHistory observation {index}",
                 )
-                for index, row in enumerate(rows, start=1)
-            ]
+                values.append(
+                    DailyAccountValue(
+                        valuation_date=_balance_date(row[columns["date"]], observation=index),
+                        account_value=_balance_value(row[columns["value"]], observation=index),
+                    )
+                )
             valid_candidates.append(values)
         except ValueError as exc:
             errors.append(f"candidate {candidate_index}: {exc}")
@@ -286,8 +328,12 @@ def parse_cash_flow_candidates(
     content: str,
 ) -> tuple[list[CashFlowCandidate], list[ValidationIssue]]:
     reader = _reader(content)
-    if missing := FLOW_REQUIRED - _fields(reader):
-        raise ValueError(f"Missing required cash-flow columns: {', '.join(sorted(missing))}")
+    columns = resolve_columns(
+        reader.fieldnames or [],
+        FLOW_COLUMN_ALIASES,
+        FLOW_REQUIRED,
+        source_label="Cash-flow",
+    )
 
     candidates: list[CashFlowCandidate] = []
     issues: list[ValidationIssue] = []
@@ -302,7 +348,7 @@ def parse_cash_flow_candidates(
                 )
             )
             continue
-        row = _row(raw_row)
+        row = _row(raw_row, columns)
         if not any(row.values()):
             continue
         flow_date = _date(row.get("date", ""), row_number=row_number, field="date")

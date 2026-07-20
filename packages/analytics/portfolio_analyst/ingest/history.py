@@ -3,9 +3,19 @@ import io
 from datetime import date
 from math import isfinite
 
+from portfolio_analyst.ingest.tabular import resolve_columns
 from portfolio_analyst.types import HistoryPeriod, ValidationIssue
 
 REQUIRED = {"period_end", "beginning_value", "ending_value", "contributions", "withdrawals"}
+HISTORY_COLUMN_ALIASES = {
+    "period_end": ("period end",),
+    "beginning_value": ("beginning value",),
+    "ending_value": ("ending value",),
+    "contributions": (),
+    "withdrawals": (),
+    "fees": (),
+    "benchmark_return": ("benchmark return",),
+}
 
 
 def _number(value: str | None, *, default: float | None = None) -> float | None:
@@ -22,18 +32,24 @@ def _number(value: str | None, *, default: float | None = None) -> float | None:
 
 
 def parse_monthly_history(content: str) -> tuple[list[HistoryPeriod], list[ValidationIssue]]:
-    reader = csv.DictReader(io.StringIO(content.replace("\r\n", "\n")))
-    fields = {field.strip().lower() for field in (reader.fieldnames or [])}
-    if missing := REQUIRED - fields:
-        raise ValueError(f"Missing required history columns: {', '.join(sorted(missing))}")
+    normalized_content = content.lstrip("\ufeff").replace("\r\n", "\n")
+    reader = csv.DictReader(io.StringIO(normalized_content))
+    columns = resolve_columns(
+        reader.fieldnames or [],
+        HISTORY_COLUMN_ALIASES,
+        REQUIRED,
+        source_label="History",
+    )
 
     periods: list[HistoryPeriod] = []
     issues: list[ValidationIssue] = []
     for row_number, row in enumerate(reader, start=2):
-        normalized = {key.strip().lower(): value for key, value in row.items() if key}
+        if None in row:
+            raise ValueError(f"History row {row_number} is wider than its header")
+        normalized = {canonical: row.get(source) for canonical, source in columns.items()}
         try:
-            period_end = date.fromisoformat(normalized["period_end"].strip())
-        except ValueError as exc:
+            period_end = date.fromisoformat((normalized["period_end"] or "").strip())
+        except (AttributeError, ValueError) as exc:
             raise ValueError(f"History row {row_number} has an invalid period_end") from exc
         period = HistoryPeriod(
             period_end=period_end,

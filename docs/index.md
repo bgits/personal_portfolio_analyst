@@ -20,6 +20,8 @@ owns the decision you need.
 - `RELIABILITY.md`: analytical and runtime guardrails
 - `QUALITY_SCORE.md`: current quality grade and gaps
 - `PLANS.md`: how execution plans are written and maintained
+- `exec-plans/completed/fidelity-import-schema-resilience.md`: capitalization, column-order,
+  presentation-drift, ambiguity, and schema-change resilience for Fidelity imports
 - `exec-plans/completed/leveraged-passive-comparison.md`: request-scoped ETF-proxy or replica-index
   leverage, volatility matching, financing drag, and historical path comparison
 - `exec-plans/completed/passive-leverage-drag-preview.md`: chart-only exposure-drag preview with

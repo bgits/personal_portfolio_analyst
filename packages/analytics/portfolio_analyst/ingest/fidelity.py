@@ -6,26 +6,44 @@ from collections.abc import Sequence
 from datetime import date, datetime
 from math import isfinite
 
+from portfolio_analyst.ingest.tabular import header_match_count, resolve_columns
 from portfolio_analyst.types import Holding, ValidationIssue
 
 ALIASES = {
-    "symbol": {"symbol", "ticker"},
-    "name": {"description", "security description", "name"},
-    "quantity": {"quantity", "shares", "qty"},
-    "price": {"last price", "price", "most recent price"},
-    "market_value": {"current value", "market value", "most recent value", "value"},
-    "cost_basis": {"cost basis total", "cost basis", "cost", "total cost basis"},
-    "security_type": {"security type", "type", "asset type"},
-    "price_as_of": {"price as of", "as of date", "price date"},
+    "symbol": ("ticker",),
+    "name": ("description", "security description", "name"),
+    "quantity": ("shares", "qty"),
+    "price": (
+        "last price",
+        "last price dollars",
+        "price",
+        "price dollars",
+        "most recent price",
+    ),
+    "market_value": (
+        "current value",
+        "current value dollars",
+        "market value",
+        "market value dollars",
+        "most recent value",
+        "value",
+        "value dollars",
+    ),
+    "cost_basis": (
+        "cost basis total",
+        "cost basis total dollars",
+        "cost basis",
+        "cost basis dollars",
+        "cost",
+        "total cost basis",
+    ),
+    "security_type": ("type", "asset type"),
+    "price_as_of": ("as of date", "price date"),
 }
 
 CASH_SYMBOLS = {"CASH", "FCASH", "SPAXX", "FDRXX", "FDLXX", "SPRXX"}
 ETF_SYMBOLS = {"VTI", "VXUS", "ITOT", "IXUS", "SPY", "QQQ", "ACWI", "BND", "AGG"}
 UNSUPPORTED_TYPES = {"option", "annuity", "private", "short", "certificate of deposit"}
-
-
-def _key(value: str) -> str:
-    return re.sub(r"\s+", " ", value.strip().lower().replace("\ufeff", ""))
 
 
 def _parse_number(value: str | None) -> float | None:
@@ -59,10 +77,9 @@ def _parse_date(value: str | None) -> date | None:
 def _header_index(lines: list[str]) -> int:
     best_index = 0
     best_score = -1
-    recognized = set().union(*ALIASES.values())
     for index, line in enumerate(lines[:30]):
-        columns = {_key(cell) for cell in next(csv.reader([line]))}
-        score = len(columns & recognized)
+        columns = next(csv.reader([line]))
+        score = header_match_count(columns, ALIASES)
         if score > best_score:
             best_index = index
             best_score = score
@@ -72,17 +89,12 @@ def _header_index(lines: list[str]) -> int:
 
 
 def _column_map(fieldnames: Sequence[str]) -> dict[str, str]:
-    normalized = {_key(field): field for field in fieldnames}
-    result: dict[str, str] = {}
-    for canonical, aliases in ALIASES.items():
-        for alias in aliases:
-            if alias in normalized:
-                result[canonical] = normalized[alias]
-                break
-    required = {"symbol", "market_value"}
-    if missing := required - result.keys():
-        raise ValueError(f"Missing required positions columns: {', '.join(sorted(missing))}")
-    return result
+    return resolve_columns(
+        fieldnames,
+        ALIASES,
+        {"symbol", "market_value"},
+        source_label="Positions",
+    )
 
 
 def _text(value: str | None) -> str:
@@ -128,6 +140,8 @@ def parse_fidelity_positions(content: str) -> tuple[list[Holding], list[Validati
         symbol = _symbol(raw_symbol)
         if not symbol or symbol in {"TOTAL", "ACCOUNT", "PENDING"}:
             continue
+        if None in row or any(value is None for value in row.values()):
+            raise ValueError(f"Positions row {row_number} does not match the header column count")
         market_value = _parse_number(row.get(columns["market_value"]))
         if market_value is None:
             if _is_cusip_like(raw_symbol):

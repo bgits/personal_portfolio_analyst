@@ -1124,6 +1124,43 @@ def test_account_balance_export_requires_imported_daily_history(tmp_path, monkey
     }
 
 
+def test_manual_evidence_import_accepts_case_and_column_order_drift(tmp_path, monkeypatch) -> None:
+    repository = PortfolioRepository(tmp_path / "test.sqlite3")
+    monkeypatch.setattr(api_main, "repository", repository)
+
+    with TestClient(api_main.app) as client:
+        imported = client.post(
+            "/api/portfolios/import/fidelity-evidence",
+            data={
+                "name": "Schema drift fixture",
+                "flow_review_complete": "true",
+                "balance_history_payload": """{
+                    "BALANCES": [
+                        {"AccountValue": 100, "Balance-Date": "07/09/2026"},
+                        {"AccountValue": 101, "Balance-Date": "07/10/2026"}
+                    ]
+                }""",
+            },
+            files={
+                "positions_files": (
+                    "positions.csv",
+                    b"Future Field,Current value ($),TICKER\nignored,$100,AAA\n",
+                    "text/csv",
+                ),
+                "cash_flows_files": (
+                    "cash-flows.csv",
+                    b"STATUS,DIRECTION,FLOW-AMOUNT,DATE\n",
+                    "text/csv",
+                ),
+            },
+        )
+
+    assert imported.status_code == 200, imported.text
+    payload = imported.json()
+    assert payload["holdings"][0]["symbol"] == "AAA"
+    assert payload["daily_returns"]["available"] is True
+
+
 def test_manual_evidence_import_merges_multiple_csv_files(tmp_path, monkeypatch) -> None:
     repository = PortfolioRepository(tmp_path / "test.sqlite3")
     monkeypatch.setattr(api_main, "repository", repository)

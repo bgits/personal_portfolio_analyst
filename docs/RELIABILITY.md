@@ -5,6 +5,14 @@
 - Snapshot metrics require a positive, reconciled portfolio value.
 - Financial values must be finite at ingestion and model boundaries. `NaN` and either infinity
   are rejected rather than propagating into an available analysis.
+- Supported portfolio, Activity, reviewed-flow, daily-value, and monthly-history fields resolve
+  independently of capitalization and column order. Common separator/currency presentation drift,
+  UTF-8 BOMs, preambles where supported, and additive unknown columns are tolerated. Duplicate
+  normalized headers, multiple aliases for one canonical financial field, missing required
+  fields, and malformed data-row widths fail closed instead of selecting or shifting a value.
+- BalanceHistory wrapper nesting is unconstrained, and its `balances`, observation `date`, and
+  observation `value` fields are case- and common-separator-insensitive. Observation order is
+  normalized by date; exact duplicate JSON fields and ambiguous normalized fields are rejected.
 - Duplicate brokerage rows may be explicitly aggregated and reported at ingestion; a validated
   portfolio snapshot rejects any remaining case-insensitive duplicate symbol identity.
 - Adjusted-close series require finite positive values and unique observation dates.
@@ -36,6 +44,8 @@
   journals, deliveries, adjustments, ambiguous distributions, sign mismatches, and
   symbol-bearing cash phrases require an explicit per-candidate resolution; a blanket
   coverage checkbox cannot resolve them.
+- Raw Activity overlap identity uses a stable canonical field order, not CSV column position, so
+  an export-column reorder cannot turn the same overlapping row into a second cash-flow candidate.
 - Verified TWR is reserved for provider-calculated returns or valuations around
   external cash flows.
 - Reviewed-evidence imports are atomic: no portfolio is created unless every positions and

@@ -21,6 +21,8 @@ the result without overstating the evidence.
   `docs/exec-plans/inactive/pre-publication-security-cleanup.md`
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Fidelity data import guide: `docs/fidelity-import.md`
+- Completed Fidelity import schema-resilience plan:
+  `docs/exec-plans/completed/fidelity-import-schema-resilience.md`
 - Completed portfolio export package plan:
   `docs/exec-plans/completed/portfolio-export-package.md`
 - Inactive V1 implementation plan: `docs/exec-plans/inactive/v1-mvp.md`

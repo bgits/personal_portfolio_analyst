@@ -1,3 +1,6 @@
+import csv
+import io
+from itertools import permutations
 from pathlib import Path
 
 import pytest
@@ -22,6 +25,88 @@ def test_fidelity_fixture_normalizes_positions() -> None:
     assert holdings[0].source_security_type == "Stock"
     assert next(item for item in holdings if item.symbol == "SPAXX").security_type == "Cash"
     assert issues == []
+
+
+def test_fidelity_positions_are_case_format_and_column_order_independent() -> None:
+    fields = {
+        "security-description": "Synthetic holding",
+        "CURRENT_VALUE ($)": "$100.00",
+        "ticker": "AAA",
+        "Cost Basis Total ($)": "$80.00",
+        "Qty": "2",
+    }
+
+    for order in permutations(fields):
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(order)
+        writer.writerow([fields[field] for field in order])
+
+        holdings, issues = parse_fidelity_positions(output.getvalue())
+
+        assert len(holdings) == 1
+        assert holdings[0].symbol == "AAA"
+        assert holdings[0].name == "Synthetic holding"
+        assert holdings[0].quantity == 2
+        assert holdings[0].market_value == 100
+        assert holdings[0].cost_basis == 80
+        assert issues == []
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "Account Number,Account Name,Symbol,Description,Quantity,Last Price,Current Value",
+        "Account number,Account name,Symbol,Description,Quantity,Last price,Current value",
+    ],
+)
+def test_fidelity_positions_accept_observed_title_to_sentence_case_change(header: str) -> None:
+    content = f"""{header}
+Synthetic account,Synthetic name,AAA,Synthetic holding,2,$50,$100
+"""
+
+    holdings, issues = parse_fidelity_positions(content)
+
+    assert len(holdings) == 1
+    assert holdings[0].symbol == "AAA"
+    assert holdings[0].price == 50
+    assert holdings[0].market_value == 100
+    assert [issue.code for issue in issues] == ["partial_cost_basis"]
+
+
+def test_fidelity_positions_tolerate_bom_preamble_and_additive_columns() -> None:
+    content = """\ufeffAccount number,Synthetic account
+Unrecognized note,Synthetic export
+Ignored future field,Current Value,Symbol
+future-value,$100,AAA
+"""
+
+    holdings, issues = parse_fidelity_positions(content)
+
+    assert [holding.symbol for holding in holdings] == ["AAA"]
+    assert holdings[0].market_value == 100
+    assert [issue.code for issue in issues] == ["partial_cost_basis"]
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "Symbol,symbol,Current Value",
+        "Symbol,Current Value,Market Value",
+    ],
+)
+def test_fidelity_positions_reject_ambiguous_normalized_headers(header: str) -> None:
+    with pytest.raises(ValueError, match="duplicate column headers|multiple columns"):
+        parse_fidelity_positions(f"{header}\nAAA,AAA,$100\n")
+
+
+def test_fidelity_positions_reject_malformed_holding_row_width() -> None:
+    content = """Symbol,Description,Current Value
+AAA,Synthetic holding,$100,unexpected
+"""
+
+    with pytest.raises(ValueError, match="does not match the header column count"):
+        parse_fidelity_positions(content)
 
 
 def test_fidelity_duplicate_symbols_are_aggregated_and_reported() -> None:
@@ -111,6 +196,19 @@ def test_monthly_history_fixture_parses_percentages() -> None:
 
     assert len(periods) == 12
     assert periods[0].benchmark_return == pytest.approx(0.021)
+    assert issues == []
+
+
+def test_monthly_history_is_case_format_and_column_order_independent() -> None:
+    content = """WITHDRAWALS,Ending-Value,PeriodEnd,Contributions,Beginning Value
+0,110,2026-01-31,0,100
+"""
+
+    periods, issues = parse_monthly_history(content)
+
+    assert len(periods) == 1
+    assert periods[0].period_end.isoformat() == "2026-01-31"
+    assert periods[0].ending_value == 110
     assert issues == []
 
 

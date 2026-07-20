@@ -36,6 +36,8 @@ date,account_value
 
 - `date` uses ISO `YYYY-MM-DD`.
 - `account_value` must be finite and positive.
+- Column names are case-, common-separator-, and order-independent; duplicate normalized or
+  synonymous columns are rejected as ambiguous.
 - Dates must be unique and are normalized into ascending order.
 - A calendar gap greater than the configured tolerance is blocking until explained.
 
@@ -52,6 +54,11 @@ Optional columns used by the ETL:
 ```text
 timing_weight,rule
 ```
+
+Reviewed-flow and raw Activity column matching is case-, common-separator-, and order-independent.
+Raw Activity overlap deduplication uses canonical field order rather than source column position.
+Additive unknown columns are ignored, while ambiguous normalized headers and missing required
+fields fail closed.
 
 Allowed statuses:
 
