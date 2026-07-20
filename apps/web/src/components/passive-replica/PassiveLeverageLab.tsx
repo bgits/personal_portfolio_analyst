@@ -1,6 +1,10 @@
 import { CircleAlert, Gauge, LoaderCircle, Scale } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { percent, shortDate, signedPercent } from "../../lib/format";
+import {
+  buildPassiveLeveragePreview,
+  type PassiveLeveragePreview,
+} from "../../lib/passiveLeveragePreview";
 import type {
   PassiveLeverageAnalysis,
   PassiveLeverageRequest,
@@ -34,14 +38,20 @@ export function PassiveLeverageLab({
   const [exposure, setExposure] = useState(DEFAULT_EXPOSURE);
   const [marginDraft, setMarginDraft] = useState(String(DEFAULT_MARGIN_PERCENT));
   const [result, setResult] = useState<PassiveLeverageAnalysis | null>(null);
+  const [preview, setPreview] = useState<PassiveLeveragePreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const runnerRef = useRef(onRun);
+  const resultRef = useRef(result);
   const requestId = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const timerRef = useRef<number | null>(null);
+  const previewFrameRef = useRef<number | null>(null);
+  const previewDraftRef = useRef<PassiveLeverageRequest | null>(null);
 
   runnerRef.current = onRun;
+  resultRef.current = result;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -51,9 +61,11 @@ export function PassiveLeverageLab({
     setExposure(DEFAULT_EXPOSURE);
     setMarginDraft(String(DEFAULT_MARGIN_PERCENT));
     setResult(null);
+    setPreview(null);
     setError(null);
     if (runnerRef.current) {
       setBusy(true);
+      setVerifying(true);
       void runnerRef.current(
         {
           source: "replica",
@@ -62,23 +74,68 @@ export function PassiveLeverageLab({
         },
         controller.signal,
       ).then((next) => {
-        if (currentRequest === requestId.current) setResult(next);
+        if (currentRequest === requestId.current) {
+          setResult(next);
+          setPreview(null);
+          previewDraftRef.current = null;
+        }
       }).catch((reason: unknown) => {
         if (
           currentRequest === requestId.current
           && !(reason instanceof DOMException && reason.name === "AbortError")
         ) {
+          setPreview(null);
           setError(reason instanceof Error ? reason.message : "Passive scenario failed");
         }
       }).finally(() => {
-        if (currentRequest === requestId.current) setBusy(false);
+        if (currentRequest === requestId.current) {
+          setBusy(false);
+          setVerifying(false);
+        }
       });
     }
     return () => {
       controller.abort();
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (previewFrameRef.current !== null) {
+        window.cancelAnimationFrame(previewFrameRef.current);
+      }
     };
   }, [portfolioId]);
+
+  useEffect(() => {
+    function settlePreviewForPrint() {
+      previewDraftRef.current = null;
+      if (previewFrameRef.current !== null) {
+        window.cancelAnimationFrame(previewFrameRef.current);
+        previewFrameRef.current = null;
+      }
+      setPreview(null);
+    }
+
+    window.addEventListener("beforeprint", settlePreviewForPrint);
+    return () => window.removeEventListener("beforeprint", settlePreviewForPrint);
+  }, []);
+
+  function clearPreview() {
+    previewDraftRef.current = null;
+    if (previewFrameRef.current !== null) {
+      window.cancelAnimationFrame(previewFrameRef.current);
+      previewFrameRef.current = null;
+    }
+    setPreview(null);
+  }
+
+  function schedulePreview(next: PassiveLeverageRequest) {
+    previewDraftRef.current = next;
+    if (previewFrameRef.current !== null) return;
+    previewFrameRef.current = window.requestAnimationFrame(() => {
+      previewFrameRef.current = null;
+      const basis = resultRef.current;
+      const draft = previewDraftRef.current;
+      setPreview(basis && draft ? buildPassiveLeveragePreview(basis, draft) : null);
+    });
+  }
 
   async function run(next: PassiveLeverageRequest) {
     if (!runnerRef.current) return;
@@ -91,26 +148,38 @@ export function PassiveLeverageLab({
     controllerRef.current = controller;
     const currentRequest = ++requestId.current;
     setBusy(true);
+    setVerifying(true);
     setError(null);
     try {
       const nextResult = await runnerRef.current(next, controller.signal);
-      if (currentRequest === requestId.current) setResult(nextResult);
+      if (currentRequest === requestId.current) {
+        setResult(nextResult);
+        setPreview(null);
+        previewDraftRef.current = null;
+      }
     } catch (reason) {
       if (
         currentRequest === requestId.current
         && !(reason instanceof DOMException && reason.name === "AbortError")
       ) {
+        clearPreview();
         setError(reason instanceof Error ? reason.message : "Passive scenario failed");
       }
     } finally {
-      if (currentRequest === requestId.current) setBusy(false);
+      if (currentRequest === requestId.current) {
+        setBusy(false);
+        setVerifying(false);
+      }
     }
   }
 
   function schedule(nextSource: PassiveLeverageSource, nextExposure: number, margin: number) {
     if (!runnerRef.current) return;
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    controllerRef.current?.abort();
+    requestId.current += 1;
     setBusy(true);
+    setVerifying(false);
     setError(null);
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
@@ -124,6 +193,7 @@ export function PassiveLeverageLab({
 
   function selectSource(nextSource: PassiveLeverageSource) {
     const margin = Number(marginDraft);
+    clearPreview();
     setSource(nextSource);
     if (Number.isFinite(margin) && margin >= 0 && margin <= 30) {
       void run({
@@ -138,6 +208,11 @@ export function PassiveLeverageLab({
     const margin = Number(marginDraft);
     setExposure(nextExposure);
     if (Number.isFinite(margin) && margin >= 0 && margin <= 30) {
+      schedulePreview({
+        source,
+        exposure: nextExposure,
+        annual_margin_rate: margin / 100,
+      });
       schedule(source, nextExposure, margin);
     }
   }
@@ -146,10 +221,19 @@ export function PassiveLeverageLab({
     setMarginDraft(raw);
     const margin = Number(raw);
     if (!Number.isFinite(margin) || margin < 0 || margin > 30) {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      controllerRef.current?.abort();
+      requestId.current += 1;
+      clearPreview();
       setBusy(false);
+      setVerifying(false);
       setError(null);
       return;
     }
+    schedulePreview({ source, exposure, annual_margin_rate: margin / 100 });
     schedule(source, exposure, margin);
   }
 
@@ -159,6 +243,11 @@ export function PassiveLeverageLab({
     const margin = Number(marginDraft);
     setExposure(matchedExposure);
     if (Number.isFinite(margin)) {
+      schedulePreview({
+        source,
+        exposure: matchedExposure,
+        annual_margin_rate: margin / 100,
+      });
       void run({
         source,
         exposure: matchedExposure,
@@ -179,6 +268,19 @@ export function PassiveLeverageLab({
     && Math.abs(result.exposure - exposure) < 1e-8
     && !marginInvalid
     && Math.abs(result.annual_margin_rate - numericMargin / 100) < 1e-8;
+  const previewActive = preview !== null
+    && preview.source === source
+    && !marginInvalid
+    && !resultMatchesDraft;
+  const status = previewActive
+    ? verifying ? "Checking preview" : "Previewing chart"
+    : verifying
+      ? result ? "Checking scenario" : "Building scenario"
+      : busy
+        ? "Preparing preview"
+        : resultMatchesDraft
+          ? "Scenario current"
+          : "Adjust an assumption";
 
   return (
     <section className="passive-leverage-lab" aria-labelledby="passive-leverage-heading">
@@ -189,8 +291,8 @@ export function PassiveLeverageLab({
           <p>Choose a passive path, set its daily-reset exposure, and include your borrowing cost above 100%.</p>
         </div>
         <div className="passive-leverage-lab__status" aria-live="polite">
-          {busy && <LoaderCircle className="factor-spin" size={15} aria-label="Updating passive scenario" />}
-          <span>{busy ? "Updating path" : resultMatchesDraft ? "Scenario current" : "Adjust an assumption"}</span>
+          {verifying && <LoaderCircle className="factor-spin" size={15} aria-label="Checking passive scenario" />}
+          <span>{status}</span>
         </div>
       </div>
 
@@ -284,7 +386,11 @@ export function PassiveLeverageLab({
           </label>
         </div>
 
-        <div className="passive-leverage-result" aria-live="polite" aria-busy={busy}>
+        <div
+          className={previewActive ? "passive-leverage-result is-previewing" : "passive-leverage-result"}
+          aria-live="polite"
+          aria-busy={busy}
+        >
           {result ? (
             <>
               <div className="passive-leverage-result__summary" key={`${result.source}-${result.exposure}-${result.annual_margin_rate}`}>
@@ -300,7 +406,11 @@ export function PassiveLeverageLab({
                 </div>
               </div>
 
-              <PassiveLeveragePathChart result={result} />
+              <PassiveLeveragePathChart
+                result={result}
+                points={previewActive ? preview.points : result.points}
+                preview={previewActive}
+              />
 
               <dl className="passive-leverage-metrics" aria-label="Leveraged passive scenario metrics">
                 <div><dt>Modeled volatility</dt><dd>{percent.format(result.scenario_volatility)}</dd><small>Portfolio {percent.format(result.portfolio_volatility)}</small></div>

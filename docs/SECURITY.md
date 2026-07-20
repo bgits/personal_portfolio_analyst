@@ -192,7 +192,9 @@ Leveraged passive scenarios accept only a bounded source enum, exposure, and ann
 assumption. They reuse normalized stored comparison paths in memory, contact no provider, and
 persist neither inputs nor outputs in SQLite or browser storage. They are historical what-ifs, not
 margin, suitability, alpha, or trade determinations; margin calls, liquidation, and broker rules
-remain outside the model.
+remain outside the model. The exposure-drag preview uses only the latest response already held in
+browser memory, is gated to its declared formula version, and is discarded rather than stored or
+shared when the authoritative request settles.
 Illustrative demo replicas are computed locally from bundled observed adjusted returns and public
 factor returns, then stored in the ordinary local replica tables. The versioned inputs are
 committed; fitted weights remain local derived state. Startup performs this mutation without a

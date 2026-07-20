@@ -9,7 +9,7 @@ import {
   YAxis,
 } from "recharts";
 import { percent } from "../../lib/format";
-import type { PassiveLeverageAnalysis } from "../../types";
+import type { PassiveLeverageAnalysis, PassiveLeveragePoint } from "../../types";
 
 const PORTFOLIO = "#0d766e";
 const SCENARIO = "#a65b50";
@@ -26,9 +26,9 @@ function tickDate(value: number): string {
   );
 }
 
-function chartPoints(result: PassiveLeverageAnalysis) {
+function chartPoints(result: PassiveLeverageAnalysis, points: PassiveLeveragePoint[]) {
   const freeze = result.phase_boundary_date ? dateValue(result.phase_boundary_date) : null;
-  return result.points.map((point) => {
+  return points.map((point) => {
     const date = dateValue(point.observation_date);
     return {
       date,
@@ -45,9 +45,17 @@ function chartPoints(result: PassiveLeverageAnalysis) {
   });
 }
 
-export function PassiveLeveragePathChart({ result }: { result: PassiveLeverageAnalysis }) {
+export function PassiveLeveragePathChart({
+  result,
+  points = result.points,
+  preview = false,
+}: {
+  result: PassiveLeverageAnalysis;
+  points?: PassiveLeveragePoint[];
+  preview?: boolean;
+}) {
   const freeze = result.phase_boundary_date ? dateValue(result.phase_boundary_date) : null;
-  const data = chartPoints(result);
+  const data = chartPoints(result, points);
 
   return (
     <div className="passive-leverage-chart">
@@ -55,7 +63,9 @@ export function PassiveLeveragePathChart({ result }: { result: PassiveLeverageAn
         <span className="is-portfolio">Portfolio</span>
         <span className="is-scenario">Financed passive scenario</span>
         <span className="is-source">Unlevered {result.source_symbol}</span>
-        {freeze !== null && <small>Scenario is dashed before weights froze</small>}
+        {preview
+          ? <small className="is-preview">Chart preview · metrics update after check</small>
+          : freeze !== null && <small>Scenario is dashed before weights froze</small>}
       </div>
       <div className="passive-leverage-chart__canvas" aria-hidden="true">
         <ResponsiveContainer width="100%" height={340}>

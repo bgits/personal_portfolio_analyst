@@ -202,9 +202,16 @@
   the 252-period annualized sample deviation of portfolio minus scenario returns. No interest is
   credited below 100% exposure.
 - `POST /api/portfolios/{id}/passive-leverage` reads the atomic dashboard projection and returns
-  typed points and metrics without acquisition, refitting, persistence, or browser reconstruction.
-  Replica mode retains the stored freeze boundary; the remaining return gap is descriptive and
-  never promoted to alpha.
+  authoritative typed points and metrics without acquisition, refitting, or persistence. Replica
+  mode retains the stored freeze boundary; the remaining return gap is descriptive and never
+  promoted to alpha.
+- While exposure is changing, the browser may reconstruct only a transient scenario chart path
+  from the latest authoritative source points under the exact `constant_exposure_margin_v1`
+  contract. The preview requires matching source, bounded finite assumptions, positive source
+  wealth, and every financed period return above -100%; otherwise it returns no preview. It is
+  coalesced to animation frames, never persisted, never supplies summary metrics, and is replaced
+  or removed by the matching backend response. Fixed cross-runtime vectors cover exposure below,
+  at, and above 100% including financing cost.
 - A factor-profile CSV requires unique symbols, `holding` or `completion_sleeve` profile
   kinds, complete text classifications, and finite style exposures between -5 and +5. Its
   model ID must use `style_factor_proxy_vN`; source and score-convention metadata cannot call

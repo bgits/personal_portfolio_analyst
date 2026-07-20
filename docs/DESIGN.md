@@ -290,11 +290,14 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   never promoted as alpha, and every completed result retains the research-only, no-trade,
   no-fees/tax/spread boundary.
 - The leveraged passive workbench updates the existing path in place. Source changes are
-  immediate; the exposure slider and margin input debounce request-scoped calculations; the
-  match action visibly snaps exposure to the portfolio's realized volatility. Loading feedback
-  keeps the prior result readable, invalid margin input states its 0%–30% bound, and reduced-motion
-  preferences remove entrance and result-settle animation. Interactive controls disappear in
-  print while the settled path, assumptions, metrics, and limitations remain.
+  immediate. Exposure movement coalesces a chart-only preview to animation frames while the
+  request-scoped calculation remains debounced; a small status moves from `Previewing chart` to
+  `Checking preview` and then `Scenario current`. The prior verified summary and metrics remain
+  readable but muted until reconciliation. The match action visibly snaps exposure to the
+  portfolio's realized volatility. Invalid margin input states its 0%–30% bound, and
+  reduced-motion preferences remove entrance, result-settle, and opacity-transition animation.
+  Interactive controls disappear in print while only the settled path, assumptions, metrics, and
+  limitations remain.
 - Replica values in Key Statistics always carry their own holdout dates and sit in a distinct
   table. They never share a row with values calculated over the longer tear-sheet interval.
 - Analysis readiness, strict full-model readiness, and scoped-scenario configurability are

@@ -998,6 +998,23 @@
   font-weight: 500;
 }
 
+.passive-leverage-chart__legend small.is-preview {
+  color: var(--accent-dark);
+  font-weight: 700;
+}
+
+.passive-leverage-result__summary,
+.passive-leverage-metrics,
+.passive-leverage-result__method {
+  transition: opacity 120ms ease;
+}
+
+.passive-leverage-result.is-previewing .passive-leverage-result__summary,
+.passive-leverage-result.is-previewing .passive-leverage-metrics,
+.passive-leverage-result.is-previewing .passive-leverage-result__method {
+  opacity: 0.48;
+}
+
 .passive-leverage-chart__canvas {
   min-width: 0;
   border-top: 1px solid var(--line);
@@ -1161,6 +1178,12 @@
   }
 
   .passive-leverage-source button {
+    transition: none;
+  }
+
+  .passive-leverage-result__summary,
+  .passive-leverage-metrics,
+  .passive-leverage-result__method {
     transition: none;
   }
 }

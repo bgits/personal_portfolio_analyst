@@ -315,6 +315,13 @@ drawdown; annualized tracking error; financing drag; and portfolio-minus-scenari
 replica path retains the in-sample backcast versus independent holdout boundary. The ETF path is
 labeled as a proxy, not the exact index. The return gap is descriptive and is not called alpha.
 
+While the exposure slider is moving, the scenario line follows with a transient chart-only
+preview derived from the latest response's selected-source points under the declared formula
+version. Preview work is limited to one update per animation frame. The summary and diagnostic
+metrics remain visibly tied to the last verified response; a debounced request checks the final
+assumption and replaces the preview. Unsupported formulas, mismatched sources, invalid bounds,
+non-positive source wealth, and scenario losses at or below -100% produce no preview.
+
 `POST /api/portfolios/{portfolio_id}/passive-leverage` is cache-only and request-scoped. It does
 not contact a provider, refit the replica, mutate SQLite, or place assumptions or results in
 browser storage. Margin calls, maintenance requirements, forced liquidation, varying rates,
@@ -713,8 +720,10 @@ and provider data are never stored in the browser.
 - Passive comparison exposes ETF-proxy or replica-index constant exposure only when a complete
   comparable replica path exists. The volatility-match action, annual margin assumption,
   borrowed share, financing drag, tracking error, drawdown, and total return reconcile to the
-  request-scoped backend path. The scenario is not persisted, does not alter Performance, and
-  never labels the remaining return gap alpha or a recommendation.
+  request-scoped backend path. A formula-version-gated chart-only preview may follow exposure
+  movement, but it never supplies those metrics and is replaced by the backend result. The
+  scenario is not persisted, does not alter Performance, and never labels the remaining return
+  gap alpha or a recommendation.
 - The prominent Performance methodology callout is removed. The technical return
   method remains explicit in analytics and API contracts, while the Dashboard presents its
   flow-adjusted estimate boundary once in plain language under Methodology instead of

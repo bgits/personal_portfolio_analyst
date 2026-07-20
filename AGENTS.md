@@ -44,6 +44,8 @@ the result without overstating the evidence.
   `docs/exec-plans/completed/passive-factor-replica.md`
 - Completed leveraged passive-comparison plan:
   `docs/exec-plans/completed/leveraged-passive-comparison.md`
+- Completed passive-leverage drag-preview plan:
+  `docs/exec-plans/completed/passive-leverage-drag-preview.md`
 - Historical, compliance-retired Codex-led Fidelity import plan:
   `docs/exec-plans/completed/codex-fidelity-import.md`
 - Completed Fidelity access compliance-retirement plan:

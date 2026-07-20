@@ -22,6 +22,8 @@ owns the decision you need.
 - `PLANS.md`: how execution plans are written and maintained
 - `exec-plans/completed/leveraged-passive-comparison.md`: request-scoped ETF-proxy or replica-index
   leverage, volatility matching, financing drag, and historical path comparison
+- `exec-plans/completed/passive-leverage-drag-preview.md`: chart-only exposure-drag preview with
+  authoritative server reconciliation
 - `exec-plans/inactive/v1-mvp.md`: implemented V1 with deferred real-export validation
 - `exec-plans/completed/code-quality-remediation.md`: correctness, SOLID/DDD boundaries,
   upgradeability, frontend modularity, and harness enforcement remediation

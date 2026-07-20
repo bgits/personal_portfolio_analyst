@@ -244,7 +244,11 @@ Every dashboard metric belongs to a capability tier:
   portfolio/replica/benchmark path. Analytics converts cumulative paths to aligned returns,
   applies bounded constant exposure and a user-supplied margin-rate assumption, and returns a
   typed comparison path plus diagnostics. The service performs no provider call or persistence,
-  and React does not reconstruct or compound returns.
+  and the backend remains authoritative for the settled path and every metric. During direct
+  exposure manipulation only, React may derive a formula-version-gated chart preview from the
+  latest typed source path already in memory. That preview is never stored, does not calculate or
+  replace diagnostics, and is discarded when the matching backend response settles or any guard
+  fails.
 - Verified performance: reserved for provider-calculated returns or sufficient
   valuation and external-flow evidence
 

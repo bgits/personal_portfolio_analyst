@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   PassiveLeverageAnalysis,
@@ -60,7 +60,10 @@ function result(request: PassiveLeverageRequest): PassiveLeverageAnalysis {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("PassiveLeverageLab", () => {
   it("does not enter a permanent loading state when no scenario runner is supplied", () => {
@@ -119,6 +122,129 @@ describe("PassiveLeverageLab", () => {
       { source: "replica", exposure: 1.5, annual_margin_rate: 0.09 },
       expect.any(AbortSignal),
     ));
+  });
+
+  it("coalesces continuous exposure changes into a chart preview before requesting", async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+    const onRun = vi.fn(async (request: PassiveLeverageRequest) => result(request));
+
+    render(
+      <PassiveLeverageLab
+        portfolioId="portfolio-1"
+        benchmarkSymbol="SPY"
+        benchmarkName="S&P 500 ETF proxy"
+        replicaFundCount={3}
+        onRun={onRun}
+      />,
+    );
+    await screen.findByText("Scenario current");
+    onRun.mockClear();
+
+    const exposure = screen.getByRole("slider", { name: "Passive exposure" });
+    fireEvent.change(exposure, { target: { value: "1.1" } });
+    fireEvent.change(exposure, { target: { value: "1.2" } });
+    fireEvent.change(exposure, { target: { value: "1.3" } });
+
+    expect(frames).toHaveLength(1);
+    expect(onRun).not.toHaveBeenCalled();
+    act(() => frames[0](16));
+    expect(screen.getByText("Previewing chart")).toBeInTheDocument();
+    expect(screen.getByText("Chart preview · metrics update after check")).toBeInTheDocument();
+    expect(screen.getByText("130%")).toBeInTheDocument();
+    expect(onRun).not.toHaveBeenCalled();
+  });
+
+  it("reconciles the final preview through one debounced authoritative request", async () => {
+    let resolveUpdate: ((value: PassiveLeverageAnalysis) => void) | undefined;
+    let initial = true;
+    const onRun = vi.fn((request: PassiveLeverageRequest) => {
+      if (initial) {
+        initial = false;
+        return Promise.resolve(result(request));
+      }
+      return new Promise<PassiveLeverageAnalysis>((resolve) => {
+        resolveUpdate = resolve;
+      });
+    });
+
+    render(
+      <PassiveLeverageLab
+        portfolioId="portfolio-1"
+        benchmarkSymbol="SPY"
+        benchmarkName="S&P 500 ETF proxy"
+        replicaFundCount={3}
+        onRun={onRun}
+      />,
+    );
+    await screen.findByText("Scenario current");
+    onRun.mockClear();
+
+    const exposure = screen.getByRole("slider", { name: "Passive exposure" });
+    fireEvent.change(exposure, { target: { value: "1.1" } });
+    fireEvent.change(exposure, { target: { value: "1.2" } });
+    fireEvent.change(exposure, { target: { value: "1.3" } });
+
+    await screen.findByText("Previewing chart");
+    await waitFor(() => expect(onRun).toHaveBeenCalledTimes(1));
+    expect(onRun).toHaveBeenCalledWith(
+      { source: "replica", exposure: 1.3, annual_margin_rate: 0.06 },
+      expect.any(AbortSignal),
+    );
+    expect(screen.getByText("Checking preview")).toBeInTheDocument();
+
+    act(() => resolveUpdate?.(result({
+      source: "replica",
+      exposure: 1.3,
+      annual_margin_rate: 0.06,
+    })));
+    await screen.findByText("Scenario current");
+    expect(screen.queryByText("Chart preview · metrics update after check")).not.toBeInTheDocument();
+  });
+
+  it("ignores a superseded response while reconciling the latest preview", async () => {
+    const updates: Array<{
+      request: PassiveLeverageRequest;
+      resolve: (value: PassiveLeverageAnalysis) => void;
+    }> = [];
+    let initial = true;
+    const onRun = vi.fn((request: PassiveLeverageRequest) => {
+      if (initial) {
+        initial = false;
+        return Promise.resolve(result(request));
+      }
+      return new Promise<PassiveLeverageAnalysis>((resolve) => {
+        updates.push({ request, resolve });
+      });
+    });
+
+    render(
+      <PassiveLeverageLab
+        portfolioId="portfolio-1"
+        benchmarkSymbol="SPY"
+        benchmarkName="S&P 500 ETF proxy"
+        replicaFundCount={3}
+        onRun={onRun}
+      />,
+    );
+    await screen.findByText("Scenario current");
+
+    const exposure = screen.getByRole("slider", { name: "Passive exposure" });
+    fireEvent.change(exposure, { target: { value: "1.1" } });
+    await waitFor(() => expect(updates).toHaveLength(1));
+    fireEvent.change(exposure, { target: { value: "1.4" } });
+
+    act(() => updates[0].resolve(result(updates[0].request)));
+    expect(screen.queryByText("110% exposure")).not.toBeInTheDocument();
+
+    await waitFor(() => expect(updates).toHaveLength(2));
+    act(() => updates[1].resolve(result(updates[1].request)));
+    await screen.findByText("Scenario current");
+    expect(screen.getByText("140% exposure")).toBeInTheDocument();
   });
 
   it("switches to the ETF path and rejects an out-of-range margin draft", async () => {
