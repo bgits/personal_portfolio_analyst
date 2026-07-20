@@ -146,12 +146,27 @@ def maximum_sharpe(
         sharpe = portfolio_sharpe(weights, expected_returns, covariance, risk_free_rate)
         return -sharpe if sharpe is not None else 1e12
 
+    def objective_jacobian(weights: np.ndarray) -> np.ndarray:
+        variance = float(weights @ covariance @ weights)
+        volatility = float(np.sqrt(max(variance, 0.0)))
+        if volatility <= 0:
+            return np.zeros_like(weights)
+        excess_return = float(weights @ expected_returns - risk_free_rate)
+        return (
+            -expected_returns / volatility + excess_return * (covariance @ weights) / volatility**3
+        )
+
     result = minimize(
         objective,
         initial,
+        jac=objective_jacobian,
         method="SLSQP",
         bounds=[(0.0, float(cap)) for cap in caps],
-        constraints={"type": "eq", "fun": lambda weights: weights.sum() - 1.0},
+        constraints={
+            "type": "eq",
+            "fun": lambda weights: weights.sum() - 1.0,
+            "jac": lambda weights: np.ones_like(weights),
+        },
         options={"ftol": 1e-12, "maxiter": 2_000},
     )
     return _normalized(result.x), bool(result.success), str(result.message)

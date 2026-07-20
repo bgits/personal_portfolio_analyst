@@ -82,6 +82,25 @@ def test_maximum_sharpe_is_at_least_as_high_as_sampled_frontier() -> None:
     )
 
 
+def test_maximum_sharpe_is_stable_at_a_capped_corner() -> None:
+    expected_returns = np.asarray([0.0809693506296955, 0.6386332366161726, 0.25011312694549953])
+    covariance = np.asarray(
+        [
+            [0.061061404498958936, 0.044492323413606844, 0.029081431837480427],
+            [0.044492323413606844, 0.2406146172486744, 0.06918559576503537],
+            [0.029081431837480427, 0.06918559576503537, 0.043106256236414446],
+        ]
+    )
+
+    target, success, message = maximum_sharpe(expected_returns, covariance)
+
+    assert success, message
+    assert target.sum() == pytest.approx(1.0)
+    assert np.all(target >= 0)
+    assert np.all(target <= position_weight_cap(3) + 1e-8)
+    assert target == pytest.approx([0.2333333333, 0.3833333333, 0.3833333333], abs=1e-7)
+
+
 def test_efficient_frontier_rejects_an_undifferentiated_return_axis() -> None:
     frontier, success, message = efficient_frontier(
         np.asarray([0.10, 0.10]),
