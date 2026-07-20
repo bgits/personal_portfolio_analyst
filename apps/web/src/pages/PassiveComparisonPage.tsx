@@ -1,13 +1,22 @@
 import { PassiveReplicaBuilder } from "../components/factors/PassiveReplicaBuilder";
 import { PassiveReplicaComparison } from "../components/performance/PassiveReplicaComparison";
-import type { DashboardData } from "../types";
+import type {
+  DashboardData,
+  PassiveLeverageAnalysis,
+  PassiveLeverageRequest,
+} from "../types";
 
 export function PassiveComparisonPage({
   data,
   onData,
+  onRunPassiveLeverage,
 }: {
   data: DashboardData;
   onData: (data: DashboardData) => void;
+  onRunPassiveLeverage?: (
+    request: PassiveLeverageRequest,
+    signal: AbortSignal,
+  ) => Promise<PassiveLeverageAnalysis>;
 }) {
   return (
     <div className="page-enter passive-comparison-page">
@@ -19,7 +28,7 @@ export function PassiveComparisonPage({
         </div>
       </section>
       <PassiveReplicaBuilder data={data} onData={onData} />
-      <PassiveReplicaComparison data={data} />
+      <PassiveReplicaComparison data={data} onRunPassiveLeverage={onRunPassiveLeverage} />
     </div>
   );
 }

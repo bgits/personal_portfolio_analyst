@@ -94,6 +94,7 @@ ReplicaFactorKey = Literal[
     "investment",
     "momentum",
 ]
+PassiveLeverageSource = Literal["benchmark", "replica"]
 PassiveReplicaGate = Literal[
     "not_generated",
     "ready",
@@ -827,6 +828,69 @@ class PassiveReplicaAnalysis(BaseModel):
                 "The V3 passive replica formula requires "
                 "replica-volatility-matched portfolio points"
             )
+
+
+class PassiveLeverageRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    source: PassiveLeverageSource
+    exposure: float = Field(ge=0.25, le=3.0)
+    annual_margin_rate: float = Field(ge=0, le=0.30)
+
+
+class PassiveLeveragePoint(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    observation_date: date
+    portfolio_cumulative_return: float = Field(gt=-1)
+    source_cumulative_return: float = Field(gt=-1)
+    scenario_cumulative_return: float = Field(gt=-1)
+
+
+class PassiveLeverageAnalysis(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    source: PassiveLeverageSource
+    source_symbol: str = Field(min_length=1, max_length=24)
+    source_name: str = Field(min_length=1, max_length=120)
+    source_scope: Literal["observed_proxy", "mixed_backcast_holdout"]
+    exposure: float = Field(ge=0.25, le=3.0)
+    annual_margin_rate: float = Field(ge=0, le=0.30)
+    borrowed_share: float = Field(ge=0, le=2.0)
+    portfolio_volatility: float = Field(gt=0)
+    source_volatility: float = Field(gt=0)
+    scenario_volatility: float = Field(gt=0)
+    volatility_match_exposure: float = Field(ge=0.25, le=3.0)
+    volatility_match_limited: bool
+    portfolio_cumulative_return: float = Field(gt=-1)
+    source_cumulative_return: float = Field(gt=-1)
+    scenario_cumulative_return: float = Field(gt=-1)
+    financing_drag: float = Field(ge=0)
+    portfolio_minus_scenario_return: float
+    maximum_drawdown: float = Field(ge=-1, le=0)
+    annualized_tracking_error: float = Field(ge=0)
+    start_date: date
+    end_date: date
+    observations: int = Field(ge=20)
+    phase_boundary_date: date | None = None
+    formula_version: Literal["constant_exposure_margin_v1"] = "constant_exposure_margin_v1"
+    methodology: str
+    detail: str
+    limitations: list[str]
+    points: list[PassiveLeveragePoint]
+
+    @model_validator(mode="after")
+    def validate_path(self) -> "PassiveLeverageAnalysis":
+        if len(self.points) != self.observations + 1:
+            raise ValueError("Passive leverage path must match its return observations")
+        expected_borrowing = max(self.exposure - 1.0, 0.0)
+        if abs(self.borrowed_share - expected_borrowing) > 1e-10:
+            raise ValueError("Borrowed share must equal exposure above 100%")
+        if self.source == "replica" and self.phase_boundary_date is None:
+            raise ValueError("Replica leverage paths require the frozen-weight boundary")
+        if self.source == "benchmark" and self.phase_boundary_date is not None:
+            raise ValueError("Benchmark leverage paths cannot use a replica phase boundary")
+        return self
 
 
 class PassiveReplicaCompilationIssue(BaseModel):

@@ -240,6 +240,11 @@ Every dashboard metric belongs to a capability tier:
   `hypothetical_historical` series. Startup uses bundled observed proxy returns and public factor
   returns to ensure a fingerprint-current stored result for each demo without credentials or
   network access; dashboard reads only project it.
+- Leveraged passive what-if: a request-scoped calculation over a ready replica's stored complete
+  portfolio/replica/benchmark path. Analytics converts cumulative paths to aligned returns,
+  applies bounded constant exposure and a user-supplied margin-rate assumption, and returns a
+  typed comparison path plus diagnostics. The service performs no provider call or persistence,
+  and React does not reconstruct or compound returns.
 - Verified performance: reserved for provider-calculated returns or sufficient
   valuation and external-flow evidence
 
@@ -324,6 +329,7 @@ FastAPI, or SQLite. Dashboard and status GET requests remain cache-only.
 - Passive-replica generation: `POST /api/portfolios/{portfolio_id}/passive-replica-compilations`
 - Latest passive-replica state: `GET /api/portfolios/{portfolio_id}/passive-replica-compilations/latest`
 - Passive-replica detail: `GET /api/passive-replica-compilations/{compilation_id}`
+- Leveraged passive what-if: `POST /api/portfolios/{portfolio_id}/passive-leverage`
 - Governed provider configuration: backend-only `PORTFOLIO_FACTOR_PROVIDER_URL` and
   `PORTFOLIO_FACTOR_PROVIDER_TOKEN`; HTTPS is required except for loopback development.
 - Public-source factor configuration: backend-only `TIINGO_API_KEY`; the French factor-return

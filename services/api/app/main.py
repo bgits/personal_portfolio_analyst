@@ -41,6 +41,10 @@ from portfolio_analyst import (
 from portfolio_analyst.analysis.benchmark_stress import build_benchmark_stress_analysis
 from portfolio_analyst.analysis.black_litterman import analyze_black_litterman
 from portfolio_analyst.analysis.factors import analyze_factor_model, optimize_factor_transition
+from portfolio_analyst.analysis.passive_leverage import (
+    PassiveLeverageError,
+    build_passive_leverage_analysis,
+)
 from portfolio_analyst.ingest.fidelity_activity import CashFlowEvidence, CashFlowResolution
 from portfolio_analyst.types import (
     BenchmarkSeries,
@@ -56,6 +60,8 @@ from portfolio_analyst.types import (
     FactorPolicy,
     FactorTransitionResult,
     Holding,
+    PassiveLeverageAnalysis,
+    PassiveLeverageRequest,
     PassiveReplicaCatalogItem,
     PassiveReplicaCompilation,
     PassiveReplicaCompilationIssue,
@@ -1005,6 +1011,26 @@ def _load_benchmark_stress_input(portfolio: PortfolioRecord) -> _BenchmarkStress
 @app.get("/api/portfolios/{portfolio_id}/dashboard", response_model=DashboardData)
 def dashboard(portfolio_id: str) -> DashboardData:
     return _dashboard(portfolio_id)
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/passive-leverage",
+    response_model=PassiveLeverageAnalysis,
+)
+def passive_leverage(
+    portfolio_id: str,
+    request: PassiveLeverageRequest,
+) -> PassiveLeverageAnalysis:
+    projection = _dashboard(portfolio_id)
+    try:
+        return build_passive_leverage_analysis(
+            projection.passive_replica,
+            request,
+            benchmark_symbol=projection.benchmark.symbol,
+            benchmark_name=projection.benchmark.name,
+        )
+    except PassiveLeverageError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/api/portfolios/{portfolio_id}/risk-matrix", response_model=RiskMatrix)
@@ -2121,6 +2147,13 @@ def methodology() -> dict[str, object]:
         "benchmark": (
             "Configured adjusted-close ETF proxy, aligned backward to reviewed "
             "portfolio valuation dates from a normalized local cache."
+        ),
+        "passive_leverage": (
+            "A request-scoped historical what-if over the stored complete passive-comparison "
+            "path. The selected ETF proxy or frozen replica return is reset to 25% through "
+            "300% exposure on each aligned observation. Borrowing above 100% is charged at "
+            "the user-supplied 0% through 30% annual-effective margin rate, converted to 252 "
+            "return periods. Results are not persisted, forecasts, recommendations, or alpha."
         ),
         "factor_model": (
             "Versioned security-level style-factor proxy exposures. Weighted scores are not "

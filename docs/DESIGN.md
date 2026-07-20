@@ -74,6 +74,15 @@ A ready run expands in place to show frozen selected weights beside a complete
 portfolio/replica/SPY path. The teal portfolio and muted-gold SPY lines remain continuous;
 the clay replica is muted and dashed before the labeled freeze boundary, then solid afterward.
 A compact full-history/holdout-only control changes scope without hiding the validation split.
+Once a complete path is ready, a `Risk-scaled passive test` workbench sits immediately after the
+holdout diagnostic rail and before selected weights or factor-loading details. This is the point
+where an investor can act on the page's question without mistaking the hypothetical for the
+governed Performance report. A narrow instrument rail chooses the ETF proxy or replica index,
+sets exposure and margin cost, and offers one prominent portfolio-volatility match action. The
+adjacent canvas keeps portfolio, unlevered source, and financed scenario on one date axis. Replica
+mode preserves the dashed backcast and solid holdout boundary; ETF mode removes that phase device.
+Outcome typography leads with scenario total return and the portfolio return gap, explicitly
+labeled `not alpha`, followed by volatility, financing drag, tracking error, and drawdown.
 Performance owns the deeper active-versus-passive comparison: the same phase-aware full path,
 four holdout diagnostics, a quiet selected-proxy rail, and exact factor-loading differences.
 Key Statistics adds the passive replica as a full-period peer with an explicit mixed-scope
@@ -280,6 +289,12 @@ aggregate-basis gain estimates. A failed scenario shows its reason and no target
   Weights, factor differences, and methodology follow the path comparison. Residual return is
   never promoted as alpha, and every completed result retains the research-only, no-trade,
   no-fees/tax/spread boundary.
+- The leveraged passive workbench updates the existing path in place. Source changes are
+  immediate; the exposure slider and margin input debounce request-scoped calculations; the
+  match action visibly snaps exposure to the portfolio's realized volatility. Loading feedback
+  keeps the prior result readable, invalid margin input states its 0%–30% bound, and reduced-motion
+  preferences remove entrance and result-settle animation. Interactive controls disappear in
+  print while the settled path, assumptions, metrics, and limitations remain.
 - Replica values in Key Statistics always carry their own holdout dates and sit in a distinct
   table. They never share a row with values calculated over the longer tear-sheet interval.
 - Analysis readiness, strict full-model readiness, and scoped-scenario configurability are

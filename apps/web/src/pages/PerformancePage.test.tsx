@@ -138,6 +138,7 @@ test("renders a held-out passive replica without calling residual return alpha",
 
   expect(screen.getByRole("link", { name: "Passive replica" })).toHaveAttribute("href", "#tear-sheet-replica");
   expect(screen.getByRole("heading", { name: /How much of the portfolio could a small passive mix reproduce/i })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: /How close does passive get at the risk you choose/i })).not.toBeInTheDocument();
   expect(screen.getByText("Validated holdout")).toBeInTheDocument();
   expect(screen.getByText("Investment")).toBeInTheDocument();
   expect(screen.getByText("ff5_momentum_fixture_v1")).toBeInTheDocument();

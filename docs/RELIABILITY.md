@@ -189,6 +189,22 @@
   replica, and portfolio cumulative return, annualized volatility, maximum drawdown, and
   correlation-to-portfolio share identical dates. They remain separately labeled from the
   full-period tear-sheet statistics.
+- Leveraged passive scenarios require a ready replica with at least 20 complete full-path returns
+  and a positive finite portfolio and selected-source wealth path. Exposure is bounded to
+  `[0.25, 3.00]`; annual-effective margin rate is bounded to `[0.00, 0.30]`. The source is the
+  stored benchmark proxy path or frozen replica path on the same dates. Missing benchmark values,
+  constant volatility, path mismatch, or a scenario return at or below -100% fails explicitly.
+- The volatility-match exposure is portfolio sample volatility divided by selected-source sample
+  volatility, clamped to the exposure bounds with an explicit limited flag. Net period return is
+  `exposure * source return - max(exposure - 1, 0) * ((1 + annual margin rate)^(1/252) - 1)`.
+  The path compounds those net returns and resets exposure each observation. Financing drag is
+  the zero-financing leveraged ending return minus the financed ending return; tracking error is
+  the 252-period annualized sample deviation of portfolio minus scenario returns. No interest is
+  credited below 100% exposure.
+- `POST /api/portfolios/{id}/passive-leverage` reads the atomic dashboard projection and returns
+  typed points and metrics without acquisition, refitting, persistence, or browser reconstruction.
+  Replica mode retains the stored freeze boundary; the remaining return gap is descriptive and
+  never promoted to alpha.
 - A factor-profile CSV requires unique symbols, `holding` or `completion_sleeve` profile
   kinds, complete text classifications, and finite style exposures between -5 and +5. Its
   model ID must use `style_factor_proxy_vN`; source and score-convention metadata cannot call

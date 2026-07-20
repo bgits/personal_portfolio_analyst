@@ -188,6 +188,11 @@ illustrative scenario inputs, not product recommendations or executable orders.
 The passive-replica catalog and fitted weights are research comparisons, not suitability
 determinations, recommendations, custom-index publication, or executable orders. Hosted or
 redistributed use requires separate provider, fund-name, index-name, and derived-data review.
+Leveraged passive scenarios accept only a bounded source enum, exposure, and annual margin-rate
+assumption. They reuse normalized stored comparison paths in memory, contact no provider, and
+persist neither inputs nor outputs in SQLite or browser storage. They are historical what-ifs, not
+margin, suitability, alpha, or trade determinations; margin calls, liquidation, and broker rules
+remain outside the model.
 Illustrative demo replicas are computed locally from bundled observed adjusted returns and public
 factor returns, then stored in the ordinary local replica tables. The versioned inputs are
 committed; fitted weights remain local derived state. Startup performs this mutation without a

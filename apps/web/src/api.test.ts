@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { fetchPortfolios, runBenchmarkStress } from "./api";
+import { fetchPortfolios, runBenchmarkStress, runPassiveLeverage } from "./api";
 
 function response(body: unknown, status = 400): Response {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), {
@@ -27,6 +27,29 @@ describe("API response handling", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ shock: -0.4 }),
+      }),
+    );
+  });
+
+  test("posts request-scoped passive leverage assumptions", async () => {
+    const payload = { source: "replica", scenario_cumulative_return: 0.24 };
+    const fetchMock = vi.fn().mockResolvedValue(response(payload, 200));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(runPassiveLeverage("portfolio-1", {
+      source: "replica",
+      exposure: 1.5,
+      annual_margin_rate: 0.07,
+    })).resolves.toEqual(payload);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/portfolios/portfolio-1/passive-leverage",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          source: "replica",
+          exposure: 1.5,
+          annual_margin_rate: 0.07,
+        }),
       }),
     );
   });

@@ -9,6 +9,8 @@ import type {
   FactorCompilation,
   FactorPolicy,
   FactorTransitionResult,
+  PassiveLeverageAnalysis,
+  PassiveLeverageRequest,
   PassiveReplicaCompilation,
   PortfolioRecord,
   ProviderReadiness,
@@ -257,6 +259,21 @@ export async function runBenchmarkStress(
 ): Promise<BenchmarkStressAnalysis> {
   return json(
     await fetch(`${API_BASE}/api/portfolios/${portfolioId}/benchmark-stress`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    }),
+  );
+}
+
+export async function runPassiveLeverage(
+  portfolioId: string,
+  request: PassiveLeverageRequest,
+  signal?: AbortSignal,
+): Promise<PassiveLeverageAnalysis> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/passive-leverage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),

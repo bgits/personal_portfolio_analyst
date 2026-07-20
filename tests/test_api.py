@@ -546,6 +546,8 @@ def test_seeded_demo_uses_bundled_observed_returns_without_a_provider(
     assert "not expected-return forecasts" in methodology.json()["efficient_frontier"]
     assert "User-authored absolute annual return views" in methodology.json()["black_litterman"]
     assert "ephemeral" in methodology.json()["black_litterman"]
+    assert "request-scoped historical what-if" in methodology.json()["passive_leverage"]
+    assert "not persisted" in methodology.json()["passive_leverage"]
 
 
 def test_existing_seeded_demo_name_is_upgraded_on_startup(tmp_path) -> None:

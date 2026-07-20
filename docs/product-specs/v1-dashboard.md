@@ -294,6 +294,32 @@ persisted cumulative paths on read, without provider access. Stored full-path re
 predate replica-volatility matching likewise derive the matched account path in memory, so the
 SPY/Replica index selector does not require a refit or mutate the stored model.
 
+### Leveraged passive historical scenario
+
+A ready full-path passive replica unlocks a request-scoped workbench on Passive comparison. The
+user chooses the configured broad-market ETF proxy or the frozen replica index, selects 25% to
+300% constant daily exposure, can snap that exposure to the reviewed portfolio's realized
+volatility, and supplies a 0% to 30% annual-effective margin rate. The initial 6% value is visibly
+illustrative and editable, not a sourced market rate.
+
+Analytics reconstructs aligned period returns from the stored complete cumulative paths. For each
+observation, net scenario return is `exposure * passive return - borrowed share * periodic margin
+rate`, where `borrowed share = max(exposure - 1, 0)` and
+`periodic margin rate = (1 + annual margin rate)^(1/252) - 1`. Exposure resets on each observation;
+cash below 100% earns no interest. A result that would reduce wealth to zero or below fails rather
+than applying a loss floor.
+
+The response contains the portfolio, unlevered source, and financed scenario paths; source,
+portfolio, and scenario volatility; bounded volatility-match exposure; total return; maximum
+drawdown; annualized tracking error; financing drag; and portfolio-minus-scenario return gap. The
+replica path retains the in-sample backcast versus independent holdout boundary. The ETF path is
+labeled as a proxy, not the exact index. The return gap is descriptive and is not called alpha.
+
+`POST /api/portfolios/{portfolio_id}/passive-leverage` is cache-only and request-scoped. It does
+not contact a provider, refit the replica, mutate SQLite, or place assumptions or results in
+browser storage. Margin calls, maintenance requirements, forced liquidation, varying rates,
+taxes, spreads, fund fees, and rebalance turnover are not modeled.
+
 ### Versioned style-factor profile
 
 As an advanced evidence path, the Factors view accepts one normalized CSV prepared by Codex,
@@ -684,6 +710,11 @@ and provider data are never stored in the browser.
 - Full-period geometric `active_return` is never labeled annualized. The application does not
   add an unsupported date filter, passive dollar counterfactual, win rate, net-of-fees claim,
   or unconditional verdict about whether the user's effort was worthwhile.
+- Passive comparison exposes ETF-proxy or replica-index constant exposure only when a complete
+  comparable replica path exists. The volatility-match action, annual margin assumption,
+  borrowed share, financing drag, tracking error, drawdown, and total return reconcile to the
+  request-scoped backend path. The scenario is not persisted, does not alter Performance, and
+  never labels the remaining return gap alpha or a recommendation.
 - The prominent Performance methodology callout is removed. The technical return
   method remains explicit in analytics and API contracts, while the Dashboard presents its
   flow-adjusted estimate boundary once in plain language under Methodology instead of

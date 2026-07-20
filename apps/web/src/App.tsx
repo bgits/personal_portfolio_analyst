@@ -10,6 +10,7 @@ import {
   previewFidelityCashFlows,
   refreshSecurityHistory,
   runBenchmarkStress,
+  runPassiveLeverage,
 } from "./api";
 import { AnalysisPreparationBanner } from "./components/AnalysisPreparationBanner";
 import { PositionInspector } from "./components/PositionInspector";
@@ -486,7 +487,15 @@ export default function App() {
           )}
           {page === "exposures" && <FactorPage data={dashboard} onData={acceptDashboard} />}
           {page === "passive-comparison" && (
-            <PassiveComparisonPage data={dashboard} onData={acceptDashboard} />
+            <PassiveComparisonPage
+              data={dashboard}
+              onData={acceptDashboard}
+              onRunPassiveLeverage={(request, signal) => runPassiveLeverage(
+                dashboard.portfolio.id,
+                request,
+                signal,
+              )}
+            />
           )}
           {page === "transition" && <RebalancePage data={dashboard} />}
           {page === "performance" && (

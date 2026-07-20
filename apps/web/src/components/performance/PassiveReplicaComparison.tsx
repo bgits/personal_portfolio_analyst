@@ -1,10 +1,24 @@
 import { CircleAlert, ExternalLink } from "lucide-react";
 import { percent, ratio, shortDate, signedPercent } from "../../lib/format";
 import { investorEvidenceCopy } from "../../lib/presentationCopy";
-import type { DashboardData } from "../../types";
+import type {
+  DashboardData,
+  PassiveLeverageAnalysis,
+  PassiveLeverageRequest,
+} from "../../types";
+import { PassiveLeverageLab } from "../passive-replica/PassiveLeverageLab";
 import { PassiveReplicaPathChart } from "../passive-replica/PassiveReplicaPathChart";
 
-export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
+export function PassiveReplicaComparison({
+  data,
+  onRunPassiveLeverage,
+}: {
+  data: DashboardData;
+  onRunPassiveLeverage?: (
+    request: PassiveLeverageRequest,
+    signal: AbortSignal,
+  ) => Promise<PassiveLeverageAnalysis>;
+}) {
   const replica = data.passive_replica;
   const diagnostics = replica.diagnostics;
   const illustrativeDemo = data.portfolio.is_demo
@@ -51,6 +65,16 @@ export function PassiveReplicaComparison({ data }: { data: DashboardData }) {
         <div><dt>R-squared</dt><dd>{percent.format(diagnostics.holdout_r_squared)}</dd><small>Descriptive fit</small></div>
         <div><dt>Residual return</dt><dd>{signedPercent.format(diagnostics.holdout_residual_return)}</dd><small>Portfolio minus replica wealth</small></div>
       </dl>
+
+      {completePath && onRunPassiveLeverage && (
+        <PassiveLeverageLab
+          portfolioId={data.portfolio.id}
+          benchmarkSymbol={data.benchmark.symbol}
+          benchmarkName={data.benchmark.name}
+          replicaFundCount={replica.weights.length}
+          onRun={onRunPassiveLeverage}
+        />
+      )}
 
       <div className="passive-replica-comparison__grid">
         <div className="passive-replica-primary">

@@ -727,6 +727,52 @@ export interface PassiveReplicaAnalysis {
   full_points: PassiveReplicaPoint[];
 }
 
+export type PassiveLeverageSource = "benchmark" | "replica";
+
+export interface PassiveLeverageRequest {
+  source: PassiveLeverageSource;
+  exposure: number;
+  annual_margin_rate: number;
+}
+
+export interface PassiveLeveragePoint {
+  observation_date: string;
+  portfolio_cumulative_return: number;
+  source_cumulative_return: number;
+  scenario_cumulative_return: number;
+}
+
+export interface PassiveLeverageAnalysis {
+  source: PassiveLeverageSource;
+  source_symbol: string;
+  source_name: string;
+  source_scope: "observed_proxy" | "mixed_backcast_holdout";
+  exposure: number;
+  annual_margin_rate: number;
+  borrowed_share: number;
+  portfolio_volatility: number;
+  source_volatility: number;
+  scenario_volatility: number;
+  volatility_match_exposure: number;
+  volatility_match_limited: boolean;
+  portfolio_cumulative_return: number;
+  source_cumulative_return: number;
+  scenario_cumulative_return: number;
+  financing_drag: number;
+  portfolio_minus_scenario_return: number;
+  maximum_drawdown: number;
+  annualized_tracking_error: number;
+  start_date: string;
+  end_date: string;
+  observations: number;
+  phase_boundary_date: string | null;
+  formula_version: "constant_exposure_margin_v1";
+  methodology: string;
+  detail: string;
+  limitations: string[];
+  points: PassiveLeveragePoint[];
+}
+
 export interface PassiveReplicaCompilationIssue {
   code: string;
   message: string;

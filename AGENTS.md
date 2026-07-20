@@ -42,6 +42,8 @@ the result without overstating the evidence.
   `docs/exec-plans/completed/scoped-factor-guardrails.md`
 - Completed historical passive-replica plan:
   `docs/exec-plans/completed/passive-factor-replica.md`
+- Completed leveraged passive-comparison plan:
+  `docs/exec-plans/completed/leveraged-passive-comparison.md`
 - Historical, compliance-retired Codex-led Fidelity import plan:
   `docs/exec-plans/completed/codex-fidelity-import.md`
 - Completed Fidelity access compliance-retirement plan:

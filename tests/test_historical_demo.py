@@ -223,9 +223,29 @@ def test_clean_startup_prepares_both_complete_demos_without_external_requests(tm
             for portfolio in portfolios
             if portfolio["is_demo"]
         ]
+        leverage_results = [
+            client.post(
+                f"/api/portfolios/{portfolio['id']}/passive-leverage",
+                json={
+                    "source": source,
+                    "exposure": 1.5,
+                    "annual_margin_rate": 0.06,
+                },
+            )
+            for portfolio in portfolios
+            if portfolio["is_demo"]
+            for source in ("benchmark", "replica")
+        ]
 
     provider.fetch_adjusted_closes.assert_not_called()
     assert len(dashboards) == 2
+    assert all(result.status_code == 200 for result in leverage_results)
+    assert {result.json()["source"] for result in leverage_results} == {
+        "benchmark",
+        "replica",
+    }
+    assert all(result.json()["borrowed_share"] == pytest.approx(0.5) for result in leverage_results)
+    assert all(result.json()["financing_drag"] > 0 for result in leverage_results)
     for dashboard in dashboards:
         assert dashboard["daily_returns"]["available"] is True
         assert dashboard["tear_sheet"]["available"] is True
