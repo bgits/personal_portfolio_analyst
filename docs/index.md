@@ -78,8 +78,8 @@ owns the decision you need.
   drafts
 - `exec-plans/completed/investor-first-readme.md`: investor-first repository landing page,
   screenshot placeholders, and provider/methodology/operations documentation split
-- `exec-plans/completed/readme-publication-refresh.md`: screenshot publication, README hierarchy,
-  Fidelity import-guide split, plain-language pass, and GitHub description refresh
+- `exec-plans/completed/readme-publication-refresh.md`: versioned external README media, README
+  hierarchy, Fidelity import-guide split, plain-language pass, and GitHub description refresh
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/fidelity-account-methodology.md`: provenance of the initial research

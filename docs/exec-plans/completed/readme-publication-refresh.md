@@ -37,6 +37,10 @@ GitHub repository description with the same investor-facing voice.
   never enter the provider cache.
 - Do not commit a screenshot binary while the visual design is still changing. The placeholder
   must state that the eventual image will use only synthetic data.
+- Publication-ready README media may be attached to a fixed, versioned GitHub Release and linked
+  from Markdown so changing binaries never enter ordinary Git history. Every animation frame must
+  be reviewed because the repository publication-safety checker intentionally scans text, not GIF
+  pixels.
 - Detailed Fidelity acquisition instructions must remain discoverable without preceding the
   local demo or competing with the product story.
 
@@ -82,6 +86,13 @@ GitHub repository description with the same investor-facing voice.
   view loads quickly and keeps the active-versus-passive result readable.
 - 2026-07-18: At the user's request, defer that static PNG until the visual design is stable so
   repeated binary replacements do not create noisy Git history. Keep a short text placeholder.
+- 2026-07-21: Replace the placeholder after the user supplied stable synthetic-demo footage. Keep
+  the four GIFs and a derived tear-sheet poster in the fixed `readme-media-v1` GitHub Release,
+  commit only their URLs, stack the readable interaction demos, and make the motion-heavy
+  tear-sheet tour click-to-play from a static preview.
+- 2026-07-21: Preserve `readme-media-v1` after its guided spotlight treatment proved distracting
+  in the README. Publish the clean, full-brightness re-recordings as `readme-media-v2` and update
+  only the versioned URLs rather than replacing release assets in place.
 - 2026-07-18: Say the application runs locally and never requests brokerage credentials or
   places trades; do not say "no cloud" because optional external data providers exist.
 - 2026-07-18: Keep a short three-input summary in the README and move acquisition mechanics to a
@@ -112,6 +123,14 @@ GitHub repository description with the same investor-facing voice.
 - 2026-07-18: `make check` passed with 260 Python tests, 23 Fidelity-skill tests, 148 frontend
   tests, formatting, typing, documentation, architecture, API-contract, style, publication-
   safety, production-build, and real-browser smoke checks.
+- 2026-07-21: Reviewed all 398 GIF frames and embedded metadata, rejected one OCR false positive
+  after inspecting the source frame, published the four animations and derived poster under the
+  versioned `readme-media-v1` release, downloaded them back with matching SHA-256 digests, and
+  replaced the README placeholder with a qualified hero and interaction tour.
+- 2026-07-21: Reviewed all 334 frames from the clean re-recordings, confirmed the absence of
+  spotlight effects and sensitive content, published a regenerated poster and four animations
+  under `readme-media-v2`, verified their downloaded SHA-256 digests, and switched the README from
+  v1 to v2 while retaining the prior release.
 
 ## Validation commands
 
@@ -122,5 +141,4 @@ make check
 
 ## Remaining external inputs
 
-- Add a publication-ready synthetic Dashboard screenshot after the visual design is stable.
 - A hosted demo URL remains outside the current product boundary.

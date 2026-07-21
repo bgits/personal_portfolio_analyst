@@ -11,8 +11,10 @@ data, assumptions, estimates, and unsupported results.
 
 > Personal Portfolio Analyst is a research and decision-support tool, not investment advice.
 
-> **Dashboard preview:** A publication-ready screenshot using only illustrative demo data will be added
-> after the visual design is settled.
+![An illustrative portfolio dashboard comparing active results with a passive benchmark](https://github.com/bgits/personal_portfolio_analyst/releases/download/readme-media-v2/verdict-dashboard.gif)
+
+*Illustrative results from the bundled hypothetical demo, not investor results, forecasts, or
+recommendations.*
 
 ## Quick start
 
@@ -25,6 +27,30 @@ Open `http://127.0.0.1:5173`. Two complete hypothetical historical portfolios ar
 can explore performance, risk, passive comparison, and rebalancing before adding any Fidelity
 data. Their narrow observed-return snapshots are bundled and require no market-data account or
 network request.
+
+## See it in action
+
+Every scene below uses the bundled hypothetical demo. Missing results, modeling assumptions, and
+comparison limits remain visible in the interface.
+
+### Compare passive at the same modeled risk
+
+Match SPY to the portfolio's modeled volatility, then compare the resulting historical paths.
+
+![Matching SPY to an illustrative portfolio's modeled volatility and comparing the resulting paths](https://github.com/bgits/personal_portfolio_analyst/releases/download/readme-media-v2/risk-matched-spy.gif)
+
+### See how your views change the modeled mix
+
+Add an expected-return view and confidence level to see how the modeled allocation responds.
+
+![Entering a QQQ return view and recalculating a modeled maximum-Sharpe allocation](https://github.com/bgits/personal_portfolio_analyst/releases/download/readme-media-v2/black-litterman-views.gif)
+
+### Tour the complete performance report
+
+Review comparative charts, period returns, drawdowns, and risk metrics without hiding unavailable
+or unsupported results. Select the preview to play the full tour.
+
+[![Performance-report preview with passive-replica metrics and comparative charts](https://github.com/bgits/personal_portfolio_analyst/releases/download/readme-media-v2/performance-tear-sheet-poster.png)](https://github.com/bgits/personal_portfolio_analyst/releases/download/readme-media-v2/performance-tear-sheet.gif)
 
 ## What can it tell me?
 
