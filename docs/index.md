@@ -22,6 +22,8 @@ owns the decision you need.
 - `RELIABILITY.md`: analytical and runtime guardrails
 - `QUALITY_SCORE.md`: current quality grade and gaps
 - `PLANS.md`: how execution plans are written and maintained
+- `CODEX_PROJECT_HISTORY.md`: evidence-based account of the human–Codex workflow, GPT-5.6 model-
+  family use, eight-day build chronology, session and repository census, and evidence limits
 - `exec-plans/completed/fidelity-import-schema-resilience.md`: capitalization, column-order,
   presentation-drift, ambiguity, and schema-change resilience for Fidelity imports
 - `exec-plans/completed/leveraged-passive-comparison.md`: request-scoped ETF-proxy or replica-index
@@ -84,6 +86,8 @@ owns the decision you need.
   screenshot placeholders, and provider/methodology/operations documentation split
 - `exec-plans/completed/readme-publication-refresh.md`: versioned external README media, README
   hierarchy, Fidelity import-guide split, plain-language pass, and GitHub description refresh
+- `exec-plans/completed/codex-project-history-publication.md`: layered README and long-form
+  account of the human–Codex workflow, GPT-5.6 model-family use, and evidence boundaries
 - `design-docs/core-beliefs.md`: stable engineering principles
 - `references/harness-engineering.md`: how the repository applies the source article
 - `references/fidelity-account-methodology.md`: provenance of the initial research

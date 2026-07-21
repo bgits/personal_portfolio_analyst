@@ -115,6 +115,22 @@ files you select from your device; it does not access an authenticated Fidelity 
 - Style and risk results can be partial when the available information does not cover every
   holding or characteristic.
 
+## How this was built: Codex + GPT-5.6
+
+Over the eight-day build documented here, this product was developed through a sustained
+human–Codex engineering workflow: **119 commits across 175 substantive Codex sessions**, using
+the **GPT-5.6 model family throughout**, organized by **45 versioned execution plans** that served
+as durable agent memory, with a validation harness that grew from **17 Python tests plus two
+frontend tests to 480 total tests**.
+
+The repository itself is the working memory: [`AGENTS.md`](AGENTS.md) maps agents to narrow
+sources of truth, plans live in [`docs/exec-plans/`](docs/exec-plans/), and `make check` turns
+every learned lesson into an executable gate. When Codex reviewed Fidelity's terms of service,
+it helped retire its own most ambitious data-access feature—and added
+[a mechanical check](scripts/check_fidelity_access_compliance.py) so it cannot return.
+
+**Full account:** [How Codex was used to build Personal Portfolio Analyst](docs/CODEX_PROJECT_HISTORY.md)
+
 ## Developer documentation
 
 - [Architecture](ARCHITECTURE.md)
