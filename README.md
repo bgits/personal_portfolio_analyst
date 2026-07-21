@@ -52,6 +52,9 @@ or unsupported results. Select the preview to play the full tour.
 
 [![Performance-report preview with passive-replica metrics and comparative charts](https://github.com/bgits/personal_portfolio_analyst/releases/download/readme-media-v2/performance-tear-sheet-poster.png)](https://github.com/bgits/personal_portfolio_analyst/releases/download/readme-media-v2/performance-tear-sheet.gif)
 
+Read the [Performance report guide](docs/performance-report.md) for a section-by-section tour of
+the charts, decision metrics, passive-replica evidence, and unavailable-result gates.
+
 ## What can it tell me?
 
 - Did my portfolio outperform after accounting for deposits and withdrawals?

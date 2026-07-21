@@ -11,6 +11,8 @@ owns the decision you need.
 - `operations.md`: local startup, cache refresh, guarded import, and validation commands
 - `fidelity-import.md`: manual Fidelity file requirements, local review, privacy, and compliance
   boundary
+- `performance-report.md`: investor-facing Performance chart tour, decision-metric explanations,
+  passive-replica interpretation, and evidence limitations
 - `crap-analysis.md`: cross-language complexity-and-coverage hotspot analysis
 - `product-specs/v1-dashboard.md`: supported users, inputs, outputs, and gates
 - `DESIGN.md`: visual thesis, content plan, and interaction thesis
@@ -73,6 +75,8 @@ owns the decision you need.
 - `exec-plans/completed/performance-metric-view-filters.md`: fuzzy metric discovery, reorderable
   chip and table-row custom views, and clear-all behavior for the complete Strategy Tear Sheet
   catalog
+- `exec-plans/completed/performance-report-documentation.md`: reproducible synthetic Performance
+  screenshots, versioned media publication, and an investor-facing chart and metric guide
 - `exec-plans/completed/route-navigation-and-persistence.md`: canonical portfolio routes, browser
   history, deep-link query state, browser-local presentation preferences, and factor-policy
   drafts

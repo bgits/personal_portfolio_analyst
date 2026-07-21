@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns benchmark-sync historical-demo-sync demo-data-export security-history-sync publication-check fidelity-access-check test lint check build browser-install browser-smoke crap clean
+.PHONY: setup dev api web daily-returns benchmark-sync historical-demo-sync demo-data-export security-history-sync publication-check fidelity-access-check test lint check build browser-install browser-smoke performance-docs-media crap clean
 
 setup:
 	uv sync --extra dev
@@ -85,6 +85,9 @@ browser-install:
 
 browser-smoke:
 	./scripts/browser_smoke.sh
+
+performance-docs-media: build
+	./scripts/capture_performance_docs.sh
 
 crap:
 	uv run python scripts/crap_report.py $(CRAP_ARGS)

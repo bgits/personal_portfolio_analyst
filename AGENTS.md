@@ -1,7 +1,6 @@
 # Repository map
 
-This repository is optimized for agent legibility. Start here, then open only the
-source-of-truth document needed for the task.
+This repository is optimized for agent legibility. Start here, then open only the source-of-truth document needed for the task.
 
 ## Product north star
 
@@ -21,6 +20,7 @@ the result without overstating the evidence.
   `docs/exec-plans/inactive/pre-publication-security-cleanup.md`
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Fidelity data import guide: `docs/fidelity-import.md`
+- Completed Performance report documentation plan: `docs/exec-plans/completed/performance-report-documentation.md`
 - Completed Fidelity import schema-resilience plan:
   `docs/exec-plans/completed/fidelity-import-schema-resilience.md`
 - Completed portfolio export package plan:
@@ -81,6 +81,7 @@ untrusted file shapes at the ingestion boundary before analysis.
 - `make lint`: run Ruff, TypeScript, ESLint, and repository checks
 - `make check`: run the complete local validation harness
 - `make build`: build the production web application
+- `make performance-docs-media`: capture deterministic synthetic Performance documentation images
 - `make crap`: rank complex, under-tested Python and frontend functions
 
 Use the bundled project tools through these commands instead of inventing one-off
