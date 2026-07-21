@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev api web daily-returns benchmark-sync historical-demo-sync demo-data-export security-history-sync publication-check fidelity-access-check test lint check build browser-install browser-smoke performance-docs-media crap clean
+.PHONY: setup dev api web daily-returns benchmark-sync historical-demo-sync demo-data-export security-history-sync publication-check licensing-check fidelity-access-check test lint check build browser-install browser-smoke performance-docs-media crap clean
 
 setup:
 	uv sync --extra dev
@@ -38,10 +38,10 @@ historical-demo-sync:
 
 demo-data-export:
 	@test -n "$(DEMO_SOURCE_DB)" || (echo "DEMO_SOURCE_DB is required" && exit 2)
-	@test "$(ACKNOWLEDGE_TIINGO_REDISTRIBUTION)" = "1" || \
-		(echo "Set ACKNOWLEDGE_TIINGO_REDISTRIBUTION=1 only after review" && exit 2)
+	@test "$(CONFIRM_THIRD_PARTY_REDISTRIBUTION_RIGHTS)" = "1" || \
+		(echo "Set CONFIRM_THIRD_PARTY_REDISTRIBUTION_RIGHTS=1 only after documenting permission for both sources" && exit 2)
 	@uv run python scripts/export_bundled_demo_data.py "$(DEMO_SOURCE_DB)" \
-		--acknowledge-tiingo-redistribution $(if $(filter 1,$(OVERWRITE)),--overwrite,)
+		--confirm-third-party-redistribution-rights $(if $(filter 1,$(OVERWRITE)),--overwrite,)
 
 security-history-sync:
 	@test -n "$(PORTFOLIO_ID)" || (echo "PORTFOLIO_ID is required" && exit 2)
@@ -51,6 +51,9 @@ security-history-sync:
 
 publication-check:
 	uv run python scripts/check_publication_safety.py
+
+licensing-check:
+	uv run python scripts/check_licensing.py
 
 fidelity-access-check:
 	uv run python scripts/check_fidelity_access_compliance.py
@@ -71,6 +74,7 @@ lint:
 	uv run python scripts/check_architecture.py
 	uv run python scripts/check_api_contract.py
 	uv run python scripts/check_frontend_styles.py
+	$(MAKE) licensing-check
 	$(MAKE) fidelity-access-check
 	$(MAKE) publication-check
 

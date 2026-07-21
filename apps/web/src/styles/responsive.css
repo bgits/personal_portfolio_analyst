@@ -1,3 +1,14 @@
+@media (max-width: 640px) {
+  .application-footer {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+
+  .application-footer span {
+    flex-basis: 100%;
+  }
+}
+
 @media (max-width: 1600px) {
   .topbar-brand span {
     display: none;

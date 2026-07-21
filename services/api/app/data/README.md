@@ -17,11 +17,18 @@ hypothetical historical simulations, not observed investor accounts, forecasts, 
 results. Refreshing either file is an explicit reviewed repository change; application startup and
 dashboard reads never contact a provider.
 
-The export harness requires an explicit redistribution acknowledgement:
+Neither file is licensed under the repository's AGPL. Repository-owner approval to package a
+snapshot is not provider permission to redistribute it. A public or downstream distribution must
+first document rights from both sources or omit and replace the files. See the repository's
+[`LICENSE-SCOPE.md`](../../../../LICENSE-SCOPE.md) and
+[inactive data-redistribution plan](../../../../docs/exec-plans/inactive/third-party-data-redistribution.md).
+
+The export harness requires explicit confirmation that redistribution rights have been documented
+for both sources:
 
 ```bash
 make demo-data-export \
   DEMO_SOURCE_DB=/path/to/reviewed-cache.sqlite3 \
-  ACKNOWLEDGE_TIINGO_REDISTRIBUTION=1 \
+  CONFIRM_THIRD_PARTY_REDISTRIBUTION_RIGHTS=1 \
   OVERWRITE=1
 ```

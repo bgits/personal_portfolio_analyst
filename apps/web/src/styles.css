@@ -229,6 +229,35 @@ a {
 
 .workspace {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.application-footer {
+  display: flex;
+  width: min(100%, 1680px);
+  align-items: center;
+  gap: 16px;
+  margin: auto auto 0;
+  padding: 24px clamp(24px, 4vw, 68px) 32px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.application-footer span {
+  margin-right: auto;
+}
+
+.application-footer a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.application-footer a:hover {
+  color: var(--accent-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .topbar {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the narrow, approved public-data snapshots used by the offline demos."""
+"""Export third-party return snapshots after explicit redistribution-rights review."""
 
 from __future__ import annotations
 
@@ -145,17 +145,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--factors-output", type=Path, default=DEFAULT_FACTOR_OUTPUT)
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument(
-        "--acknowledge-tiingo-redistribution",
+        "--confirm-third-party-redistribution-rights",
         action="store_true",
-        help="Confirm that publishing this narrow derived snapshot is an approved product decision",
+        help=(
+            "Confirm documented redistribution rights for the Tiingo-derived market data "
+            "and the Kenneth R. French factor data"
+        ),
     )
     return parser
 
 
 def main() -> None:
     args = build_parser().parse_args()
-    if not args.acknowledge_tiingo_redistribution:
-        raise SystemExit("Pass --acknowledge-tiingo-redistribution after licensing/product review")
+    if not args.confirm_third_party_redistribution_rights:
+        raise SystemExit(
+            "Pass --confirm-third-party-redistribution-rights only after documenting "
+            "redistribution permission for both bundled sources"
+        )
     _atomic_csv_write(
         args.returns_output,
         _market_return_rows(args.database),

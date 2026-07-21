@@ -19,6 +19,10 @@ owns the decision you need.
 - `SECURITY.md`: private financial-data rules
 - `exec-plans/inactive/pre-publication-security-cleanup.md`: deferred tracked-data sanitization,
   private-output containment, clean public Git history, and local-service hardening plan
+- `exec-plans/completed/open-source-code-licensing.md`: AGPL code licensing, repository scope,
+  package metadata, application source link, and regression harness
+- `exec-plans/inactive/third-party-data-redistribution.md`: deferred provider-permission or
+  replacement-data gate for the two bundled return snapshots
 - `RELIABILITY.md`: analytical and runtime guardrails
 - `QUALITY_SCORE.md`: current quality grade and gaps
 - `PLANS.md`: how execution plans are written and maintained

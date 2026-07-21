@@ -34,7 +34,10 @@ quarterly rebalancing, and ending holdings are hypothetical. Data sourced by Tii
 - The reviewed local Tiingo cache contains one complete 758-date matrix from July 3, 2023 through
   July 10, 2026 for all 15 required public symbols.
 - The repository owner explicitly approved packaging this narrow demo-only derived return snapshot
-  on 2026-07-19. This does not establish permission for broader redistribution.
+  on 2026-07-19. A 2026-07-21 licensing review clarified that this product decision does not
+  establish upstream permission to redistribute even the narrow snapshot; provider permission or
+  replacement data remains tracked in
+  `docs/exec-plans/inactive/third-party-data-redistribution.md`.
 - Raw provider payloads remain discarded. The committed market file stores normalized simple daily
   returns only and is attributed to Tiingo.
 - Passive comparison additionally requires public factor returns. The bundled FF5-plus-momentum

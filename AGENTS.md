@@ -16,8 +16,7 @@ the result without overstating the evidence.
 - Architecture and dependency rules: `ARCHITECTURE.md`
 - Visual and interaction direction: `docs/DESIGN.md`
 - Security and financial-data rules: `docs/SECURITY.md`
-- Inactive pre-publication security cleanup plan:
-  `docs/exec-plans/inactive/pre-publication-security-cleanup.md`
+- Inactive security cleanup: `docs/exec-plans/inactive/pre-publication-security-cleanup.md`
 - Reliability and analytical guardrails: `docs/RELIABILITY.md`
 - Fidelity data import guide: `docs/fidelity-import.md`
 - Completed Performance report documentation plan: `docs/exec-plans/completed/performance-report-documentation.md`
@@ -30,6 +29,7 @@ the result without overstating the evidence.
   `docs/exec-plans/completed/historical-demo-market-data.md`
 - Completed bundled complete-demo history plan:
   `docs/exec-plans/completed/bundled-demo-history.md`
+- Inactive data redistribution plan: `docs/exec-plans/inactive/third-party-data-redistribution.md`
 - Completed code-quality remediation plan: `docs/exec-plans/completed/code-quality-remediation.md`
 - Completed longitudinal update plan:
   `docs/exec-plans/completed/longitudinal-portfolio-updates.md`
@@ -100,9 +100,9 @@ commands. If a command is missing, add it to the harness.
 - Any future automated Fidelity integration requires Fidelity's written authorization or an
   approved Fidelity Access integration.
 - Raw uploads are parsed in memory and are not persisted by default.
-- Customer-like fixtures and demo account records must be synthetic and visibly illustrative.
-  The only committed observed-data exception is the narrow, attributed, versioned public-market
-  and factor return snapshot under `services/api/app/data/` approved for the offline demos.
+- Customer-like fixtures and demo accounts must be synthetic and visibly illustrative. The only
+  observed-data exception is under `services/api/app/data/`; it is outside the code license and
+  needs documented upstream rights before further redistribution.
 - Exclude infrastructure and implementation jargon from UI and presentation layers. Use
   plain language that helps investors make decisions; retain precise financial-modeling
   terminology when it is necessary for analytical accuracy and transparency.

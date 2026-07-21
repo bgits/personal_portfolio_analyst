@@ -213,6 +213,12 @@ export function Shell({
 
       <div className="workspace">
         <main className="main-content">{children}</main>
+        <footer className="application-footer">
+          <span>Portfolio Analyst is open source under AGPL-3.0-only.</span>
+          <a href="https://github.com/bgits/personal_portfolio_analyst" target="_blank" rel="noreferrer">Source</a>
+          <a href="https://github.com/bgits/personal_portfolio_analyst/blob/main/LICENSE" target="_blank" rel="noreferrer">License</a>
+          <a href="https://github.com/bgits/personal_portfolio_analyst/blob/main/NOTICE.md" target="_blank" rel="noreferrer">Data notices</a>
+        </footer>
       </div>
     </div>
   );

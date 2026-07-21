@@ -88,9 +88,11 @@ reviewed before hosted use.
 
 Local configuration does not establish market-data redistribution rights, point-in-time
 fundamentals entitlement, fund look-through coverage, or permission to describe a model as
-licensed or official. The repository owner's explicit approval covers only the narrow attributed
-demo-return snapshot; broader Tiingo, public factor-library, fund-name, index-name, normalized-
-provider, and derived-data use requires separate review for the intended deployment.
+licensed or official. The repository owner's packaging decision does not grant upstream rights,
+including for the narrow attributed demo-return snapshots. Public or downstream distribution
+requires documented Tiingo and French-library permission or replacement data; broader fund-name,
+index-name, normalized-provider, and derived-data use requires separate review for the intended
+deployment. See `exec-plans/inactive/third-party-data-redistribution.md`.
 
 The application has no public multi-user authentication or tenant-isolation claim. See
 [Security and privacy](SECURITY.md#deployment-boundary) before changing the loopback-only local

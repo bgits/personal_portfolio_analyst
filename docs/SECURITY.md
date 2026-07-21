@@ -72,8 +72,10 @@ Fidelity Access integration.
   values, and account identity. The factor file contains the public Kenneth R. French FF5 plus
   momentum returns needed by the passive workflow. Data sourced by
   [Tiingo](https://www.tiingo.com). The repository owner explicitly approved this demo-only derived
-  snapshot on 2026-07-19; that decision does not authorize a broader dataset or general-purpose
-  redistribution. Startup and `make historical-demo-sync` reconstruct normalized price indices
+  snapshot on 2026-07-19 as a product decision; that decision does not establish upstream
+  redistribution rights for the snapshot or a broader dataset. Both bundled files are excluded
+  from the code license pending documented permission or replacement. Startup and
+  `make historical-demo-sync` reconstruct normalized price indices
   under the isolated `tiingo_demo_snapshot` namespace and make no network request. Dashboard reads
   are cache-only. Missing one required observation makes the selected scenario's price-derived
   analysis unavailable as one unit. The securities and benchmark use observed returns, but the
@@ -168,8 +170,9 @@ Fidelity Access integration.
   retention.
 - Tiingo EOD configuration supports local direct price characteristics but does not establish
   fundamentals entitlement, fund look-through, or general derived-data redistribution rights. The
-  approved narrow demo snapshot is the only committed exception; Tiingo, French-library, SEC, and
-  other provider terms must still be reviewed for broader deployment.
+  narrow demo snapshots are the only committed observed-data exception, but that exception is a
+  repository content decision rather than a provider rights grant. Tiingo, French-library, SEC,
+  and other provider terms must be resolved for public redistribution or broader deployment.
 
 ## Deployment boundary
 

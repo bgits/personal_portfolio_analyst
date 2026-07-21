@@ -142,3 +142,15 @@ it helped retire its own most ambitious data-access feature—and added
 - [Local operations](docs/operations.md)
 - [Security and privacy](docs/SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
+
+## License and data rights
+
+The original project code, documentation, and synthetic fixtures are licensed under the
+[GNU Affero General Public License, version 3 only](LICENSE). Modified versions used to provide
+the application over a network must offer their corresponding source to those users.
+
+The two bundled third-party return snapshots are excluded from the AGPL. Their source
+attribution and redistribution boundary are documented in [Notices](NOTICE.md) and
+[License scope](LICENSE-SCOPE.md). Do not redistribute those snapshots without independently
+confirming the necessary provider rights. The project does not claim ownership of brokerage
+inputs supplied by a user or of the user's underlying financial facts.

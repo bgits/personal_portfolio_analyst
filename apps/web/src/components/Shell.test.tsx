@@ -52,6 +52,15 @@ test("keeps reference-aligned navigation prominent and contains focus in the mob
     "Data & assumptions",
   ]);
   expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Source" })).toHaveAttribute(
+    "href",
+    "https://github.com/bgits/personal_portfolio_analyst",
+  );
+  expect(screen.getByRole("link", { name: "License" })).toHaveAttribute(
+    "href",
+    "https://github.com/bgits/personal_portfolio_analyst/blob/main/LICENSE",
+  );
+  expect(screen.getByText("Portfolio Analyst is open source under AGPL-3.0-only.")).toBeInTheDocument();
   expect(screen.queryByRole("dialog", { name: "Mobile navigation" })).not.toBeInTheDocument();
 
   const portfolioPicker = screen.getByRole("combobox", { name: /Portfolio Long-term account/ });
