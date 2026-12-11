@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 from datetime import date, datetime
 
 import pytest
@@ -448,7 +449,7 @@ def test_repository_round_trips_tiered_model_and_preserves_normalized_lineage(tm
     leverage = next(item for item in stored.profiles[1].factor_estimates if item.key == "leverage")
     assert leverage.tier == "unavailable"
     assert leverage.reason_code == "source_unavailable"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         row = connection.execute(
             "SELECT exposures_json, factor_estimates_json FROM factor_profiles "
             "WHERE portfolio_id = ? AND symbol = 'AAA'",
@@ -518,7 +519,7 @@ def test_atomic_completion_does_not_mark_partial_estimates_rebalance_ready(tmp_p
 
 def test_additive_schema_migration_and_old_progress_defaults(tmp_path) -> None:
     path = tmp_path / "legacy.sqlite3"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.executescript(
             """
             CREATE TABLE factor_models (
@@ -537,7 +538,7 @@ def test_additive_schema_migration_and_old_progress_defaults(tmp_path) -> None:
     repository = PortfolioRepository(path)
     repository.ensure_schema()
 
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         model_columns = {row[1] for row in connection.execute("PRAGMA table_info(factor_models)")}
         profile_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(factor_profiles)")
@@ -606,7 +607,7 @@ def test_legacy_compilation_issues_receive_capability_scopes_on_read(tmp_path) -
             "symbol": None,
         },
     ]
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "UPDATE factor_compilations SET status = 'blocked', issues_json = ? WHERE id = ?",
             (json.dumps(legacy_issues), compilation.id),

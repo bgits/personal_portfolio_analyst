@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -218,17 +220,28 @@ class PortfolioRepository:
         secure_file_mode(f"{self.path}-wal")
         secure_file_mode(f"{self.path}-shm")
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        """Open a connection that commits on success, rolls back on error and always closes.
+
+        ``sqlite3.Connection`` used directly as a context manager only manages the
+        transaction; the connection itself stays open until garbage collection, which
+        Python 3.13+ reports as a ResourceWarning that the test suite treats as an error.
+        """
         if not self.path.exists():
             descriptor = os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600)
             os.close(descriptor)
         connection = sqlite3.connect(self.path)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.execute("PRAGMA journal_mode = WAL")
-        connection.execute("PRAGMA busy_timeout = 5000")
-        self._secure_database_files()
-        return connection
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA journal_mode = WAL")
+            connection.execute("PRAGMA busy_timeout = 5000")
+            self._secure_database_files()
+            with connection:
+                yield connection
+        finally:
+            connection.close()
 
     @staticmethod
     def _worker_owns_live_lease(

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import sqlite3
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from math import cos, sin
@@ -542,7 +543,7 @@ def test_expired_passive_replica_worker_cannot_mutate_compilation(tmp_path) -> N
     assert created is True
     worker_token = repository.claim_passive_replica_compilation(compilation.id)
     assert worker_token is not None
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "UPDATE passive_replica_compilations SET lease_expires_at = ? WHERE id = ?",
             ("2000-01-01T00:00:00+00:00", compilation.id),
@@ -709,7 +710,7 @@ def test_rate_limited_replica_resumes_same_compilation_without_refetching_checkp
     assert paused["progress"]["active_symbol"] == "IVE"
     compilation_id = paused["id"]
 
-    with sqlite3.connect(repository.path) as connection:
+    with closing(sqlite3.connect(repository.path)) as connection, connection:
         connection.execute(
             "UPDATE passive_replica_compilations SET next_retry_at = ? WHERE id = ?",
             ((datetime.now(UTC) - timedelta(seconds=1)).isoformat(), compilation_id),
@@ -740,7 +741,7 @@ def test_replica_requests_missing_symbols_before_refreshing_stale_complete_range
         "tiingo",
         seed.fetch_adjusted_closes("SPY", fetch_start, series.end_date or fetch_start),
     )
-    with sqlite3.connect(repository.path) as connection:
+    with closing(sqlite3.connect(repository.path)) as connection, connection:
         connection.execute(
             "UPDATE benchmark_prices SET fetched_at = ? WHERE symbol = 'SPY'",
             ((datetime.now(UTC) - timedelta(days=2)).isoformat(),),
@@ -792,7 +793,7 @@ def test_dashboard_projects_v2_replica_volatility_match_without_provider_or_writ
     for key in ("points", "full_points"):
         for point in payload[key]:
             point.pop("portfolio_volatility_matched_to_replica_cumulative_return")
-    with sqlite3.connect(repository.path) as connection:
+    with closing(sqlite3.connect(repository.path)) as connection, connection:
         connection.execute(
             "UPDATE passive_replicas SET payload_json = ? WHERE portfolio_id = ?",
             (json.dumps(payload), portfolio_id),
@@ -810,7 +811,7 @@ def test_dashboard_projects_v2_replica_volatility_match_without_provider_or_writ
         for point in projected_points
     )
     assert provider.calls == provider_calls_before_read
-    with sqlite3.connect(repository.path) as connection:
+    with closing(sqlite3.connect(repository.path)) as connection, connection:
         persisted = json.loads(
             connection.execute(
                 "SELECT payload_json FROM passive_replicas WHERE portfolio_id = ?",

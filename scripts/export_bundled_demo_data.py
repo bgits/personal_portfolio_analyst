@@ -8,6 +8,7 @@ import csv
 import sqlite3
 import tempfile
 from collections.abc import Iterable, Sequence
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 
@@ -66,7 +67,7 @@ def _market_return_rows(database: Path) -> list[list[object]]:
           AND price_date BETWEEN ? AND ?
         ORDER BY price_date, symbol
     """
-    with sqlite3.connect(uri, uri=True) as connection:
+    with closing(sqlite3.connect(uri, uri=True)) as connection, connection:
         records = connection.execute(
             query,
             (*SYMBOLS, START_DATE.isoformat(), END_DATE.isoformat()),

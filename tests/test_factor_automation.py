@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -528,7 +529,7 @@ def test_changed_portfolio_fingerprint_blocks_attachment(tmp_path, monkeypatch) 
     portfolio_id = ""
 
     def mutate_portfolio() -> None:
-        with sqlite3.connect(repository.path) as connection:
+        with closing(sqlite3.connect(repository.path)) as connection, connection:
             connection.execute(
                 "UPDATE holdings SET market_value = market_value + 1 "
                 "WHERE portfolio_id = ? AND symbol = 'SEZL'",
@@ -678,7 +679,7 @@ def test_unexpired_job_survives_other_api_startup_then_expired_lease_is_recovere
     assert still_running is not None
     assert still_running.status == "running"
 
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "UPDATE factor_compilations SET lease_expires_at = ? WHERE id = ?",
             ("2000-01-01T00:00:00+00:00", compilation.id),
@@ -701,7 +702,7 @@ def test_status_poll_reaps_a_lease_that_expired_after_startup(tmp_path) -> None:
     record, compilation = _single_holding_compilation(first_api)
 
     assert polling_api.recover_stale_factor_compilations() == 0
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "UPDATE factor_compilations SET lease_expires_at = ? WHERE id = ?",
             ("2000-01-01T00:00:00+00:00", compilation.id),
@@ -721,7 +722,7 @@ def test_create_reaps_expired_job_before_returning_active(tmp_path) -> None:
     retrying_api = PortfolioRepository(path)
     first_api.ensure_schema()
     record, expired = _single_holding_compilation(first_api)
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "UPDATE factor_compilations SET lease_expires_at = ? WHERE id = ?",
             ("2000-01-01T00:00:00+00:00", expired.id),
@@ -798,7 +799,7 @@ def test_quota_pause_checkpoints_and_auto_resumes_the_same_factor_run(
     assert created is False
     assert active.id == compilation.id
 
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "UPDATE factor_compilations SET next_retry_at = ? WHERE id = ?",
             ((datetime.now(UTC) - timedelta(seconds=1)).isoformat(), compilation.id),
@@ -922,7 +923,7 @@ def test_completion_rechecks_portfolio_fingerprint_inside_write_transaction(tmp_
         stage="persistence",
         worker_token=worker_token,
     )
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "UPDATE holdings SET market_value = market_value + 1 WHERE portfolio_id = ?",
             (compilation.portfolio_id,),
@@ -957,7 +958,7 @@ def test_expired_worker_cannot_write_after_polling_api_recovers_job(tmp_path) ->
         stage="persistence",
         worker_token=worker_token,
     )
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "UPDATE factor_compilations SET lease_expires_at = ? WHERE id = ?",
             ("2000-01-01T00:00:00+00:00", compilation.id),
@@ -987,7 +988,7 @@ def test_expired_factor_worker_cannot_extend_or_pause_its_lease(tmp_path) -> Non
         stage="provider_request",
         worker_token=worker_token,
     )
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "UPDATE factor_compilations SET lease_expires_at = ? WHERE id = ?",
             ("2000-01-01T00:00:00+00:00", compilation.id),
@@ -1140,7 +1141,7 @@ def test_generated_instrument_kind_controls_direct_sector_constraints() -> None:
 
 def test_existing_factor_tables_are_migrated_in_place(tmp_path) -> None:
     path = tmp_path / "legacy.sqlite3"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.executescript(
             """
             CREATE TABLE portfolios (
@@ -1175,7 +1176,7 @@ def test_existing_factor_tables_are_migrated_in_place(tmp_path) -> None:
     repository = PortfolioRepository(path)
     repository.ensure_schema()
 
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         model_columns = {row[1] for row in connection.execute("PRAGMA table_info(factor_models)")}
         profile_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(factor_profiles)")

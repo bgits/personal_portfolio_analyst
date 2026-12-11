@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 from datetime import date
 
 import pytest
@@ -54,14 +55,14 @@ def test_legacy_database_without_migration_ledger_upgrades_without_data_loss(tmp
         [],
         [],
     )
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("DROP TABLE schema_migrations")
         connection.execute("PRAGMA user_version = 0")
 
     repository.ensure_schema()
 
     assert repository.get_portfolio(record.id) == record
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         versions = [
             row[0]
             for row in connection.execute("SELECT version FROM schema_migrations ORDER BY version")
