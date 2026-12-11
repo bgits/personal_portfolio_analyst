@@ -505,7 +505,11 @@
   input the build read, never under a portfolio id or a timer, so a changed input can never
   serve a stale result and an unchanged one never triggers a rebuild. Preparation status and
   job progress are layered on afresh each read. The memo is bounded, per application instance,
-  and never persisted.
+  and never persisted. Loaded price inputs (demo evidence, candidate and held-security history)
+  are memoized the same way under a stamp of the price tables (row count and latest fetch time),
+  so any sync or refresh is seen on the next read; their content digest is computed once at load
+  and reused in the analysis key. Demo dashboards are built once at startup so the first visit
+  reads from memory, and responses over a kilobyte are gzip-compressed.
 - Every imported portfolio receives a stable identifier and source label.
 - Every accepted update preserves that stable identifier, increments a monotonic revision,
   archives the superseded dashboard, and requires factor and passive-replica regeneration for

@@ -2209,6 +2209,22 @@ class PortfolioRepository:
                 [(portfolio_id, symbol, added_at) for symbol in symbols],
             )
 
+    def price_cache_stamp(self) -> str:
+        """A cheap token that changes whenever any cached price row is added or refreshed.
+
+        Loaded price inputs are memoized under this stamp, so a sync or a new fetch is
+        picked up on the next read without re-reading the tables every time.
+        """
+
+        with self._connect() as connection:
+            parts = []
+            for table in ("benchmark_prices", "security_prices", "security_price_syncs"):
+                row = connection.execute(
+                    f"SELECT COUNT(*), MAX(fetched_at) FROM {table}"  # noqa: S608 - fixed names
+                ).fetchone()
+                parts.append(f"{table}:{row[0]}:{row[1]}")
+        return "|".join(parts)
+
     def get_security_price_sync_metadata(
         self,
         symbol: str,

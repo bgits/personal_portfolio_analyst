@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 import re
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
@@ -22,6 +23,7 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from portfolio_analyst import (
@@ -156,7 +158,6 @@ from app.historical_demo import (
     historical_demo_seed_holdings,
     historical_demo_window_for_portfolio,
     load_historical_demo,
-    load_historical_demo_for_portfolio,
     stored_demo_history_window,
     sync_historical_demo_cache,
     sync_historical_demo_window,
@@ -263,11 +264,16 @@ class AnalysisCaches:
     optimize: FingerprintCache[WhatIfMixOptimizeResult] = field(
         default_factory=lambda: FingerprintCache("optimize", capacity=16)
     )
+    # Loaded price inputs with their content digests, keyed on the price-cache stamp.
+    inputs: FingerprintCache[tuple[object, str]] = field(
+        default_factory=lambda: FingerprintCache("inputs", capacity=24)
+    )
 
     def clear(self) -> None:
         self.dashboard.clear()
         self.what_if.clear()
         self.optimize.clear()
+        self.inputs.clear()
 
 
 @dataclass(frozen=True)
@@ -289,6 +295,8 @@ class ApplicationDependencies:
 
 _default_repository = PortfolioRepository()
 _default_return_view_handoff_store = ReturnViewHandoffStore()
+logger = logging.getLogger(__name__)
+
 _application_dependencies: ContextVar[ApplicationDependencies | None] = ContextVar(
     "portfolio_analyst_application_dependencies",
     default=None,
@@ -346,7 +354,7 @@ def _passive_replica_daily_returns(portfolio_id: str) -> DailyReturnSeries | Non
     if portfolio is None:
         return None
     if portfolio.is_demo:
-        historical_demo = load_historical_demo_for_portfolio(repository, portfolio)
+        historical_demo = _historical_demo(portfolio)
         return historical_demo.daily_returns if historical_demo is not None else None
     return repository.get_daily_returns(portfolio_id)
 
@@ -658,6 +666,8 @@ async def lifespan(_: FastAPI):
         await asyncio.to_thread(_sync_benchmark, False)
         await _resume_due_passive_replica_compilations()
     await _ensure_demo_passive_replicas()
+    if dependencies is None or dependencies.run_startup_sync:
+        await asyncio.to_thread(_warm_demo_dashboards)
     resume_task = (
         asyncio.create_task(_compilation_resume_loop())
         if dependencies is None or dependencies.run_background_jobs
@@ -685,6 +695,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
+# Dashboard payloads are a few megabytes of JSON; compress anything beyond a kilobyte.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 def _normalized_host(host_header: str) -> str | None:
@@ -759,7 +771,7 @@ def list_portfolios() -> list[PortfolioRecord]:
             update={
                 "source_label": (
                     "Hypothetical historical demo"
-                    if load_historical_demo_for_portfolio(repository, portfolio) is not None
+                    if _historical_demo(portfolio) is not None
                     else "Illustrative demo · bundled data unavailable"
                 )
             }
@@ -810,6 +822,18 @@ def _sync_historical_demo(force: bool) -> HistoricalDemoSyncResult:
     return sync_historical_demo_cache(repository, force=force)
 
 
+def _warm_demo_dashboards() -> None:
+    """Build each demo dashboard once at startup so the first visit reads from memory."""
+
+    for portfolio in repository.list_portfolios():
+        if not portfolio.is_demo:
+            continue
+        try:
+            _dashboard(portfolio.id)
+        except Exception:  # noqa: BLE001 - warming must never block startup
+            logger.warning("Could not pre-build the dashboard for %s", portfolio.id)
+
+
 def _load_benchmark(daily_returns: DailyReturnSeries) -> BenchmarkSeries:
     try:
         config = BenchmarkConfig.from_env()
@@ -839,7 +863,7 @@ def _sync_security_history(
             issue_code="portfolio_not_found",
         )
     if portfolio.is_demo:
-        historical_demo = load_historical_demo_for_portfolio(repository, portfolio)
+        historical_demo = _historical_demo(portfolio)
         if historical_demo is not None:
             return SecurityHistorySyncResult(
                 status="cached",
@@ -910,10 +934,8 @@ def _dashboard_keyed(
     inputs = dashboard_inputs or repository.get_dashboard_inputs(portfolio_id)
     if inputs is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    historical_demo = (
-        load_historical_demo_for_portfolio(repository, inputs.portfolio)
-        if inputs.portfolio.is_demo
-        else None
+    historical_demo, demo_digest = (
+        _historical_demo_keyed(inputs.portfolio) if inputs.portfolio.is_demo else (None, "")
     )
     portfolio = inputs.portfolio
     if inputs.portfolio.is_demo:
@@ -989,10 +1011,10 @@ def _dashboard_keyed(
             else (_load_benchmark(daily_returns) if daily_returns else None)
         )
     )
-    security_prices = (
-        historical_demo.security_prices
+    security_prices, security_digest = (
+        (historical_demo.security_prices, demo_digest)
         if historical_demo is not None
-        else _load_security_prices(portfolio, holdings)
+        else _security_prices_keyed(portfolio, holdings)
     )
     benchmark_stress_input = (
         _BenchmarkStressInput(
@@ -1004,21 +1026,22 @@ def _dashboard_keyed(
         if historical_demo is not None
         else _load_benchmark_stress_input(portfolio)
     )
-    candidate_prices, missing_candidates = _load_candidate_prices(
+    candidate_prices, missing_candidates, candidate_digest = _candidate_prices_keyed(
         portfolio,
         inputs.frontier_candidates,
     )
+    # Large loaded inputs enter the key by the digest computed when they were loaded.
     analysis_key = input_fingerprint(
         portfolio,
-        holdings,
+        holdings if historical_demo is None else demo_digest,
         history,
         issues,
-        daily_returns,
-        benchmark,
-        candidate_prices,
+        daily_returns if historical_demo is None else demo_digest,
+        benchmark if historical_demo is None else demo_digest,
+        candidate_digest,
         missing_candidates,
-        security_prices,
-        benchmark_stress_input,
+        security_digest,
+        benchmark_stress_input if historical_demo is None else demo_digest,
         include_full_risk_matrix,
         inputs.factor_model,
         inputs.passive_replica,
@@ -1162,16 +1185,66 @@ def _candidate_price_window(portfolio: PortfolioRecord) -> tuple[date, date]:
     return subtract_calendar_years(portfolio.snapshot_date, lookback_years), portfolio.snapshot_date
 
 
+def _historical_demo_keyed(
+    portfolio: PortfolioRecord,
+) -> tuple[HistoricalDemoEvidence | None, str]:
+    """The demo's loaded evidence and a digest of it, remembered until prices change."""
+
+    scenario = historical_demo_scenario_for_portfolio(portfolio)
+    if scenario is None:
+        return None, "no-demo"
+    window = historical_demo_window_for_portfolio(repository, portfolio)
+    key = input_fingerprint("demo", scenario, window, repository.price_cache_stamp())
+
+    def load() -> tuple[object, str]:
+        evidence = load_historical_demo(repository, scenario, window)
+        return evidence, input_fingerprint(evidence)
+
+    evidence, digest = analysis_caches.inputs.get_or_build(key, load)
+    return cast(HistoricalDemoEvidence | None, evidence), digest
+
+
+def _historical_demo(portfolio: PortfolioRecord) -> HistoricalDemoEvidence | None:
+    return _historical_demo_keyed(portfolio)[0]
+
+
+def _candidate_prices_keyed(
+    portfolio: PortfolioRecord,
+    symbols: list[str],
+) -> tuple[list[SecurityPriceSeries], list[RiskAssetExclusion], str]:
+    if not symbols:
+        return [], [], "no-candidates"
+    start_date, end_date = _candidate_price_window(portfolio)
+    provider_name = SecurityHistoryConfig().provider
+    key = input_fingerprint(
+        "candidates", symbols, provider_name, start_date, end_date, repository.price_cache_stamp()
+    )
+
+    def load() -> tuple[object, str]:
+        loaded = _read_candidate_prices(symbols, provider_name, start_date, end_date)
+        return loaded, input_fingerprint(loaded)
+
+    loaded, digest = analysis_caches.inputs.get_or_build(key, load)
+    series, missing = cast(tuple[list[SecurityPriceSeries], list[RiskAssetExclusion]], loaded)
+    return series, missing, digest
+
+
 def _load_candidate_prices(
     portfolio: PortfolioRecord,
     symbols: list[str],
 ) -> tuple[list[SecurityPriceSeries], list[RiskAssetExclusion]]:
     """Read cached candidate price history; dashboard reads never contact a provider."""
 
-    if not symbols:
-        return [], []
-    start_date, end_date = _candidate_price_window(portfolio)
-    provider_name = SecurityHistoryConfig().provider
+    series, missing, _ = _candidate_prices_keyed(portfolio, symbols)
+    return series, missing
+
+
+def _read_candidate_prices(
+    symbols: list[str],
+    provider_name: str,
+    start_date: date,
+    end_date: date,
+) -> tuple[list[SecurityPriceSeries], list[RiskAssetExclusion]]:
     series = repository.get_security_price_series(symbols, provider_name, start_date, end_date)
     cached = {item.symbol for item in series}
     missing: list[RiskAssetExclusion] = []
@@ -1191,25 +1264,40 @@ def _load_candidate_prices(
     return series, missing
 
 
+def _security_prices_keyed(
+    portfolio: PortfolioRecord,
+    holdings: list[Holding],
+) -> tuple[list[SecurityPriceSeries], str]:
+    if portfolio.is_demo:
+        historical_demo, digest = _historical_demo_keyed(portfolio)
+        return (historical_demo.security_prices if historical_demo is not None else []), digest
+    try:
+        security_config = SecurityHistoryConfig.from_env()
+    except ValueError:
+        return [], "no-security-config"
+    key = input_fingerprint(
+        "held",
+        [holding.symbol for holding in holdings],
+        security_config,
+        portfolio.snapshot_date,
+        repository.price_cache_stamp(),
+    )
+
+    def load() -> tuple[object, str]:
+        loaded = load_cached_security_history(
+            repository, security_config, holdings, portfolio.snapshot_date
+        )
+        return loaded, input_fingerprint(loaded)
+
+    loaded, digest = analysis_caches.inputs.get_or_build(key, load)
+    return cast(list[SecurityPriceSeries], loaded), digest
+
+
 def _load_security_prices(
     portfolio: PortfolioRecord,
     holdings: list[Holding],
 ) -> list[SecurityPriceSeries]:
-    if portfolio.is_demo:
-        historical_demo = load_historical_demo_for_portfolio(repository, portfolio)
-        if historical_demo is not None:
-            return historical_demo.security_prices
-        return []
-    try:
-        security_config = SecurityHistoryConfig.from_env()
-        return load_cached_security_history(
-            repository,
-            security_config,
-            holdings,
-            portfolio.snapshot_date,
-        )
-    except ValueError:
-        return []
+    return _security_prices_keyed(portfolio, holdings)[0]
 
 
 @dataclass(frozen=True)
@@ -1222,7 +1310,7 @@ class _BenchmarkStressInput:
 
 def _load_benchmark_stress_input(portfolio: PortfolioRecord) -> _BenchmarkStressInput:
     if portfolio.is_demo:
-        historical_demo = load_historical_demo_for_portfolio(repository, portfolio)
+        historical_demo = _historical_demo(portfolio)
         if historical_demo is not None:
             return _BenchmarkStressInput(
                 symbol=historical_demo.benchmark_stress_prices.symbol,
@@ -1312,9 +1400,7 @@ def benchmark_stress(
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    historical_demo = (
-        load_historical_demo_for_portfolio(repository, portfolio) if portfolio.is_demo else None
-    )
+    historical_demo = _historical_demo(portfolio) if portfolio.is_demo else None
     holdings = (
         historical_demo.holdings
         if historical_demo is not None
@@ -1621,9 +1707,7 @@ def factor_rebalance(portfolio_id: str, policy: FactorPolicy) -> FactorTransitio
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    historical_demo = (
-        load_historical_demo_for_portfolio(repository, portfolio) if portfolio.is_demo else None
-    )
+    historical_demo = _historical_demo(portfolio) if portfolio.is_demo else None
     return optimize_factor_transition(
         portfolio.snapshot_date,
         (
@@ -1779,7 +1863,7 @@ def _loaded_demo(
     portfolio_id: str,
 ) -> tuple[PortfolioRecord, HistoricalDemoScenario, HistoricalDemoEvidence]:
     portfolio, scenario = _adjustable_demo(portfolio_id)
-    evidence = load_historical_demo_for_portfolio(repository, portfolio)
+    evidence = _historical_demo(portfolio)
     if evidence is None:
         raise HTTPException(
             status_code=422,
@@ -2013,9 +2097,7 @@ def black_litterman_rebalance(
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    historical_demo = (
-        load_historical_demo_for_portfolio(repository, portfolio) if portfolio.is_demo else None
-    )
+    historical_demo = _historical_demo(portfolio) if portfolio.is_demo else None
     holdings = (
         historical_demo.holdings
         if historical_demo is not None
@@ -2186,9 +2268,7 @@ def replace_frontier_candidates(
     portfolio = repository.get_portfolio(portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
-    historical_demo = (
-        load_historical_demo_for_portfolio(repository, portfolio) if portfolio.is_demo else None
-    )
+    historical_demo = _historical_demo(portfolio) if portfolio.is_demo else None
     holdings = (
         historical_demo.holdings
         if historical_demo is not None

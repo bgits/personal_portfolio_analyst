@@ -107,6 +107,8 @@ SCHEMA_SQL = """
                 );
                 CREATE INDEX IF NOT EXISTS benchmark_prices_range_idx
                     ON benchmark_prices(symbol, provider, price_date);
+                CREATE INDEX IF NOT EXISTS benchmark_prices_fetched_idx
+                    ON benchmark_prices(fetched_at);
                 CREATE TABLE IF NOT EXISTS factor_market_prices (
                     symbol TEXT NOT NULL,
                     provider TEXT NOT NULL,
@@ -155,6 +157,8 @@ SCHEMA_SQL = """
                 );
                 CREATE INDEX IF NOT EXISTS security_prices_range_idx
                     ON security_prices(symbol, provider, price_date);
+                CREATE INDEX IF NOT EXISTS security_prices_fetched_idx
+                    ON security_prices(fetched_at);
                 CREATE TABLE IF NOT EXISTS security_price_syncs (
                     symbol TEXT NOT NULL,
                     provider_symbol TEXT NOT NULL,

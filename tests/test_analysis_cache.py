@@ -130,3 +130,74 @@ def test_what_if_run_is_memoized_per_request(tmp_path, monkeypatch) -> None:
         other = client.post(url, json={**body, "exposure": 1.0})
         assert other.status_code == 200
         assert simulations[0] == 2
+
+
+def test_price_cache_stamp_changes_when_prices_are_added_or_refreshed(tmp_path) -> None:
+    from datetime import date
+
+    from portfolio_analyst.types import BenchmarkPricePoint
+
+    repository = PortfolioRepository(tmp_path / "stamp.sqlite3")
+    repository.ensure_schema()
+    first = repository.price_cache_stamp()
+    assert first == repository.price_cache_stamp()
+    point = BenchmarkPricePoint(price_date=date(2024, 1, 2), adjusted_close=100.0)
+    repository.upsert_market_prices("ZZZ", "test", [point])
+    second = repository.price_cache_stamp()
+    assert second != first
+    # A refresh of the same row (same key, new fetch time) is also visible.
+    repository.upsert_market_prices("ZZZ", "test", [point])
+    assert repository.price_cache_stamp() != second
+
+
+def test_loaded_demo_inputs_are_reused_across_reads(tmp_path, monkeypatch) -> None:
+    app = _app(tmp_path, monkeypatch)
+    loads = _count_calls(monkeypatch, "load_historical_demo")
+    with TestClient(app) as client:
+        portfolio_id = client.get("/api/portfolios").json()[0]["id"]
+        client.get(f"/api/portfolios/{portfolio_id}/dashboard")
+        after_first_read = loads[0]
+        assert after_first_read >= 1
+        client.get(f"/api/portfolios/{portfolio_id}/dashboard")
+        client.post(
+            f"/api/portfolios/{portfolio_id}/what-if-mix/optimize",
+            json={"objective": "minimum_ulcer", "weight_cap": 0.6},
+        )
+        client.get(f"/api/portfolios/{portfolio_id}/risk-matrix")
+        assert loads[0] == after_first_read
+
+
+def test_dashboard_responses_are_gzipped_when_accepted(tmp_path, monkeypatch) -> None:
+    app = _app(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        portfolio_id = client.get("/api/portfolios").json()[0]["id"]
+        response = client.get(
+            f"/api/portfolios/{portfolio_id}/dashboard", headers={"Accept-Encoding": "gzip"}
+        )
+        assert response.status_code == 200
+        assert response.headers.get("content-encoding") == "gzip"
+        assert response.json()["portfolio"]["id"] == portfolio_id
+
+
+def test_startup_warming_builds_demo_dashboards_once(tmp_path, monkeypatch) -> None:
+    dependencies = api_main.ApplicationDependencies(
+        repository=PortfolioRepository(tmp_path / "warm.sqlite3"),
+        return_view_handoff_store=ReturnViewHandoffStore(tmp_path / "handoffs"),
+        seed_demo=True,
+        run_startup_sync=False,
+        run_background_jobs=False,
+    )
+    app = api_main.create_app(dependencies)
+    builds = _count_calls(monkeypatch, "build_dashboard")
+    with TestClient(app) as client:
+        token = api_main._application_dependencies.set(dependencies)
+        try:
+            api_main._warm_demo_dashboards()
+        finally:
+            api_main._application_dependencies.reset(token)
+        demo_count = sum(1 for p in dependencies.repository.list_portfolios() if p.is_demo)
+        assert demo_count >= 1
+        assert builds[0] == demo_count
+        portfolio_id = client.get("/api/portfolios").json()[0]["id"]
+        client.get(f"/api/portfolios/{portfolio_id}/dashboard")
+        assert builds[0] == demo_count

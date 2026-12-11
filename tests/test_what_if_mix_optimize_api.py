@@ -99,7 +99,7 @@ def test_frontier_point_uses_the_frontier_model(tmp_path, monkeypatch) -> None:
         try:
             repository = dependencies.repository
             portfolio = repository.get_portfolio(portfolio_id)
-            evidence = api_main.load_historical_demo_for_portfolio(repository, portfolio)
+            evidence = api_main._historical_demo(portfolio)
             symbols, _expected, covariance = api_main._frontier_model(
                 portfolio, evidence, frontier["candidate_symbols"]
             )
