@@ -77,6 +77,10 @@ export function WhatIfMixPanel({ data }: { data: DashboardData }) {
   const [error, setError] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
   const requestId = useRef(0);
+  // Results already simulated for this dashboard, by request key, so re-entering a mix or
+  // leverage level shows the stored answer without another round trip.
+  const remembered = useRef(new Map<string, WhatIfMixResult>());
+  const rememberedSearches = useRef(new Map<string, WhatIfMixOptimizeResult>());
 
   useEffect(() => {
     setDraft(initial);
@@ -87,6 +91,8 @@ export function WhatIfMixPanel({ data }: { data: DashboardData }) {
     setSearch(null);
     setSearchError(null);
     setHighlighted(new Set());
+    remembered.current.clear();
+    rememberedSearches.current.clear();
   }, [initial, data.portfolio.id, data.generated_at]);
   useEffect(() => () => {
     controller.current?.abort();
@@ -115,6 +121,15 @@ export function WhatIfMixPanel({ data }: { data: DashboardData }) {
       if (!changed) setResult(null);
       return;
     }
+    const known = remembered.current.get(requestKey);
+    if (known) {
+      controller.current?.abort();
+      requestId.current += 1;
+      setBusy(false);
+      setError(null);
+      setResult(known);
+      return;
+    }
     const timer = window.setTimeout(() => {
       const request = ++requestId.current;
       controller.current?.abort();
@@ -132,6 +147,7 @@ export function WhatIfMixPanel({ data }: { data: DashboardData }) {
         abort.signal,
       )
         .then((next) => {
+          remembered.current.set(requestKey, next);
           if (request === requestId.current) setResult(next);
         })
         .catch((reason) => {
@@ -164,20 +180,33 @@ export function WhatIfMixPanel({ data }: { data: DashboardData }) {
   const capPercent = Number.parseFloat(capDraft);
   const capOk = Number.isFinite(capPercent) && capPercent >= 5 && capPercent <= 100;
 
+  function applySearch(found: WhatIfMixOptimizeResult) {
+    const byWeight = new Map(found.weights.map((item) => [item.symbol, item.weight]));
+    setDraft(Object.fromEntries(universe.map((row) => [row.symbol, weightPercent(byWeight.get(row.symbol) ?? 0)])));
+    setHighlighted(new Set(byWeight.keys()));
+    setSearch(found);
+  }
+
   function runSearch() {
     if (!capOk) return;
     searchController.current?.abort();
+    const searchKey = `${objective}@${capPercent}`;
+    const known = rememberedSearches.current.get(searchKey);
+    if (known) {
+      setSearchBusy(false);
+      setSearchError(null);
+      applySearch(known);
+      return;
+    }
     const abort = new AbortController();
     searchController.current = abort;
     setSearchBusy(true);
     setSearchError(null);
     optimizeWhatIfMix(data.portfolio.id, { objective, weight_cap: capPercent / 100 }, abort.signal)
       .then((found) => {
+        rememberedSearches.current.set(searchKey, found);
         if (abort.signal.aborted) return;
-        const byWeight = new Map(found.weights.map((item) => [item.symbol, item.weight]));
-        setDraft(Object.fromEntries(universe.map((row) => [row.symbol, weightPercent(byWeight.get(row.symbol) ?? 0)])));
-        setHighlighted(new Set(byWeight.keys()));
-        setSearch(found);
+        applySearch(found);
       })
       .catch((reason) => {
         if (abort.signal.aborted) return;

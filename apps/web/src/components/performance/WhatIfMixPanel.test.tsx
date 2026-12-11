@@ -208,6 +208,32 @@ describe("WhatIfMixPanel", () => {
     expect(screen.getByText(/took 7% off/)).toBeInTheDocument();
   });
 
+  it("shows a remembered result when the same mix and leverage come back without another request", async () => {
+    const data = fixture();
+    const base = {
+      available: true, detail: "Run.", start_date: "2023-07-03", end_date: "2026-07-10", observations: 757, initial_value: 100_000,
+      weights: [{ symbol: "AAA", weight: 0.6 }, { symbol: "BBB", weight: 0.4 }], annual_margin_rate: 0, borrowed_share: 0,
+      effective_weights: [], unfinanced_cumulative_return: 0.5, financing_drag: 0, benchmark_outcome: null,
+      tear_sheet: { ...data.tear_sheet, metrics: [], daily_points: [] },
+    };
+    vi.mocked(runWhatIfMix)
+      .mockResolvedValueOnce({ ...base, exposure: 2, detail: "Levered." })
+      .mockResolvedValueOnce({ ...base, exposure: 1.5, detail: "Half levered." });
+    render(<WhatIfMixPanel data={data} />);
+
+    fireEvent.change(screen.getByLabelText("Leverage"), { target: { value: "2" } });
+    await act(async () => { vi.advanceTimersByTime(500); });
+    fireEvent.change(screen.getByLabelText("Leverage"), { target: { value: "1.5" } });
+    await act(async () => { vi.advanceTimersByTime(500); });
+    vi.useRealTimers();
+    await waitFor(() => expect(runWhatIfMix).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText("Half levered.")).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText("Leverage"), { target: { value: "2" } });
+    await waitFor(() => expect(screen.getByText("Levered.")).toBeInTheDocument());
+    expect(runWhatIfMix).toHaveBeenCalledTimes(2);
+  });
+
   it("explains an unreachable server in plain language", async () => {
     vi.mocked(runWhatIfMix).mockRejectedValue(new TypeError("Failed to fetch"));
     render(<WhatIfMixPanel data={fixture()} />);

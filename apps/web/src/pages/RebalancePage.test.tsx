@@ -458,6 +458,13 @@ describe("RebalancePage smoothest ride preset", () => {
     fireEvent.click(screen.getByRole("button", { name: "Best return per unit of ulcer" }));
     await waitFor(() => expect(optimizeWhatIfMix).toHaveBeenCalledTimes(2));
     expect(vi.mocked(optimizeWhatIfMix).mock.calls[1][1]).toEqual({ objective: "return_per_ulcer", weight_cap: 0.55 });
+
+    // Switching back shows the remembered answer without a third search.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Lowest ulcer index" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Lowest ulcer index" }));
+    expect(optimizeWhatIfMix).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: /Smoothest ride/ })).toHaveAttribute("aria-busy", "false");
+    expect(screen.getByRole("heading", { name: "How Smoothest ride changes the mix" })).toBeInTheDocument();
   });
 
   it("shows the search running over the summary, map, and allocation until a mix lands", async () => {

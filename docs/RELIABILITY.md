@@ -495,6 +495,11 @@
   overwritten. The loader keeps only dates shared by every fund and SPY, requires at least 30 of
   them, and persists the trimmed span and snapshot date only after the evidence loads. Dashboard
   reads stay cache-only; a failed fetch or short span keeps the previous window and reports why.
+- Analysis results are memoized in the server process under a content fingerprint of every
+  input the build read, never under a portfolio id or a timer, so a changed input can never
+  serve a stale result and an unchanged one never triggers a rebuild. Preparation status and
+  job progress are layered on afresh each read. The memo is bounded, per application instance,
+  and never persisted.
 - Every imported portfolio receives a stable identifier and source label.
 - Every accepted update preserves that stable identifier, increments a monotonic revision,
   archives the superseded dashboard, and requires factor and passive-replica regeneration for

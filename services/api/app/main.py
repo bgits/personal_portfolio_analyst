@@ -4,7 +4,7 @@ import json
 import re
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -108,6 +108,7 @@ from portfolio_analyst.types import (
     WhatIfMixWeight,
 )
 
+from app.analysis_cache import FingerprintCache, input_fingerprint
 from app.bundled_demo_history import BundledDemoFactorSource, BundledDemoPriceProvider
 from app.demo import (
     DEMO_PORTFOLIO_NAME,
@@ -249,6 +250,26 @@ TRUSTED_BROWSER_ORIGINS = {
 }
 
 
+@dataclass
+class AnalysisCaches:
+    """Per-application memos of analysis results keyed by input fingerprints."""
+
+    dashboard: FingerprintCache[DashboardData] = field(
+        default_factory=lambda: FingerprintCache("dashboard", capacity=8)
+    )
+    what_if: FingerprintCache[WhatIfMixResult] = field(
+        default_factory=lambda: FingerprintCache("what_if", capacity=32)
+    )
+    optimize: FingerprintCache[WhatIfMixOptimizeResult] = field(
+        default_factory=lambda: FingerprintCache("optimize", capacity=16)
+    )
+
+    def clear(self) -> None:
+        self.dashboard.clear()
+        self.what_if.clear()
+        self.optimize.clear()
+
+
 @dataclass(frozen=True)
 class ApplicationDependencies:
     """Process-bound adapters and lifecycle policy for one API application."""
@@ -263,6 +284,7 @@ class ApplicationDependencies:
     seed_demo: bool = True
     run_startup_sync: bool = True
     run_background_jobs: bool = True
+    analysis_caches: AnalysisCaches = field(default_factory=AnalysisCaches)
 
 
 _default_repository = PortfolioRepository()
@@ -287,6 +309,10 @@ class _DependencyProxy:
 
 
 repository = cast(PortfolioRepository, _DependencyProxy("repository", _default_repository))
+_default_analysis_caches = AnalysisCaches()
+analysis_caches = cast(
+    AnalysisCaches, _DependencyProxy("analysis_caches", _default_analysis_caches)
+)
 benchmark_provider: BenchmarkPriceProvider | None = None
 security_history_provider: AdjustedCloseProvider | None = None
 factor_evidence_provider: FactorEvidenceProvider | None = None
@@ -861,6 +887,26 @@ def _dashboard(
     include_full_risk_matrix: bool = False,
     dashboard_inputs: PortfolioDashboardInputs | None = None,
 ) -> DashboardData:
+    return _dashboard_keyed(
+        portfolio_id,
+        include_full_risk_matrix=include_full_risk_matrix,
+        dashboard_inputs=dashboard_inputs,
+    )[0]
+
+
+def _dashboard_keyed(
+    portfolio_id: str,
+    *,
+    include_full_risk_matrix: bool = False,
+    dashboard_inputs: PortfolioDashboardInputs | None = None,
+) -> tuple[DashboardData, str]:
+    """The dashboard plus the fingerprint of every input its analysis was built from.
+
+    The analytical build is memoized under that fingerprint, so repeated reads of
+    unchanged inputs skip the two-second rebuild. Preparation status and job progress
+    are layered on afresh each call because they change without the analysis changing.
+    """
+
     inputs = dashboard_inputs or repository.get_dashboard_inputs(portfolio_id)
     if inputs is None:
         raise HTTPException(status_code=404, detail="Portfolio not found")
@@ -962,22 +1008,40 @@ def _dashboard(
         portfolio,
         inputs.frontier_candidates,
     )
-    result = build_dashboard(
+    analysis_key = input_fingerprint(
         portfolio,
         holdings,
         history,
         issues,
         daily_returns,
         benchmark,
-        candidate_prices=candidate_prices,
-        security_prices=security_prices,
-        benchmark_stress_prices=benchmark_stress_input.prices,
-        benchmark_stress_symbol=benchmark_stress_input.symbol,
-        benchmark_stress_name=benchmark_stress_input.name,
-        benchmark_stress_provider=benchmark_stress_input.provider,
-        include_full_risk_matrix=include_full_risk_matrix,
-        factor_model=inputs.factor_model,
-        passive_replica=inputs.passive_replica,
+        candidate_prices,
+        missing_candidates,
+        security_prices,
+        benchmark_stress_input,
+        include_full_risk_matrix,
+        inputs.factor_model,
+        inputs.passive_replica,
+    )
+    result = analysis_caches.dashboard.get_or_build(
+        analysis_key,
+        lambda: build_dashboard(
+            portfolio,
+            holdings,
+            history,
+            issues,
+            daily_returns,
+            benchmark,
+            candidate_prices=candidate_prices,
+            security_prices=security_prices,
+            benchmark_stress_prices=benchmark_stress_input.prices,
+            benchmark_stress_symbol=benchmark_stress_input.symbol,
+            benchmark_stress_name=benchmark_stress_input.name,
+            benchmark_stress_provider=benchmark_stress_input.provider,
+            include_full_risk_matrix=include_full_risk_matrix,
+            factor_model=inputs.factor_model,
+            passive_replica=inputs.passive_replica,
+        ),
     )
     market_data_configured = _passive_replica_provider() is not None
     try:
@@ -1020,15 +1084,18 @@ def _dashboard(
         frontier = frontier.model_copy(
             update={"candidate_exclusions": [*frontier.candidate_exclusions, *missing_candidates]}
         )
-    return result.model_copy(
-        update={
-            "efficient_frontier": frontier,
-            "history_window": _history_window(portfolio, historical_demo),
-            "factor_compilation": inputs.factor_compilation,
-            "passive_replica_compilation": inputs.passive_replica_compilation,
-            "passive_replica_catalog": list(PASSIVE_REPLICA_CATALOG),
-            "analysis_preparation": preparation,
-        }
+    return (
+        result.model_copy(
+            update={
+                "efficient_frontier": frontier,
+                "history_window": _history_window(portfolio, historical_demo),
+                "factor_compilation": inputs.factor_compilation,
+                "passive_replica_compilation": inputs.passive_replica_compilation,
+                "passive_replica_catalog": list(PASSIVE_REPLICA_CATALOG),
+                "analysis_preparation": preparation,
+            }
+        ),
+        analysis_key,
     )
 
 
@@ -1728,9 +1795,16 @@ def _loaded_demo(
 def what_if_mix(portfolio_id: str, request: WhatIfMixRequest) -> WhatIfMixResult:
     """Re-simulate a hypothetical demo with the posted starting weights; nothing is stored."""
 
+    dashboard, analysis_key = _dashboard_keyed(portfolio_id)
+    cached = analysis_caches.what_if.peek(input_fingerprint(analysis_key, request))
+    if cached is not None:
+        return cached
     portfolio, scenario, evidence = _loaded_demo(portfolio_id)
-    universe, _ = _what_if_universe(_dashboard(portfolio_id), portfolio, evidence)
-    return _simulate_what_if(scenario, evidence, universe, request)
+    universe, _ = _what_if_universe(dashboard, portfolio, evidence)
+    return analysis_caches.what_if.get_or_build(
+        input_fingerprint(analysis_key, request),
+        lambda: _simulate_what_if(scenario, evidence, universe, request),
+    )
 
 
 def _outcome_from_metrics(metrics: list[TearSheetMetric]) -> WhatIfMixOutcome:
@@ -1827,10 +1901,31 @@ def _frontier_point_for_weights(
 def optimize_what_if_mix(
     portfolio_id: str, request: WhatIfMixOptimizeRequest
 ) -> WhatIfMixOptimizeResult:
-    """Search the what-if universe for the lowest-ulcer-index mix; nothing is stored."""
+    """Search the what-if universe for the lowest-ulcer-index mix; nothing is stored.
 
+    The answer is remembered for the same inputs, objective, and cap so that switching
+    objectives back and forth returns at once instead of re-running the search.
+    """
+
+    dashboard, analysis_key = _dashboard_keyed(portfolio_id)
+    search_key = input_fingerprint(analysis_key, request)
+    cached = analysis_caches.optimize.peek(search_key)
+    if cached is not None:
+        return cached
     portfolio, scenario, evidence = _loaded_demo(portfolio_id)
-    dashboard = _dashboard(portfolio_id)
+    return analysis_caches.optimize.get_or_build(
+        search_key,
+        lambda: _optimize_what_if_mix(dashboard, portfolio, scenario, evidence, request),
+    )
+
+
+def _optimize_what_if_mix(
+    dashboard: DashboardData,
+    portfolio: PortfolioRecord,
+    scenario: HistoricalDemoScenario,
+    evidence: HistoricalDemoEvidence,
+    request: WhatIfMixOptimizeRequest,
+) -> WhatIfMixOptimizeResult:
     universe, left_out = _what_if_universe(dashboard, portfolio, evidence)
     current = {holding.symbol: holding.weight for holding in dashboard.holdings}
     prices = list(universe.values())

@@ -116,6 +116,18 @@ placeholder rows in the search panel before the first answer; a factor scenario 
 progress bar and dims the previous scenario until the solver returns. Busy regions carry
 `aria-busy`, and animation stops under reduced-motion preferences.
 
+### Remembered results
+
+Nothing is recomputed while its inputs are unchanged. The server remembers each dashboard
+analysis under a fingerprint of every input it was built from (holdings, history, candidate
+assets, analysis window, factor model, passive replica), so dashboard reads, what-if runs,
+smoothest-mix searches, risk matrices, and exports reuse one build until something changes.
+What-if simulations and smoothest-mix searches are remembered the same way, keyed by that
+fingerprint plus the request, so switching the search objective back and forth returns at
+once. The browser keeps the results it has already received for the current analysis, by
+request, and shows them without a round trip. Preparation status and job progress are never
+cached. Nothing is persisted; the memory lives in the running server and page only.
+
 ### Smoothest mix search
 
 The what-if panel can search the same universe for the starting mix with the lowest ulcer index

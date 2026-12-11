@@ -746,6 +746,8 @@ export function EfficientFrontierWorkspace({
     result: null,
   });
   const smoothestController = useRef<AbortController | null>(null);
+  // Finished searches by objective, so switching back shows the stored answer at once.
+  const smoothestByObjective = useRef(new Map<WhatIfMixObjective, WhatIfMixOptimizeResult>());
   useEffect(() => () => smoothestController.current?.abort(), []);
   const selected = useMemo(
     () => resolveSelection(activeFrontier, selection, isDemo, usesSyntheticPrices, smoothest.result),
@@ -793,11 +795,17 @@ export function EfficientFrontierWorkspace({
 
   function runSmoothest(objective: WhatIfMixObjective) {
     smoothestController.current?.abort();
+    const known = smoothestByObjective.current.get(objective);
+    if (known) {
+      setSmoothest({ busy: false, error: known.frontier ? null : "The found mix could not be placed on this frontier's model.", result: known });
+      return;
+    }
     const abort = new AbortController();
     smoothestController.current = abort;
     setSmoothest((prev) => ({ ...prev, busy: true, error: null }));
     optimizeWhatIfMix(portfolioId, { objective, weight_cap: frontier.weight_cap ?? 1 }, abort.signal)
       .then((result) => {
+        smoothestByObjective.current.set(objective, result);
         if (abort.signal.aborted) return;
         setSmoothest({ busy: false, error: result.frontier ? null : "The found mix could not be placed on this frontier's model.", result });
       })
