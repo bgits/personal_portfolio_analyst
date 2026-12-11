@@ -102,6 +102,24 @@ files you select from your device; it does not access an authenticated Fidelity 
   passive-proxy paths are reconstructed from bundled observed adjusted returns; bundled public
   FF5-plus-momentum returns support the passive comparison. The constructed portfolios are not
   investor accounts, representative results, forecasts, or recommendations.
+- An optional third demo can be built from your own fixed allocation by setting
+  `PORTFOLIO_CUSTOM_DEMO_ALLOCATION` (for example `BDMIX:0.4,AQMIX:0.3,BPLSX:0.3`),
+  `PORTFOLIO_CUSTOM_DEMO_INITIAL_VALUE`, and `PORTFOLIO_CUSTOM_DEMO_NAME` before starting the
+  application. Symbols outside the bundled snapshot are fetched once from Tiingo over the same
+  fixed window and cached locally; they are never bundled with the repository. The result is
+  the same quarterly-rebalanced hypothetical simulation and is labeled as such.
+- With a market-data key configured, a demo portfolio's analysis window can be changed from the
+  Performance or Overview heading. Fund history for the chosen span is fetched once from Tiingo
+  into a separate local cache, trimmed to the dates every fund and SPY share, and the demo is
+  re-simulated over it; Reset returns to the fixed bundled span.
+- Rebalance Lab can add candidate assets (tickers you do not hold) to the historical efficient
+  frontier. Their price history is fetched once from the configured market-data source and cached
+  locally; candidates enter at 0% weight, never change the Risk page, and are listed with a reason
+  whenever they cannot share the frontier's exact price dates.
+- A documented provider-record correction registry (`services/api/app/market_data/corrections.py`)
+  overrides individual distribution records that an issuer document contradicts. Corrections apply
+  only to custom-demo symbols fetched at runtime, never to bundled snapshots or account data, and
+  every applied correction is disclosed on the dashboard with its source.
 
 ## Current limitations
 

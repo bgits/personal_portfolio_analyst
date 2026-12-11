@@ -19,6 +19,8 @@ EXPECTED_IMPORTS = [
     'import "./styles/passive-replica.css";',
     'import "./styles.css";',
     'import "./styles/disclosures.css";',
+    'import "./styles/frontier-candidates.css";',
+    'import "./styles/history-window.css";',
     'import "./styles/responsive.css";',
     'import "./styles/accessibility.css";',
     'import "./styles/print.css";',

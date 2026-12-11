@@ -58,6 +58,7 @@ from portfolio_analyst.types import (
     FactorCompilationProgress,
     FactorPolicy,
     FactorTransitionResult,
+    HistoryWindow,
     Holding,
     PassiveLeverageAnalysis,
     PassiveLeverageRequest,
@@ -66,6 +67,7 @@ from portfolio_analyst.types import (
     PassiveReplicaCompilationIssue,
     PassiveReplicaCompilationProgress,
     PortfolioRecord,
+    RiskAssetExclusion,
     RiskMatrix,
     SecurityHistoryJob,
     SecurityPriceSeries,
@@ -107,17 +109,29 @@ from app.historical_demo import (
     HISTORICAL_DEMO_END,
     HISTORICAL_DEMO_PROVIDER,
     HISTORICAL_DEMO_SCENARIOS,
+    HISTORICAL_DEMO_START,
+    HISTORICAL_DEMO_WINDOW_MIN_OBSERVATIONS,
+    HISTORICAL_DEMO_WINDOW_PROVIDER,
+    HISTORICAL_DEMO_WINDOW_SOURCE_LABEL,
+    HistoricalDemoEvidence,
+    HistoricalDemoScenario,
     HistoricalDemoSyncResult,
+    HistoricalDemoWindow,
     historical_demo_scenario_for_portfolio,
     historical_demo_seed_holdings,
+    historical_demo_window_for_portfolio,
     load_historical_demo,
     load_historical_demo_for_portfolio,
+    stored_demo_history_window,
     sync_historical_demo_cache,
+    sync_historical_demo_window,
     unavailable_historical_demo_benchmark,
 )
 from app.http_models import (
     CashFlowReviewCandidate,
     CashFlowReviewPreview,
+    FrontierCandidateRequest,
+    HistoryWindowRequest,
     PortfolioDateRange,
     PortfolioRevisionSummary,
     PortfolioUpdatePreview,
@@ -131,15 +145,17 @@ from app.market_data.benchmarks import (
     sync_benchmark_cache,
     tiingo_provider_from_env,
 )
-from app.market_data.quota import TiingoQuotaCoordinator
+from app.market_data.quota import ProviderQuotaDeferred, TiingoQuotaCoordinator
 from app.market_data.security_history import (
     SecurityHistoryConfig,
     SecurityHistorySyncResult,
     eligible_security_holdings,
     load_cached_security_history,
+    provider_symbol,
     security_history_provider_from_env,
     subtract_calendar_years,
     sync_security_history_cache,
+    sync_symbol_history_cache,
 )
 from app.market_data.security_history_jobs import (
     initial_security_history_progress,
@@ -147,7 +163,11 @@ from app.market_data.security_history_jobs import (
     run_security_history_job,
     security_history_input_fingerprint,
 )
-from app.market_data.tiingo import AdjustedCloseProvider, BenchmarkPriceProvider
+from app.market_data.tiingo import (
+    AdjustedCloseProvider,
+    BenchmarkPriceProvider,
+    MarketDataProviderError,
+)
 from app.passive_replica.catalog import (
     PASSIVE_REPLICA_CATALOG,
     PASSIVE_REPLICA_CATALOG_VERSION,
@@ -769,6 +789,11 @@ def _sync_security_history(
                 detail=(
                     "The hypothetical simulation uses the complete bundled observed-return "
                     "snapshot; no external provider request is required."
+                    if historical_demo.window.is_default
+                    else (
+                        "The hypothetical simulation uses fund history already cached for "
+                        "the selected analysis window; no new provider request is required."
+                    )
                 ),
             )
         result = _sync_historical_demo(force)
@@ -834,12 +859,34 @@ def _dashboard(
                 code="illustrative_data",
                 severity="low",
                 message=(
-                    "This is a quarterly-rebalanced hypothetical simulation built from bundled "
-                    "observed adjusted returns. It is not an observed investor account, a "
-                    "forecast, or a recommendation. Data sourced by Tiingo."
+                    "This is a quarterly-rebalanced hypothetical simulation built from "
+                    f"{historical_demo.scenario.source_description}. It is not an observed "
+                    "investor account, a forecast, or a recommendation. "
+                    f"{historical_demo.scenario.source_label}."
+                    + (
+                        ""
+                        if historical_demo.window.is_default
+                        else (
+                            " The analysis window was set to "
+                            f"{historical_demo.window.start_date.isoformat()} through "
+                            f"{historical_demo.window.end_date.isoformat()}; "
+                            f"{HISTORICAL_DEMO_WINDOW_SOURCE_LABEL}."
+                        )
+                    )
                 ),
             )
         ]
+        issues.extend(
+            ValidationIssue(
+                code="provider_record_corrected",
+                severity="medium",
+                message=(
+                    "One provider distribution record was overridden with the issuer's "
+                    f"published figure. {correction.disclosure()} Source: {correction.source_url}"
+                ),
+            )
+            for correction in historical_demo.scenario.record_corrections
+        )
     elif inputs.portfolio.is_demo:
         issues = [
             ValidationIssue(
@@ -877,6 +924,10 @@ def _dashboard(
         if historical_demo is not None
         else _load_benchmark_stress_input(portfolio)
     )
+    candidate_prices, missing_candidates = _load_candidate_prices(
+        portfolio,
+        inputs.frontier_candidates,
+    )
     result = build_dashboard(
         portfolio,
         holdings,
@@ -884,6 +935,7 @@ def _dashboard(
         issues,
         daily_returns,
         benchmark,
+        candidate_prices=candidate_prices,
         security_prices=security_prices,
         benchmark_stress_prices=benchmark_stress_input.prices,
         benchmark_stress_symbol=benchmark_stress_input.symbol,
@@ -929,14 +981,113 @@ def _dashboard(
         factor_source_configured=factor_source_configured,
         capacity=capacity,
     )
+    frontier = result.efficient_frontier
+    if missing_candidates:
+        frontier = frontier.model_copy(
+            update={"candidate_exclusions": [*frontier.candidate_exclusions, *missing_candidates]}
+        )
     return result.model_copy(
         update={
+            "efficient_frontier": frontier,
+            "history_window": _history_window(portfolio, historical_demo),
             "factor_compilation": inputs.factor_compilation,
             "passive_replica_compilation": inputs.passive_replica_compilation,
             "passive_replica_catalog": list(PASSIVE_REPLICA_CATALOG),
             "analysis_preparation": preparation,
         }
     )
+
+
+def _history_window(
+    portfolio: PortfolioRecord,
+    historical_demo: HistoricalDemoEvidence | None,
+) -> HistoryWindow | None:
+    if not portfolio.is_demo or historical_demo_scenario_for_portfolio(portfolio) is None:
+        return None
+    adjustable = _security_history_provider() is not None
+    if historical_demo is None:
+        return HistoryWindow(
+            adjustable=adjustable,
+            is_default=True,
+            start_date=None,
+            end_date=None,
+            default_start_date=HISTORICAL_DEMO_START,
+            default_end_date=HISTORICAL_DEMO_END,
+            detail="The hypothetical history is not loaded for this portfolio.",
+        )
+    window = historical_demo.window
+    observations = len(historical_demo.benchmark_stress_prices.points)
+    if window.is_default:
+        detail = f"Fixed bundled span of {observations} trading days. " + (
+            "Pick another span to fetch and cache fund history for it."
+            if adjustable
+            else "Configure a market-data key to analyze other spans."
+        )
+    else:
+        snapped = (
+            window.requested_start_date != window.start_date
+            or window.requested_end_date != window.end_date
+        )
+        detail = f"{observations} shared trading days from locally cached fund history."
+        if snapped:
+            detail += " The span was trimmed to the first and last dates every fund and SPY share."
+        if historical_demo.dropped_observations:
+            detail += (
+                f" {historical_demo.dropped_observations} price records that not every "
+                "series shared were left out."
+            )
+    return HistoryWindow(
+        adjustable=adjustable,
+        is_default=window.is_default,
+        start_date=window.start_date,
+        end_date=window.end_date,
+        default_start_date=HISTORICAL_DEMO_START,
+        default_end_date=HISTORICAL_DEMO_END,
+        requested_start_date=window.requested_start_date,
+        requested_end_date=window.requested_end_date,
+        observations=observations,
+        detail=detail,
+    )
+
+
+def _candidate_price_window(portfolio: PortfolioRecord) -> tuple[date, date]:
+    if portfolio.is_demo:
+        window = historical_demo_window_for_portfolio(repository, portfolio)
+        return window.start_date, window.end_date
+    try:
+        lookback_years = SecurityHistoryConfig.from_env().lookback_years
+    except ValueError:
+        lookback_years = SecurityHistoryConfig().lookback_years
+    return subtract_calendar_years(portfolio.snapshot_date, lookback_years), portfolio.snapshot_date
+
+
+def _load_candidate_prices(
+    portfolio: PortfolioRecord,
+    symbols: list[str],
+) -> tuple[list[SecurityPriceSeries], list[RiskAssetExclusion]]:
+    """Read cached candidate price history; dashboard reads never contact a provider."""
+
+    if not symbols:
+        return [], []
+    start_date, end_date = _candidate_price_window(portfolio)
+    provider_name = SecurityHistoryConfig().provider
+    series = repository.get_security_price_series(symbols, provider_name, start_date, end_date)
+    cached = {item.symbol for item in series}
+    missing: list[RiskAssetExclusion] = []
+    for symbol in symbols:
+        if symbol in cached:
+            continue
+        metadata = repository.get_security_price_sync_metadata(symbol, provider_name)
+        if metadata is None:
+            reason = "Price history has not been fetched for this candidate yet."
+        elif metadata["status"] == "failed":
+            reason = "The market-data source could not supply price history for this symbol" + (
+                f" ({metadata['issue_code']})." if metadata["issue_code"] else "."
+            )
+        else:
+            reason = "No cached price history covers the frontier window for this candidate."
+        missing.append(RiskAssetExclusion(symbol=symbol, reason=reason))
+    return series, missing
 
 
 def _load_security_prices(
@@ -1120,7 +1271,12 @@ def create_passive_replica_compilation(
         methodology="Unavailable",
         detail="No complete daily return history is attached.",
     )
-    provider = BundledDemoPriceProvider() if portfolio.is_demo else _passive_replica_provider()
+    provider = (
+        BundledDemoPriceProvider()
+        if portfolio.is_demo
+        and historical_demo_window_for_portfolio(repository, portfolio).is_default
+        else _passive_replica_provider()
+    )
     factor_source = (
         BundledDemoFactorSource()
         if portfolio.is_demo
@@ -1398,15 +1554,194 @@ def black_litterman_rebalance(
         if historical_demo is not None
         else repository.get_holdings(portfolio_id)
     )
+    candidate_prices: list[SecurityPriceSeries] = []
+    if repository.list_frontier_candidates(portfolio_id):
+        # Share the dashboard's admitted set so both frontiers use one symbol axis.
+        admitted = _dashboard(portfolio_id).efficient_frontier.candidate_symbols
+        candidate_prices, _ = _load_candidate_prices(portfolio, admitted)
     try:
         return analyze_black_litterman(
             holdings,
             _load_security_prices(portfolio, holdings),
             portfolio.snapshot_date,
             request,
+            candidate_prices=candidate_prices,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _adjustable_demo(portfolio_id: str) -> tuple[PortfolioRecord, HistoricalDemoScenario]:
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    scenario = historical_demo_scenario_for_portfolio(portfolio)
+    if scenario is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Only hypothetical demo portfolios can change their analysis window.",
+        )
+    return portfolio, scenario
+
+
+def _after_history_window_change(
+    portfolio: PortfolioRecord,
+    background_tasks: BackgroundTasks,
+) -> None:
+    """Refetch stored frontier candidates over the new window and refresh the replica."""
+
+    candidates = repository.list_frontier_candidates(portfolio.id)
+    if candidates:
+        _sync_frontier_candidate_history(portfolio, candidates)
+    series = _passive_replica_daily_returns(portfolio.id)
+    if series is not None and series.available:
+        fingerprint = passive_replica_input_fingerprint(series, PASSIVE_REPLICA_CATALOG_VERSION)
+        latest = repository.get_latest_passive_replica_compilation(portfolio.id)
+        if latest is None or latest.input_fingerprint != fingerprint:
+            create_passive_replica_compilation(portfolio.id, background_tasks)
+
+
+@app.put(
+    "/api/portfolios/{portfolio_id}/history-window",
+    response_model=DashboardData,
+)
+def replace_history_window(
+    portfolio_id: str,
+    request: HistoryWindowRequest,
+    background_tasks: BackgroundTasks,
+) -> DashboardData:
+    """Fetch fund history for a chosen span and re-simulate the hypothetical demo over it."""
+
+    portfolio, scenario = _adjustable_demo(portfolio_id)
+    end_date = min(request.end_date, date.today())
+    if end_date <= request.start_date:
+        raise HTTPException(status_code=422, detail="The end date must come after the start date.")
+    provider = _security_history_provider(_tiingo_request_gate())
+    if provider is None:
+        raise HTTPException(
+            status_code=422,
+            detail="A market-data key is required to analyze a different span.",
+        )
+    try:
+        sync_historical_demo_window(repository, scenario, provider, request.start_date, end_date)
+    except MarketDataProviderError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Fund history could not be fetched for that span: {exc}",
+        ) from exc
+    except ProviderQuotaDeferred as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "The market-data request budget is temporarily used up; try again after "
+                f"{exc.retry_at.isoformat()}."
+            ),
+        ) from exc
+    requested = HistoricalDemoWindow(
+        start_date=request.start_date,
+        end_date=end_date,
+        provider=HISTORICAL_DEMO_WINDOW_PROVIDER,
+        is_default=False,
+        requested_start_date=request.start_date,
+        requested_end_date=end_date,
+    )
+    evidence = load_historical_demo(repository, scenario, requested)
+    if evidence is None:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "That span has fewer than "
+                f"{HISTORICAL_DEMO_WINDOW_MIN_OBSERVATIONS} trading days shared by every fund "
+                "and SPY. The previous window is unchanged."
+            ),
+        )
+    repository.set_demo_history_window(
+        portfolio_id,
+        stored_demo_history_window(evidence.window),
+        snapshot_date=evidence.window.end_date,
+    )
+    refreshed = repository.get_portfolio(portfolio_id)
+    if refreshed is not None:
+        _after_history_window_change(refreshed, background_tasks)
+    return _dashboard(portfolio_id)
+
+
+@app.delete(
+    "/api/portfolios/{portfolio_id}/history-window",
+    response_model=DashboardData,
+)
+def reset_history_window(
+    portfolio_id: str,
+    background_tasks: BackgroundTasks,
+) -> DashboardData:
+    """Return a hypothetical demo to its fixed bundled span."""
+
+    _adjustable_demo(portfolio_id)
+    repository.clear_demo_history_window(portfolio_id, snapshot_date=HISTORICAL_DEMO_END)
+    refreshed = repository.get_portfolio(portfolio_id)
+    if refreshed is not None:
+        _after_history_window_change(refreshed, background_tasks)
+    return _dashboard(portfolio_id)
+
+
+def _sync_frontier_candidate_history(portfolio: PortfolioRecord, symbols: list[str]) -> None:
+    provider = _security_history_provider(_tiingo_request_gate())
+    if provider is None:
+        return
+    start_date, end_date = _candidate_price_window(portfolio)
+    try:
+        config = SecurityHistoryConfig.from_env()
+    except ValueError:
+        config = SecurityHistoryConfig()
+    # On a quota deferral the candidates stay stored and are shown as not fetched yet.
+    with suppress(ProviderQuotaDeferred):
+        sync_symbol_history_cache(
+            repository,
+            config,
+            symbols,
+            start_date,
+            end_date,
+            provider=provider,
+            retry_failures=True,
+        )
+
+
+@app.put(
+    "/api/portfolios/{portfolio_id}/frontier-candidates",
+    response_model=DashboardData,
+)
+def replace_frontier_candidates(
+    portfolio_id: str,
+    request: FrontierCandidateRequest,
+) -> DashboardData:
+    """Store candidate assets for the frontier and fetch their history once."""
+
+    portfolio = repository.get_portfolio(portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    historical_demo = (
+        load_historical_demo_for_portfolio(repository, portfolio) if portfolio.is_demo else None
+    )
+    holdings = (
+        historical_demo.holdings
+        if historical_demo is not None
+        else repository.get_holdings(portfolio_id)
+    )
+    held = {holding.symbol.upper() for holding in holdings}
+    already_held = [symbol for symbol in request.symbols if symbol in held]
+    if already_held:
+        raise HTTPException(
+            status_code=422,
+            detail="Candidate assets must not already be holdings: " + ", ".join(already_held),
+        )
+    try:
+        provider_symbols = {symbol: provider_symbol(symbol) for symbol in request.symbols}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    repository.replace_frontier_candidates(portfolio_id, request.symbols)
+    if request.symbols:
+        _sync_frontier_candidate_history(portfolio, list(provider_symbols))
+    return _dashboard(portfolio_id)
 
 
 def _return_view_universe(portfolio_id: str) -> tuple[DashboardData, dict[str, str]]:

@@ -137,7 +137,8 @@ different row grains are never coerced into one sparse table.
   return snapshot and loads them into an isolated `tiingo_demo_snapshot` cache. Pure analytics
   derives a quarterly-rebalanced hypothetical daily-value path and ending model holdings from that
   exact observed-return matrix. The same matrix feeds benchmark alignment, risk, Rebalance,
-  Black-Litterman, benchmark stress, and passive-proxy histories. Bundled Kenneth R. French FF5
+  Black-Litterman, benchmark stress, and passive-proxy histories; Rebalance refits it over the
+  same dates only when the investor adds candidate assets. Bundled Kenneth R. French FF5
   plus momentum returns complete the passive replica locally. Dashboard reads perform no
   acquisition or write. If any required row is absent, that demo's price-derived surfaces remain
   unavailable as one unit rather than mixing evidence.

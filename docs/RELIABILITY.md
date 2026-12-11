@@ -354,6 +354,11 @@
 - Sortino, Omega, rolling Sortino, time in market, Kelly, risk of ruin, and other Performance
   outputs dependent on target-return, exposure, or trade evidence remain unavailable until
   their typed contracts exist.
+- Candidate assets widen only the frontier universe. Dashboard reads load candidate prices from
+  the local cache and never contact a provider; a candidate that is unfetched, rejected by the
+  source, missing shared dates, or already held is listed with a reason and never imputed. If the
+  widened frontier has no stable solution, the holdings-only frontier returns with every candidate
+  listed as excluded, and the Black-Litterman route uses the same admitted set.
 - The Rebalance efficient frontier is available only when `historical_shrinkage_v1` succeeds
   with at least two assets and the exact aligned simple-return matrix remains finite. Proxy
   covariance never receives invented expected returns or a maximum-Sharpe result.
@@ -470,6 +475,11 @@
   passive replica from bundled observed proxy returns and public factors. Reads make no provider
   call or cache write. Missing one input leaves that scenario's price-derived paths unavailable;
   no dashboard mixes sources or silently loads another demo's manifest.
+- A demo analysis window chosen by the investor is served from a separate local cache namespace
+  fetched once per span through the provider quota gate; bundled rows are never spliced or
+  overwritten. The loader keeps only dates shared by every fund and SPY, requires at least 30 of
+  them, and persists the trimmed span and snapshot date only after the evidence loads. Dashboard
+  reads stay cache-only; a failed fetch or short span keeps the previous window and reports why.
 - Every imported portfolio receives a stable identifier and source label.
 - Every accepted update preserves that stable identifier, increments a monotonic revision,
   archives the superseded dashboard, and requires factor and passive-replica regeneration for

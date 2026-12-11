@@ -1,0 +1,232 @@
+/* Candidate assets panel for the Rebalance Lab frontier. */
+
+.frontier-candidates {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 18px 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.frontier-candidates__heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.frontier-candidates__heading > div:first-child {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.frontier-candidates__heading > div > span {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.frontier-candidates__heading h3 {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 6px;
+  font-size: 16px;
+}
+
+.frontier-candidates__heading p {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.frontier-candidates__status {
+  display: grid;
+  gap: 2px;
+  min-width: 180px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-strong);
+}
+
+.frontier-candidates__status span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.frontier-candidates__status strong {
+  font-size: 12px;
+}
+
+.frontier-candidates__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.frontier-candidates__form label {
+  display: grid;
+  flex: 1 1 260px;
+  gap: 4px;
+}
+
+.frontier-candidates__form label span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.frontier-candidates__form input {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface-strong);
+  color: var(--ink);
+  outline: 0;
+  font: inherit;
+  font-size: 12px;
+}
+
+.frontier-candidates__form input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.frontier-candidates__form button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.frontier-candidates__form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.frontier-candidates__form button:focus-visible,
+.frontier-candidates__list button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.frontier-candidates__notice,
+.frontier-candidates__error {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.frontier-candidates__notice {
+  background: color-mix(in srgb, var(--warning, #b7791f) 10%, transparent);
+  color: var(--ink);
+}
+
+.frontier-candidates__error {
+  background: color-mix(in srgb, var(--negative, #b42318) 10%, transparent);
+  color: var(--ink);
+}
+
+.frontier-candidates__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frontier-candidates__list li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-strong);
+}
+
+.frontier-candidates__list li.is-excluded {
+  border-style: dashed;
+}
+
+.frontier-candidates__list li strong {
+  font-size: 12px;
+}
+
+.frontier-candidates__list li span {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.frontier-candidates__list li.is-modeled span {
+  color: var(--accent-dark);
+}
+
+.frontier-candidates__list button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.frontier-candidates__list button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.frontier-candidates__boundary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.frontier-allocation-row__candidate {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}

@@ -9,14 +9,16 @@ import type {
   FactorCompilation,
   FactorPolicy,
   FactorTransitionResult,
+  FrontierCandidateRequest,
+  HistoryWindowRequest,
   PassiveLeverageAnalysis,
   PassiveLeverageRequest,
   PassiveReplicaCompilation,
   PortfolioRecord,
-  ProviderReadiness,
   PortfolioRevisionSummary,
   PortfolioUpdatePreview,
   PortfolioUpdateResult,
+  ProviderReadiness,
   ReturnViewHandoffCreateResult,
   ReturnViewHandoffStatus,
   ReturnViewImportResult,
@@ -201,6 +203,48 @@ export async function runBlackLitterman(
   return json(
     await fetch(`${API_BASE}/api/portfolios/${portfolioId}/black-litterman`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    }),
+  );
+}
+
+export async function updateHistoryWindow(
+  portfolioId: string,
+  request: HistoryWindowRequest,
+  signal?: AbortSignal,
+): Promise<DashboardData> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/history-window`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    }),
+  );
+}
+
+export async function resetHistoryWindow(
+  portfolioId: string,
+  signal?: AbortSignal,
+): Promise<DashboardData> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/history-window`, {
+      method: "DELETE",
+      signal,
+    }),
+  );
+}
+
+export async function replaceFrontierCandidates(
+  portfolioId: string,
+  request: FrontierCandidateRequest,
+  signal?: AbortSignal,
+): Promise<DashboardData> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/frontier-candidates`, {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
       signal,

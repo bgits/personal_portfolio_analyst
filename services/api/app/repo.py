@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
@@ -100,6 +100,15 @@ class PortfolioDashboardInputs:
     factor_compilation: FactorCompilation | None
     passive_replica_compilation: PassiveReplicaCompilation | None
     security_history_job: SecurityHistoryJob | None
+    frontier_candidates: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class StoredDemoHistoryWindow:
+    requested_start_date: date
+    requested_end_date: date
+    start_date: date
+    end_date: date
 
 
 class ActiveFactorCompilationError(RuntimeError):
@@ -322,9 +331,11 @@ class PortfolioRepository:
                     (2, "durable_workflow_leases_and_progress", applied_at),
                     (3, "raw_security_type_lineage", applied_at),
                     (4, "durable_security_history_jobs", applied_at),
+                    (5, "frontier_candidate_assets", applied_at),
+                    (6, "demo_history_windows", applied_at),
                 ],
             )
-            connection.execute("PRAGMA user_version = 4")
+            connection.execute("PRAGMA user_version = 6")
 
     @staticmethod
     def _ensure_column(
@@ -594,6 +605,14 @@ class PortfolioRepository:
                 issues,
                 daily_returns,
             )
+            held_symbols = [holding.symbol.upper() for holding in holdings]
+            if held_symbols:
+                connection.execute(
+                    "DELETE FROM frontier_candidates WHERE portfolio_id = ? AND symbol IN ("
+                    + ",".join("?" for _ in held_symbols)
+                    + ")",
+                    (portfolio_id, *held_symbols),
+                )
             self._upsert_cash_flow_resolutions(
                 connection,
                 portfolio_id,
@@ -1468,6 +1487,10 @@ class PortfolioRepository:
                 "SELECT * FROM validation_issues WHERE portfolio_id = ? ORDER BY id",
                 (portfolio_id,),
             ).fetchall()
+            candidate_rows = connection.execute(
+                "SELECT symbol FROM frontier_candidates WHERE portfolio_id = ? ORDER BY symbol",
+                (portfolio_id,),
+            ).fetchall()
             factor_compilation_row = connection.execute(
                 """
                 SELECT * FROM factor_compilations
@@ -1501,6 +1524,7 @@ class PortfolioRepository:
 
             return PortfolioDashboardInputs(
                 portfolio=self._portfolio(portfolio_row),
+                frontier_candidates=[row["symbol"] for row in candidate_rows],
                 holdings=[self._holding(row) for row in holding_rows],
                 history=[
                     HistoryPeriod(
@@ -2082,6 +2106,94 @@ class PortfolioRepository:
                     issue_code,
                     datetime.now(UTC).isoformat(),
                 ),
+            )
+
+    def get_demo_history_window(self, portfolio_id: str) -> StoredDemoHistoryWindow | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM demo_history_windows WHERE portfolio_id = ?",
+                (portfolio_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return StoredDemoHistoryWindow(
+            requested_start_date=date.fromisoformat(row["requested_start_date"]),
+            requested_end_date=date.fromisoformat(row["requested_end_date"]),
+            start_date=date.fromisoformat(row["start_date"]),
+            end_date=date.fromisoformat(row["end_date"]),
+        )
+
+    def set_demo_history_window(
+        self,
+        portfolio_id: str,
+        window: StoredDemoHistoryWindow,
+        *,
+        snapshot_date: date,
+    ) -> None:
+        updated_at = datetime.now(UTC).isoformat()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO demo_history_windows (
+                    portfolio_id, requested_start_date, requested_end_date,
+                    start_date, end_date, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(portfolio_id) DO UPDATE SET
+                    requested_start_date = excluded.requested_start_date,
+                    requested_end_date = excluded.requested_end_date,
+                    start_date = excluded.start_date,
+                    end_date = excluded.end_date,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    portfolio_id,
+                    window.requested_start_date.isoformat(),
+                    window.requested_end_date.isoformat(),
+                    window.start_date.isoformat(),
+                    window.end_date.isoformat(),
+                    updated_at,
+                ),
+            )
+            connection.execute(
+                "UPDATE portfolios SET snapshot_date = ?, updated_at = ?"
+                " WHERE id = ? AND is_demo = 1",
+                (snapshot_date.isoformat(), updated_at, portfolio_id),
+            )
+
+    def clear_demo_history_window(self, portfolio_id: str, *, snapshot_date: date) -> None:
+        updated_at = datetime.now(UTC).isoformat()
+        with self._connect() as connection:
+            connection.execute(
+                "DELETE FROM demo_history_windows WHERE portfolio_id = ?",
+                (portfolio_id,),
+            )
+            connection.execute(
+                "UPDATE portfolios SET snapshot_date = ?, updated_at = ?"
+                " WHERE id = ? AND is_demo = 1",
+                (snapshot_date.isoformat(), updated_at, portfolio_id),
+            )
+
+    def list_frontier_candidates(self, portfolio_id: str) -> list[str]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT symbol FROM frontier_candidates WHERE portfolio_id = ? ORDER BY symbol",
+                (portfolio_id,),
+            ).fetchall()
+        return [row["symbol"] for row in rows]
+
+    def replace_frontier_candidates(self, portfolio_id: str, symbols: list[str]) -> None:
+        added_at = datetime.now(UTC).isoformat()
+        with self._connect() as connection:
+            connection.execute(
+                "DELETE FROM frontier_candidates WHERE portfolio_id = ?",
+                (portfolio_id,),
+            )
+            connection.executemany(
+                """
+                INSERT OR IGNORE INTO frontier_candidates (portfolio_id, symbol, added_at)
+                VALUES (?, ?, ?)
+                """,
+                [(portfolio_id, symbol, added_at) for symbol in symbols],
             )
 
     def get_security_price_sync_metadata(

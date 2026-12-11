@@ -390,3 +390,64 @@ def test_startup_seeds_both_historical_demo_accounts_idempotently(tmp_path) -> N
                 assert factor_holdings == {asset.symbol for asset in scenario.assets}
 
     assert len([portfolio for portfolio in repository.list_portfolios() if portfolio.is_demo]) == 2
+
+
+def test_custom_demo_scenario_is_opt_in_and_parses_env(monkeypatch) -> None:
+    from app.historical_demo import (
+        CUSTOM_DEMO_SCENARIO_KEY,
+        HISTORICAL_DEMO_INITIAL_VALUE,
+        custom_demo_scenario_from_env,
+    )
+
+    monkeypatch.delenv("PORTFOLIO_CUSTOM_DEMO_ALLOCATION", raising=False)
+    assert custom_demo_scenario_from_env() is None
+
+    monkeypatch.setenv("PORTFOLIO_CUSTOM_DEMO_ALLOCATION", "bdmix:0.4, AQMIX:0.3 ,BPLSX:0.3")
+    monkeypatch.setenv("PORTFOLIO_CUSTOM_DEMO_INITIAL_VALUE", "$100,000")
+    scenario = custom_demo_scenario_from_env()
+    assert scenario is not None
+    assert scenario.key == CUSTOM_DEMO_SCENARIO_KEY
+    assert scenario.initial_value == 100_000.0
+    assert [asset.symbol for asset in scenario.assets] == ["BDMIX", "AQMIX", "BPLSX"]
+    assert sum(asset.initial_weight for asset in scenario.assets) == pytest.approx(1.0)
+    assert not scenario.uses_bundled_prices_only
+    assert "Tiingo" in scenario.source_label
+    assert "cached locally" in scenario.source_label
+
+    monkeypatch.setenv("PORTFOLIO_CUSTOM_DEMO_ALLOCATION", "VTI:0.5,SPY:0.5")
+    monkeypatch.delenv("PORTFOLIO_CUSTOM_DEMO_INITIAL_VALUE")
+    bundled_only = custom_demo_scenario_from_env()
+    assert bundled_only is not None
+    assert bundled_only.uses_bundled_prices_only
+    assert bundled_only.initial_value == HISTORICAL_DEMO_INITIAL_VALUE
+
+    monkeypatch.setenv("PORTFOLIO_CUSTOM_DEMO_ALLOCATION", "VTI:0.5,SPY:0.4")
+    with pytest.raises(ValueError, match="sum to one"):
+        custom_demo_scenario_from_env()
+    monkeypatch.setenv("PORTFOLIO_CUSTOM_DEMO_ALLOCATION", "VTI 0.5")
+    with pytest.raises(ValueError, match="SYMBOL:WEIGHT"):
+        custom_demo_scenario_from_env()
+
+
+def test_custom_demo_sync_fails_visibly_without_a_market_data_key(tmp_path, monkeypatch) -> None:
+    from app import historical_demo as module
+
+    monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+    custom = module.HistoricalDemoScenario(
+        key="custom_allocation_v1",
+        portfolio_name="Demo custom allocation",
+        assets=(module.HistoricalDemoAsset("ZZZZX", "ZZZZX", "ZZZZX", "Mutual Fund", 1.0),),
+        initial_value=100_000.0,
+    )
+    monkeypatch.setattr(module, "HISTORICAL_DEMO_SCENARIOS", (*HISTORICAL_DEMO_SCENARIOS, custom))
+    repository = PortfolioRepository(tmp_path / "custom.sqlite3")
+    repository.ensure_schema()
+
+    result = sync_historical_demo_cache(repository)
+
+    assert result.status == "failed"
+    assert result.issue_code == "custom_demo_history_unavailable"
+    assert result.failed_assets == 1
+    assert "ZZZZX" in result.detail
+    assert load_historical_demo(repository, PRIMARY_HISTORICAL_DEMO_SCENARIO) is not None
+    assert load_historical_demo(repository, custom) is None

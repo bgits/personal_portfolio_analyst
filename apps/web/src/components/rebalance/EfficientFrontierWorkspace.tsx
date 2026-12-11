@@ -681,6 +681,7 @@ export function EfficientFrontierWorkspace({
   const displayedTargets = showAllPositions ? sortedTargets : sortedTargets.slice(0, 10);
   const hasAdditionalTargets = sortedTargets.length > 10;
   const excludedHoldingCount = risk.evidence.exclusions.length;
+  const candidateSymbols = new Set(activeFrontier.candidate_symbols);
   const historyExceptionSymbols = risk.evidence.history_exceptions.map(({ symbol }) => symbol);
   const positionSortDescription = selectionIsCurrent
     ? "current modeled weight"
@@ -826,6 +827,7 @@ export function EfficientFrontierWorkspace({
               <div><dt>Scenario policy</dt><dd>Long-only · {percent.format(activeFrontier.weight_cap ?? 0)} cap</dd></div>
               <div><dt>Modeled coverage</dt><dd>{percent.format(risk.coverage)}</dd></div>
               <div><dt>Excluded holdings</dt><dd>{risk.evidence.exclusions.length}</dd></div>
+              <div><dt>Candidate assets</dt><dd>{activeFrontier.candidate_symbols.length}</dd></div>
               <div><dt>History exceptions</dt><dd>{historyExceptionSymbols.length}</dd></div>
             </dl>
             <p className="frontier-explainer__boundary"><CircleAlert size={16} />{isAdjusted ? "Posterior returns reflect your assumptions and model uncertainty; they are not forecasts or recommendations." : usesSyntheticPrices ? "Synthetic security paths are illustrative inputs, not observed returns, forecasts, or recommendations." : isDemo ? "Observed security prices support a hypothetical model portfolio, not an investor account record, forecast, or recommendation." : "Historical security returns are not broker-verified account returns, expected returns, or a recommendation."}</p>
@@ -845,6 +847,7 @@ export function EfficientFrontierWorkspace({
                 ? `Showing all ${sortedTargets.length} modeled positions, sorted by ${positionSortDescription}.`
                 : `Showing ${Math.min(10, sortedTargets.length)} of ${sortedTargets.length} modeled positions, sorted by ${positionSortDescription}.`}
               {excludedHoldingCount > 0 && ` ${excludedHoldingCount} excluded ${excludedHoldingCount === 1 ? "holding does" : "holdings do"} not receive model targets.`}
+              {candidateSymbols.size > 0 && ` ${candidateSymbols.size} candidate ${candidateSymbols.size === 1 ? "asset is" : "assets are"} not held today and ${candidateSymbols.size === 1 ? "starts" : "start"} at 0%.`}
               {historyExceptionSymbols.length > 0 && ` ${historyExceptionSymbols.join(", ")} ${historyExceptionSymbols.length === 1 ? "uses" : "use"} the material near-history exception.`}
             </p>
             {hasAdditionalTargets && (
@@ -882,7 +885,12 @@ export function EfficientFrontierWorkspace({
             } as CSSProperties;
             return (
               <div className="frontier-allocation-row" key={target.symbol} style={style}>
-                <strong>{target.symbol}</strong>
+                <strong>
+                  {target.symbol}
+                  {candidateSymbols.has(target.symbol) && (
+                    <span className="frontier-allocation-row__candidate">Candidate</span>
+                  )}
+                </strong>
                 <div className="frontier-allocation-row__values">
                   <span>{percent.format(target.current_weight)}</span>
                   <ArrowRight size={13} aria-hidden="true" />

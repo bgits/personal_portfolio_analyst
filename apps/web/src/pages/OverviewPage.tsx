@@ -15,8 +15,10 @@ export function OverviewPage({
   onUpload,
   updateSummary,
   onDismissUpdateSummary,
+  onDashboardChange,
 }: {
   data: DashboardData;
+  onDashboardChange?: (next: DashboardData) => void;
   onSelect: (holding: HoldingMetric) => void;
   onUpload: () => void;
   updateSummary?: PortfolioUpdatePreview | null;
@@ -41,7 +43,7 @@ export function OverviewPage({
           <button className="icon-button" onClick={onDismissUpdateSummary} aria-label="Dismiss update summary"><X size={17} /></button>
         </section>
       )}
-      <ActiveVsPassiveIntro data={data} />
+      <ActiveVsPassiveIntro data={data} onDashboardChange={onDashboardChange} />
       {decisionEvidenceAvailable
         ? <ActiveVsPassiveDecisionSummary data={data} />
         : <ActiveVsPassiveEvidenceGate data={data} onUpload={onUpload} />}

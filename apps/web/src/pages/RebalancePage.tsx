@@ -3,6 +3,7 @@ import { BookmarkPlus, CircleAlert, SlidersHorizontal, Trash2 } from "lucide-rea
 import { runFactorRebalance } from "../api";
 import { OptimizationChart } from "../components/Charts";
 import { EfficientFrontierWorkspace } from "../components/rebalance/EfficientFrontierWorkspace";
+import { FrontierCandidatesPanel } from "../components/rebalance/FrontierCandidatesPanel";
 import { currency, percent } from "../lib/format";
 import {
   deleteTransitionDraft,
@@ -28,7 +29,13 @@ function copyPolicy(policy: FactorPolicy): FactorPolicy {
   };
 }
 
-export function RebalancePage({ data }: { data: DashboardData }) {
+export function RebalancePage({
+  data,
+  onDashboardChange,
+}: {
+  data: DashboardData;
+  onDashboardChange?: (next: DashboardData) => void;
+}) {
   const [mode, setMode] = useState<RebalanceMode>("risk");
   const [method, setMethod] = useState(data.optimizations[0]?.method ?? "gmv");
   const [policy, setPolicy] = useState<FactorPolicy>(() => copyPolicy(data.factor_analysis.default_policy));
@@ -265,6 +272,16 @@ export function RebalancePage({ data }: { data: DashboardData }) {
         <label><input disabled={scenarioBusy} type="radio" name="rebalance-mode" checked={mode === "factors"} onChange={() => setMode("factors")} /><span>Factor guardrails</span></label>
       </div>
 
+      {mode === "risk" && (data.efficient_frontier.available || data.efficient_frontier.candidate_exclusions.length > 0) && (
+        <FrontierCandidatesPanel
+          portfolioId={data.portfolio.id}
+          frontier={data.efficient_frontier}
+          heldSymbols={data.holdings.map((holding) => holding.symbol)}
+          marketDataConfigured={data.analysis_preparation?.market_data_configured ?? true}
+          isDemo={data.portfolio.is_demo}
+          onDashboardChange={onDashboardChange}
+        />
+      )}
       {mode === "risk" ? (
         data.efficient_frontier.available ? (
           <EfficientFrontierWorkspace

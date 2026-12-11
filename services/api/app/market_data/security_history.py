@@ -100,6 +100,11 @@ def eligible_security_holdings(holdings: list[Holding]) -> list[Holding]:
     return sorted(by_symbol.values(), key=lambda item: item.market_value, reverse=True)
 
 
+@dataclass(frozen=True)
+class _SymbolRef:
+    symbol: str
+
+
 def sync_security_history_cache(
     repository: PortfolioRepository,
     config: SecurityHistoryConfig,
@@ -129,12 +134,40 @@ def sync_security_history_cache(
         )
 
     requested_start = subtract_calendar_years(snapshot_date, config.lookback_years)
+    return sync_symbol_history_cache(
+        repository,
+        config,
+        [holding.symbol for holding in eligible],
+        requested_start,
+        snapshot_date,
+        provider=active_provider,
+        force=force,
+        retry_failures=retry_failures,
+    )
+
+
+def sync_symbol_history_cache(
+    repository: PortfolioRepository,
+    config: SecurityHistoryConfig,
+    symbols: list[str],
+    requested_start: date,
+    snapshot_date: date,
+    *,
+    provider: AdjustedCloseProvider,
+    force: bool = False,
+    retry_failures: bool = False,
+) -> SecurityHistorySyncResult:
+    """Synchronize adjusted closes for explicit symbols over an explicit window."""
+
+    active_provider = provider
+    eligible = list(dict.fromkeys(symbols))
     refreshed = 0
     cached = 0
     failed = 0
     requests = 0
     rate_limited = False
-    for holding in eligible:
+    for symbol in eligible:
+        holding = _SymbolRef(symbol)
         metadata = repository.get_security_price_sync_metadata(holding.symbol, config.provider)
         fresh = bool(
             metadata

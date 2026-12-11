@@ -14,7 +14,10 @@ from portfolio_analyst.analysis.optimization import (
     position_weight_cap,
     sample_feasible_portfolios,
 )
-from portfolio_analyst.analysis.risk import build_historical_risk_model
+from portfolio_analyst.analysis.risk import (
+    build_historical_risk_model,
+    extend_historical_model_with_candidates,
+)
 from portfolio_analyst.types import (
     BlackLittermanAllocationRow,
     BlackLittermanAnalysis,
@@ -23,6 +26,7 @@ from portfolio_analyst.types import (
     EfficientFrontierPoint,
     EfficientFrontierPortfolio,
     Holding,
+    RiskAssetExclusion,
     SecurityPriceSeries,
     WeightTarget,
 )
@@ -221,6 +225,8 @@ def _posterior_frontier(
     sharpe_target: np.ndarray,
     sharpe_success: bool,
     sharpe_message: str,
+    candidate_symbols: list[str],
+    candidate_exclusions: list[RiskAssetExclusion],
 ) -> tuple[EfficientFrontierAnalysis | None, str]:
     frontier_points, frontier_success, frontier_message = efficient_frontier(
         expected_returns,
@@ -279,6 +285,8 @@ def _posterior_frontier(
             end_date=end_date,
             observations=observations,
             model="black_litterman_v1",
+            candidate_symbols=candidate_symbols,
+            candidate_exclusions=candidate_exclusions,
             symbols=symbols,
             current_weights=current_weights.astype(float).tolist(),
             modeled_value=modeled_value,
@@ -364,6 +372,7 @@ def analyze_black_litterman(
     security_prices: list[SecurityPriceSeries],
     as_of: date,
     request: BlackLittermanRequest,
+    candidate_prices: list[SecurityPriceSeries] | None = None,
 ) -> BlackLittermanAnalysis:
     historical = build_historical_risk_model(holdings, security_prices, as_of)
     if historical.model is None or historical.return_observations is None:
@@ -379,6 +388,15 @@ def analyze_black_litterman(
         )
 
     model = historical.model
+    candidate_symbols: list[str] = []
+    candidate_exclusions: list[RiskAssetExclusion] = []
+    if candidate_prices:
+        extension = extend_historical_model_with_candidates(historical, candidate_prices)
+        if extension is not None:
+            candidate_symbols = extension.candidate_symbols
+            candidate_exclusions = extension.exclusions
+            if extension.candidate_symbols:
+                model = extension.model
     symbol_indices = {symbol: index for index, symbol in enumerate(model.symbols)}
     unknown_symbols = [view.symbol for view in request.views if view.symbol not in symbol_indices]
     if unknown_symbols:
@@ -446,6 +464,8 @@ def analyze_black_litterman(
         sharpe_target=target,
         sharpe_success=success,
         sharpe_message=message,
+        candidate_symbols=candidate_symbols,
+        candidate_exclusions=candidate_exclusions,
     )
     if posterior_frontier is None:
         return _unavailable_analysis(

@@ -453,6 +453,8 @@ class EfficientFrontierAnalysis(BaseModel):
     points: list[EfficientFrontierPoint] = Field(default_factory=list)
     feasible_portfolios: list[EfficientFrontierPoint] = Field(default_factory=list)
     portfolios: list[EfficientFrontierPortfolio] = Field(default_factory=list)
+    candidate_symbols: list[str] = Field(default_factory=list)
+    candidate_exclusions: list[RiskAssetExclusion] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_selectable_weights(self) -> "EfficientFrontierAnalysis":
@@ -465,6 +467,8 @@ class EfficientFrontierAnalysis(BaseModel):
         for point in [*self.points, *self.feasible_portfolios]:
             if len(point.weights) != len(self.symbols):
                 raise ValueError("Selectable frontier weights must align with the symbol axis")
+        if any(symbol not in self.symbols for symbol in self.candidate_symbols):
+            raise ValueError("Candidate symbols must be part of the frontier symbol axis")
         return self
 
 
@@ -1169,8 +1173,24 @@ class StrategyTearSheet(BaseModel):
     )
 
 
+class HistoryWindow(BaseModel):
+    """The date span a hypothetical demo is simulated over and whether it can change."""
+
+    adjustable: bool
+    is_default: bool
+    start_date: date | None
+    end_date: date | None
+    default_start_date: date
+    default_end_date: date
+    requested_start_date: date | None = None
+    requested_end_date: date | None = None
+    observations: int = 0
+    detail: str
+
+
 class DashboardData(BaseModel):
     portfolio: PortfolioRecord
+    history_window: HistoryWindow | None = None
     concentration: ConcentrationSummary
     risk: RiskSummary
     holdings: list[HoldingMetric]

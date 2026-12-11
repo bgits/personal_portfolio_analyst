@@ -30,6 +30,7 @@ from portfolio_analyst.analysis.risk import (
     build_historical_risk_model,
     build_proxy_risk_model,
     build_stress_scenarios,
+    extend_historical_model_with_candidates,
     project_risk_matrix,
 )
 from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
@@ -52,6 +53,7 @@ from portfolio_analyst.types import (
     OptimizationResult,
     PassiveReplicaAnalysis,
     PortfolioRecord,
+    RiskAssetExclusion,
     RiskEvidence,
     RiskSummary,
     SecurityPriceSeries,
@@ -459,13 +461,29 @@ def _ready_frontier(
     return_methodology: str,
     synthetic_demo_history: bool,
     hypothetical_demo_history: bool,
+    candidate_symbols: list[str],
+    candidate_exclusions: list[RiskAssetExclusion],
 ) -> EfficientFrontierAnalysis:
     minimum_target, minimum_success, minimum_message = minimum_result
     sharpe_target, sharpe_success, sharpe_message = sharpe_result
     risk_parity_target, risk_parity_success, risk_parity_message = risk_parity_result
+    candidate_detail = (
+        (
+            f" {len(candidate_symbols)} candidate "
+            f"{'asset' if len(candidate_symbols) == 1 else 'assets'} "
+            f"({', '.join(candidate_symbols)}) "
+            "enter the frontier universe at zero current weight; the covariance is refit over "
+            "the same shared dates, so the current portfolio's modeled volatility can differ "
+            "slightly from the Risk page."
+        )
+        if candidate_symbols
+        else ""
+    )
     return EfficientFrontierAnalysis(
         available=True,
         gate="ready",
+        candidate_symbols=candidate_symbols,
+        candidate_exclusions=candidate_exclusions,
         detail=(
             (
                 "An illustrative ex-post constrained frontier from the same deterministic "
@@ -484,7 +502,8 @@ def _ready_frontier(
                     "forecasts."
                 )
             )
-        ),
+        )
+        + candidate_detail,
         return_methodology=return_methodology,
         risk_free_rate=FRONTIER_RISK_FREE_RATE,
         weight_cap=position_weight_cap(len(model.symbols)),
@@ -578,6 +597,7 @@ def _frontier_analysis(
     return_methodology: str,
     synthetic_demo_history: bool,
     hypothetical_demo_history: bool,
+    candidate_prices: list[SecurityPriceSeries] | None = None,
 ) -> EfficientFrontierAnalysis:
     if historical.model is None or historical.return_observations is None:
         return _unavailable_frontier(
@@ -589,9 +609,69 @@ def _frontier_analysis(
             ),
             return_methodology=return_methodology,
         )
-    expected_returns = (
-        historical.return_observations.mean(axis=0) * HISTORICAL_ANNUALIZATION_PERIODS
+    candidate_symbols: list[str] = []
+    candidate_exclusions: list[RiskAssetExclusion] = []
+    if candidate_prices:
+        extension = extend_historical_model_with_candidates(historical, candidate_prices)
+        if extension is not None:
+            candidate_symbols = extension.candidate_symbols
+            candidate_exclusions = extension.exclusions
+            if extension.candidate_symbols:
+                widened = _solve_frontier(
+                    historical,
+                    extension.model,
+                    extension.return_observations,
+                    model_name,
+                    modeled_value,
+                    return_methodology,
+                    synthetic_demo_history,
+                    hypothetical_demo_history,
+                    candidate_symbols,
+                    candidate_exclusions,
+                )
+                if widened.available:
+                    return widened
+                candidate_symbols = []
+                candidate_exclusions = [
+                    *candidate_exclusions,
+                    *(
+                        RiskAssetExclusion(
+                            symbol=symbol,
+                            reason=(
+                                "The frontier solver could not establish a stable boundary "
+                                f"with this candidate included: {widened.detail}"
+                            ),
+                        )
+                        for symbol in extension.candidate_symbols
+                    ),
+                ]
+    return _solve_frontier(
+        historical,
+        model,
+        historical.return_observations,
+        model_name,
+        modeled_value,
+        return_methodology,
+        synthetic_demo_history,
+        hypothetical_demo_history,
+        candidate_symbols,
+        candidate_exclusions,
     )
+
+
+def _solve_frontier(
+    historical: HistoricalRiskResult,
+    model: RiskModel,
+    return_observations: np.ndarray,
+    model_name: str,
+    modeled_value: float,
+    return_methodology: str,
+    synthetic_demo_history: bool,
+    hypothetical_demo_history: bool,
+    candidate_symbols: list[str],
+    candidate_exclusions: list[RiskAssetExclusion],
+) -> EfficientFrontierAnalysis:
+    expected_returns = return_observations.mean(axis=0) * HISTORICAL_ANNUALIZATION_PERIODS
     frontier_points, frontier_success, frontier_message = efficient_frontier(
         expected_returns,
         model.covariance,
@@ -627,6 +707,8 @@ def _frontier_analysis(
             return_methodology,
             synthetic_demo_history,
             hypothetical_demo_history,
+            candidate_symbols,
+            candidate_exclusions,
         )
     failure = next(
         (message for success, message in readiness if not success),
@@ -637,7 +719,7 @@ def _frontier_analysis(
         failure,
         historical_observations=historical.observations,
         return_methodology=return_methodology,
-    )
+    ).model_copy(update={"candidate_exclusions": candidate_exclusions})
 
 
 def _unavailable_risk_projection(
@@ -683,6 +765,7 @@ def _build_risk_projection(
     total_value: float,
     security_prices: list[SecurityPriceSeries],
     include_full_risk_matrix: bool,
+    candidate_prices: list[SecurityPriceSeries] | None = None,
 ) -> _RiskProjection:
     historical = build_historical_risk_model(
         holdings,
@@ -727,6 +810,7 @@ def _build_risk_projection(
                 return_methodology,
                 synthetic_demo_history,
                 hypothetical_demo_history,
+                candidate_prices,
             ),
             model_name=model_name,
             risk_by_symbol=metric_maps[0],
@@ -793,6 +877,7 @@ def build_dashboard(
     include_full_risk_matrix: bool = False,
     factor_model: FactorModelEvidence | None = None,
     passive_replica: PassiveReplicaAnalysis | None = None,
+    candidate_prices: list[SecurityPriceSeries] | None = None,
 ) -> DashboardData:
     snapshot = PortfolioSnapshot.from_holdings(holdings)
     positive = list(snapshot.positive_holdings)
@@ -809,6 +894,7 @@ def build_dashboard(
         total_value,
         security_prices or [],
         include_full_risk_matrix,
+        candidate_prices,
     )
     benchmark_stress = build_benchmark_stress_analysis(
         holdings,

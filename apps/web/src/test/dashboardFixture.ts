@@ -254,6 +254,8 @@ export function dashboardFixture(): DashboardData {
       points: [],
       feasible_portfolios: [],
       portfolios: [],
+      candidate_symbols: [],
+      candidate_exclusions: [],
     },
     factor_analysis: {
       available: true,
@@ -420,6 +422,7 @@ export function dashboardFixture(): DashboardData {
       { symbol: "IWM", name: "iShares Russell 2000 ETF", category: "U.S. small-cap broad market", sponsor: "iShares", tracked_exposure: "Russell 2000 Index exposure", official_url: "https://example.com/iwm" },
     ],
     analysis_preparation: null,
+    history_window: null,
     performance: {
       available: true,
       methodology: "Modified Dietz estimate",

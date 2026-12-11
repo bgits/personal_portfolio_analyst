@@ -468,7 +468,7 @@ export default function App() {
       {!dashboard && !loadingError && <div className="loading-state"><span />Loading private workspace…</div>}
       {dashboard && (
         <Suspense fallback={<div className="loading-state"><span />Loading analysis…</div>}>
-          {page === "home" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} updateSummary={lastUpdate?.portfolio_id === dashboard.portfolio.id ? lastUpdate : null} onDismissUpdateSummary={() => setLastUpdate(null)} />}
+          {page === "home" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} updateSummary={lastUpdate?.portfolio_id === dashboard.portfolio.id ? lastUpdate : null} onDismissUpdateSummary={() => setLastUpdate(null)} onDashboardChange={acceptDashboard} />}
           {page === "risk" && (
             <RiskPage
               data={dashboard}
@@ -497,13 +497,16 @@ export default function App() {
               )}
             />
           )}
-          {page === "transition" && <RebalancePage data={dashboard} />}
+          {page === "transition" && (
+            <RebalancePage data={dashboard} onDashboardChange={acceptDashboard} />
+          )}
           {page === "performance" && (
             <PerformancePage
               data={dashboard}
               onUpload={() => setUploadOpen(true)}
               range={route?.performanceRange ?? getPerformanceRange(selectedId)}
               onRangeChange={handlePerformanceRangeChange}
+              onDashboardChange={acceptDashboard}
             />
           )}
           {page === "data" && (

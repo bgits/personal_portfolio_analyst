@@ -4,6 +4,7 @@ import {
   createReturnViewHandoff,
   fetchReturnViewHandoff,
   importBlackLittermanViews,
+  replaceFrontierCandidates,
   runBlackLitterman,
   runFactorRebalance,
 } from "../api";
@@ -14,6 +15,7 @@ vi.mock("../api", () => ({
   createReturnViewHandoff: vi.fn(),
   fetchReturnViewHandoff: vi.fn(),
   importBlackLittermanViews: vi.fn(),
+  replaceFrontierCandidates: vi.fn(),
   runBlackLitterman: vi.fn(),
   runFactorRebalance: vi.fn(),
 }));
@@ -132,6 +134,8 @@ function frontierFixture() {
     symbols: ["AAA", "BBB"],
     current_weights: [2 / 3, 1 / 3],
     modeled_value: 90_000,
+    candidate_symbols: [],
+    candidate_exclusions: [],
     points: [
       { id: "frontier-1", kind: "frontier", volatility: 0.12, annual_return: 0.09, sharpe_ratio: 0.42, turnover: 0.2167, weights: [0.45, 0.55] },
       { id: "frontier-2", kind: "frontier", volatility: 0.13, annual_return: 0.105, sharpe_ratio: 0.50, turnover: 0.1967, weights: [0.47, 0.53] },
@@ -883,5 +887,76 @@ describe("RebalancePage Maximum Sharpe return views", () => {
     expect(vi.mocked(runBlackLitterman).mock.calls[0][1]).toEqual({
       views: [{ symbol: "BBB", expected_return: 0.21, confidence: 0.85 }],
     });
+  });
+});
+
+describe("candidate assets", () => {
+  it("adds candidate assets through the API and hands the refreshed dashboard back", async () => {
+    const data = frontierFixture();
+    const refreshed = frontierFixture();
+    refreshed.efficient_frontier = {
+      ...refreshed.efficient_frontier,
+      symbols: ["AAA", "BBB", "GLD"],
+      current_weights: [2 / 3, 1 / 3, 0],
+      candidate_symbols: ["GLD"],
+      candidate_exclusions: [{ symbol: "ZZZ", reason: "Missing 4 of 757 shared price dates." }],
+      points: refreshed.efficient_frontier.points.map((point) => ({
+        ...point,
+        weights: [...point.weights.map((weight) => weight * 0.9), 0.1],
+      })),
+      feasible_portfolios: refreshed.efficient_frontier.feasible_portfolios.map((point) => ({
+        ...point,
+        weights: [...point.weights.map((weight) => weight * 0.9), 0.1],
+      })),
+      portfolios: refreshed.efficient_frontier.portfolios.map((portfolio) => ({
+        ...portfolio,
+        target_weights: [
+          ...portfolio.target_weights,
+          { symbol: "GLD", current_weight: 0, target_weight: portfolio.method === "current" ? 0 : 0.1, change_weight: portfolio.method === "current" ? 0 : 0.1, change_value: portfolio.method === "current" ? 0 : 9_000 },
+        ],
+      })),
+    };
+    vi.mocked(replaceFrontierCandidates).mockResolvedValue(refreshed);
+    const onDashboardChange = vi.fn();
+
+    const { rerender } = render(<RebalancePage data={data} onDashboardChange={onDashboardChange} />);
+    expect(screen.getByText("No candidates yet")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Add symbols"), { target: { value: "gld, zzz" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to frontier" }));
+
+    await waitFor(() => expect(onDashboardChange).toHaveBeenCalledWith(refreshed));
+    expect(replaceFrontierCandidates).toHaveBeenCalledWith(
+      data.portfolio.id,
+      { symbols: ["GLD", "ZZZ"] },
+      expect.any(AbortSignal),
+    );
+
+    rerender(<RebalancePage data={refreshed} onDashboardChange={onDashboardChange} />);
+    const list = screen.getByRole("list", { name: "Candidate assets" });
+    expect(within(list).getByText("GLD")).toBeInTheDocument();
+    expect(within(list).getByText(/Missing 4 of 757 shared price dates/)).toBeInTheDocument();
+    expect(screen.getByText("1 candidate widens the frontier")).toBeInTheDocument();
+    expect(screen.getByText("Candidate assets", { selector: "dt" }).nextSibling?.textContent).toBe("1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove candidate ZZZ" }));
+    await waitFor(() => expect(replaceFrontierCandidates).toHaveBeenLastCalledWith(
+      data.portfolio.id,
+      { symbols: ["GLD"] },
+      expect.any(AbortSignal),
+    ));
+  });
+
+  it("rejects held symbols and malformed tickers before calling the API", () => {
+    const data = frontierFixture();
+    render(<RebalancePage data={data} />);
+
+    fireEvent.change(screen.getByLabelText("Add symbols"), { target: { value: "AAA" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to frontier" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Already held in this portfolio: AAA.");
+
+    fireEvent.change(screen.getByLabelText("Add symbols"), { target: { value: "not a ticker!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to frontier" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Not a usable ticker symbol");
+    expect(replaceFrontierCandidates).not.toHaveBeenCalled();
   });
 });

@@ -38,6 +38,9 @@ class RiskModel:
     portfolio_volatility: float
 
 
+PriceHistory = tuple[Holding, dict[date, float]]
+
+
 @dataclass(frozen=True)
 class HistoricalRiskResult:
     model: RiskModel | None
@@ -49,9 +52,22 @@ class HistoricalRiskResult:
     exclusions: list[RiskAssetExclusion]
     history_exceptions: list[RiskHistoryException] = field(default_factory=list)
     failure_reason: str | None = None
+    shared_dates: tuple[date, ...] = ()
+    price_histories: tuple[PriceHistory, ...] = ()
 
 
-PriceHistory = tuple[Holding, dict[date, float]]
+@dataclass(frozen=True)
+class CandidateFrontierModel:
+    """A frontier-only universe: the modeled holdings plus zero-weight candidate assets."""
+
+    model: RiskModel
+    return_observations: np.ndarray
+    shrinkage: float
+    candidate_symbols: list[str]
+    exclusions: list[RiskAssetExclusion]
+
+
+CANDIDATE_SECURITY_TYPE = "Candidate"
 
 
 @dataclass(frozen=True)
@@ -391,6 +407,91 @@ def build_historical_risk_model(
         shrinkage=shrinkage,
         exclusions=exclusions,
         history_exceptions=history_exceptions,
+        shared_dates=tuple(ordered_dates),
+        price_histories=tuple(selected),
+    )
+
+
+def extend_historical_model_with_candidates(
+    historical: HistoricalRiskResult,
+    candidate_prices: list[SecurityPriceSeries],
+) -> CandidateFrontierModel | None:
+    """Refit the frontier covariance over the holdings plus admitted candidate assets.
+
+    Candidates never change the holdings' shared date window: a candidate is admitted only
+    when it has an adjusted close on every shared date, and it enters at zero current weight.
+    The holdings risk model is left untouched; only frontier scenarios use the wider universe.
+    """
+
+    if historical.model is None or not historical.shared_dates or not historical.price_histories:
+        return None
+    modeled_symbols = set(historical.model.symbols)
+    exclusions: list[RiskAssetExclusion] = []
+    admitted: list[PriceHistory] = []
+    seen: set[str] = set()
+    for series in sorted(candidate_prices, key=lambda item: item.symbol):
+        symbol = series.symbol.strip().upper()
+        if symbol in seen:
+            continue
+        seen.add(symbol)
+        if symbol in modeled_symbols:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=symbol,
+                    reason="Already part of the modeled holdings.",
+                )
+            )
+            continue
+        prices = {point.price_date: point.adjusted_close for point in series.points}
+        missing = [price_date for price_date in historical.shared_dates if price_date not in prices]
+        if missing:
+            exclusions.append(
+                RiskAssetExclusion(
+                    symbol=symbol,
+                    reason=(
+                        f"Missing {len(missing)} of {len(historical.shared_dates)} shared price "
+                        f"dates; candidates must cover every date from "
+                        f"{historical.shared_dates[0].isoformat()} through "
+                        f"{historical.shared_dates[-1].isoformat()}."
+                    ),
+                )
+            )
+            continue
+        candidate = Holding(
+            symbol=symbol,
+            name=symbol,
+            quantity=0.0,
+            price=prices[historical.shared_dates[-1]],
+            market_value=0.0,
+            security_type=CANDIDATE_SECURITY_TYPE,
+            price_as_of=historical.shared_dates[-1],
+        )
+        admitted.append(
+            (candidate, {price_date: prices[price_date] for price_date in historical.shared_dates})
+        )
+    if not admitted:
+        return (
+            CandidateFrontierModel(
+                model=historical.model,
+                return_observations=historical.return_observations,
+                shrinkage=historical.shrinkage or 0.0,
+                candidate_symbols=[],
+                exclusions=exclusions,
+            )
+            if exclusions
+            else None
+        )
+    selected = [*historical.price_histories, *admitted]
+    model, returns, _, shrinkage = _fit_historical_covariance(
+        selected,
+        set(historical.shared_dates),
+    )
+    return CandidateFrontierModel(
+        model=model,
+        return_observations=returns,
+        shrinkage=shrinkage,
+        candidate_symbols=[holding.symbol for holding, _ in admitted],
+        exclusions=exclusions,
     )
 
 

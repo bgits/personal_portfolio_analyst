@@ -314,6 +314,12 @@ export interface EfficientFrontierAnalysis {
   points: EfficientFrontierPoint[];
   feasible_portfolios: EfficientFrontierPoint[];
   portfolios: EfficientFrontierPortfolio[];
+  candidate_symbols: string[];
+  candidate_exclusions: Array<{ symbol: string; reason: string }>;
+}
+
+export interface FrontierCandidateRequest {
+  symbols: string[];
 }
 
 export interface BlackLittermanView {
@@ -1109,8 +1115,27 @@ export interface TearSheet {
   gates: TearSheetGate[];
 }
 
+export interface HistoryWindow {
+  adjustable: boolean;
+  is_default: boolean;
+  start_date: string | null;
+  end_date: string | null;
+  default_start_date: string;
+  default_end_date: string;
+  requested_start_date: string | null;
+  requested_end_date: string | null;
+  observations: number;
+  detail: string;
+}
+
+export interface HistoryWindowRequest {
+  start_date: string;
+  end_date: string;
+}
+
 export interface DashboardData {
   portfolio: PortfolioRecord;
+  history_window: HistoryWindow | null;
   concentration: {
     total_value: number;
     holding_count: number;

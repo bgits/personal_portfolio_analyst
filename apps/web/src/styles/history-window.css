@@ -1,0 +1,118 @@
+/* Analysis window control for hypothetical demo portfolios. */
+
+.history-window {
+  display: grid;
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.page-heading-actions:has(.history-window) {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.history-window__fields {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  background: var(--surface-strong);
+  box-shadow: 0 4px 14px rgb(18 35 21 / 4%);
+}
+
+.history-window__fields > svg {
+  color: var(--ink);
+}
+
+.history-window__fields label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.history-window__fields label span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.history-window__fields input {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.history-window__fields input:focus {
+  border-color: var(--accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.history-window__fields button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.history-window__fields button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.history-window__fields button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.history-window__fields .history-window__reset {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--accent-dark);
+  font-weight: 650;
+}
+
+.history-window__detail {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.history-window__error {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--negative, #b42318) 10%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.4;
+}

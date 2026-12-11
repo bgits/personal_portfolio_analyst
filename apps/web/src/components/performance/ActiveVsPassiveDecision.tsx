@@ -1,6 +1,5 @@
 import { useId } from "react";
 import {
-  CalendarDays,
   CheckCircle2,
   CircleAlert,
   LockKeyhole,
@@ -10,6 +9,7 @@ import {
 import { formatTearSheetValue, shortDate } from "../../lib/format";
 import { investorEvidenceCopy } from "../../lib/presentationCopy";
 import type { DashboardData, TearSheetMetric } from "../../types";
+import { HistoryWindowControl } from "../HistoryWindowControl";
 import { PerformanceKeyStatistics } from "./PerformanceMetricCatalog";
 import { CumulativeReturnChart } from "./TearSheetCharts";
 
@@ -176,7 +176,13 @@ function buildDecisionReadout(
   };
 }
 
-export function ActiveVsPassiveIntro({ data }: { data: DashboardData }) {
+export function ActiveVsPassiveIntro({
+  data,
+  onDashboardChange,
+}: {
+  data: DashboardData;
+  onDashboardChange?: (next: DashboardData) => void;
+}) {
   const report = data.tear_sheet;
   return (
     <section className="page-heading page-heading--performance dashboard-decision-heading">
@@ -186,11 +192,8 @@ export function ActiveVsPassiveIntro({ data }: { data: DashboardData }) {
         <p>Start with the return edge, then check whether it survived volatility, drawdowns, and benchmark sensitivity.</p>
       </div>
       <div className="page-heading-actions">
-        {report.available && report.start_date && report.end_date && (
-          <div className="period-chip" aria-label={`Report period ${shortDate(report.start_date)} through ${shortDate(report.end_date)}`}>
-            <CalendarDays size={18} />
-            <span>{shortDate(report.start_date)} – {shortDate(report.end_date)}</span>
-          </div>
+        {report.available && (
+          <HistoryWindowControl data={data} onDashboardChange={onDashboardChange} />
         )}
         {data.portfolio.is_demo && (
           <div className="demo-badge">

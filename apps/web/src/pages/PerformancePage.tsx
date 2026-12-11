@@ -1,7 +1,8 @@
-import { CalendarDays, LockKeyhole } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { PerformanceChart } from "../components/Charts";
+import { HistoryWindowControl } from "../components/HistoryWindowControl";
 import { StrategyTearSheet } from "../components/performance/StrategyTearSheet";
-import { percent, shortDate } from "../lib/format";
+import { percent } from "../lib/format";
 import { investorEvidenceCopy } from "../lib/presentationCopy";
 import type {
   DashboardData,
@@ -20,11 +21,13 @@ export function PerformancePage({
   onUpload,
   range = "all",
   onRangeChange = () => undefined,
+  onDashboardChange,
 }: {
   data: DashboardData;
   onUpload: () => void;
   range?: PerformanceRange;
   onRangeChange?: (range: PerformanceRange) => void;
+  onDashboardChange?: (next: DashboardData) => void;
 }) {
   const daily = data.daily_returns;
   const monthly = data.performance;
@@ -57,11 +60,8 @@ export function PerformancePage({
               </select>
             </label>
           )}
-          {fullTearSheet && data.tear_sheet.start_date && data.tear_sheet.end_date && (
-            <div className="period-chip" aria-label={`Report period ${shortDate(data.tear_sheet.start_date)} through ${shortDate(data.tear_sheet.end_date)}`}>
-              <CalendarDays size={18} />
-              <span>{shortDate(data.tear_sheet.start_date)} – {shortDate(data.tear_sheet.end_date)}</span>
-            </div>
+          {fullTearSheet && (
+            <HistoryWindowControl data={data} onDashboardChange={onDashboardChange} />
           )}
           {data.portfolio.is_demo && (
             <div className="demo-badge">

@@ -130,6 +130,20 @@ SCHEMA_SQL = """
                     blocked_until TEXT,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS demo_history_windows (
+                    portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
+                    requested_start_date TEXT NOT NULL,
+                    requested_end_date TEXT NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS frontier_candidates (
+                    portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                    symbol TEXT NOT NULL,
+                    added_at TEXT NOT NULL,
+                    PRIMARY KEY(portfolio_id, symbol)
+                );
                 CREATE TABLE IF NOT EXISTS security_prices (
                     symbol TEXT NOT NULL,
                     provider_symbol TEXT NOT NULL,

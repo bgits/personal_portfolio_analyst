@@ -63,6 +63,23 @@ or network request. Every declared security and SPY must share the complete exac
 one missing observation makes the affected price-derived analysis unavailable rather than mixing
 sources. Dashboard reads remain cache-only and never generate or acquire evidence.
 
+### Demo analysis window
+
+When a market-data key is configured, a hypothetical demo portfolio can be re-simulated over a
+different date span. The Performance and Overview headings replace the fixed period chip with a
+From/To calendar control. Applying a span fetches dividend- and split-adjusted daily closes for
+every scenario fund and SPY from the configured source into a separate local cache, keeps only
+the dates every series shares, and persists the trimmed span with the record's snapshot date set
+to its last day. The control reports the requested and effective dates, the number of shared
+trading days, and any price records left out because not every series shared them.
+
+A span must leave at least 30 shared trading days, otherwise the previous window is kept and the
+reason is shown. Shorter spans still show performance; the risk model, frontier, and other gates
+that need three years of history state that they are unavailable. Frontier candidates are
+refetched over the new span, and the passive replica is recompiled when its inputs change.
+Resetting returns the demo to its fixed bundled span and bundled evidence. Account portfolios
+keep their imported history and cannot change their window.
+
 ### Required positions CSV collection
 
 The manual path accepts one or more current-snapshot CSVs for the same account boundary.
@@ -589,7 +606,8 @@ otherwise the scenario list is empty. They retain their instantaneous determinis
 ### Historical efficient frontier
 
 Rebalance Lab uses the same exact shared adjusted-close return matrix as
-`historical_shrinkage_v1` to compare the current modeled portfolio with fully invested,
+`historical_shrinkage_v1` (refit over the same dates when candidate assets are added; see
+below) to compare the current modeled portfolio with fully invested,
 long-only minimum-variance, maximum-Sharpe, and equal-risk-contribution risk-parity targets,
 41 sampled minimum-variance portfolios across increasing historical arithmetic returns, and
 160 deterministic feasible portfolios below the efficient boundary. Security mean simple
@@ -620,6 +638,29 @@ When only `proxy_covariance_v1` is available, the application does not invent a 
 maximum-Sharpe portfolio. It keeps the existing covariance-only minimum-variance, equal-risk-
 contribution, and hierarchical-risk-parity transition paths with an adjacent historical-return
 gate.
+
+### Candidate assets
+
+Rebalance Lab lets the investor add tickers that the portfolio does not hold as candidate assets
+for the historical frontier. Candidates are stored per portfolio, capped at 12, and fetched once
+from the configured market-data source over the same window as the frontier (the demo window for
+demo portfolios; the configured lookback for account portfolios). Dashboard reads use only the
+local cache and never contact the source.
+
+A candidate joins the modeled universe at exactly 0% current weight only when it shares every
+date of the holdings' exact shared return window. Candidates missing dates, already held, not yet
+fetched, or rejected by the source are listed by symbol with a plain-language reason and never
+imputed. When at least one candidate is admitted, the frontier, feasible cloud, preset targets,
+and Black-Litterman posterior are all solved over the widened universe, and the covariance is
+refit over the same shared dates. The Risk page, concentration analysis, and risk-only
+optimizations keep the holdings-only model; the current-portfolio point keeps its weights and
+return, and its modeled volatility can therefore differ slightly from the Risk page, which the
+frontier explainer states. If the widened problem has no stable solution, the holdings-only
+frontier is shown and each candidate is listed as excluded with the solver message.
+
+Candidate results are what-if scenarios, not recommendations to buy any asset. Removing every
+candidate restores the original frontier. A portfolio update that makes a candidate a holding
+removes it from the candidate list.
 
 ### User return views
 

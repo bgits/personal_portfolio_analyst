@@ -854,8 +854,9 @@ def _optimization_files(data: DashboardData) -> dict[str, str]:
         [item.id, item.kind, item.volatility, item.annual_return, item.sharpe_ratio, item.turnover]
         for item in points
     ]
+    candidate_symbols = set(frontier.candidate_symbols)
     weight_rows = [
-        [item.id, item.kind, symbol, weight]
+        [item.id, item.kind, symbol, weight, symbol in candidate_symbols]
         for item in points
         for symbol, weight in zip(frontier.symbols, item.weights, strict=True)
     ]
@@ -925,7 +926,7 @@ def _optimization_files(data: DashboardData) -> dict[str, str]:
             point_rows,
         ),
         "efficient_frontier_weights.csv": build_csv(
-            ["point_id", "kind", "symbol", "weight"],
+            ["point_id", "kind", "symbol", "weight", "candidate_asset"],
             weight_rows,
         ),
     }
