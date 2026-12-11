@@ -234,6 +234,9 @@
   surfaces on the control instead of a browser error page, and the plain link remains as a
   fallback for modified clicks. A failed revision-history read is shown with a retry control
   rather than rendering the current revision as if it were the whole history.
+- The tear sheet's rolling daily statistics (return, volatility, Sharpe, beta) are computed in
+  one vectorized pass over trailing windows rather than day by day; a test holds every day's
+  value equal to its sample-statistic definition, including the undefined-window guards.
 - The smoothest-mix search (`analysis/ulcer_mix.py`) restates the quarterly-rebalanced simulator
   in numpy for speed and is held equal to the governed simulator and tear sheet by a parity test.
   It is a deterministic multistart SLSQP under long-only bounds, a position cap, and a 100% total;

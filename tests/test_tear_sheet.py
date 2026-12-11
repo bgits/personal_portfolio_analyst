@@ -313,3 +313,84 @@ def test_unavailable_daily_series_keeps_tear_sheet_locked() -> None:
     assert result.available is False
     assert result.metrics == []
     assert next(gate for gate in result.gates if gate.key == "daily_series").available is False
+
+
+def test_rolling_daily_statistics_match_their_window_definitions() -> None:
+    """The vectorized rolling series equal the per-window definitions on every day."""
+
+    import random
+    from statistics import covariance
+
+    from portfolio_analyst.analysis.return_conventions import ASSUMED_DAILY_RISK_FREE_RATE
+    from portfolio_analyst.analysis.tear_sheet_periods import daily_points
+
+    rng = random.Random(7)
+    start = date(2020, 1, 1)
+    strategy = [rng.gauss(0.0004, 0.012) for _ in range(400)]
+    benchmark = [rng.gauss(0.0003, 0.010) for _ in range(400)]
+    # A flat stretch makes the benchmark variance and the excess volatility zero for a window.
+    strategy[150:290] = [0.0] * 140
+    benchmark[150:290] = [0.0] * 140
+    dates = [start + timedelta(days=offset) for offset in range(401)]
+
+    def path(values: list[float]) -> list[tuple[date, float, float]]:
+        wealth, peak, rows = 1.0, 1.0, [(dates[0], 1.0, 0.0)]
+        for day, value in zip(dates[1:], values, strict=True):
+            wealth *= 1 + value
+            peak = max(peak, wealth)
+            rows.append((day, wealth, wealth / peak - 1))
+        return rows
+
+    strategy_returns = list(zip(dates[1:], strategy, strict=True))
+    benchmark_returns = list(zip(dates[1:], benchmark, strict=True))
+    points = daily_points(
+        path(strategy),
+        strategy_returns,
+        benchmark_path=path(benchmark),
+        benchmark_dated_returns=benchmark_returns,
+    )
+    assert len(points) == 401
+
+    risk_free = ASSUMED_DAILY_RISK_FREE_RATE
+    for index, point in enumerate(points[1:], start=1):
+        observed = strategy[:index]
+        benchmark_observed = benchmark[:index]
+
+        def expect_volatility(values: list[float], window: int) -> float | None:
+            return stdev(values[-window:]) * sqrt(252) if len(values) >= window else None
+
+        def expect_sharpe(values: list[float], window: int) -> float | None:
+            if len(values) < window:
+                return None
+            excess = [value - risk_free for value in values[-window:]]
+            spread = stdev(excess)
+            return None if spread == 0 else fmean(excess) / spread * sqrt(252)
+
+        def expect_beta(
+            window: int, left: list[float] = observed, right: list[float] = benchmark_observed
+        ) -> float | None:
+            if len(left) < window:
+                return None
+            variance = covariance(right[-window:], right[-window:])
+            if variance == 0:
+                return None
+            return covariance(left[-window:], right[-window:]) / variance
+
+        assert point.rolling_volatility_63 == pytest.approx(expect_volatility(observed, 63))
+        assert point.rolling_volatility_126 == pytest.approx(expect_volatility(observed, 126))
+        assert point.benchmark_rolling_volatility_126 == pytest.approx(
+            expect_volatility(benchmark_observed, 126)
+        )
+        assert point.rolling_sharpe_126 == pytest.approx(expect_sharpe(observed, 126))
+        assert point.benchmark_rolling_sharpe_126 == pytest.approx(
+            expect_sharpe(benchmark_observed, 126)
+        )
+        assert point.rolling_beta_126 == pytest.approx(expect_beta(126))
+        assert point.rolling_beta_252 == pytest.approx(expect_beta(252))
+        assert point.rolling_return_252 == pytest.approx(
+            prod(1 + value for value in observed[-252:]) - 1 if len(observed) >= 252 else None
+        )
+    # The flat stretch produced undefined windows, so the guards were exercised.
+    assert any(point.rolling_sharpe_126 is None for point in points[200:290])
+    assert any(point.rolling_beta_126 is None for point in points[200:290])
+    assert points[-1].rolling_sharpe_126 is not None

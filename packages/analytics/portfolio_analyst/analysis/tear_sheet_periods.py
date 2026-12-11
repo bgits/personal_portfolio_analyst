@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from math import ceil, isfinite, prod, sqrt
-from statistics import covariance, fmean, stdev
+from statistics import stdev
 
 import numpy as np
 
@@ -369,33 +370,80 @@ def drawdown_path_and_periods(
     return path, periods
 
 
-def _rolling_beta(
-    strategy_values: list[float], benchmark_values: list[float], observations: int
-) -> float | None:
-    if len(strategy_values) < observations or len(benchmark_values) < observations:
-        return None
-    strategy_window = strategy_values[-observations:]
-    benchmark_window = benchmark_values[-observations:]
-    benchmark_variance = covariance(benchmark_window, benchmark_window)
-    if benchmark_variance == 0:
-        return None
-    return covariance(strategy_window, benchmark_window) / benchmark_variance
+def _windows(values: np.ndarray, observations: int) -> np.ndarray | None:
+    """Every trailing window of the series, one row per window, or None when too short."""
 
-
-def _rolling_volatility(values: list[float], observations: int) -> float | None:
     if len(values) < observations:
         return None
-    return stdev(values[-observations:]) * sqrt(TRADING_PERIODS_PER_YEAR)
+    return np.lib.stride_tricks.sliding_window_view(values, observations)
 
 
-def _rolling_sharpe(values: list[float], observations: int) -> float | None:
-    if len(values) < observations:
-        return None
-    excess = [value - ASSUMED_DAILY_RISK_FREE_RATE for value in values[-observations:]]
-    volatility = stdev(excess)
-    if volatility == 0:
-        return None
-    return fmean(excess) / volatility * sqrt(TRADING_PERIODS_PER_YEAR)
+def _rolling_series(
+    values: np.ndarray,
+    observations: int,
+    compute: Callable[[np.ndarray], np.ndarray],
+) -> list[float | None]:
+    """One statistic per day, None until the trailing window is complete.
+
+    The whole series is computed in one vectorized pass; the result aligns with the
+    day-by-day loop in ``daily_points`` so that index ``i`` is the value after ``i + 1``
+    observed returns.
+    """
+
+    windows = _windows(values, observations)
+    out: list[float | None] = [None] * len(values)
+    if windows is None:
+        return out
+    computed = compute(windows)
+    for offset, value in enumerate(computed.tolist(), start=observations - 1):
+        out[offset] = None if value is None or not isfinite(value) else value
+    return out
+
+
+def _rolling_beta_series(
+    strategy_values: np.ndarray, benchmark_values: np.ndarray, observations: int
+) -> list[float | None]:
+    """Sample covariance of strategy and benchmark over variance of the benchmark."""
+
+    windows = _windows(strategy_values, observations)
+    benchmark_windows = _windows(benchmark_values, observations)
+    out: list[float | None] = [None] * len(strategy_values)
+    if windows is None or benchmark_windows is None:
+        return out
+    strategy_centered = windows - windows.mean(axis=1, keepdims=True)
+    benchmark_centered = benchmark_windows - benchmark_windows.mean(axis=1, keepdims=True)
+    covariances = (strategy_centered * benchmark_centered).sum(axis=1)
+    variances = (benchmark_centered * benchmark_centered).sum(axis=1)
+    for offset, (cov, var) in enumerate(
+        zip(covariances.tolist(), variances.tolist(), strict=True), start=observations - 1
+    ):
+        out[offset] = None if var == 0 else cov / var
+    return out
+
+
+def _rolling_volatility_series(values: np.ndarray, observations: int) -> list[float | None]:
+    return _rolling_series(
+        values,
+        observations,
+        lambda windows: windows.std(axis=1, ddof=1) * sqrt(TRADING_PERIODS_PER_YEAR),
+    )
+
+
+def _rolling_sharpe_series(values: np.ndarray, observations: int) -> list[float | None]:
+    def compute(windows: np.ndarray) -> np.ndarray:
+        excess = windows - ASSUMED_DAILY_RISK_FREE_RATE
+        volatility = excess.std(axis=1, ddof=1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio = excess.mean(axis=1) / volatility * sqrt(TRADING_PERIODS_PER_YEAR)
+        return np.where(volatility == 0, np.nan, ratio)
+
+    return _rolling_series(values, observations, compute)
+
+
+def _rolling_return_series(values: np.ndarray, observations: int) -> list[float | None]:
+    return _rolling_series(
+        values, observations, lambda windows: np.prod(1.0 + windows, axis=1) - 1.0
+    )
 
 
 def volatility_match_scale(
@@ -458,14 +506,39 @@ def daily_points(
             ),
         )
     ]
-    observed: list[float] = []
-    benchmark_observed: list[float] = []
+    strategy_array = np.asarray(strategy_values, dtype=float)
+    benchmark_array = np.asarray(benchmark_values, dtype=float)
+    rolling_returns = _rolling_return_series(strategy_array, ROLLING_RETURN_OBSERVATIONS)
+    rolling_volatility_63 = _rolling_volatility_series(
+        strategy_array, ROLLING_VOLATILITY_OBSERVATIONS
+    )
+    rolling_volatility_126 = _rolling_volatility_series(
+        strategy_array, QUANTSTATS_HALF_YEAR_OBSERVATIONS
+    )
+    rolling_sharpe_126 = _rolling_sharpe_series(strategy_array, QUANTSTATS_HALF_YEAR_OBSERVATIONS)
+    if comparison_available:
+        rolling_beta_126 = _rolling_beta_series(
+            strategy_array, benchmark_array, QUANTSTATS_HALF_YEAR_OBSERVATIONS
+        )
+        rolling_beta_252 = _rolling_beta_series(
+            strategy_array, benchmark_array, ROLLING_RETURN_OBSERVATIONS
+        )
+        benchmark_rolling_volatility_126 = _rolling_volatility_series(
+            benchmark_array, QUANTSTATS_HALF_YEAR_OBSERVATIONS
+        )
+        benchmark_rolling_sharpe_126 = _rolling_sharpe_series(
+            benchmark_array, QUANTSTATS_HALF_YEAR_OBSERVATIONS
+        )
+    else:
+        none_series: list[float | None] = [None] * len(strategy_values)
+        rolling_beta_126 = rolling_beta_252 = none_series
+        benchmark_rolling_volatility_126 = benchmark_rolling_sharpe_126 = none_series
     matched_wealth = 1.0
     cumulative_active = 0.0
     for index, ((point_date, wealth, drawdown), (_, return_value)) in enumerate(
         zip(path[1:], dated_returns, strict=True), start=1
     ):
-        observed.append(return_value)
+        offset = index - 1
         benchmark_wealth = None
         benchmark_drawdown = None
         benchmark_return = None
@@ -473,20 +546,9 @@ def daily_points(
             benchmark_wealth = benchmark_path[index][1]
             benchmark_drawdown = benchmark_path[index][2]
             benchmark_return = benchmark_dated_returns[index - 1][1]
-            benchmark_observed.append(benchmark_return)
             cumulative_active += return_value - benchmark_return
         if volatility_scale is not None:
             matched_wealth *= 1.0 + return_value * volatility_scale
-        rolling_return = (
-            compound_returns(observed[-ROLLING_RETURN_OBSERVATIONS:])
-            if len(observed) >= ROLLING_RETURN_OBSERVATIONS
-            else None
-        )
-        rolling_volatility = (
-            stdev(observed[-ROLLING_VOLATILITY_OBSERVATIONS:]) * sqrt(TRADING_PERIODS_PER_YEAR)
-            if len(observed) >= ROLLING_VOLATILITY_OBSERVATIONS
-            else None
-        )
         rows.append(
             TearSheetDailyPoint(
                 valuation_date=point_date,
@@ -505,32 +567,14 @@ def daily_points(
                 volatility_matched_cumulative_return=(
                     matched_wealth - 1.0 if volatility_scale is not None else None
                 ),
-                rolling_beta_126=(
-                    _rolling_beta(observed, benchmark_observed, QUANTSTATS_HALF_YEAR_OBSERVATIONS)
-                    if comparison_available
-                    else None
-                ),
-                rolling_beta_252=(
-                    _rolling_beta(observed, benchmark_observed, ROLLING_RETURN_OBSERVATIONS)
-                    if comparison_available
-                    else None
-                ),
-                rolling_return_252=rolling_return,
-                rolling_volatility_63=rolling_volatility,
-                rolling_volatility_126=_rolling_volatility(
-                    observed, QUANTSTATS_HALF_YEAR_OBSERVATIONS
-                ),
-                benchmark_rolling_volatility_126=(
-                    _rolling_volatility(benchmark_observed, QUANTSTATS_HALF_YEAR_OBSERVATIONS)
-                    if comparison_available
-                    else None
-                ),
-                rolling_sharpe_126=_rolling_sharpe(observed, QUANTSTATS_HALF_YEAR_OBSERVATIONS),
-                benchmark_rolling_sharpe_126=(
-                    _rolling_sharpe(benchmark_observed, QUANTSTATS_HALF_YEAR_OBSERVATIONS)
-                    if comparison_available
-                    else None
-                ),
+                rolling_beta_126=rolling_beta_126[offset],
+                rolling_beta_252=rolling_beta_252[offset],
+                rolling_return_252=rolling_returns[offset],
+                rolling_volatility_63=rolling_volatility_63[offset],
+                rolling_volatility_126=rolling_volatility_126[offset],
+                benchmark_rolling_volatility_126=benchmark_rolling_volatility_126[offset],
+                rolling_sharpe_126=rolling_sharpe_126[offset],
+                benchmark_rolling_sharpe_126=benchmark_rolling_sharpe_126[offset],
             )
         )
     return rows
