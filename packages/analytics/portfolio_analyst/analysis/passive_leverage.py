@@ -2,6 +2,14 @@ from math import isclose, sqrt
 
 import numpy as np
 
+from portfolio_analyst.analysis.constant_exposure import (
+    MAXIMUM_EXPOSURE,
+    MINIMUM_EXPOSURE,
+    financed_period_returns,
+)
+from portfolio_analyst.analysis.constant_exposure import (
+    borrowed_share as _borrowed_share,
+)
 from portfolio_analyst.analysis.return_conventions import (
     MINIMUM_VOLATILITY_OBSERVATIONS,
     TRADING_PERIODS_PER_YEAR,
@@ -12,9 +20,6 @@ from portfolio_analyst.types import (
     PassiveLeverageRequest,
     PassiveReplicaAnalysis,
 )
-
-MINIMUM_EXPOSURE = 0.25
-MAXIMUM_EXPOSURE = 3.0
 
 
 class PassiveLeverageError(ValueError):
@@ -113,12 +118,12 @@ def build_passive_leverage_analysis(
     match_exposure = min(MAXIMUM_EXPOSURE, max(MINIMUM_EXPOSURE, raw_match_exposure))
     match_limited = not isclose(match_exposure, raw_match_exposure, rel_tol=0, abs_tol=1e-12)
 
-    borrowed_share = max(request.exposure - 1.0, 0.0)
-    periodic_margin_rate = (1.0 + request.annual_margin_rate) ** (
-        1.0 / TRADING_PERIODS_PER_YEAR
-    ) - 1.0
-    unfinanced_returns = request.exposure * source_returns
-    scenario_returns = unfinanced_returns - borrowed_share * periodic_margin_rate
+    borrowed_share = _borrowed_share(request.exposure)
+    scenario_returns, unfinanced_returns = financed_period_returns(
+        source_returns,
+        exposure=request.exposure,
+        annual_margin_rate=request.annual_margin_rate,
+    )
     unfinanced_cumulative = _cumulative_path(unfinanced_returns, "zero-financing")
     scenario_cumulative = _cumulative_path(scenario_returns, "financed passive")
     scenario_volatility = _annualized_volatility(scenario_returns, "financed passive")

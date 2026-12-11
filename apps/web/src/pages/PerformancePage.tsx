@@ -1,6 +1,7 @@
 import { LockKeyhole } from "lucide-react";
 import { PerformanceChart } from "../components/Charts";
 import { HistoryWindowControl } from "../components/HistoryWindowControl";
+import { WhatIfMixPanel } from "../components/performance/WhatIfMixPanel";
 import { StrategyTearSheet } from "../components/performance/StrategyTearSheet";
 import { percent } from "../lib/format";
 import { investorEvidenceCopy } from "../lib/presentationCopy";
@@ -79,7 +80,10 @@ export function PerformancePage({
           <button className="primary-button" onClick={onUpload}>Re-import daily history</button>
         </section>
       ) : daily.available ? (
-        <StrategyTearSheet data={data} range={range} />
+        <>
+          {data.history_window && <WhatIfMixPanel data={data} />}
+          <StrategyTearSheet data={data} range={range} />
+        </>
       ) : monthly.available ? (
         <>
           <p className="performance-evidence-line">

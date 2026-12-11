@@ -226,6 +226,17 @@
   the zero-financing leveraged ending return minus the financed ending return; tracking error is
   the 252-period annualized sample deviation of portfolio minus scenario returns. No interest is
   credited below 100% exposure.
+- What-if mix leverage uses that same financing formula and bounds from
+  `analysis/constant_exposure.py`, applied to the quarterly-rebalanced what-if daily returns before
+  the tear sheet is computed. Account values, cumulative return, drawdown, and volatility are
+  rebuilt from the financed returns; a financed daily return at or below -100% fails explicitly.
+- The smoothest-mix search (`analysis/ulcer_mix.py`) restates the quarterly-rebalanced simulator
+  in numpy for speed and is held equal to the governed simulator and tear sheet by a parity test.
+  It is a deterministic multistart SLSQP under long-only bounds, a position cap, and a 100% total;
+  the result is never worse than the best start, weights are rounded to 0.1% within the cap, and
+  every reported figure is recomputed through the governed simulator on the rounded weights. The
+  Rebalance frontier point uses the frontier's own expected returns and covariance. An infeasible
+  cap, fewer than 60 shared trading days, or a non-finite path fails explicitly.
 - `POST /api/portfolios/{id}/passive-leverage` reads the atomic dashboard projection and returns
   authoritative typed points and metrics without acquisition, refitting, or persistence. Replica
   mode retains the stored freeze boundary; the remaining return gap is descriptive and never

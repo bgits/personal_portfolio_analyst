@@ -8,6 +8,8 @@ import "./styles/portfolio-picker.css";
 import "./styles/disclosures.css";
 import "./styles/frontier-candidates.css";
 import "./styles/history-window.css";
+import "./styles/what-if-mix.css";
+import "./styles/smoothest-mix.css";
 import "./styles/responsive.css";
 import "./styles/accessibility.css";
 import "./styles/print.css";

@@ -3,6 +3,7 @@ import { BookmarkPlus, CircleAlert, SlidersHorizontal, Trash2 } from "lucide-rea
 import { runFactorRebalance } from "../api";
 import { OptimizationChart } from "../components/Charts";
 import { EfficientFrontierWorkspace } from "../components/rebalance/EfficientFrontierWorkspace";
+import { outcomeFromMetrics } from "../lib/whatIfMix";
 import { FrontierCandidatesPanel } from "../components/rebalance/FrontierCandidatesPanel";
 import { currency, percent } from "../lib/format";
 import {
@@ -291,6 +292,8 @@ export function RebalancePage({
             holdings={data.holdings}
             isDemo={data.portfolio.is_demo}
             risk={data.risk}
+            smoothestAvailable={data.history_window != null}
+            storedOutcome={outcomeFromMetrics(data.tear_sheet.metrics)}
           />
         ) : selected ? (
           <>

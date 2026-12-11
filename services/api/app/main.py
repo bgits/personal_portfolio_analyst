@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, cast
 
+import numpy as np
 from fastapi import (
     BackgroundTasks,
     FastAPI,
@@ -36,12 +37,36 @@ from portfolio_analyst import (
     parse_fidelity_positions,
     parse_monthly_history,
 )
+from portfolio_analyst.analysis.benchmark import align_benchmark_prices
 from portfolio_analyst.analysis.benchmark_stress import build_benchmark_stress_analysis
 from portfolio_analyst.analysis.black_litterman import analyze_black_litterman
+from portfolio_analyst.analysis.constant_exposure import (
+    apply_constant_exposure,
+)
 from portfolio_analyst.analysis.factors import analyze_factor_model, optimize_factor_transition
+from portfolio_analyst.analysis.hypothetical_portfolio import (
+    build_quarterly_rebalanced_hypothetical_portfolio,
+)
+from portfolio_analyst.analysis.optimization import portfolio_sharpe, portfolio_volatility
 from portfolio_analyst.analysis.passive_leverage import (
     PassiveLeverageError,
     build_passive_leverage_analysis,
+)
+from portfolio_analyst.analysis.risk import (
+    HISTORICAL_ANNUALIZATION_PERIODS,
+    build_historical_risk_model,
+    extend_historical_model_with_candidates,
+)
+from portfolio_analyst.analysis.tear_sheet import calculate_strategy_tear_sheet
+from portfolio_analyst.analysis.ulcer_mix import (
+    UlcerMixError,
+    cagr_of_wealth,
+    optimize_ulcer_mix,
+    price_matrix,
+    quarterly_rebalanced_wealth,
+    return_per_ulcer,
+    slice_prices,
+    ulcer_index_of_wealth,
 )
 from portfolio_analyst.contracts.factors import FactorModelEvidence
 from portfolio_analyst.ingest.fidelity_activity import CashFlowEvidence, CashFlowResolution
@@ -71,7 +96,16 @@ from portfolio_analyst.types import (
     RiskMatrix,
     SecurityHistoryJob,
     SecurityPriceSeries,
+    TearSheetMetric,
     ValidationIssue,
+    WhatIfMixFrontierPoint,
+    WhatIfMixOptimizeRequest,
+    WhatIfMixOptimizeResult,
+    WhatIfMixOutcome,
+    WhatIfMixRequest,
+    WhatIfMixResult,
+    WhatIfMixStability,
+    WhatIfMixWeight,
 )
 
 from app.bundled_demo_history import BundledDemoFactorSource, BundledDemoPriceProvider
@@ -1532,6 +1566,344 @@ def factor_rebalance(portfolio_id: str, policy: FactorPolicy) -> FactorTransitio
         ),
         repository.get_factor_model(portfolio_id),
         policy,
+    )
+
+
+def _what_if_universe(
+    dashboard: DashboardData,
+    portfolio: PortfolioRecord,
+    evidence: HistoricalDemoEvidence,
+) -> tuple[dict[str, SecurityPriceSeries], list[RiskAssetExclusion]]:
+    """Scenario assets plus admitted candidates that share the demo's exact date axis."""
+
+    universe = {series.symbol: series for series in evidence.security_prices}
+    date_axis = [point.price_date for point in evidence.benchmark_stress_prices.points]
+    left_out: list[RiskAssetExclusion] = []
+    admitted = dashboard.efficient_frontier.candidate_symbols
+    if admitted:
+        candidate_series, _ = _load_candidate_prices(portfolio, admitted)
+        wanted = set(date_axis)
+        found = {series.symbol for series in candidate_series}
+        for series in candidate_series:
+            points = [point for point in series.points if point.price_date in wanted]
+            if [point.price_date for point in points] == date_axis:
+                universe[series.symbol] = series.model_copy(update={"points": points})
+            else:
+                left_out.append(
+                    RiskAssetExclusion(
+                        symbol=series.symbol,
+                        reason=(
+                            f"Cached history covers {len(points)} of the {len(date_axis)} "
+                            "trading days in this window."
+                        ),
+                    )
+                )
+        for symbol in admitted:
+            if symbol not in found:
+                left_out.append(
+                    RiskAssetExclusion(
+                        symbol=symbol, reason="No cached history for this window yet."
+                    )
+                )
+    return universe, left_out
+
+
+def _simulate_what_if(
+    scenario: HistoricalDemoScenario,
+    evidence: HistoricalDemoEvidence,
+    universe: dict[str, SecurityPriceSeries],
+    request: WhatIfMixRequest,
+) -> WhatIfMixResult:
+    unknown = [item.symbol for item in request.weights if item.symbol not in universe]
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "These symbols are not part of the simulated universe: "
+                + ", ".join(unknown)
+                + ". Add them as candidate assets on the Rebalance page first."
+            ),
+        )
+    weights = {item.symbol: item.weight for item in request.weights}
+    try:
+        path = build_quarterly_rebalanced_hypothetical_portfolio(
+            [universe[symbol] for symbol in weights],
+            weights,
+            initial_value=scenario.initial_value,
+        )
+        levered = apply_constant_exposure(
+            path.daily_returns,
+            exposure=request.exposure,
+            annual_margin_rate=request.annual_margin_rate,
+            initial_value=scenario.initial_value,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    benchmark = align_benchmark_prices(
+        levered.daily_returns,
+        evidence.benchmark_stress_prices.points,
+        symbol=evidence.benchmark.symbol,
+        name=evidence.benchmark.name,
+        provider=evidence.benchmark.provider,
+        max_asof_gap_days=0,
+    )
+    tear_sheet = calculate_strategy_tear_sheet(levered.daily_returns, benchmark)
+    benchmark_outcome = None
+    benchmark_wealth = [
+        point.benchmark_cumulative_return
+        for point in tear_sheet.daily_points
+        if point.benchmark_cumulative_return is not None
+    ]
+    if tear_sheet.comparison_available and len(benchmark_wealth) == len(tear_sheet.daily_points):
+        wealth = 1.0 + np.array(benchmark_wealth, dtype=float)
+        dates = [point.valuation_date for point in tear_sheet.daily_points]
+        ulcer = ulcer_index_of_wealth(wealth)
+        cagr = cagr_of_wealth(wealth, dates)
+        benchmark_values = {m.key: m.value for m in tear_sheet.benchmark_metrics}
+        benchmark_outcome = WhatIfMixOutcome(
+            ulcer_index=ulcer,
+            return_per_ulcer=return_per_ulcer(cagr, ulcer),
+            cagr=cagr,
+            max_drawdown=benchmark_values.get("max_drawdown"),
+            annualized_volatility=benchmark_values.get("annualized_volatility"),
+        )
+    return WhatIfMixResult(
+        available=tear_sheet.available,
+        detail=(
+            "Hypothetical quarterly-rebalanced simulation of the chosen starting weights over "
+            "the same observed window as the stored demo "
+            f"({evidence.window.start_date.isoformat()} through "
+            f"{evidence.window.end_date.isoformat()}). "
+            + (
+                f"Exposure is reset to {request.exposure:.0%} at every close; the "
+                f"{levered.borrowed_share:.0%} borrowed is charged "
+                f"{request.annual_margin_rate:.2%} a year, an editable assumption, not a live "
+                "rate. Margin calls, changing rates, and liquidation are not modeled. "
+                if levered.borrowed_share > 0
+                else (
+                    f"Exposure is reset to {request.exposure:.0%} at every close and the "
+                    "uninvested cash earns nothing. "
+                    if request.exposure < 1
+                    else ""
+                )
+            )
+            + "It is not an account record, a forecast, or a recommendation, and it is not saved."
+        ),
+        start_date=levered.daily_returns.start_date,
+        end_date=levered.daily_returns.end_date,
+        observations=levered.daily_returns.return_observations,
+        initial_value=scenario.initial_value,
+        weights=request.weights,
+        exposure=request.exposure,
+        annual_margin_rate=request.annual_margin_rate,
+        borrowed_share=levered.borrowed_share,
+        effective_weights=[
+            item.model_copy(update={"weight": item.weight * request.exposure})
+            for item in request.weights
+        ],
+        unfinanced_cumulative_return=levered.unfinanced_cumulative_return,
+        financing_drag=levered.financing_drag,
+        benchmark_outcome=benchmark_outcome,
+        tear_sheet=tear_sheet,
+    )
+
+
+def _loaded_demo(
+    portfolio_id: str,
+) -> tuple[PortfolioRecord, HistoricalDemoScenario, HistoricalDemoEvidence]:
+    portfolio, scenario = _adjustable_demo(portfolio_id)
+    evidence = load_historical_demo_for_portfolio(repository, portfolio)
+    if evidence is None:
+        raise HTTPException(
+            status_code=422,
+            detail="The hypothetical history is not loaded, so a what-if mix cannot be simulated.",
+        )
+    return portfolio, scenario, evidence
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/what-if-mix",
+    response_model=WhatIfMixResult,
+)
+def what_if_mix(portfolio_id: str, request: WhatIfMixRequest) -> WhatIfMixResult:
+    """Re-simulate a hypothetical demo with the posted starting weights; nothing is stored."""
+
+    portfolio, scenario, evidence = _loaded_demo(portfolio_id)
+    universe, _ = _what_if_universe(_dashboard(portfolio_id), portfolio, evidence)
+    return _simulate_what_if(scenario, evidence, universe, request)
+
+
+def _outcome_from_metrics(metrics: list[TearSheetMetric]) -> WhatIfMixOutcome:
+    values = {metric.key: metric.value for metric in metrics}
+    ulcer = values.get("ulcer_index")
+    cagr = values.get("cagr")
+    return WhatIfMixOutcome(
+        ulcer_index=ulcer,
+        return_per_ulcer=return_per_ulcer(cagr, ulcer) if ulcer is not None else None,
+        cagr=cagr,
+        max_drawdown=values.get("max_drawdown"),
+        annualized_volatility=values.get("annualized_volatility"),
+    )
+
+
+def _frontier_model(
+    portfolio: PortfolioRecord,
+    evidence: HistoricalDemoEvidence,
+    admitted_candidates: list[str],
+) -> tuple[list[str], np.ndarray, np.ndarray] | None:
+    """The Rebalance frontier's own symbol axis, expected returns, and covariance."""
+
+    holdings = evidence.holdings
+    historical = build_historical_risk_model(
+        holdings, _load_security_prices(portfolio, holdings), portfolio.snapshot_date
+    )
+    if historical.model is None or historical.return_observations is None:
+        return None
+    model = historical.model
+    returns = historical.return_observations
+    if admitted_candidates:
+        candidate_prices, _ = _load_candidate_prices(portfolio, admitted_candidates)
+        extension = extend_historical_model_with_candidates(historical, candidate_prices)
+        if extension is not None and extension.candidate_symbols:
+            model = extension.model
+            returns = extension.return_observations
+    expected = returns.mean(axis=0) * HISTORICAL_ANNUALIZATION_PERIODS
+    return list(model.symbols), expected, model.covariance
+
+
+def _frontier_point_for_weights(
+    dashboard: DashboardData,
+    portfolio: PortfolioRecord,
+    evidence: HistoricalDemoEvidence,
+    universe: dict[str, SecurityPriceSeries],
+    weights: dict[str, float],
+) -> WhatIfMixFrontierPoint | None:
+    frontier = dashboard.efficient_frontier
+    model = _frontier_model(portfolio, evidence, frontier.candidate_symbols)
+    if model is None or not frontier.available:
+        return None
+    symbols, expected, covariance = model
+    if set(frontier.symbols) != set(symbols) or any(s not in symbols for s in weights):
+        return None
+    target = np.array([weights.get(symbol, 0.0) for symbol in symbols], dtype=float)
+    current_by_symbol = dict(zip(frontier.symbols, frontier.current_weights, strict=True))
+    current = np.array([current_by_symbol[symbol] for symbol in symbols], dtype=float)
+    volatility = portfolio_volatility(target, covariance)
+    nearest = min(
+        frontier.points, key=lambda point: abs(point.volatility - volatility), default=None
+    )
+    frontier_return = None
+    frontier_ulcer = None
+    if nearest is not None:
+        frontier_return = nearest.annual_return
+        nearest_weights = {
+            symbol: weight
+            for symbol, weight in zip(frontier.symbols, nearest.weights, strict=True)
+            if weight > 1e-9
+        }
+        if all(symbol in universe for symbol in nearest_weights):
+            matrix = price_matrix([universe[symbol] for symbol in nearest_weights])
+            frontier_ulcer = ulcer_index_of_wealth(
+                quarterly_rebalanced_wealth(
+                    matrix, np.array(list(nearest_weights.values()), dtype=float)
+                )
+            )
+    return WhatIfMixFrontierPoint(
+        symbols=symbols,
+        weights=target.tolist(),
+        modeled_volatility=volatility,
+        annual_return=float(target @ expected),
+        sharpe_ratio=portfolio_sharpe(target, expected, covariance, frontier.risk_free_rate),
+        turnover=0.5 * float(np.abs(target - current).sum()),
+        frontier_annual_return_at_volatility=frontier_return,
+        frontier_ulcer_index_at_volatility=frontier_ulcer,
+    )
+
+
+@app.post(
+    "/api/portfolios/{portfolio_id}/what-if-mix/optimize",
+    response_model=WhatIfMixOptimizeResult,
+)
+def optimize_what_if_mix(
+    portfolio_id: str, request: WhatIfMixOptimizeRequest
+) -> WhatIfMixOptimizeResult:
+    """Search the what-if universe for the lowest-ulcer-index mix; nothing is stored."""
+
+    portfolio, scenario, evidence = _loaded_demo(portfolio_id)
+    dashboard = _dashboard(portfolio_id)
+    universe, left_out = _what_if_universe(dashboard, portfolio, evidence)
+    current = {holding.symbol: holding.weight for holding in dashboard.holdings}
+    prices = list(universe.values())
+    try:
+        solution = optimize_ulcer_mix(
+            prices,
+            objective=request.objective,
+            weight_cap=request.weight_cap,
+            current_weights=current,
+        )
+    except UlcerMixError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    weights = [WhatIfMixWeight(symbol=s, weight=w) for s, w in solution.weights.items()]
+    mix = _simulate_what_if(
+        scenario,
+        evidence,
+        universe,
+        WhatIfMixRequest(weights=weights, exposure=1.0, annual_margin_rate=0.0),
+    )
+    dates = [point.price_date for point in evidence.benchmark_stress_prices.points]
+    stability = None
+    midpoint = dates[len(dates) // 2]
+    recent = slice_prices(prices, midpoint, dates[-1])
+    try:
+        half = optimize_ulcer_mix(
+            recent,
+            objective=request.objective,
+            weight_cap=request.weight_cap,
+            current_weights=current,
+        )
+        stability = WhatIfMixStability(
+            start_date=midpoint,
+            end_date=dates[-1],
+            weights=[WhatIfMixWeight(symbol=s, weight=w) for s, w in half.weights.items()],
+            ulcer_index=half.ulcer_index,
+            largest_weight_shift=max(
+                abs(solution.weights.get(s, 0.0) - half.weights.get(s, 0.0))
+                for s in solution.symbols
+            ),
+        )
+    except UlcerMixError:
+        stability = None
+    label = (
+        "lowest ulcer index"
+        if request.objective == "minimum_ulcer"
+        else "best return per unit of ulcer index"
+    )
+    return WhatIfMixOptimizeResult(
+        available=True,
+        detail=(
+            f"Searched {len(solution.symbols)} assets from {solution.starts} starting mixes "
+            f"({solution.evaluations} simulated paths) for the {label} found over "
+            f"{evidence.window.start_date.isoformat()} through "
+            f"{evidence.window.end_date.isoformat()}, with no asset above "
+            f"{request.weight_cap:.0%}. Fitted to this window in hindsight; a different window "
+            "gives a different answer. It is not a forecast or a recommendation, and it is not "
+            "saved."
+        ),
+        objective=request.objective,
+        weight_cap=request.weight_cap,
+        searched_symbols=solution.symbols,
+        left_out=left_out,
+        starts=solution.starts,
+        evaluations=solution.evaluations,
+        converged=solution.converged,
+        weights=weights,
+        found=_outcome_from_metrics(mix.tear_sheet.metrics),
+        stored=_outcome_from_metrics(dashboard.tear_sheet.metrics),
+        stability=stability,
+        frontier=_frontier_point_for_weights(
+            dashboard, portfolio, evidence, universe, solution.weights
+        ),
+        mix=mix,
     )
 
 

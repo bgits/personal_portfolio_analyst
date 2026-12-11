@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { ArrowRight, ChevronDown, CircleAlert } from "lucide-react";
+import { optimizeWhatIfMix } from "../../api";
+import { buildAppPath } from "../../lib/navigation";
+import { formatTearSheetValue } from "../../lib/format";
+import { interpolateFrontierReturn, simulationErrorMessage } from "../../lib/whatIfMix";
 import {
   CartesianGrid,
   Cell,
@@ -22,6 +26,9 @@ import type {
   EfficientFrontierPortfolio,
   RiskSummary,
   WeightTarget,
+  WhatIfMixObjective,
+  WhatIfMixOptimizeResult,
+  WhatIfMixOutcome,
 } from "../../types";
 import {
   BlackLittermanViewEditor,
@@ -32,11 +39,12 @@ type FrontierMethod = EfficientFrontierPortfolio["method"];
 type FrontierSelection =
   | { kind: "preset"; method: FrontierMethod }
   | { kind: "frontier"; index: number }
-  | { kind: "feasible"; index: number };
+  | { kind: "feasible"; index: number }
+  | { kind: "smoothest" };
 
 interface SelectedTarget {
   id: string;
-  kind: "preset" | "frontier" | "feasible";
+  kind: "preset" | "frontier" | "feasible" | "smoothest";
   method: FrontierMethod | null;
   label: string;
   eyebrow: string;
@@ -194,12 +202,53 @@ function presetTarget(
   };
 }
 
+function smoothestTarget(
+  frontier: EfficientFrontierAnalysis,
+  result: WhatIfMixOptimizeResult,
+): SelectedTarget | null {
+  const point = result.frontier;
+  if (!point) return null;
+  const weightBySymbol = new Map(point.symbols.map((symbol, index) => [symbol, point.weights[index] ?? 0]));
+  const targetWeights = frontier.symbols.map((symbol, index) => {
+    const currentWeight = frontier.current_weights[index] ?? 0;
+    const targetWeight = weightBySymbol.get(symbol) ?? 0;
+    const changeWeight = targetWeight - currentWeight;
+    return {
+      symbol,
+      current_weight: currentWeight,
+      target_weight: targetWeight,
+      change_weight: changeWeight,
+      change_value: changeWeight * frontier.modeled_value,
+    };
+  });
+  return {
+    id: "preset-smoothest",
+    kind: "smoothest",
+    method: null,
+    label: "Smoothest ride",
+    eyebrow: "Shallowest drawdowns found",
+    detail: result.objective === "minimum_ulcer"
+      ? "The mix with the lowest ulcer index found over the simulation window, chosen for drawdown behavior rather than variance, so it sits off the frontier."
+      : "The mix with the best return per unit of ulcer index found over the simulation window, chosen for drawdown behavior rather than variance, so it sits off the frontier.",
+    modeled_volatility: point.modeled_volatility,
+    annual_return: point.annual_return,
+    sharpe_ratio: point.sharpe_ratio,
+    turnover: point.turnover,
+    target_weights: targetWeights,
+  };
+}
+
 function resolveSelection(
   frontier: EfficientFrontierAnalysis,
   selection: FrontierSelection,
   isDemo: boolean,
   usesSyntheticPrices: boolean,
+  smoothest: WhatIfMixOptimizeResult | null,
 ): SelectedTarget {
+  if (selection.kind === "smoothest" && smoothest) {
+    const target = smoothestTarget(frontier, smoothest);
+    if (target) return target;
+  }
   if (selection.kind === "frontier") {
     const index = Math.max(0, Math.min(frontier.points.length - 1, selection.index));
     return pointTarget(frontier, frontier.points[index], index, isDemo);
@@ -211,7 +260,8 @@ function resolveSelection(
     );
     return pointTarget(frontier, frontier.feasible_portfolios[index], index, isDemo);
   }
-  const portfolio = frontier.portfolios.find((item) => item.method === selection.method)
+  const method = selection.kind === "preset" ? selection.method : "current";
+  const portfolio = frontier.portfolios.find((item) => item.method === method)
     ?? frontier.portfolios[0];
   return presetTarget(
     portfolio,
@@ -273,6 +323,7 @@ function EfficientFrontierChart({
   isDemo,
   onSelectFrontier,
   onSelectFeasible,
+  smoothest = null,
 }: {
   frontier: EfficientFrontierAnalysis;
   historicalFrontier: EfficientFrontierAnalysis | null;
@@ -281,6 +332,7 @@ function EfficientFrontierChart({
   isDemo: boolean;
   onSelectFrontier: (index: number) => void;
   onSelectFeasible: (index: number) => void;
+  smoothest?: { volatility: number; annual_return: number; sharpe_ratio: number | null; frontierReturn: number | null } | null;
 }) {
   const reducedMotion = useReducedMotion();
   const adjusted = historicalFrontier !== null;
@@ -339,7 +391,11 @@ function EfficientFrontierChart({
       annual_return: portfolio.annual_return,
     })),
     ...(showHistoricalFrontier ? historicalData : []),
+    ...(smoothest ? [{ volatility: smoothest.volatility, annual_return: smoothest.annual_return }] : []),
   ];
+  const smoothestPointData = smoothest
+    ? [{ volatility: smoothest.volatility, annual_return: smoothest.annual_return, sharpe_ratio: smoothest.sharpe_ratio, label: "Smoothest ride" }]
+    : [];
   const minVolatility = Math.min(...allPoints.map((point) => point.volatility));
   const maxVolatility = Math.max(...allPoints.map((point) => point.volatility));
   const minReturn = Math.min(...allPoints.map((point) => point.annual_return));
@@ -541,6 +597,31 @@ function EfficientFrontierChart({
               onMouseEnter={showPointTooltip}
               onMouseLeave={hidePointTooltip}
             />
+            {smoothest && smoothest.frontierReturn != null && (
+              <ReferenceLine
+                segment={[
+                  { x: smoothest.volatility, y: smoothest.annual_return },
+                  { x: smoothest.volatility, y: smoothest.frontierReturn },
+                ]}
+                stroke={chartTheme.strategy}
+                strokeDasharray="3 4"
+                strokeWidth={1.5}
+              />
+            )}
+            {smoothest && (
+              <Scatter
+                name="Smoothest ride"
+                data={smoothestPointData}
+                fill={chartTheme.strategy}
+                stroke={chartTheme.strategy}
+                strokeWidth={2}
+                strokeDasharray="3 3"
+                shape="circle"
+                isAnimationActive={!reducedMotion}
+                onMouseEnter={showPointTooltip}
+                onMouseLeave={hidePointTooltip}
+              />
+            )}
             {selected.method !== "current" && (
               <Scatter
                 name="Selected target"
@@ -623,12 +704,16 @@ export function EfficientFrontierWorkspace({
   holdings,
   isDemo,
   risk,
+  smoothestAvailable = false,
+  storedOutcome = null,
 }: {
   portfolioId: string;
   frontier: EfficientFrontierAnalysis;
   holdings: HoldingMetric[];
   isDemo: boolean;
   risk: RiskSummary;
+  smoothestAvailable?: boolean;
+  storedOutcome?: WhatIfMixOutcome | null;
 }) {
   const [viewState, setViewState] = useState<FrontierViewState>({
     analysis: null,
@@ -649,9 +734,17 @@ export function EfficientFrontierWorkspace({
     method: "current",
   });
   const [showAllPositions, setShowAllPositions] = useState(false);
+  const [smoothestObjective, setSmoothestObjective] = useState<WhatIfMixObjective>("minimum_ulcer");
+  const [smoothest, setSmoothest] = useState<{ busy: boolean; error: string | null; result: WhatIfMixOptimizeResult | null }>({
+    busy: false,
+    error: null,
+    result: null,
+  });
+  const smoothestController = useRef<AbortController | null>(null);
+  useEffect(() => () => smoothestController.current?.abort(), []);
   const selected = useMemo(
-    () => resolveSelection(activeFrontier, selection, isDemo, usesSyntheticPrices),
-    [activeFrontier, isDemo, selection, usesSyntheticPrices],
+    () => resolveSelection(activeFrontier, selection, isDemo, usesSyntheticPrices, smoothest.result),
+    [activeFrontier, isDemo, selection, usesSyntheticPrices, smoothest.result],
   );
   const currentTarget = useMemo(
     () => presetTarget(current, adjustedFrontier !== null, isDemo, usesSyntheticPrices),
@@ -693,6 +786,42 @@ export function EfficientFrontierWorkspace({
     setSelection({ kind: "preset", method });
   }
 
+  function runSmoothest(objective: WhatIfMixObjective) {
+    smoothestController.current?.abort();
+    const abort = new AbortController();
+    smoothestController.current = abort;
+    setSmoothest((prev) => ({ ...prev, busy: true, error: null }));
+    optimizeWhatIfMix(portfolioId, { objective, weight_cap: frontier.weight_cap ?? 1 }, abort.signal)
+      .then((result) => {
+        if (abort.signal.aborted) return;
+        setSmoothest({ busy: false, error: result.frontier ? null : "The found mix could not be placed on this frontier's model.", result });
+      })
+      .catch((reason) => {
+        if (abort.signal.aborted) return;
+        setSmoothest((prev) => ({ ...prev, busy: false, error: simulationErrorMessage(reason) }));
+      });
+  }
+
+  function selectSmoothest() {
+    setSelection({ kind: "smoothest" });
+    if (!smoothest.result && !smoothest.busy) runSmoothest(smoothestObjective);
+  }
+
+  function changeSmoothestObjective(objective: WhatIfMixObjective) {
+    if (objective === smoothestObjective && smoothest.result) return;
+    setSmoothestObjective(objective);
+    runSmoothest(objective);
+  }
+
+  const smoothestSelected = selection.kind === "smoothest";
+  const showSmoothestChip = smoothestAvailable && !isAdjusted;
+  const smoothestPoint = smoothest.result?.frontier ?? null;
+  const smoothestFrontierReturn = smoothestPoint
+    ? interpolateFrontierReturn(activeFrontier.points, smoothestPoint.modeled_volatility)
+    : null;
+  const performancePath = buildAppPath({ portfolioId, page: "performance" });
+  const ratio = (value: number | null | undefined) => (value == null ? "Not available" : value.toFixed(2));
+
   function selectFrontier(index: number) {
     const bounded = Math.max(0, Math.min(activeFrontier.points.length - 1, index));
     setSelection({ kind: "frontier", index: bounded });
@@ -728,7 +857,7 @@ export function EfficientFrontierWorkspace({
         </div>
       </header>
 
-      <div className="frontier-scenarios" role="group" aria-label="Portfolio scenario presets">
+      <div className={`frontier-scenarios${showSmoothestChip ? " has-smoothest" : ""}`} role="group" aria-label="Portfolio scenario presets">
         {activeFrontier.portfolios.map((portfolio) => {
           const maximumSharpe = portfolio.method === "maximum_sharpe";
           const detail = maximumSharpe
@@ -758,6 +887,27 @@ export function EfficientFrontierWorkspace({
             </button>
           );
         })}
+        {showSmoothestChip && (
+          <button
+            type="button"
+            className={`frontier-scenario--smoothest${smoothestSelected ? " is-selected" : ""}`}
+            aria-pressed={smoothestSelected}
+            aria-busy={smoothest.busy}
+            onClick={selectSmoothest}
+          >
+            <span>Shallowest drawdowns <em>Off-frontier</em></span>
+            <strong>Smoothest ride</strong>
+            <small>
+              {smoothest.busy
+                ? "Searching simulated mixes over the window…"
+                : smoothest.error
+                ? "The search needs attention · select to review."
+                : smoothest.result
+                ? `Lowest ulcer index found: ${formatTearSheetValue(smoothest.result.found?.ulcer_index ?? null, "percent")} · select to compare.`
+                : "Search the simulated window for the mix with the shallowest, shortest drawdowns."}
+            </small>
+          </button>
+        )}
       </div>
 
       <div className="frontier-selected-summary" aria-live="polite">
@@ -792,6 +942,7 @@ export function EfficientFrontierWorkspace({
           isDemo={isDemo}
           onSelectFrontier={selectFrontier}
           onSelectFeasible={selectFeasible}
+          smoothest={smoothestPoint ? { volatility: smoothestPoint.modeled_volatility, annual_return: smoothestPoint.annual_return, sharpe_ratio: smoothestPoint.sharpe_ratio, frontierReturn: smoothestFrontierReturn } : null}
         />
         <BlackLittermanViewEditor
           portfolioId={portfolioId}
@@ -817,9 +968,43 @@ export function EfficientFrontierWorkspace({
                 <strong>Select Maximum Sharpe to edit or reset</strong>
               </button>
             )}
-            <span>{selected.eyebrow}</span>
-            <h3>{selected.label}</h3>
-            <p>{selected.detail} {selectionIsCurrent ? "It may sit below the frontier or outside the capped policy set." : "The dashed guide shows the move from your current modeled mix."}</p>
+            <span>{smoothestSelected && !smoothest.result ? "Shallowest drawdowns found" : selected.eyebrow}</span>
+            <h3>{smoothestSelected && !smoothest.result ? "Smoothest ride" : selected.label}</h3>
+            <p>{smoothestSelected && !smoothest.result ? (smoothest.busy ? "Searching simulated mixes over the window…" : "The search has not produced a mix yet.") : `${selected.detail} ${selectionIsCurrent ? "It may sit below the frontier or outside the capped policy set." : "The dashed guide shows the move from your current modeled mix."}`}</p>
+            {smoothestSelected && (
+              <div className="smoothest-explainer" aria-label="Smoothest ride search">
+                <div className="smoothest-explainer__objective" role="group" aria-label="Search objective">
+                  <button type="button" aria-pressed={smoothestObjective === "minimum_ulcer"} disabled={smoothest.busy} onClick={() => changeSmoothestObjective("minimum_ulcer")}>Lowest ulcer index</button>
+                  <button type="button" aria-pressed={smoothestObjective === "return_per_ulcer"} disabled={smoothest.busy} onClick={() => changeSmoothestObjective("return_per_ulcer")}>Best return per unit of ulcer</button>
+                </div>
+                {smoothest.error && <p className="smoothest-explainer__error" role="alert"><CircleAlert size={14} aria-hidden="true" />{smoothest.error}</p>}
+                {smoothest.result && (
+                  <>
+                    <p>{smoothest.result.detail}</p>
+                    <table>
+                      <thead><tr><th scope="col">Over the window</th><th scope="col">Current</th><th scope="col">Smoothest</th></tr></thead>
+                      <tbody>
+                        <tr><th scope="row">Ulcer index</th><td>{formatTearSheetValue(storedOutcome?.ulcer_index ?? smoothest.result.stored?.ulcer_index ?? null, "percent")}</td><td><strong>{formatTearSheetValue(smoothest.result.found?.ulcer_index ?? null, "percent")}</strong></td></tr>
+                        <tr><th scope="row">Return per unit of ulcer</th><td>{ratio(storedOutcome?.return_per_ulcer ?? smoothest.result.stored?.return_per_ulcer)}</td><td><strong>{ratio(smoothest.result.found?.return_per_ulcer)}</strong></td></tr>
+                        <tr><th scope="row">Maximum drawdown</th><td>{formatTearSheetValue(storedOutcome?.max_drawdown ?? smoothest.result.stored?.max_drawdown ?? null, "percent")}</td><td><strong>{formatTearSheetValue(smoothest.result.found?.max_drawdown ?? null, "percent")}</strong></td></tr>
+                        <tr><th scope="row">CAGR</th><td>{formatTearSheetValue(storedOutcome?.cagr ?? smoothest.result.stored?.cagr ?? null, "percent")}</td><td><strong>{formatTearSheetValue(smoothest.result.found?.cagr ?? null, "percent")}</strong></td></tr>
+                        <tr><th scope="row">Annualized volatility</th><td>{formatTearSheetValue(storedOutcome?.annualized_volatility ?? smoothest.result.stored?.annualized_volatility ?? null, "percent")}</td><td><strong>{formatTearSheetValue(smoothest.result.found?.annualized_volatility ?? null, "percent")}</strong></td></tr>
+                      </tbody>
+                    </table>
+                    {smoothestPoint && smoothestFrontierReturn != null && (
+                      <p>
+                        The variance frontier at this volatility returns {percent.format(smoothestFrontierReturn)} against {percent.format(smoothestPoint.annual_return)} here
+                        {smoothestPoint.frontier_ulcer_index_at_volatility != null ? `, with an ulcer index of ${formatTearSheetValue(smoothestPoint.frontier_ulcer_index_at_volatility, "percent")} for the nearest frontier mix` : ""}.
+                      </p>
+                    )}
+                    {smoothest.result.stability && (
+                      <p>Re-run on the most recent half of the window alone, the answer moves by up to {percent.format(smoothest.result.stability.largest_weight_shift ?? 0)} on one asset.</p>
+                    )}
+                    <a href={performancePath}>Try it with leverage on the Performance page →</a>
+                  </>
+                )}
+              </div>
+            )}
             <dl>
               <div><dt>{usesSyntheticPrices ? "Synthetic window" : isDemo ? "Simulation window" : "Historical window"}</dt><dd>{formatDate(frontier.start_date)} – {formatDate(frontier.end_date)}</dd></div>
               <div><dt>Return input</dt><dd>{isAdjusted ? "Black–Litterman posterior" : "Annualized arithmetic mean"}</dd></div>

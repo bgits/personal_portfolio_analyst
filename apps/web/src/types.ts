@@ -1128,6 +1128,87 @@ export interface HistoryWindow {
   detail: string;
 }
 
+export interface WhatIfMixWeight {
+  symbol: string;
+  weight: number;
+}
+
+export interface WhatIfMixRequest {
+  weights: WhatIfMixWeight[];
+  exposure: number;
+  annual_margin_rate: number;
+}
+
+export interface WhatIfMixResult {
+  available: boolean;
+  detail: string;
+  start_date: string | null;
+  end_date: string | null;
+  observations: number;
+  initial_value: number;
+  weights: WhatIfMixWeight[];
+  exposure: number;
+  annual_margin_rate: number;
+  borrowed_share: number;
+  effective_weights: WhatIfMixWeight[];
+  unfinanced_cumulative_return: number | null;
+  financing_drag: number | null;
+  benchmark_outcome: WhatIfMixOutcome | null;
+  tear_sheet: TearSheet;
+}
+
+export type WhatIfMixObjective = "minimum_ulcer" | "return_per_ulcer";
+
+export interface WhatIfMixOptimizeRequest {
+  objective: WhatIfMixObjective;
+  weight_cap: number;
+}
+
+export interface WhatIfMixOutcome {
+  ulcer_index: number | null;
+  return_per_ulcer: number | null;
+  cagr: number | null;
+  max_drawdown: number | null;
+  annualized_volatility: number | null;
+}
+
+export interface WhatIfMixStability {
+  start_date: string;
+  end_date: string;
+  weights: WhatIfMixWeight[];
+  ulcer_index: number | null;
+  largest_weight_shift: number | null;
+}
+
+export interface WhatIfMixFrontierPoint {
+  symbols: string[];
+  weights: number[];
+  modeled_volatility: number;
+  annual_return: number;
+  sharpe_ratio: number | null;
+  turnover: number;
+  frontier_annual_return_at_volatility: number | null;
+  frontier_ulcer_index_at_volatility: number | null;
+}
+
+export interface WhatIfMixOptimizeResult {
+  available: boolean;
+  detail: string;
+  objective: WhatIfMixObjective;
+  weight_cap: number;
+  searched_symbols: string[];
+  left_out: Array<{ symbol: string; reason: string }>;
+  starts: number;
+  evaluations: number;
+  converged: boolean;
+  weights: WhatIfMixWeight[];
+  found: WhatIfMixOutcome | null;
+  stored: WhatIfMixOutcome | null;
+  stability: WhatIfMixStability | null;
+  frontier: WhatIfMixFrontierPoint | null;
+  mix: WhatIfMixResult | null;
+}
+
 export interface HistoryWindowRequest {
   start_date: string;
   end_date: string;

@@ -80,6 +80,38 @@ refetched over the new span, and the passive replica is recompiled when its inpu
 Resetting returns the demo to its fixed bundled span and bundled evidence. Account portfolios
 keep their imported history and cannot change their window.
 
+### What-if mix
+
+On the Performance page of a hypothetical demo, a what-if panel lists every held asset at
+today's modeled weight plus any candidate assets admitted on the Rebalance page at 0%. Editing the
+starting weights re-simulates the quarterly-rebalanced portfolio over the active analysis window
+after a 450 ms pause once the weights total 100%, and shows cumulative return, CAGR, volatility,
+Sharpe, maximum drawdown, and information ratio for the stored mix, the what-if mix, and SPY,
+with all three cumulative paths on one chart. A leverage control (25% to 300% exposure, default
+100%) and an annual borrow rate (0% to 30%, default 6%, labeled an illustrative assumption) apply
+the same constant-daily-exposure financing model as the Passive comparison workbench to the
+what-if path: borrowing above 100% is charged the per-period rate on the borrowed share, cash
+below 100% earns nothing, and the panel shows each asset's effective exposure, the borrowed share,
+and the financing drag against a zero-cost levered path. A day that would wipe out the position
+fails with a reason rather than a clamped number. Results are ephemeral: nothing is persisted, the
+stored demo is unchanged, and the panel states that the scenario is not an account record, a
+forecast, or a recommendation and that margin calls, changing rates, and liquidation are not
+modeled.
+
+### Smoothest mix search
+
+The what-if panel can search the same universe for the starting mix with the lowest ulcer index
+(root mean square of daily drawdowns) or the best return per unit of ulcer index (CAGR divided by
+ulcer index) over the active window, under a per-asset position cap. The search fills and
+highlights the weight inputs, reports how many starting mixes and simulated paths were tried,
+whether the search converged, which candidates were left out and why, and how far the answer
+moves when re-run on the most recent half of the window. On the Rebalance page the same search
+appears as a "Smoothest ride" preset for adjustable demos: it is plotted off the frontier on the
+frontier's own return and risk model with a guide to the frontier at the same volatility, fills
+the allocation table, and shows ulcer index, maximum drawdown, CAGR, and volatility against the
+current mix. The copy says the mix is fitted to one window in hindsight and is not a
+recommendation. Nothing is persisted.
+
 ### Required positions CSV collection
 
 The manual path accepts one or more current-snapshot CSVs for the same account boundary.

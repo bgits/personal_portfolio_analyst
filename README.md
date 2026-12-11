@@ -112,6 +112,12 @@ files you select from your device; it does not access an authenticated Fidelity 
   Performance or Overview heading. Fund history for the chosen span is fetched once from Tiingo
   into a separate local cache, trimmed to the dates every fund and SPY share, and the demo is
   re-simulated over it; Reset returns to the fixed bundled span.
+- The Performance page of a demo has a what-if mix panel: edit starting weights for held and
+  candidate assets, add leverage with an explicit borrow rate, and the quarterly-rebalanced path
+  is re-simulated over the active window and compared with the stored mix and SPY. Nothing is saved.
+- A "Find the smoothest mix" search in that panel, and a "Smoothest ride" preset on the
+  Rebalance frontier, look for the starting mix with the lowest ulcer index over the active
+  window, with every assumption and the search's limits stated.
 - Rebalance Lab can add candidate assets (tickers you do not hold) to the historical efficient
   frontier. Their price history is fetched once from the configured market-data source and cached
   locally; candidates enter at 0% weight, never change the Risk page, and are listed with a reason

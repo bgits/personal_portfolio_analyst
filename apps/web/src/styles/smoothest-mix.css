@@ -1,0 +1,130 @@
+/* Smoothest ride preset on the Rebalance frontier. */
+
+.frontier-scenarios.has-smoothest {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.frontier-scenarios button.frontier-scenario--smoothest > span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.frontier-scenarios button.frontier-scenario--smoothest > span em {
+  padding: 1px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent-dark);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.frontier-scenarios button.frontier-scenario--smoothest:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.smoothest-explainer {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+.smoothest-explainer p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.smoothest-explainer__objective {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.smoothest-explainer__objective button {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-strong);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.smoothest-explainer__objective button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.smoothest-explainer__objective button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.smoothest-explainer table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.smoothest-explainer th,
+.smoothest-explainer td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.smoothest-explainer th[scope="row"],
+.smoothest-explainer thead th:first-child {
+  text-align: left;
+}
+
+.smoothest-explainer thead th {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.smoothest-explainer a {
+  color: var(--accent-dark);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.smoothest-explainer a:hover,
+.smoothest-explainer a:focus-visible {
+  text-decoration: underline;
+}
+
+.smoothest-explainer__error {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--negative, #b42318) 10%, transparent);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+@media (max-width: 900px) {
+  .frontier-scenarios.has-smoothest {
+    grid-template-columns: none;
+  }
+}

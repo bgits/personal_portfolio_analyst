@@ -11,6 +11,10 @@ import type {
   FactorTransitionResult,
   FrontierCandidateRequest,
   HistoryWindowRequest,
+  WhatIfMixOptimizeRequest,
+  WhatIfMixOptimizeResult,
+  WhatIfMixRequest,
+  WhatIfMixResult,
   PassiveLeverageAnalysis,
   PassiveLeverageRequest,
   PassiveReplicaCompilation,
@@ -202,6 +206,36 @@ export async function runBlackLitterman(
 ): Promise<BlackLittermanAnalysis> {
   return json(
     await fetch(`${API_BASE}/api/portfolios/${portfolioId}/black-litterman`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    }),
+  );
+}
+
+export async function runWhatIfMix(
+  portfolioId: string,
+  request: WhatIfMixRequest,
+  signal?: AbortSignal,
+): Promise<WhatIfMixResult> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/what-if-mix`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    }),
+  );
+}
+
+export async function optimizeWhatIfMix(
+  portfolioId: string,
+  request: WhatIfMixOptimizeRequest,
+  signal?: AbortSignal,
+): Promise<WhatIfMixOptimizeResult> {
+  return json(
+    await fetch(`${API_BASE}/api/portfolios/${portfolioId}/what-if-mix/optimize`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),

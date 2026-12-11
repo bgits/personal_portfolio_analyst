@@ -1173,6 +1173,122 @@ class StrategyTearSheet(BaseModel):
     )
 
 
+class WhatIfMixWeight(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    symbol: str = Field(min_length=1, max_length=32)
+    weight: float = Field(ge=0, le=1)
+
+    @field_validator("symbol")
+    @classmethod
+    def normalize_symbol(cls, value: str) -> str:
+        return value.strip().upper()
+
+
+class WhatIfMixRequest(BaseModel):
+    """An ephemeral set of starting weights to re-simulate a hypothetical demo with."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    weights: list[WhatIfMixWeight] = Field(min_length=1, max_length=40)
+    exposure: float = Field(default=1.0, ge=0.25, le=3.0)
+    annual_margin_rate: float = Field(default=0.06, ge=0, le=0.30)
+
+    @field_validator("weights")
+    @classmethod
+    def validate_weights(cls, value: list[WhatIfMixWeight]) -> list[WhatIfMixWeight]:
+        symbols = [item.symbol for item in value]
+        if len(set(symbols)) != len(symbols):
+            raise ValueError("Each symbol may appear once")
+        total = sum(item.weight for item in value)
+        if abs(total - 1.0) > 1e-4:
+            raise ValueError(f"Weights must sum to 100%, not {total * 100:.2f}%")
+        positive = [item for item in value if item.weight > 0]
+        if not positive:
+            raise ValueError("At least one weight must be above zero")
+        return positive
+
+
+class WhatIfMixResult(BaseModel):
+    """A re-simulated hypothetical path for user-chosen weights; never persisted."""
+
+    available: bool
+    detail: str
+    start_date: date | None = None
+    end_date: date | None = None
+    observations: int = 0
+    initial_value: float = 0
+    weights: list[WhatIfMixWeight] = Field(default_factory=list)
+    exposure: float = 1.0
+    annual_margin_rate: float = 0.0
+    borrowed_share: float = 0.0
+    effective_weights: list[WhatIfMixWeight] = Field(default_factory=list)
+    unfinanced_cumulative_return: float | None = None
+    financing_drag: float | None = None
+    benchmark_outcome: "WhatIfMixOutcome | None" = None
+    tear_sheet: StrategyTearSheet
+
+
+class WhatIfMixOptimizeRequest(BaseModel):
+    """Search assumptions for the lowest-ulcer-index mix over the active window."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    objective: Literal["minimum_ulcer", "return_per_ulcer"] = "minimum_ulcer"
+    weight_cap: float = Field(default=0.6, ge=0.05, le=1.0)
+
+
+class WhatIfMixOutcome(BaseModel):
+    """Drawdown-focused outcome figures for one mix over the window."""
+
+    ulcer_index: float | None = None
+    return_per_ulcer: float | None = None
+    cagr: float | None = None
+    max_drawdown: float | None = None
+    annualized_volatility: float | None = None
+
+
+class WhatIfMixStability(BaseModel):
+    """The same search re-run on the most recent half of the window; nothing is fetched."""
+
+    start_date: date
+    end_date: date
+    weights: list[WhatIfMixWeight] = Field(default_factory=list)
+    ulcer_index: float | None = None
+    largest_weight_shift: float | None = None
+
+
+class WhatIfMixFrontierPoint(BaseModel):
+    """Where the found mix sits on the Rebalance frontier's own return and risk model."""
+
+    symbols: list[str] = Field(default_factory=list)
+    weights: list[float] = Field(default_factory=list)
+    modeled_volatility: float
+    annual_return: float
+    sharpe_ratio: float | None = None
+    turnover: float
+    frontier_annual_return_at_volatility: float | None = None
+    frontier_ulcer_index_at_volatility: float | None = None
+
+
+class WhatIfMixOptimizeResult(BaseModel):
+    available: bool
+    detail: str
+    objective: Literal["minimum_ulcer", "return_per_ulcer"]
+    weight_cap: float
+    searched_symbols: list[str] = Field(default_factory=list)
+    left_out: list[RiskAssetExclusion] = Field(default_factory=list)
+    starts: int = 0
+    evaluations: int = 0
+    converged: bool = False
+    weights: list[WhatIfMixWeight] = Field(default_factory=list)
+    found: WhatIfMixOutcome | None = None
+    stored: WhatIfMixOutcome | None = None
+    stability: WhatIfMixStability | None = None
+    frontier: WhatIfMixFrontierPoint | None = None
+    mix: WhatIfMixResult | None = None
+
+
 class HistoryWindow(BaseModel):
     """The date span a hypothetical demo is simulated over and whether it can change."""
 

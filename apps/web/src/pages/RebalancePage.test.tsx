@@ -4,6 +4,7 @@ import {
   createReturnViewHandoff,
   fetchReturnViewHandoff,
   importBlackLittermanViews,
+  optimizeWhatIfMix,
   replaceFrontierCandidates,
   runBlackLitterman,
   runFactorRebalance,
@@ -15,6 +16,7 @@ vi.mock("../api", () => ({
   createReturnViewHandoff: vi.fn(),
   fetchReturnViewHandoff: vi.fn(),
   importBlackLittermanViews: vi.fn(),
+  optimizeWhatIfMix: vi.fn(),
   replaceFrontierCandidates: vi.fn(),
   runBlackLitterman: vi.fn(),
   runFactorRebalance: vi.fn(),
@@ -378,6 +380,89 @@ describe("RebalancePage efficient frontier", () => {
     expect(screen.getByText("Risk-only paths remain available.")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "GMV" })).toBeChecked();
     expect(screen.queryByRole("heading", { name: "Where your portfolio sits" })).not.toBeInTheDocument();
+  });
+});
+
+describe("RebalancePage smoothest ride preset", () => {
+  it("is hidden for portfolios without an adjustable simulation window", () => {
+    render(<RebalancePage data={frontierFixture()} />);
+    expect(screen.queryByRole("button", { name: /Smoothest ride/ })).not.toBeInTheDocument();
+  });
+
+  it("searches on select, plots the mix off the frontier, and fills the allocation table", async () => {
+    const data = frontierFixture();
+    data.portfolio.is_demo = true;
+    data.risk.evidence.provider = "tiingo";
+    data.history_window = {
+      adjustable: true,
+      is_default: false,
+      start_date: "2023-07-03",
+      end_date: "2026-07-10",
+      default_start_date: "2023-07-03",
+      default_end_date: "2026-07-10",
+      requested_start_date: null,
+      requested_end_date: null,
+      observations: 757,
+      detail: "Window",
+    };
+    vi.mocked(optimizeWhatIfMix).mockResolvedValue({
+      available: true,
+      detail: "Searched 2 assets from 6 starting mixes (900 simulated paths). Not saved.",
+      objective: "minimum_ulcer",
+      weight_cap: 0.55,
+      searched_symbols: ["AAA", "BBB"],
+      left_out: [],
+      starts: 6,
+      evaluations: 900,
+      converged: true,
+      weights: [{ symbol: "AAA", weight: 0.3 }, { symbol: "BBB", weight: 0.7 }],
+      found: { ulcer_index: 0.029, return_per_ulcer: 3.9, cagr: 0.106, max_drawdown: -0.094, annualized_volatility: 0.081 },
+      stored: { ulcer_index: 0.078, return_per_ulcer: 1.76, cagr: 0.137, max_drawdown: -0.275, annualized_volatility: 0.158 },
+      stability: { start_date: "2025-01-02", end_date: "2026-07-10", weights: [], ulcer_index: 0.031, largest_weight_shift: 0.03 },
+      frontier: {
+        symbols: ["BBB", "AAA"],
+        weights: [0.7, 0.3],
+        modeled_volatility: 0.125,
+        annual_return: 0.08,
+        sharpe_ratio: 0.32,
+        turnover: 0.3667,
+        frontier_annual_return_at_volatility: 0.0975,
+        frontier_ulcer_index_at_volatility: 0.056,
+      },
+      mix: null,
+    });
+
+    render(<RebalancePage data={data} />);
+    const chip = screen.getByRole("button", { name: /Smoothest ride/ });
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(optimizeWhatIfMix).toHaveBeenCalledWith(data.portfolio.id, { objective: "minimum_ulcer", weight_cap: 0.55 }, expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "How Smoothest ride changes the mix" })).toBeInTheDocument());
+    expect(screen.getByText("Shallowest drawdowns found")).toBeInTheDocument();
+    const search = screen.getByRole("group", { name: "Search objective" }).parentElement!;
+    expect(within(search).getByText("Ulcer index")).toBeInTheDocument();
+    expect(within(search).getByText("2.9%")).toBeInTheDocument();
+    expect(within(search).getByText(/frontier at this volatility returns 9.8%/)).toBeInTheDocument();
+    expect(within(search).getByText(/moves by up to 3%/)).toBeInTheDocument();
+    const allocation = screen.getByRole("region", { name: "Allocation details for Smoothest ride" });
+    expect(within(allocation).getByText("70%")).toBeInTheDocument();
+    expect(within(allocation).getByText("30%")).toBeInTheDocument();
+    expect(screen.getByText(/Lowest ulcer index found: 2.9%/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Best return per unit of ulcer" }));
+    await waitFor(() => expect(optimizeWhatIfMix).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(optimizeWhatIfMix).mock.calls[1][1]).toEqual({ objective: "return_per_ulcer", weight_cap: 0.55 });
+  });
+
+  it("explains a failed search in plain language", async () => {
+    const data = frontierFixture();
+    data.portfolio.is_demo = true;
+    data.history_window = { adjustable: true, is_default: true, start_date: "2023-07-03", end_date: "2026-07-10", default_start_date: "2023-07-03", default_end_date: "2026-07-10", requested_start_date: null, requested_end_date: null, observations: 757, detail: "Window" };
+    vi.mocked(optimizeWhatIfMix).mockRejectedValue(new Error("A 55% cap cannot reach 100% across 1 assets; raise the cap"));
+    render(<RebalancePage data={data} />);
+    fireEvent.click(screen.getByRole("button", { name: /Smoothest ride/ }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("raise the cap"));
+    expect(screen.getByRole("button", { name: /Smoothest ride/ })).toHaveTextContent("needs attention");
   });
 });
 
