@@ -1,0 +1,226 @@
+/* Shared loading indicators: dimmed regions, progress bars, skeleton rows, spinning icons. */
+
+.busy-region {
+  position: relative;
+}
+
+.busy-region__content.is-dimmed {
+  opacity: 0.42;
+  filter: saturate(0.6);
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 160ms ease;
+}
+
+.busy-bar {
+  position: relative;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 22%, var(--line));
+}
+
+.busy-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: 3px;
+  background: var(--accent);
+  animation: busy-bar-slide 1.2s ease-in-out infinite;
+}
+
+.busy-bar--top {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 30;
+  border-radius: 0;
+}
+
+.busy-overlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  max-width: min(92%, 460px);
+  padding: 12px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface-strong);
+  box-shadow: 0 8px 24px rgb(20 40 25 / 12%);
+  transform: translate(-50%, -50%);
+}
+
+.busy-overlay--page {
+  position: fixed;
+  top: 50%;
+}
+
+/* Zero-height sticky rail so a card can ride near the top of a tall dimmed region. */
+.busy-pin {
+  position: sticky;
+  top: 84px;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  height: 0;
+}
+
+.busy-overlay--pinned {
+  position: relative;
+  top: 12px;
+  left: auto;
+  transform: none;
+}
+
+.busy-overlay strong {
+  display: block;
+  font-size: 14px;
+}
+
+.busy-overlay span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.busy-spin {
+  flex: none;
+  color: var(--accent);
+  animation: busy-spin 1s linear infinite;
+  transform-origin: center;
+}
+
+.icon-button.is-busy {
+  cursor: progress;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-strong));
+}
+
+.icon-button.is-busy svg {
+  color: var(--accent);
+  animation: busy-spin 1s linear infinite;
+  transform-origin: center;
+}
+
+.skeleton {
+  display: block;
+  min-height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--line) 25%, var(--surface-strong) 50%, var(--line) 75%);
+  background-size: 800px 100%;
+  animation: busy-shimmer 1.4s linear infinite;
+}
+
+.skeleton-rows {
+  display: grid;
+  gap: 10px;
+}
+
+.skeleton-rows__row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 10px;
+}
+
+.busy-inline {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.secondary-button.is-preparing {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-strong));
+  color: var(--accent-dark);
+  cursor: progress;
+  pointer-events: none;
+}
+
+.export-link {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.export-link__detail {
+  font-size: 11px;
+}
+
+.export-error {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--negative, #b42318) 10%, transparent);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.revision-history__status {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.revision-history__status--error {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--negative, #b42318) 35%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--negative, #b42318) 8%, transparent);
+}
+
+.revision-history__status button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-dark);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.revision-history li.is-skeleton {
+  gap: 8px;
+}
+
+@keyframes busy-bar-slide {
+  from { transform: translateX(-60%); }
+  to { transform: translateX(260%); }
+}
+
+@keyframes busy-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes busy-shimmer {
+  from { background-position: -400px 0; }
+  to { background-position: 400px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy-bar::after,
+  .busy-spin,
+  .icon-button.is-busy svg,
+  .skeleton {
+    animation: none;
+  }
+
+  .busy-bar::after {
+    width: 100%;
+    opacity: 0.6;
+  }
+}

@@ -128,3 +128,26 @@
     grid-template-columns: none;
   }
 }
+
+/* Busy states while the smoothest-mix search or a return-view update runs. */
+.frontier-scenarios button.frontier-scenario--smoothest > strong .busy-spin {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+.frontier-summary-region > .busy-bar {
+  border-radius: 0;
+}
+
+.frontier-chart__busy {
+  margin: 0 0 8px;
+}
+
+.smoothest-explainer__skeleton {
+  display: grid;
+  gap: 10px;
+}
+
+.smoothest-explainer__skeleton p {
+  margin: 0;
+}

@@ -103,4 +103,24 @@ describe("App route state", () => {
     fireEvent.click(screen.getByRole("link", { name: "Risk" }));
     expect(screen.queryByRole("region", { name: "Analysis availability" })).not.toBeInTheDocument();
   });
+
+  it("keeps the current page mounted and dimmed while the analysis refreshes", async () => {
+  let resolveSecond: (value: ReturnType<typeof dashboard>) => void = () => undefined;
+  vi.mocked(fetchDashboard)
+    .mockImplementationOnce(async (portfolioId) => dashboard(portfolioId))
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+  window.history.replaceState(null, "", "/portfolios/one/risk");
+  render(<App />);
+  await screen.findByRole("heading", { name: "Risk view" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Refresh analysis" }));
+  expect(screen.getByRole("heading", { name: "Risk view" })).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Refreshing the analysis");
+  expect(screen.getByRole("button", { name: "Refreshing analysis" })).toBeDisabled();
+  expect(screen.queryByText("Loading private workspace…")).not.toBeInTheDocument();
+
+  resolveSecond(dashboard(portfolios[0].id));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Refreshing analysis" })).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Refresh analysis" })).toBeEnabled();
+});
 });

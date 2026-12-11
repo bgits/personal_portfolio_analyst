@@ -13,6 +13,7 @@ import {
   runPassiveLeverage,
 } from "./api";
 import { AnalysisPreparationBanner } from "./components/AnalysisPreparationBanner";
+import { BusyOverlay } from "./components/BusyOverlay";
 import { PositionInspector } from "./components/PositionInspector";
 import { Shell } from "./components/Shell";
 import { UploadDialog } from "./components/UploadDialog";
@@ -76,6 +77,7 @@ export default function App() {
   const [selectedHolding, setSelectedHolding] = useState<HoldingMetric | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loadingError, setLoadingError] = useState<string | null>(null);
+  const [dashboardLoading, setDashboardLoading] = useState<{ portfolioId: string; label: string } | null>(null);
   const [historyRefreshBusy, setHistoryRefreshBusy] = useState(false);
   const [historyRefreshResult, setHistoryRefreshResult] =
     useState<SecurityHistorySyncResult | null>(null);
@@ -87,6 +89,7 @@ export default function App() {
     page: PageKey;
   } | null>(null);
   const dashboardRequest = useRef(0);
+  const portfoliosRef = useRef<PortfolioRecord[]>([]);
   const selectedIdRef = useRef("");
   const preparationStatusRef = useRef<Record<string, string>>({});
   const selectedId = route?.portfolioId ?? "";
@@ -109,10 +112,14 @@ export default function App() {
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
+  useEffect(() => {
+    portfoliosRef.current = portfolios;
+  }, [portfolios]);
 
   const loadDashboard = useCallback(async (id: string) => {
     const request = ++dashboardRequest.current;
-    setDashboard(undefined);
+    const label = portfoliosRef.current.find((portfolio) => portfolio.id === id)?.name ?? "portfolio";
+    setDashboardLoading({ portfolioId: id, label });
     setLoadingError(null);
     try {
       const next = await fetchDashboard(id);
@@ -121,8 +128,11 @@ export default function App() {
       }
     } catch (error) {
       if (request === dashboardRequest.current) {
+        setDashboard(undefined);
         setLoadingError(error instanceof Error ? error.message : "Could not load portfolio");
       }
+    } finally {
+      if (request === dashboardRequest.current) setDashboardLoading(null);
     }
   }, []);
 
@@ -446,7 +456,8 @@ export default function App() {
       selectedId={selectedId}
       onPortfolioChange={handlePortfolioChange}
       onUpload={() => setUploadOpen(true)}
-      onRefresh={() => selectedId && loadDashboard(selectedId)}
+      onRefresh={() => selectedId && !dashboardLoading && loadDashboard(selectedId)}
+      refreshBusy={dashboardLoading !== null}
       mobileOpen={mobileOpen}
       onMobileOpen={setMobileOpen}
     >
@@ -466,7 +477,18 @@ export default function App() {
       {routeNotice && <div className="route-notice" role="status">{routeNotice}</div>}
       {loadingError && <div className="fatal-error">{loadingError}</div>}
       {!dashboard && !loadingError && <div className="loading-state"><span />Loading private workspace…</div>}
+      {dashboard && dashboardLoading && (
+        <>
+          <div className="busy-bar busy-bar--top" role="progressbar" aria-label={`Loading ${dashboardLoading.label}`} />
+          <BusyOverlay
+            page
+            title={dashboardLoading.portfolioId === dashboard.portfolio.id ? "Refreshing the analysis" : `Loading ${dashboardLoading.label}`}
+            detail="Reading cached history and rebuilding the analysis. Nothing is fetched from the market-data provider."
+          />
+        </>
+      )}
       {dashboard && (
+        <div className={`busy-region__content${dashboardLoading ? " is-dimmed" : ""}`} aria-busy={dashboardLoading !== null}>
         <Suspense fallback={<div className="loading-state"><span />Loading analysis…</div>}>
           {page === "home" && <OverviewPage data={dashboard} onSelect={setSelectedHolding} onUpload={() => setUploadOpen(true)} updateSummary={lastUpdate?.portfolio_id === dashboard.portfolio.id ? lastUpdate : null} onDismissUpdateSummary={() => setLastUpdate(null)} onDashboardChange={acceptDashboard} />}
           {page === "risk" && (
@@ -517,6 +539,7 @@ export default function App() {
             />
           )}
         </Suspense>
+        </div>
       )}
       <UploadDialog
         open={uploadOpen}

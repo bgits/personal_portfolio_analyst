@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { ArrowRight, ChevronDown, CircleAlert } from "lucide-react";
+import { ArrowRight, ChevronDown, CircleAlert, LoaderCircle } from "lucide-react";
+import { BusyOverlay, SkeletonRows } from "../BusyOverlay";
 import { optimizeWhatIfMix } from "../../api";
 import { buildAppPath } from "../../lib/navigation";
 import { formatTearSheetValue } from "../../lib/format";
@@ -324,6 +325,7 @@ function EfficientFrontierChart({
   onSelectFrontier,
   onSelectFeasible,
   smoothest = null,
+  busyLabel = null,
 }: {
   frontier: EfficientFrontierAnalysis;
   historicalFrontier: EfficientFrontierAnalysis | null;
@@ -333,6 +335,8 @@ function EfficientFrontierChart({
   onSelectFrontier: (index: number) => void;
   onSelectFeasible: (index: number) => void;
   smoothest?: { volatility: number; annual_return: number; sharpe_ratio: number | null; frontierReturn: number | null } | null;
+  /** When set, the map is dimmed under a progress bar while this work runs. */
+  busyLabel?: string | null;
 }) {
   const reducedMotion = useReducedMotion();
   const adjusted = historicalFrontier !== null;
@@ -447,9 +451,10 @@ function EfficientFrontierChart({
   }
 
   return (
-    <figure className="frontier-chart">
+    <figure className="frontier-chart" aria-busy={busyLabel !== null}>
+      {busyLabel && <div className="busy-bar frontier-chart__busy" role="progressbar" aria-label={busyLabel} />}
       <div
-        className="frontier-chart__canvas"
+        className={`frontier-chart__canvas busy-region__content${busyLabel ? " is-dimmed" : ""}`}
         role="img"
         aria-label={`${adjusted ? "View-adjusted efficient frontier" : isDemo ? "Illustrative efficient frontier" : "Historical efficient frontier"}${adjusted && showHistoricalFrontier ? ` with a dashed ${isDemo ? "illustrative baseline" : "historical reference"}` : ""} with feasible portfolios, the current portfolio, minimum variance, maximum Sharpe, and risk parity targets by annualized modeled volatility and ${adjusted ? "posterior expected" : isDemo ? "illustrative arithmetic" : "historical arithmetic"} return`}
         onMouseLeave={hidePointTooltip}
@@ -820,6 +825,18 @@ export function EfficientFrontierWorkspace({
     ? interpolateFrontierReturn(activeFrontier.points, smoothestPoint.modeled_volatility)
     : null;
   const performancePath = buildAppPath({ portfolioId, page: "performance" });
+  const smoothestSearching = smoothestSelected && smoothest.busy;
+  const workspaceBusy: { title: string; detail: string } | null = smoothestSearching
+    ? {
+      title: smoothest.result ? "Re-running the smoothest-mix search" : "Searching for the smoothest mix",
+      detail: `Simulating ${frontier.observations.toLocaleString()} trading days across capped mixes · usually a few seconds. ${smoothest.result ? "The previous answer stays visible behind this." : "The figures behind this are the current portfolio until a mix is found."}`,
+    }
+    : viewState.busy
+    ? {
+      title: `Updating the frontier with ${viewState.viewCount} ${viewState.viewCount === 1 ? "return view" : "return views"}`,
+      detail: "The last complete curve stays visible until the posterior model lands.",
+    }
+    : null;
   const ratio = (value: number | null | undefined) => (value == null ? "Not available" : value.toFixed(2));
 
   function selectFrontier(index: number) {
@@ -896,7 +913,7 @@ export function EfficientFrontierWorkspace({
             onClick={selectSmoothest}
           >
             <span>Shallowest drawdowns <em>Off-frontier</em></span>
-            <strong>Smoothest ride</strong>
+            <strong>{smoothest.busy && <LoaderCircle className="busy-spin" size={14} aria-hidden="true" />}Smoothest ride</strong>
             <small>
               {smoothest.busy
                 ? "Searching simulated mixes over the window…"
@@ -910,7 +927,14 @@ export function EfficientFrontierWorkspace({
         )}
       </div>
 
-      <div className="frontier-selected-summary" aria-live="polite">
+      <div className="busy-region frontier-summary-region" aria-busy={workspaceBusy !== null}>
+        {workspaceBusy && (
+          <>
+            <div className="busy-bar" role="progressbar" aria-label={workspaceBusy.title} />
+            <BusyOverlay pinned title={workspaceBusy.title} detail={workspaceBusy.detail} />
+          </>
+        )}
+      <div className={`frontier-selected-summary busy-region__content${workspaceBusy ? " is-dimmed" : ""}`} aria-live="polite">
         <div>
           <span>{isAdjusted ? "Posterior expected return" : isDemo ? "Illustrative return" : "Historical return"}</span>
           <strong>{percent.format(selected.annual_return)}</strong>
@@ -932,6 +956,7 @@ export function EfficientFrontierWorkspace({
           <small>{selectionIsCurrent ? "No proposed change" : "Full target, before costs"}</small>
         </div>
       </div>
+      </div>
 
       <div className={`frontier-main-grid${isMaximumSharpeSelected ? " frontier-main-grid--views" : ""}`}>
         <EfficientFrontierChart
@@ -943,6 +968,7 @@ export function EfficientFrontierWorkspace({
           onSelectFrontier={selectFrontier}
           onSelectFeasible={selectFeasible}
           smoothest={smoothestPoint ? { volatility: smoothestPoint.modeled_volatility, annual_return: smoothestPoint.annual_return, sharpe_ratio: smoothestPoint.sharpe_ratio, frontierReturn: smoothestFrontierReturn } : null}
+          busyLabel={workspaceBusy?.title ?? null}
         />
         <BlackLittermanViewEditor
           portfolioId={portfolioId}
@@ -978,6 +1004,12 @@ export function EfficientFrontierWorkspace({
                   <button type="button" aria-pressed={smoothestObjective === "return_per_ulcer"} disabled={smoothest.busy} onClick={() => changeSmoothestObjective("return_per_ulcer")}>Best return per unit of ulcer</button>
                 </div>
                 {smoothest.error && <p className="smoothest-explainer__error" role="alert"><CircleAlert size={14} aria-hidden="true" />{smoothest.error}</p>}
+                {smoothest.busy && !smoothest.result && (
+                  <div className="smoothest-explainer__skeleton">
+                    <SkeletonRows rows={5} label="Smoothest-mix comparison loading" />
+                    <p className="busy-inline"><LoaderCircle className="busy-spin" size={13} aria-hidden="true" />Comparing the found mix with your current portfolio over the window.</p>
+                  </div>
+                )}
                 {smoothest.result && (
                   <>
                     <p>{smoothest.result.detail}</p>
@@ -1057,7 +1089,8 @@ export function EfficientFrontierWorkspace({
         </div>
         <div
           id="frontier-allocation-list"
-          className={`frontier-allocation-list${showAllPositions ? " is-expanded" : ""}`}
+          className={`frontier-allocation-list${showAllPositions ? " is-expanded" : ""} busy-region__content${workspaceBusy ? " is-dimmed" : ""}`}
+          aria-busy={workspaceBusy !== null}
           aria-describedby="frontier-allocation-summary"
           aria-label={`Allocation details for ${selected.label}`}
           role="region"

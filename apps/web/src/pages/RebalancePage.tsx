@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookmarkPlus, CircleAlert, SlidersHorizontal, Trash2 } from "lucide-react";
+import { BookmarkPlus, CircleAlert, LoaderCircle, SlidersHorizontal, Trash2 } from "lucide-react";
 import { runFactorRebalance } from "../api";
 import { OptimizationChart } from "../components/Charts";
 import { EfficientFrontierWorkspace } from "../components/rebalance/EfficientFrontierWorkspace";
 import { outcomeFromMetrics } from "../lib/whatIfMix";
-import { FrontierCandidatesPanel } from "../components/rebalance/FrontierCandidatesPanel";
+import { FrontierCandidatesPanel, type CandidateUpdate } from "../components/rebalance/FrontierCandidatesPanel";
+import { BusyOverlay } from "../components/BusyOverlay";
 import { currency, percent } from "../lib/format";
 import {
   deleteTransitionDraft,
@@ -43,6 +44,7 @@ export function RebalancePage({
   const [scenario, setScenario] = useState<FactorTransitionResult | null>(null);
   const [scenarioBusy, setScenarioBusy] = useState(false);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
+  const [candidateUpdate, setCandidateUpdate] = useState<CandidateUpdate | null>(null);
   const [savedDrafts, setSavedDrafts] = useState<SavedTransitionDraft[]>(() => (
     getSavedTransitionDrafts(data.portfolio.id)
   ));
@@ -281,10 +283,25 @@ export function RebalancePage({
           marketDataConfigured={data.analysis_preparation?.market_data_configured ?? true}
           isDemo={data.portfolio.is_demo}
           onDashboardChange={onDashboardChange}
+          onUpdateChange={setCandidateUpdate}
         />
       )}
       {mode === "risk" ? (
         data.efficient_frontier.available ? (
+          <div className="busy-region frontier-rebuild" aria-busy={candidateUpdate !== null}>
+            {candidateUpdate && (
+              <>
+                <div className="busy-bar" role="progressbar" aria-label="Rebuilding the frontier" />
+                <BusyOverlay
+                  pinned
+                  title={candidateUpdate.adding.length
+                    ? `Rebuilding the frontier with ${candidateUpdate.adding.join(", ")}`
+                    : `Rebuilding the frontier without ${candidateUpdate.removing.join(", ")}`}
+                  detail="The map below is the previous universe until the new frontier lands. It resets to the current portfolio when it does."
+                />
+              </>
+            )}
+            <div className={`busy-region__content${candidateUpdate ? " is-dimmed" : ""}`}>
           <EfficientFrontierWorkspace
             key={`${data.portfolio.id}-${data.generated_at}`}
             portfolioId={data.portfolio.id}
@@ -295,6 +312,8 @@ export function RebalancePage({
             smoothestAvailable={data.history_window != null}
             storedOutcome={outcomeFromMetrics(data.tear_sheet.metrics)}
           />
+            </div>
+          </div>
         ) : selected ? (
           <>
             <div className="frontier-unavailable" role="status">
@@ -485,10 +504,22 @@ export function RebalancePage({
                 <strong>{policy.label}</strong>
                 <span>{scenarioBusy ? "Solving constrained least-change portfolio…" : policyIssues[0] ?? (scenario ? (scenario.solver_success ? "Feasible target returned; review all checks below." : "No feasible target; review the solver detail below.") : `${policy.enabled_factor_keys.length} factors and ${policy.completion_destination_symbols.length} approved destinations will be sent to the solver.`)}</span>
               </div>
-              <button className="primary-button" onClick={runScenario} disabled={scenarioBusy || policyIssues.length > 0}>{scenarioBusy ? "Running…" : "Run factor scenario"}</button>
+              <button className="primary-button" onClick={runScenario} disabled={scenarioBusy || policyIssues.length > 0} aria-busy={scenarioBusy}>{scenarioBusy && <LoaderCircle className="busy-spin" size={15} aria-hidden="true" />}{scenarioBusy ? "Solving…" : "Run factor scenario"}</button>
             </div>
+            {scenarioBusy && <div className="busy-bar" role="progressbar" aria-label="Solving the factor scenario" />}
             {scenarioError && <p className="factor-form-error" role="alert">{scenarioError}</p>}
           </section>
+
+          {scenario && (
+            <div className="busy-region" aria-busy={scenarioBusy}>
+              {scenarioBusy && (
+                <BusyOverlay
+                  pinned
+                  title="Solving the constrained least-change portfolio"
+                  detail="The previous scenario stays visible behind this until the new target is checked."
+                />
+              )}
+              <div className={`busy-region__content${scenarioBusy ? " is-dimmed" : ""}`}>
 
           {scenario && !scenario.solver_success && (
             <div className="model-callout model-callout--warning">
@@ -547,6 +578,9 @@ export function RebalancePage({
                 <div><strong>This is not tax-aware or executable.</strong><p>Estimated gains use aggregate cost basis allocated proportionally to modeled sales. Tax lots, holding periods, spreads, liquidity, and product selection remain outside this scenario.</p></div>
               </div>
             </>
+          )}
+              </div>
+            </div>
           )}
         </>
       )}

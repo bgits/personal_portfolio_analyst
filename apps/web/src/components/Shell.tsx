@@ -36,6 +36,7 @@ interface ShellProps extends PropsWithChildren {
   onPortfolioChange: (id: string) => void;
   onUpload: () => void;
   onRefresh: () => void;
+  refreshBusy?: boolean;
   mobileOpen: boolean;
   onMobileOpen: (open: boolean) => void;
 }
@@ -90,6 +91,7 @@ export function Shell({
   onPortfolioChange,
   onUpload,
   onRefresh,
+  refreshBusy = false,
   mobileOpen,
   onMobileOpen,
   children,
@@ -166,7 +168,13 @@ export function Shell({
           onChange={onPortfolioChange}
         />
         <div className="topbar-actions">
-          <button className="icon-button" onClick={onRefresh} aria-label="Refresh analysis">
+          <button
+            className={refreshBusy ? "icon-button is-busy" : "icon-button"}
+            onClick={onRefresh}
+            aria-label={refreshBusy ? "Refreshing analysis" : "Refresh analysis"}
+            aria-busy={refreshBusy}
+            disabled={refreshBusy}
+          >
             <RefreshCcw size={19} />
           </button>
           <button className="secondary-button print-action" onClick={() => window.print()}>

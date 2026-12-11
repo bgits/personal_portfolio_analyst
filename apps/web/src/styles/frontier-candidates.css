@@ -230,3 +230,39 @@
   text-transform: uppercase;
   vertical-align: middle;
 }
+
+/* Running candidate update: progress under the form, pending and removing rows. */
+.frontier-candidates__status.is-busy {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.frontier-candidates__status strong .busy-spin {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+.frontier-candidates__progress {
+  display: grid;
+  gap: 8px;
+}
+
+.frontier-candidates__progress p {
+  margin: 0;
+}
+
+.frontier-candidates__list li.is-pending {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+
+.frontier-candidates__list li.is-pending span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--accent-dark);
+}
+
+.frontier-candidates__list li.is-removing {
+  opacity: 0.5;
+}

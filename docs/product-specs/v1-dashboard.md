@@ -98,6 +98,24 @@ stored demo is unchanged, and the panel states that the scenario is not an accou
 forecast, or a recommendation and that margin calls, changing rates, and liquidation are not
 modeled.
 
+### Loading indicators
+
+Every wait on the local analysis server is visible and names what is happening. A portfolio
+switch, a header refresh, or an analysis-window change keeps the current page mounted and
+dimmed under a progress bar and a status card, so scroll position and what-if inputs survive;
+the refresh control spins and is disabled meanwhile. The what-if panel dims its previous result
+behind a status card while re-simulating and shows placeholder rows before the first result.
+Export controls switch to a "Preparing…" state while the file is produced and report a failure in
+place. The revision list shows placeholder rows while loading and an explicit failure with a
+retry control, never a silent fallback. On the Rebalance page, adding or removing a candidate
+asset shows the symbol as a pending row, names the step under way (fetching history, refitting
+the frontier), and dims the portfolio map under a pinned status card until the new frontier
+lands; the Smoothest ride search and a return-view update dim the summary strip, map, and
+allocation table under a progress bar and a card that says what is being simulated, with
+placeholder rows in the search panel before the first answer; a factor scenario run shows a
+progress bar and dims the previous scenario until the solver returns. Busy regions carry
+`aria-busy`, and animation stops under reduced-motion preferences.
+
 ### Smoothest mix search
 
 The what-if panel can search the same universe for the starting mix with the lowest ulcer index

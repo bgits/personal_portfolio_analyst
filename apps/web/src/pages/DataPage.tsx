@@ -1,5 +1,5 @@
-import { CheckCircle2, ChevronDown, CircleAlert, Download, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CheckCircle2, ChevronDown, CircleAlert, Download, LoaderCircle, ShieldCheck } from "lucide-react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import {
   accountBalancesExportUrl,
   analysisExportUrl,
@@ -7,6 +7,7 @@ import {
   fetchPortfolioRevisions,
   holdingsExportUrl,
 } from "../api";
+import { downloadExport } from "../lib/download";
 import { percent, shortDate } from "../lib/format";
 import type { DataSection } from "../lib/navigation";
 import { hideMarketDataVendor, presentCapability, riskModelLabel } from "../lib/presentationCopy";
@@ -28,18 +29,25 @@ export function DataPage({
   section?: DataSection;
   onSectionChange: (section: DataSection) => void;
 }) {
-  const [revisions, setRevisions] = useState<PortfolioRevisionSummary[]>([]);
+  const [revisions, setRevisions] = useState<PortfolioRevisionSummary[] | null>(null);
+  const [revisionsError, setRevisionsError] = useState<string | null>(null);
+  const [revisionsAttempt, setRevisionsAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    setRevisions([]);
+    setRevisions(null);
+    setRevisionsError(null);
     void fetchPortfolioRevisions(data.portfolio.id, controller.signal)
-      .then(setRevisions)
+      .then((items) => {
+        if (!controller.signal.aborted) setRevisions(items);
+      })
       .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) setRevisions([]);
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setRevisions([]);
+        setRevisionsError(error instanceof Error ? error.message : "The local analysis server did not answer.");
       });
     return () => controller.abort();
-  }, [data.portfolio.id, data.portfolio.revision_number]);
+  }, [data.portfolio.id, data.portfolio.revision_number, revisionsAttempt]);
 
   useEffect(() => {
     if (!section) return;
@@ -57,13 +65,13 @@ export function DataPage({
         <div><span>Data &amp; assumptions</span><h1>What this analysis can support</h1><p>Inputs, coverage, data checks, calculation details, and explicit limitations.</p></div>
         <div className="page-heading-actions data-export-actions">
           {!data.portfolio.is_demo && data.daily_returns.available && (
-            <a className="secondary-button" href={accountBalancesExportUrl(data.portfolio.id)}><Download size={17} />Export balance history</a>
+            <ExportLink href={accountBalancesExportUrl(data.portfolio.id)} fileName="account-balances.csv">Export balance history</ExportLink>
           )}
           {data.daily_returns.available && (
-            <a className="secondary-button" href={dailyPerformanceExportUrl(data.portfolio.id)}><Download size={17} />Export daily performance</a>
+            <ExportLink href={dailyPerformanceExportUrl(data.portfolio.id)} fileName="daily-performance.csv">Export daily performance</ExportLink>
           )}
-          <a className="secondary-button" href={holdingsExportUrl(data.portfolio.id)}><Download size={17} />Export holdings data</a>
-          <a className="secondary-button" href={analysisExportUrl(data.portfolio.id)}><Download size={17} />Download full analysis</a>
+          <ExportLink href={holdingsExportUrl(data.portfolio.id)} fileName="holdings.csv">Export holdings data</ExportLink>
+          <ExportLink href={analysisExportUrl(data.portfolio.id)} fileName="analysis-export.zip" detail="Packaging the CSV files and methodology · usually a few seconds">Download full analysis</ExportLink>
         </div>
       </section>
       <nav className="data-section-navigation" aria-label="Data sections">
@@ -95,6 +103,30 @@ export function DataPage({
           <div><span>Analysis history</span><h2>Portfolio revisions</h2><p>Accepted updates keep this portfolio ID and preserve each earlier analysis.</p></div>
           <small>Current revision · {data.portfolio.revision_number}</small>
         </div>
+        {revisions === null && (
+          <ol aria-busy="true" aria-label="Revision history loading">
+            {[0, 1].map((index) => (
+              <li className="is-skeleton" key={index} aria-hidden="true">
+                <i className="skeleton" style={{ width: "40%" }} />
+                <i className="skeleton" style={{ width: "70%" }} />
+                <i className="skeleton" style={{ width: "55%" }} />
+              </li>
+            ))}
+          </ol>
+        )}
+        {revisions === null && (
+          <p className="revision-history__status" role="status"><LoaderCircle className="busy-spin" size={14} aria-hidden="true" />Loading earlier revisions…</p>
+        )}
+        {revisionsError && (
+          <p className="revision-history__status revision-history__status--error" role="alert">
+            <CircleAlert size={16} aria-hidden="true" />
+            <span>
+              <strong>Earlier revisions could not be loaded.</strong> {revisionsError} Only the current revision is shown.{" "}
+              <button type="button" onClick={() => setRevisionsAttempt((attempt) => attempt + 1)}>Try again</button>
+            </span>
+          </p>
+        )}
+        {revisions !== null && (
         <ol>
           {(revisions.length ? revisions : [{
             revision_number: data.portfolio.revision_number,
@@ -106,16 +138,19 @@ export function DataPage({
               <strong>Revision {revision.revision_number}</strong>
               <span>Snapshot {shortDate(revision.snapshot_date)}</span>
               <small>{revision.current ? "Current analysis" : `Superseded · ${new Date(revision.accepted_at).toLocaleString()}`}</small>
-              <a
+              <ExportLink
                 className="revision-export-link"
                 href={analysisExportUrl(data.portfolio.id, revision.revision_number)}
-                aria-label={`Download revision ${revision.revision_number} analysis package`}
+                fileName={`analysis-export-revision-${revision.revision_number}.zip`}
+                ariaLabel={`Download revision ${revision.revision_number} analysis package`}
+                iconSize={14}
               >
-                <Download size={14} /> Download package
-              </a>
+                Download package
+              </ExportLink>
             </li>
           ))}
         </ol>
+        )}
       </section>
       <section className="two-column-section data-grid">
         <article className="section-block" id="data-sources" tabIndex={-1}>
@@ -191,5 +226,61 @@ export function DataPage({
         </div>
       </section>
     </div>
+  );
+}
+
+
+function ExportLink({
+  href,
+  fileName,
+  children,
+  detail,
+  className = "secondary-button",
+  ariaLabel,
+  iconSize = 17,
+}: {
+  href: string;
+  fileName: string;
+  children: ReactNode;
+  detail?: string;
+  className?: string;
+  ariaLabel?: string;
+  iconSize?: number;
+}) {
+  const [preparing, setPreparing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function handleClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (preparing) {
+      event.preventDefault();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    setPreparing(true);
+    setError(null);
+    downloadExport(href, fileName)
+      .catch((reason: unknown) => {
+        setError(reason instanceof Error ? reason.message : "The export could not be prepared.");
+      })
+      .finally(() => setPreparing(false));
+  }
+
+  return (
+    <span className="export-link">
+      <a
+        className={preparing ? `${className} is-preparing` : className}
+        href={href}
+        aria-label={ariaLabel}
+        aria-busy={preparing}
+        aria-disabled={preparing}
+        onClick={handleClick}
+      >
+        {preparing ? <LoaderCircle className="busy-spin" size={iconSize} aria-hidden="true" /> : <Download size={iconSize} aria-hidden="true" />}
+        {preparing ? "Preparing…" : children}
+      </a>
+      {preparing && detail && <span className="busy-inline export-link__detail" role="status">{detail}</span>}
+      {error && <span className="export-error" role="alert"><CircleAlert size={14} aria-hidden="true" />{error}</span>}
+    </span>
   );
 }

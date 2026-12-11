@@ -230,6 +230,10 @@
   `analysis/constant_exposure.py`, applied to the quarterly-rebalanced what-if daily returns before
   the tear sheet is computed. Account values, cumulative return, drawdown, and volatility are
   rebuilt from the financed returns; a financed daily return at or below -100% fails explicitly.
+- Export downloads are fetched in the page so the control can show progress; a non-2xx response
+  surfaces on the control instead of a browser error page, and the plain link remains as a
+  fallback for modified clicks. A failed revision-history read is shown with a retry control
+  rather than rendering the current revision as if it were the whole history.
 - The smoothest-mix search (`analysis/ulcer_mix.py`) restates the quarterly-rebalanced simulator
   in numpy for speed and is held equal to the governed simulator and tear sheet by a parity test.
   It is a deterministic multistart SLSQP under long-only bounds, a position cap, and a 100% total;

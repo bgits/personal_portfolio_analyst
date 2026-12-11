@@ -12,6 +12,12 @@ import {
 import { dashboardFixture } from "../test/dashboardFixture";
 import { RebalancePage } from "./RebalancePage";
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 vi.mock("../api", () => ({
   createReturnViewHandoff: vi.fn(),
   fetchReturnViewHandoff: vi.fn(),
@@ -454,6 +460,36 @@ describe("RebalancePage smoothest ride preset", () => {
     expect(vi.mocked(optimizeWhatIfMix).mock.calls[1][1]).toEqual({ objective: "return_per_ulcer", weight_cap: 0.55 });
   });
 
+  it("shows the search running over the summary, map, and allocation until a mix lands", async () => {
+    const data = frontierFixture();
+    data.portfolio.is_demo = true;
+    data.history_window = { adjustable: true, is_default: true, start_date: "2023-07-03", end_date: "2026-07-10", default_start_date: "2023-07-03", default_end_date: "2026-07-10", requested_start_date: null, requested_end_date: null, observations: 757, detail: "Window" };
+    const pending = deferred<Awaited<ReturnType<typeof optimizeWhatIfMix>>>();
+    vi.mocked(optimizeWhatIfMix).mockReturnValue(pending.promise);
+    render(<RebalancePage data={data} />);
+
+    const chip = screen.getByRole("button", { name: /Smoothest ride/ });
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("Searching for the smoothest mix")).toBeInTheDocument();
+    expect(screen.getByText(/Simulating [\d,]+ trading days across capped mixes/)).toBeInTheDocument();
+    expect(screen.getAllByRole("progressbar", { name: "Searching for the smoothest mix" })).toHaveLength(2);
+    expect(screen.getByRole("status", { name: "Smoothest-mix comparison loading" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Allocation details/ })).toHaveAttribute("aria-busy", "true");
+
+    pending.resolve({
+      available: true, detail: "Searched.", objective: "minimum_ulcer", weight_cap: 0.55, searched_symbols: ["AAA", "BBB"], left_out: [], starts: 6, evaluations: 900, converged: true,
+      weights: [{ symbol: "AAA", weight: 0.3 }, { symbol: "BBB", weight: 0.7 }],
+      found: { ulcer_index: 0.029, return_per_ulcer: 3.9, cagr: 0.106, max_drawdown: -0.094, annualized_volatility: 0.081 },
+      stored: null, stability: null,
+      frontier: { symbols: ["BBB", "AAA"], weights: [0.7, 0.3], modeled_volatility: 0.125, annual_return: 0.08, sharpe_ratio: 0.32, turnover: 0.3667, frontier_annual_return_at_volatility: 0.0975, frontier_ulcer_index_at_volatility: 0.056 },
+      mix: null,
+    });
+    await waitFor(() => expect(screen.queryByText("Searching for the smoothest mix")).not.toBeInTheDocument());
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Allocation details for Smoothest ride" })).toHaveAttribute("aria-busy", "false");
+  });
+
   it("explains a failed search in plain language", async () => {
     const data = frontierFixture();
     data.portfolio.is_demo = true;
@@ -500,6 +536,32 @@ describe("RebalancePage factor guardrails", () => {
     expect(screen.getByText("No feasible target was returned.")).toBeInTheDocument();
     expect(screen.getByText(/infeasible under the turnover budget/i)).toBeInTheDocument();
     expect(screen.queryByText("Illustrative deltas")).not.toBeInTheDocument();
+  });
+
+  it("shows the solver running and keeps the previous scenario dimmed behind it", async () => {
+    const data = dashboardFixture();
+    const failed = {
+      available: false, solver_success: false, solver_message: "The policy is infeasible under the turnover budget.",
+      policy: data.factor_analysis.default_policy, turnover: 0, estimated_sales: 0, estimated_gain: null, gain_estimate_coverage: 0,
+      target_weights: [], exposures: [], constraint_checks: [], fixed_symbols: [], remaining_violations: [],
+    };
+    vi.mocked(runFactorRebalance).mockResolvedValueOnce(failed);
+    render(<RebalancePage data={data} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Factor guardrails" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run factor scenario" }));
+    await waitFor(() => expect(screen.getByText("No feasible target was returned.")).toBeInTheDocument());
+
+    const pending = deferred<typeof failed>();
+    vi.mocked(runFactorRebalance).mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Run factor scenario" }));
+    expect(screen.getByRole("button", { name: "Solving…" })).toBeDisabled();
+    expect(screen.getByRole("progressbar", { name: "Solving the factor scenario" })).toBeInTheDocument();
+    expect(screen.getByText("Solving the constrained least-change portfolio")).toBeInTheDocument();
+    expect(screen.getByText("No feasible target was returned.")).toBeInTheDocument();
+
+    pending.resolve(failed);
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Run factor scenario" })).toBeEnabled();
   });
 
   it("saves and reloads browser-local transition assumptions without retaining a solver result", () => {
@@ -1029,6 +1091,30 @@ describe("candidate assets", () => {
       { symbols: ["GLD"] },
       expect.any(AbortSignal),
     ));
+  });
+
+  it("marks the new symbol as pending and the frontier as rebuilding until the update lands", async () => {
+    const data = frontierFixture();
+    const pending = deferred<typeof data>();
+    vi.mocked(replaceFrontierCandidates).mockReturnValue(pending.promise);
+    render(<RebalancePage data={data} onDashboardChange={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("Add symbols"), { target: { value: "gld" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to frontier" }));
+
+    expect(screen.getByRole("button", { name: "Updating…" })).toBeDisabled();
+    expect(screen.getByText("Adding GLD…")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Adding GLD…" })).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Candidate assets" });
+    expect(within(list).getByText("GLD")).toBeInTheDocument();
+    expect(within(list).getByText("Fetching price history and refitting the frontier…")).toBeInTheDocument();
+    expect(screen.getByText("Rebuilding the frontier with GLD")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Rebuilding the frontier" })).toBeInTheDocument();
+
+    pending.resolve(data);
+    await waitFor(() => expect(screen.queryByText("Rebuilding the frontier with GLD")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Add to frontier" })).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
   it("rejects held symbols and malformed tickers before calling the API", () => {

@@ -23,6 +23,7 @@ EXPECTED_IMPORTS = [
     'import "./styles/history-window.css";',
     'import "./styles/what-if-mix.css";',
     'import "./styles/smoothest-mix.css";',
+    'import "./styles/busy-states.css";',
     'import "./styles/responsive.css";',
     'import "./styles/accessibility.css";',
     'import "./styles/print.css";',

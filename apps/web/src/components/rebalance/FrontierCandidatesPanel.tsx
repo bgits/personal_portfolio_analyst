@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CircleAlert, FlaskConical, Plus, X } from "lucide-react";
+import { CircleAlert, FlaskConical, LoaderCircle, Plus, X } from "lucide-react";
 import { replaceFrontierCandidates } from "../../api";
 import type { DashboardData, EfficientFrontierAnalysis } from "../../types";
 
 const MAX_CANDIDATES = 12;
 const SYMBOL_PATTERN = /^[A-Z0-9.^_-]{1,24}$/;
+
+/** Which symbols a running candidate update is adding and removing. */
+export interface CandidateUpdate {
+  adding: string[];
+  removing: string[];
+}
 
 function parseSymbols(raw: string): string[] {
   const symbols: string[] = [];
@@ -22,6 +28,7 @@ export function FrontierCandidatesPanel({
   marketDataConfigured,
   isDemo,
   onDashboardChange,
+  onUpdateChange,
 }: {
   portfolioId: string;
   frontier: EfficientFrontierAnalysis;
@@ -29,14 +36,22 @@ export function FrontierCandidatesPanel({
   marketDataConfigured: boolean;
   isDemo: boolean;
   onDashboardChange?: (next: DashboardData) => void;
+  /** Reports the running update so the page can mark the frontier below as rebuilding. */
+  onUpdateChange?: (update: CandidateUpdate | null) => void;
 }) {
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<CandidateUpdate | null>(null);
+  const busy = pending !== null;
+  const onUpdateChangeRef = useRef(onUpdateChange);
+  onUpdateChangeRef.current = onUpdateChange;
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
   const controller = useRef<AbortController | null>(null);
 
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => () => {
+    controller.current?.abort();
+    onUpdateChangeRef.current?.(null);
+  }, []);
 
   const modeled = frontier.candidate_symbols;
   const excluded = frontier.candidate_exclusions;
@@ -48,7 +63,12 @@ export function FrontierCandidatesPanel({
     controller.current?.abort();
     const abort = new AbortController();
     controller.current = abort;
-    setBusy(true);
+    const update: CandidateUpdate = {
+      adding: symbols.filter((symbol) => !stored.includes(symbol)),
+      removing: stored.filter((symbol) => !symbols.includes(symbol)),
+    };
+    setPending(update);
+    onUpdateChangeRef.current?.(update);
     setError(null);
     try {
       const next = await replaceFrontierCandidates(portfolioId, { symbols }, abort.signal);
@@ -62,7 +82,10 @@ export function FrontierCandidatesPanel({
         setError(reason instanceof Error ? reason.message : "Could not update candidate assets");
       }
     } finally {
-      if (request === requestId.current) setBusy(false);
+      if (request === requestId.current) {
+        setPending(null);
+        onUpdateChangeRef.current?.(null);
+      }
     }
   }
 
@@ -97,6 +120,13 @@ export function FrontierCandidatesPanel({
   }
 
   const hasCandidates = stored.length > 0;
+  const adding = pending?.adding ?? [];
+  const removing = new Set(pending?.removing ?? []);
+  const pendingLabel = pending
+    ? adding.length
+      ? `Adding ${adding.join(", ")}…`
+      : `Removing ${[...removing].join(", ")}…`
+    : null;
 
   return (
     <section className="frontier-candidates" aria-labelledby="frontier-candidates-heading">
@@ -113,11 +143,12 @@ export function FrontierCandidatesPanel({
             must share the window's exact price dates, and never change the Risk page.
           </p>
         </div>
-        <div className="frontier-candidates__status" aria-live="polite">
-          <span>{modeled.length} of {stored.length} modeled</span>
+        <div className={`frontier-candidates__status${busy ? " is-busy" : ""}`} aria-live="polite" aria-busy={busy}>
+          <span>{busy ? "Rebuilding the frontier" : `${modeled.length} of ${stored.length} modeled`}</span>
           <strong>
-            {busy
-              ? "Fetching price history…"
+            {busy && <LoaderCircle className="busy-spin" size={14} aria-hidden="true" />}
+            {pendingLabel
+              ? pendingLabel
               : hasCandidates
               ? `${modeled.length} ${modeled.length === 1 ? "candidate widens" : "candidates widen"} the frontier`
               : "No candidates yet"}
@@ -139,11 +170,21 @@ export function FrontierCandidatesPanel({
             onChange={(event) => setDraft(event.target.value)}
           />
         </label>
-        <button type="submit" disabled={busy || !draft.trim()}>
-          <Plus size={14} aria-hidden="true" />
-          Add to frontier
+        <button type="submit" disabled={busy || !draft.trim()} aria-busy={busy}>
+          {busy ? <LoaderCircle className="busy-spin" size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+          {busy ? "Updating…" : "Add to frontier"}
         </button>
       </form>
+      {busy && (
+        <div className="frontier-candidates__progress">
+          <div className="busy-bar" role="progressbar" aria-label={pendingLabel ?? "Updating candidate assets"} />
+          <p className="busy-inline">
+            {adding.length
+              ? "Fetching any missing price history, then refitting the covariance and re-solving the frontier."
+              : "Refitting the covariance and re-solving the frontier without the removed asset."}
+          </p>
+        </div>
+      )}
 
       {!marketDataConfigured && (
         <p className="frontier-candidates__notice" role="status">
@@ -159,12 +200,18 @@ export function FrontierCandidatesPanel({
         </p>
       )}
 
-      {hasCandidates && (
+      {(hasCandidates || adding.length > 0) && (
         <ul className="frontier-candidates__list" aria-label="Candidate assets">
-          {modeled.map((symbol) => (
-            <li key={symbol} className="is-modeled">
+          {adding.map((symbol) => (
+            <li key={`pending-${symbol}`} className="is-pending" aria-busy="true">
               <strong>{symbol}</strong>
-              <span>On the frontier · 0% current weight</span>
+              <span><LoaderCircle className="busy-spin" size={12} aria-hidden="true" />Fetching price history and refitting the frontier…</span>
+            </li>
+          ))}
+          {modeled.map((symbol) => (
+            <li key={symbol} className={`is-modeled${removing.has(symbol) ? " is-removing" : ""}`}>
+              <strong>{symbol}</strong>
+              <span>{removing.has(symbol) ? "Removing from the frontier…" : "On the frontier · 0% current weight"}</span>
               <button
                 type="button"
                 aria-label={`Remove candidate ${symbol}`}
@@ -176,9 +223,9 @@ export function FrontierCandidatesPanel({
             </li>
           ))}
           {excluded.map((item) => (
-            <li key={item.symbol} className="is-excluded">
+            <li key={item.symbol} className={`is-excluded${removing.has(item.symbol) ? " is-removing" : ""}`}>
               <strong>{item.symbol}</strong>
-              <span>Not modeled · {item.reason}</span>
+              <span>{removing.has(item.symbol) ? "Removing…" : `Not modeled · ${item.reason}`}</span>
               <button
                 type="button"
                 aria-label={`Remove candidate ${item.symbol}`}

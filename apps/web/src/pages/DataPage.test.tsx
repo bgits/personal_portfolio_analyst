@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { fetchPortfolioRevisions } from "../api";
 import { dashboardFixture } from "../test/dashboardFixture";
 import { DataPage } from "./DataPage";
 
@@ -15,7 +16,7 @@ vi.mock("../api", () => ({
 
 afterEach(cleanup);
 
-it("offers a balance-history CSV for an imported daily account history", () => {
+it("offers a balance-history CSV for an imported daily account history", async () => {
   const data = dashboardFixture();
   data.portfolio.is_demo = false;
 
@@ -38,8 +39,58 @@ it("offers a balance-history CSV for an imported daily account history", () => {
     "/analysis-export.zip",
   );
   expect(
-    screen.getByRole("link", { name: "Download revision 1 analysis package" }),
+    await screen.findByRole("link", { name: "Download revision 1 analysis package" }),
   ).toHaveAttribute("href", "/revisions/1/analysis-export.zip");
+});
+
+it("shows revision placeholders while loading and a visible failure with retry", async () => {
+  let reject: (reason: Error) => void = () => undefined;
+  vi.mocked(fetchPortfolioRevisions).mockImplementationOnce(() => new Promise((_resolve, rejectPromise) => { reject = rejectPromise; }));
+  vi.mocked(fetchPortfolioRevisions).mockResolvedValueOnce([
+    { revision_number: 1, snapshot_date: "2026-06-30", accepted_at: "2026-07-01T00:00:00Z", current: true },
+  ]);
+  render(<DataPage data={dashboardFixture()} onSectionChange={vi.fn()} />);
+
+  expect(screen.getByRole("status")).toHaveTextContent("Loading earlier revisions…");
+  expect(screen.getByLabelText("Revision history loading")).toHaveAttribute("aria-busy", "true");
+  reject(new Error("The local analysis server did not answer."));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Earlier revisions could not be loaded.");
+  expect(screen.getByText("Revision 1")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(vi.mocked(fetchPortfolioRevisions).mock.calls.length).toBeGreaterThanOrEqual(2));
+  await screen.findByRole("link", { name: "Download revision 1 analysis package" });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("prepares an export in place instead of a dead click", async () => {
+  let resolveFetch: (response: Response) => void = () => undefined;
+  const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve; }));
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("URL", { ...URL, createObjectURL: vi.fn(() => "blob:export"), revokeObjectURL: vi.fn() });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  render(<DataPage data={dashboardFixture()} onSectionChange={vi.fn()} />);
+
+  const link = screen.getByRole("link", { name: "Download full analysis" });
+  fireEvent.click(link);
+  expect(fetchMock).toHaveBeenCalledWith("/analysis-export.zip");
+  expect(screen.getByRole("link", { name: "Preparing…" })).toHaveAttribute("aria-busy", "true");
+  expect(screen.getByText(/Packaging the CSV files/)).toBeInTheDocument();
+
+  resolveFetch(new Response(new Blob(["zip"]), { status: 200, headers: { "content-disposition": "attachment; filename=\"demo-analysis.zip\"" } }));
+  await screen.findByRole("link", { name: "Download full analysis" });
+  expect(click).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
+  click.mockRestore();
+});
+
+it("explains a failed export on the button", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+  render(<DataPage data={dashboardFixture()} onSectionChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole("link", { name: "Export holdings data" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("could not be prepared (status 500)");
+  vi.unstubAllGlobals();
 });
 
 it("does not present account balances from an illustrative demo as user history", () => {

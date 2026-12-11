@@ -116,6 +116,56 @@ describe("WhatIfMixPanel", () => {
     expect(screen.queryByText("15%")).not.toBeInTheDocument();
   });
 
+  it("shows a skeleton on the first run and dims the previous result on the next", async () => {
+    const data = fixture();
+    const base: WhatIfMixResult = {
+      available: true,
+      detail: "Hypothetical simulation. It is not saved.",
+      start_date: "2023-07-03",
+      end_date: "2026-07-10",
+      observations: 757,
+      initial_value: 100_000,
+      weights: [{ symbol: "AAA", weight: 0.5 }, { symbol: "BBB", weight: 0.5 }],
+      exposure: 1,
+      annual_margin_rate: 0.06,
+      borrowed_share: 0,
+      effective_weights: [{ symbol: "AAA", weight: 0.5 }, { symbol: "BBB", weight: 0.5 }],
+      unfinanced_cumulative_return: 0.2,
+      financing_drag: 0,
+      benchmark_outcome: null,
+      tear_sheet: { ...data.tear_sheet, metrics: [], daily_points: [] },
+    };
+    let resolveFirst: (value: WhatIfMixResult) => void = () => undefined;
+    let resolveSecond: (value: WhatIfMixResult) => void = () => undefined;
+    vi.mocked(runWhatIfMix)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+    render(<WhatIfMixPanel data={data} />);
+
+    fireEvent.change(screen.getByLabelText("AAA what-if weight percent"), { target: { value: "50" } });
+    fireEvent.change(screen.getByLabelText("BBB what-if weight percent"), { target: { value: "50" } });
+    await act(async () => { vi.advanceTimersByTime(500); });
+    vi.useRealTimers();
+    await waitFor(() => expect(runWhatIfMix).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("status", { name: "Simulation results loading" })).toBeInTheDocument();
+    expect(screen.getByText(/Building the first comparison/)).toBeInTheDocument();
+
+    await act(async () => { resolveFirst(base); });
+    await screen.findByText(/not saved/);
+    expect(screen.queryByText(/Building the first comparison/)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("AAA what-if weight percent"), { target: { value: "40" } });
+    fireEvent.change(screen.getByLabelText("BBB what-if weight percent"), { target: { value: "60" } });
+    await waitFor(() => expect(runWhatIfMix).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Re-simulating 757 trading days")).toBeInTheDocument();
+    expect(screen.getByText(/not saved/).closest(".busy-region__content")).toHaveClass("is-dimmed");
+    expect(screen.getByRole("progressbar", { name: "Simulating the what-if mix" })).toBeInTheDocument();
+
+    await act(async () => { resolveSecond({ ...base, detail: "Second run. It is not saved." }); });
+    await screen.findByText("Second run. It is not saved.");
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
   it("runs when only the leverage changes and shows the borrowing cost", async () => {
     const data = fixture();
     vi.mocked(runWhatIfMix).mockResolvedValue({

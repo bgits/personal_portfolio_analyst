@@ -504,3 +504,19 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.what-if-mix__run-spin {
+  color: #fff;
+  margin-right: 8px;
+  vertical-align: -3px;
+}
+
+.what-if-mix__skeleton {
+  display: grid;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.what-if-mix__skeleton-chart {
+  min-height: 160px;
+}

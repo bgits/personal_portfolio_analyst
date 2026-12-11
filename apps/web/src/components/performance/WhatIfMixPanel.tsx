@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleAlert, FlaskConical, RotateCcw, Search } from "lucide-react";
+import { CircleAlert, FlaskConical, LoaderCircle, RotateCcw, Search } from "lucide-react";
 import {
   CartesianGrid,
   Line,
@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts";
 import { optimizeWhatIfMix, runWhatIfMix } from "../../api";
+import { BusyOverlay, SkeletonRows } from "../BusyOverlay";
 import { chartTheme } from "../../lib/chartTheme";
 import { formatTearSheetValue, percent, shortDate } from "../../lib/format";
 import { buildAppPath } from "../../lib/navigation";
@@ -251,9 +252,16 @@ export function WhatIfMixPanel({ data }: { data: DashboardData }) {
               <em>%</em>
             </span>
           </label>
-          <button type="button" className="what-if-mix__run" onClick={runSearch} disabled={searchBusy || !capOk}>
-            {searchBusy ? "Searching…" : "Run the search"}
+          <button type="button" className="what-if-mix__run" onClick={runSearch} disabled={searchBusy || !capOk} aria-busy={searchBusy}>
+            {searchBusy && <LoaderCircle className="busy-spin what-if-mix__run-spin" size={15} aria-hidden="true" />}
+            {searchBusy ? `Searching ${universe.length} assets…` : "Run the search"}
           </button>
+          {searchBusy && (
+            <>
+              <div className="busy-bar" role="progressbar" aria-label="Searching for the smoothest mix" />
+              <small>Simulating a few thousand mixes over this window. The weights fill in when it finishes.</small>
+            </>
+          )}
           {searchError && <p className="what-if-mix__error" role="alert"><CircleAlert size={14} aria-hidden="true" />{searchError}</p>}
           {search && (
             <div className="what-if-mix__search-result" role="status" aria-label="Search result">
@@ -353,9 +361,25 @@ export function WhatIfMixPanel({ data }: { data: DashboardData }) {
         </div>
         </div>
 
-        <div className="what-if-mix__results">
-          {result ? (
+        <div className="what-if-mix__results busy-region" aria-busy={busy}>
+          {busy && result && (
             <>
+              <div className="busy-bar" role="progressbar" aria-label="Simulating the what-if mix" />
+              <BusyOverlay
+                title={`Re-simulating ${result.observations.toLocaleString("en-US")} trading days`}
+                detail="The previous mix stays visible behind this until the new result lands."
+              />
+            </>
+          )}
+          {busy && !result && (
+            <div className="what-if-mix__skeleton">
+              <SkeletonRows rows={4} label="Simulation results loading" />
+              <i className="skeleton what-if-mix__skeleton-chart" aria-hidden="true" />
+              <span className="busy-inline"><LoaderCircle className="busy-spin" size={13} aria-hidden="true" />Building the first comparison with the stored mix and {benchmarkLabel}</span>
+            </div>
+          )}
+          {result ? (
+            <div className={`busy-region__content${busy ? " is-dimmed" : ""}`}>
               <table className="what-if-mix__table">
                 <thead>
                   <tr><th scope="col">Metric</th><th scope="col">Stored mix</th><th scope="col">What-if mix</th><th scope="col">{benchmarkLabel}</th></tr>
@@ -433,8 +457,8 @@ export function WhatIfMixPanel({ data }: { data: DashboardData }) {
                 </figcaption>
               </figure>
               <p className="what-if-mix__detail">{result.detail}</p>
-            </>
-          ) : (
+            </div>
+          ) : busy ? null : (
             <p className="what-if-mix__empty">
               {changed && !totalOk
                 ? "Adjust the weights so they total 100% to run the simulation."
