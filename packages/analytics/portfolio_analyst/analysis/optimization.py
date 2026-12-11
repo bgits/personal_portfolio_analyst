@@ -39,16 +39,38 @@ def _normalized(weights: np.ndarray) -> np.ndarray:
     return clipped / clipped.sum()
 
 
+def _variance(covariance: np.ndarray):
+    """Portfolio variance and its exact gradient, so SLSQP needs no finite differences."""
+
+    def objective(weights: np.ndarray) -> float:
+        return float(weights @ covariance @ weights)
+
+    def gradient(weights: np.ndarray) -> np.ndarray:
+        return 2.0 * (covariance @ weights)
+
+    return objective, gradient
+
+
+def _budget_constraint() -> dict:
+    return {
+        "type": "eq",
+        "fun": lambda weights: weights.sum() - 1.0,
+        "jac": lambda weights: np.ones_like(weights),
+    }
+
+
 def minimum_variance(covariance: np.ndarray) -> tuple[np.ndarray, bool, str]:
     count = covariance.shape[0]
     initial = np.repeat(1.0 / count, count)
     caps = _caps(count)
+    objective, gradient = _variance(covariance)
     result = minimize(
-        lambda weights: float(weights @ covariance @ weights),
+        objective,
         initial,
+        jac=gradient,
         method="SLSQP",
         bounds=[(0.0, float(cap)) for cap in caps],
-        constraints={"type": "eq", "fun": lambda weights: weights.sum() - 1.0},
+        constraints=_budget_constraint(),
         options={"ftol": 1e-12, "maxiter": 1_000},
     )
     return _normalized(result.x), bool(result.success), str(result.message)
@@ -64,12 +86,23 @@ def equal_risk_contribution(covariance: np.ndarray) -> tuple[np.ndarray, bool, s
         contributions = weights * (covariance @ weights) / max(variance, 1e-12)
         return float(np.square(contributions - 1.0 / count).sum())
 
+    def gradient(weights: np.ndarray) -> np.ndarray:
+        marginal = covariance @ weights
+        variance = max(float(weights @ marginal), 1e-12)
+        contributions = weights * marginal / variance
+        # d contributions_i / d weights_j, one row per contribution.
+        jacobian = (np.diag(marginal) + weights[:, None] * covariance) / variance - np.outer(
+            weights * marginal, 2.0 * marginal
+        ) / variance**2
+        return 2.0 * jacobian.T @ (contributions - 1.0 / count)
+
     result = minimize(
         objective,
         initial,
+        jac=gradient,
         method="SLSQP",
         bounds=[(1e-8, float(cap)) for cap in caps],
-        constraints={"type": "eq", "fun": lambda weights: weights.sum() - 1.0},
+        constraints=_budget_constraint(),
         options={"ftol": 1e-12, "maxiter": 2_000},
     )
     return _normalized(result.x), bool(result.success), str(result.message)
@@ -162,11 +195,7 @@ def maximum_sharpe(
         jac=objective_jacobian,
         method="SLSQP",
         bounds=[(0.0, float(cap)) for cap in caps],
-        constraints={
-            "type": "eq",
-            "fun": lambda weights: weights.sum() - 1.0,
-            "jac": lambda weights: np.ones_like(weights),
-        },
+        constraints=_budget_constraint(),
         options={"ftol": 1e-12, "maxiter": 2_000},
     )
     return _normalized(result.x), bool(result.success), str(result.message)
@@ -217,6 +246,8 @@ def efficient_frontier(
         return [], False, "Historical annualized returns do not span a usable frontier"
 
     caps = _caps(count)
+    objective, gradient = _variance(covariance)
+    bounds = [(0.0, float(cap)) for cap in caps]
     solutions: list[FrontierSolution] = []
     for alpha, target_return in zip(
         np.linspace(0.0, 1.0, points),
@@ -225,17 +256,19 @@ def efficient_frontier(
     ):
         initial = (1.0 - alpha) * minimum_weights + alpha * maximum_return_weights
         result = minimize(
-            lambda weights: float(weights @ covariance @ weights),
+            objective,
             initial,
+            jac=gradient,
             method="SLSQP",
-            bounds=[(0.0, float(cap)) for cap in caps],
+            bounds=bounds,
             constraints=[
-                {"type": "eq", "fun": lambda weights: weights.sum() - 1.0},
+                _budget_constraint(),
                 {
                     "type": "eq",
                     "fun": lambda weights, target=target_return: (
                         float(weights @ expected_returns) - target
                     ),
+                    "jac": lambda weights: expected_returns,
                 },
             ],
             options={"ftol": 1e-12, "maxiter": 2_000},

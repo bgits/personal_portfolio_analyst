@@ -98,3 +98,24 @@ def test_cap_is_respected_and_infeasible_cap_fails() -> None:
             objective="minimum_ulcer",
             weight_cap=1.0,
         )
+
+
+def test_objective_gradients_match_finite_differences() -> None:
+    """The exact gradients the solver uses agree with central differences."""
+
+    from portfolio_analyst.analysis.ulcer_mix import _objective_and_gradient
+
+    matrix = price_matrix(_universe(500))
+    rng = np.random.default_rng(5)
+    step = 1e-6
+    for objective in ("minimum_ulcer", "return_per_ulcer"):
+        for _ in range(3):
+            weights = rng.dirichlet(np.ones(3))
+            _, gradient = _objective_and_gradient(objective, matrix, weights)
+            for index in range(3):
+                bump = np.zeros(3)
+                bump[index] = step
+                up = _objective_and_gradient(objective, matrix, weights + bump)[0]
+                down = _objective_and_gradient(objective, matrix, weights - bump)[0]
+                central = (up - down) / (2 * step)
+                assert gradient[index] == pytest.approx(central, rel=1e-5, abs=1e-7)

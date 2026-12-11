@@ -89,6 +89,49 @@ def quarterly_rebalanced_wealth(matrix: PriceMatrix, weights: np.ndarray) -> np.
     return segment_start_wealth[matrix.segment_of] * growth
 
 
+def wealth_log_sensitivity(matrix: PriceMatrix, weights: np.ndarray) -> np.ndarray:
+    """d ln(wealth_t) / d weights, one row per observation.
+
+    Within a segment, wealth is the segment's starting wealth times ``relative @ weights``,
+    and the starting wealth is the product of every earlier segment's end factor. The log
+    derivative is therefore the segment's own ``relative_t / growth_t`` plus the sum of the
+    same term at every earlier rebalance close.
+    """
+
+    growth = matrix.relative @ weights
+    local = matrix.relative / growth[:, None]
+    end_terms = local[matrix.segment_ends]
+    carried = np.vstack((np.zeros((1, len(weights))), np.cumsum(end_terms, axis=0)[:-1]))
+    return local + carried[matrix.segment_of]
+
+
+def _running_peak_index(wealth: np.ndarray) -> np.ndarray:
+    """Index of the observation that set the running maximum at each point."""
+
+    is_new_peak = np.concatenate(([True], wealth[1:] > np.maximum.accumulate(wealth)[:-1]))
+    return np.maximum.accumulate(np.where(is_new_peak, np.arange(len(wealth)), 0))
+
+
+def ulcer_index_and_gradient(
+    wealth: np.ndarray, sensitivity: np.ndarray
+) -> tuple[float, np.ndarray]:
+    """The ulcer index and its exact gradient with respect to the weights."""
+
+    peaks = np.maximum.accumulate(wealth)
+    drawdowns = wealth / peaks - 1.0
+    flat = drawdowns > -1e-12
+    drawdowns[flat] = 0.0
+    ulcer = float(np.sqrt(np.mean(drawdowns**2)))
+    if ulcer <= 0:
+        return ulcer, np.zeros(sensitivity.shape[1])
+    peak_index = _running_peak_index(wealth)
+    ratio = (wealth / peaks)[:, None]
+    drawdown_gradient = ratio * (sensitivity - sensitivity[peak_index])
+    drawdown_gradient[flat] = 0.0
+    gradient = (drawdowns[:, None] * drawdown_gradient).sum(axis=0) / (ulcer * len(wealth))
+    return ulcer, gradient
+
+
 def ulcer_index_of_wealth(wealth: np.ndarray) -> float:
     drawdowns = wealth / np.maximum.accumulate(wealth) - 1.0
     drawdowns[drawdowns > -1e-12] = 0.0
@@ -133,6 +176,31 @@ def _objective_value(objective: UlcerObjective, wealth: np.ndarray, dates: list[
         # A zero-drawdown path with positive growth is the best possible outcome.
         return -1e6 if cagr is not None and cagr > 0 else 1e6
     return -ratio
+
+
+def _objective_and_gradient(
+    objective: UlcerObjective,
+    matrix: PriceMatrix,
+    weights: np.ndarray,
+) -> tuple[float, np.ndarray]:
+    """Objective value and its gradient for a normalized, in-bounds weight vector."""
+
+    wealth = quarterly_rebalanced_wealth(matrix, weights)
+    if not np.all(np.isfinite(wealth)) or np.any(wealth <= 0):
+        return 1e6, np.zeros_like(weights)
+    sensitivity = wealth_log_sensitivity(matrix, weights)
+    ulcer, ulcer_gradient = ulcer_index_and_gradient(wealth, sensitivity)
+    if objective == "minimum_ulcer":
+        return ulcer, ulcer_gradient
+    cagr = cagr_of_wealth(wealth, matrix.dates)
+    ratio = return_per_ulcer(cagr, ulcer)
+    if ratio is None or cagr is None:
+        value = -1e6 if cagr is not None and cagr > 0 else 1e6
+        return value, np.zeros_like(weights)
+    years = 365.2425 / (matrix.dates[-1] - matrix.dates[0]).days
+    cagr_gradient = years * (cagr + 1.0) * sensitivity[-1]
+    ratio_gradient = (cagr_gradient * ulcer - cagr * ulcer_gradient) / ulcer**2
+    return -ratio, -ratio_gradient
 
 
 def _round_to_resolution(weights: np.ndarray, cap: float) -> np.ndarray:
@@ -218,8 +286,28 @@ def optimize_ulcer_mix(
             return 1e6
         return _objective_value(objective, wealth, matrix.dates)
 
+    def evaluate_with_gradient(weights: np.ndarray) -> tuple[float, np.ndarray]:
+        nonlocal evaluations
+        evaluations += 1
+        clipped = np.clip(weights, 0.0, weight_cap)
+        total = clipped.sum()
+        if total <= 0:
+            return 1e6, np.zeros_like(weights)
+        normalized = clipped / total
+        value, gradient = _objective_and_gradient(objective, matrix, normalized)
+        # Chain through the normalization so the solver sees the function it is given.
+        gradient = (gradient - float(normalized @ gradient)) / total
+        gradient[(weights <= 0.0) | (weights >= weight_cap)] = 0.0
+        return value, gradient
+
     bounds = [(0.0, weight_cap)] * count
-    constraints = [{"type": "eq", "fun": lambda w: float(w.sum() - 1.0)}]
+    constraints = [
+        {
+            "type": "eq",
+            "fun": lambda w: float(w.sum() - 1.0),
+            "jac": lambda w: np.ones_like(w),
+        }
+    ]
     best_value = float("inf")
     best_weights: np.ndarray | None = None
     best_label = ""
@@ -230,8 +318,9 @@ def optimize_ulcer_mix(
         if start_value < best_value:
             best_value, best_weights, best_label = start_value, start, label
         result = minimize(
-            evaluate,
+            evaluate_with_gradient,
             start,
+            jac=True,
             method="SLSQP",
             bounds=bounds,
             constraints=constraints,

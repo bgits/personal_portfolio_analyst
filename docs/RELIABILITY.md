@@ -239,7 +239,10 @@
   value equal to its sample-statistic definition, including the undefined-window guards.
 - The smoothest-mix search (`analysis/ulcer_mix.py`) restates the quarterly-rebalanced simulator
   in numpy for speed and is held equal to the governed simulator and tear sheet by a parity test.
-  It is a deterministic multistart SLSQP under long-only bounds, a position cap, and a 100% total;
+  It is a deterministic multistart SLSQP under long-only bounds, a position cap, and a 100% total,
+  supplied with the exact gradient of the ulcer index and of return per unit of ulcer (held equal
+  to central finite differences by a test), as are the variance, risk-parity, and frontier
+  solvers, so no solver estimates gradients numerically;
   the result is never worse than the best start, weights are rounded to 0.1% within the cap, and
   every reported figure is recomputed through the governed simulator on the rounded weights. The
   Rebalance frontier point uses the frontier's own expected returns and covariance. An infeasible
